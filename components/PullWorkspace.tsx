@@ -79,7 +79,7 @@ export function PullWorkspace({
     [query, setQuery] = useState(""),
     [box, setBox] = useState(""),
     [sort, setSort] = useState("location"),
-    [desc, setDesc] = useState(false),
+    [desc, setDesc] = useState(bulk),
     [page, setPage] = useState(1),
     [pageSize, setPageSize] = useState(server?.pageSize ?? 25),
     [detail, setDetail] = useState<InventoryRow | null>(null);

@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { getBulkContext, bulkReservations } from "../lib/bulk-cleanup-service";
 import { saveBulkSettings, performBulkAction } from "../lib/bulk-cleanup-actions";
+import { handoffStamp } from "../lib/card-handoff-policy";
 import type { BulkContext, BulkActionInput } from "../lib/bulk-cleanup-policy";
 import { createAcquisitionSession, saveAcquisitionReview } from "../lib/acquisition-store";
 import { ensureDeckLocation } from "../lib/deck-commitments";
@@ -34,6 +35,66 @@ export async function seedBulkCleanup(db: PrismaClient, tag: string) {
   ] });
   return { owner, other, recipient, password, box, card, alternate, normal, damaged, deck, committed };
 }
+export async function seedHighBoxCleanup(db: PrismaClient, tag: string) {
+  const f = await seedBulkCleanup(db, tag);
+  const room = await db.inventoryLocation.create({ data: { ownerPlayerId: f.owner, name: "Collection 2026", normalizedName: "collection 2026" } });
+  const box = (name: string, parentLocationId?: string) => db.inventoryLocation.create({ data: { ownerPlayerId: f.owner, name, normalizedName: name.toLowerCase(), type: "Vault", parentLocationId } });
+  const low = await box("Blue-0001"), second = await box("Blue-0002"), middle = await box("Red-0009"), high = await box("Blue-0010", room.id);
+  const child = await db.inventoryLocation.create({ data: { ownerPlayerId: f.owner, name: "Section 999", normalizedName: "section 999", parentLocationId: high.id } });
+  await db.inventoryItem.update({ where: { id: f.normal.id }, data: { locationId: second.id } });
+  await db.inventoryItem.update({ where: { id: f.damaged.id }, data: { locationId: low.id } });
+  const lot = (locationId: string, quantity: number, condition: string) => db.inventoryItem.create({ data: { currentOwnerId: f.owner, cardId: f.card.id, quantity, condition, locationId, locationSection: "0" } });
+  const highNormal = await lot(high.id, 2, "NM"), highDamaged = await lot(child.id, 2, "DMG"), mid = await lot(middle.id, 4, "NM");
+  await saveBulkSettings(db, f.owner, { action: "SETTINGS", enabled: true, maxCopies: 16, includeDecks: false, revision: 0 });
+  return { ...f, low, second, middle, high, child, highNormal, highDamaged, mid };
+}
+
+async function verifyHighBoxOrder(db: PrismaClient, tag: string) {
+  const f = await seedHighBoxCleanup(db, tag);
+  const lots = () => db.inventoryItem.findMany({ where: { currentOwnerId: f.owner }, orderBy: { id: "asc" } });
+  const original = await lots();
+  let context = await getBulkContext(db, f.owner);
+  assert.deepEqual(context.plan!.items.map(row => [row.id, row.quantity]), [[f.highDamaged.id, 2]], "damaged copies win within the highest box, not across lower boxes");
+  await saveBulkSettings(db, f.owner, { action: "SETTINGS", enabled: true, maxCopies: 14, includeDecks: false, revision: 1 });
+  context = await getBulkContext(db, f.owner);
+  assert.deepEqual(new Set(context.plan!.items.map(row => row.id)), new Set([f.highNormal.id, f.highDamaged.id]), "higher NM copies precede lower damaged copies");
+  await saveBulkSettings(db, f.owner, { action: "SETTINGS", enabled: true, maxCopies: 8, includeDecks: false, revision: 2 });
+  context = await getBulkContext(db, f.owner);
+  assert.equal(context.plan!.totalCopies, 10);
+  assert.equal(context.plan!.items.find(row => row.id === f.normal.id)?.quantity, 2, "only the remaining excess comes from the next box");
+  const browse = { search: "", sort: "location" as const, desc: true, locationId: "", pageSize: 25 };
+  const descending = await getBulkContext(db, f.owner, { browse });
+  assert.ok(descending.plan!.items[0].location.includes("Blue-0010"));
+  assert.ok(descending.plan!.items.at(-1)!.location.includes("Blue-0002"));
+  const ascending = await getBulkContext(db, f.owner, { browse: { ...browse, desc: false } });
+  assert.equal(ascending.plan!.items[0].id, f.normal.id);
+  const lowLot = await db.inventoryItem.findUniqueOrThrow({ where: { id: f.damaged.id } });
+  const held = { id: lowLot.id, quantity: 1, stamp: handoffStamp(lowLot) };
+  const pinned = await getBulkContext(db, f.owner, { scope: { held: [held] } });
+  assert.equal(pinned.marked!.find(row => row.id === held.id)?.pulledQuantity, 1);
+  assert.equal(pinned.plan!.items.find(row => row.id === held.id)?.quantity, 1, "marking a lower stack does not prioritize its unmarked copies");
+  assert.equal(pinned.plan!.items.find(row => row.id === f.mid.id)?.quantity, 4);
+  const excluded = await getBulkContext(db, f.owner, { scope: { excludedLocations: [f.high.id], held: [held] } });
+  assert.ok(excluded.plan!.items.every(row => ![f.highNormal.id, f.highDamaged.id].includes(row.id)));
+  assert.equal(excluded.plan!.totalCopies, 10);
+  assert.equal(excluded.marked!.find(row => row.id === held.id)?.pulledQuantity, 1);
+  assert.deepEqual(await lots(), original, "planning/exclusion/pinning never edits inventory");
+  await saveBulkSettings(db, f.owner, { action: "SETTINGS", enabled: true, maxCopies: 14, includeDecks: false, revision: 3 });
+  const trade = await db.trade.create({ data: { proposerPlayerId: f.owner, receiverPlayerId: f.recipient, createdByUserId: f.owner, status: "PROPOSED" } });
+  await db.tradeLine.create({ data: { tradeId: trade.id, side: "PROPOSER", inventoryItemId: f.highNormal.id, quantity: 1, snapshotJson: {} } });
+  context = await getBulkContext(db, f.owner);
+  assert.equal(context.plan!.items.find(row => row.id === f.highNormal.id)?.quantity, 1);
+  assert.equal(context.plan!.items.find(row => row.id === f.mid.id)?.quantity, 1);
+  const lower = await db.inventoryItem.findUniqueOrThrow({ where: { id: f.normal.id } });
+  const stale = request(context); stale.selected = [{ ...stale.selected[0], id: lower.id, stamp: handoffStamp(lower), quantity: 1 }];
+  assert.equal((await performBulkAction(db, f.owner, stale)).status, "REJECTED", "old lower-box allocation cannot spend a new plan");
+  const removal = await performBulkAction(db, f.owner, request(context));
+  assert.equal(removal.status, "APPLIED");
+  assert.equal(removal.quantity, 4);
+  for (const id of [f.normal.id, f.damaged.id, f.committed.id]) assert.deepEqual(await db.inventoryItem.findUniqueOrThrow({ where: { id } }), original.find(row => row.id === id));
+  assert.equal((await db.inventoryItem.findUniqueOrThrow({ where: { id: f.highNormal.id } })).quantity, 1, "reserved high-box copy remains");
+}
+
 export async function seedBulkScans(db: PrismaClient, f: Awaited<ReturnType<typeof seedBulkCleanup>>, quantity = 4) {
   const actor = { userId: f.owner, adminMode: false };
   const capture = await createAcquisitionSession(db, actor, { requestKey: randomUUID(), ownerPlayerId: f.owner, locationId: f.box.id, section: "0", policy: { kind: "UNTARGETED" },
@@ -55,10 +116,13 @@ function request(context: BulkContext, action: "REMOVE" = "REMOVE"): Extract<Bul
 }
 async function main() {
   const url = new URL(process.env.DATABASE_URL!);
-  if (process.env.MTG_BULK_CLEANUP_TEST !== "1" || url.hostname !== "mtg-bulk-cleanup-db" || url.pathname !== "/bulk_cleanup_fixture") throw Error("Use the dedicated disposable bulk cleanup fixture.");
+  const isolatedFixture = (url.hostname === "mtg-bulk-cleanup-db" && url.pathname === "/bulk_cleanup_fixture") ||
+    (url.hostname === "bulk-high-boxes-db" && url.pathname === "/bulk_high_boxes_fixture");
+  if (process.env.MTG_BULK_CLEANUP_TEST !== "1" || !isolatedFixture) throw Error("Use the dedicated disposable bulk cleanup fixture.");
   const db = new PrismaClient();
   try {
     const tag = `bulk-${randomUUID().slice(0, 8)}`, f = await seedBulkCleanup(db, tag);
+    await verifyHighBoxOrder(db, tag + "-high-boxes");
     const before = await getBulkContext(db, f.owner);
     assert.equal(before.enabled, false); assert.equal(before.plan, undefined);
     await saveBulkSettings(db, f.owner, { action: "SETTINGS", enabled: true, maxCopies: 4, includeDecks: false, revision: 0 });
@@ -196,7 +260,7 @@ async function main() {
     const started = performance.now(), scaled = await getBulkContext(db, scale.owner);
     assert.equal(scaled.plan!.totalCopies, 150006); assert.equal(scaled.plan!.items.length, 100); assert.ok(scaled.plan!.pages > 299);
     console.log(JSON.stringify({ scale: { lots: 30000, physicalCopies: 150000, planMs: Math.round(performance.now() - started), pagedItems: scaled.plan!.items.length } }));
-    console.log("PASS bulk cleanup: opt-in/settings conflict; exact printing/finish/language; deck toggle/protection; modern reservations; stale rejection tombstones; concurrent replay; disabled recovery; provenance-preserving bulk move and recount; immediate Archives handoff; multi-batch original order; scan source/review/count conservation; restore; foreign privacy.");
+    console.log("PASS bulk cleanup: highest numeric box/ancestor order, within-box condition, partial allocation, reservations/pins/exclusions, stale action and exact lower-box conservation; opt-in/settings conflict; exact printing/finish/language; deck toggle/protection; modern reservations; stale rejection tombstones; concurrent replay; disabled recovery; provenance-preserving bulk move and recount; immediate Archives handoff; multi-batch original order; scan source/review/count conservation; restore; foreign privacy.");
   } finally { await db.$disconnect(); }
 }
 if (process.argv.includes("--run") && /(^|[\\/])verify-bulk-cleanup\.ts$/.test(process.argv[1] ?? "")) main().catch(error => { console.error(error); process.exitCode = 1; });

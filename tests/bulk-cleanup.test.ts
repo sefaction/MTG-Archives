@@ -39,3 +39,28 @@ test("only a response bound to the frozen request clears recovery", () => {
   assert.deepEqual(readPendingBulk(JSON.stringify(base)), base);
   assert.throws(() => readPendingBulk("{}"));
 });
+
+
+test("bulk box order uses numeric suffixes independently of color and padding", async () => {
+  const { bulkBoxNumber, compareBulkBoxNumbers } = await import("../lib/bulk-box-order");
+  const names = ["Blue-2", "Red-0009", "Blue-0010", "Overflow", "Blue-0000"];
+  assert.deepEqual([...names].sort((a,b) => compareBulkBoxNumbers(bulkBoxNumber(b), bulkBoxNumber(a))), ["Blue-0010", "Red-0009", "Blue-2", "Blue-0000", "Overflow"]);
+  assert.equal(compareBulkBoxNumbers(bulkBoxNumber("Blue-0002"), bulkBoxNumber("Red-2")), 0);
+  assert.ok(compareBulkBoxNumbers(bulkBoxNumber("Box-9007199254740993"), bulkBoxNumber("Box-9007199254740992")) > 0);
+});
+
+test("bulk box order uses the Vault ancestor, with safe unnamed and cyclic fallbacks", async () => {
+  const { bulkBoxNumbers } = await import("../lib/bulk-box-order");
+  const ranks = bulkBoxNumbers([
+    { id: "room", name: "Collection 2026" },
+    { id: "box", name: "Blue-0010", type: "Vault", parentLocationId: "room" },
+    { id: "child", name: "Section 999", parentLocationId: "box" },
+    { id: "plain", name: "Box 9" },
+    { id: "unnumbered", name: "Overflow", type: "Vault", parentLocationId: "room" },
+    { id: "cycle", name: "Loop", parentLocationId: "cycle" },
+  ]);
+  assert.equal(ranks.get("child"), "10");
+  assert.equal(ranks.get("plain"), "9");
+  assert.equal(ranks.get("unnumbered"), null);
+  assert.equal(ranks.get("cycle"), null);
+});

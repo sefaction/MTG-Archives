@@ -11,6 +11,7 @@ import {
   type PullBrowse,
 } from "./pull-scope";
 import { bulkDestinations } from "./bulk-locations";
+import { bulkBoxNumbers, compareBulkBoxNumbers } from "./bulk-box-order";
 import { buildLocationPathMap } from "./inventory-locations";
 import {
   BULK_BOX_TYPE,
@@ -115,6 +116,7 @@ export async function bulkStock(
     }),
     tx.inventoryLocation.findMany({ where: { ownerPlayerId: owner.playerId } }),
   ]);
+  const boxNumbers = bulkBoxNumbers(locations);
   const paths = buildLocationPathMap(locations),
     byId = new Map(locations.map((row) => [row.id, row]));
   // Hash geometry once per location, rather than serializing a potentially
@@ -234,7 +236,10 @@ export async function bulkStock(
       throw new HandoffError(
         "Pulled copies exceed current excess. Unmark and re-evaluate.",
       );
-    const unspentHeld = new Map(groupHeld.map((pin) => [pin.id, pin.quantity]));
+    const pinnedQuantities = new Map(groupHeld.map((pin) => [pin.id, pin.quantity]));
+    // Keep exactly what was physically pulled. Extra copies in that same low
+    // box still compete with the highest boxes instead of inheriting the pin.
+    remaining -= groupHeld.reduce((n, pin) => n + pin.quantity, 0);
     const available = eligible.filter(
       (row) =>
         held.some((pin) => pin.id === row.id) ||
@@ -242,17 +247,7 @@ export async function bulkStock(
     );
     available.sort(
       (a, b) =>
-        Number(held.some((pin) => pin.id === b.id)) -
-          Number(held.some((pin) => pin.id === a.id)) ||
-        severity(a.condition) - severity(b.condition) ||
-        (paths.get(a.locationId ?? "") ?? "").localeCompare(
-          paths.get(b.locationId ?? "") ?? "",
-        ) ||
-        (a.locationSection ?? "").localeCompare(b.locationSection ?? "") ||
-        a.id.localeCompare(b.id),
-    );
-    eligible.sort(
-      (a, b) =>
+        compareBulkBoxNumbers(boxNumbers.get(b.locationId ?? ""), boxNumbers.get(a.locationId ?? "")) ||
         severity(a.condition) - severity(b.condition) ||
         (paths.get(a.locationId ?? "") ?? "").localeCompare(
           paths.get(b.locationId ?? "") ?? "",
@@ -261,9 +256,7 @@ export async function bulkStock(
         a.id.localeCompare(b.id),
     );
     for (const row of available) {
-      unspentHeld.delete(row.id);
-      const reservedHeld = [...unspentHeld.values()].reduce((n, q) => n + q, 0);
-      const pin = held.find((pin) => pin.id === row.id);
+      const pinned = pinnedQuantities.get(row.id) ?? 0;
       const availableQuantity = pullExcluded(
         scope,
         row.id,
@@ -271,19 +264,17 @@ export async function bulkStock(
         row.locationSection,
         byId,
       )
-        ? (pin?.quantity ?? 0)
-        : row.quantity - (holds.get(row.id) ?? 0);
-      const quantity = Math.min(
-        Math.max(0, remaining - reservedHeld),
-        Math.max(0, availableQuantity),
-      );
+        ? 0
+        : row.quantity - (holds.get(row.id) ?? 0) - pinned;
+      const additional = Math.min(Math.max(0, remaining), Math.max(0, availableQuantity));
+      remaining -= additional;
+      const quantity = pinned + additional;
       if (!quantity) continue;
-      remaining -= quantity;
       items.push({
         id: row.id,
         cardId: row.cardId,
         locationId: row.locationId ?? "unassigned",
-        pulledQuantity: held.find((pin) => pin.id === row.id)?.quantity ?? 0,
+        pulledQuantity: pinned,
         group: key,
         groupStamp: group.stamp,
         stamp: handoffStamp(row),
@@ -307,12 +298,13 @@ export async function bulkStock(
   }
   items.sort(
     (a, b) =>
+      compareBulkBoxNumbers(boxNumbers.get(b.locationId ?? ""), boxNumbers.get(a.locationId ?? "")) ||
       a.location.localeCompare(b.location) ||
       (a.section ?? "").localeCompare(b.section ?? "") ||
       a.name.localeCompare(b.name) ||
       a.id.localeCompare(b.id),
   );
-  return { items, groups, stock, protectedCopies };
+  return { items, groups, stock, protectedCopies, boxNumbers };
 }
 
 type Pending = {
@@ -520,7 +512,8 @@ export function getBulkContext(
                   ? a.quantity - b.quantity
                   : browse.sort === "name"
                     ? a.name.localeCompare(b.name, undefined, { numeric: true })
-                    : `${a.location} ${a.section ?? ""} ${a.name}`.localeCompare(
+                    : ("boxNumbers" in data ? compareBulkBoxNumbers(data.boxNumbers.get(a.locationId ?? ""), data.boxNumbers.get(b.locationId ?? "")) : 0) ||
+                      `${a.location} ${a.section ?? ""} ${a.name}`.localeCompare(
                         `${b.location} ${b.section ?? ""} ${b.name}`,
                         undefined,
                         { numeric: true },
