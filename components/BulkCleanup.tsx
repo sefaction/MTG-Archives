@@ -66,7 +66,7 @@ export function BulkCleanup({
   const [browse, setBrowse] = useState<PullBrowse>({
     search: "",
     sort: "location",
-    desc: false,
+    desc: true,
     locationId: "",
     pageSize: 25,
   });
@@ -406,6 +406,7 @@ export function BulkCleanup({
           </Link>
         </div>
       }
+      {!batchId && <p className="text-sm text-[var(--app-muted)]">Highest-numbered boxes are suggested first. Already marked pulls stay fixed.</p>}
       {action === "MOVE" && (
         <div className="flex flex-wrap items-center gap-3 rounded border border-[var(--app-border)] p-3">
           <label className="text-sm font-medium">

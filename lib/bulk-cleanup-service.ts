@@ -11,6 +11,7 @@ import {
   type PullBrowse,
 } from "./pull-scope";
 import { bulkDestinations } from "./bulk-locations";
+import { bulkBoxNumbers, compareBulkBoxNumbers } from "./bulk-box-order";
 import { buildLocationPathMap } from "./inventory-locations";
 import {
   BULK_BOX_TYPE,
@@ -115,6 +116,7 @@ export async function bulkStock(
     }),
     tx.inventoryLocation.findMany({ where: { ownerPlayerId: owner.playerId } }),
   ]);
+  const boxNumbers = bulkBoxNumbers(locations);
   const paths = buildLocationPathMap(locations),
     byId = new Map(locations.map((row) => [row.id, row]));
   // Hash geometry once per location, rather than serializing a potentially
@@ -244,15 +246,7 @@ export async function bulkStock(
       (a, b) =>
         Number(held.some((pin) => pin.id === b.id)) -
           Number(held.some((pin) => pin.id === a.id)) ||
-        severity(a.condition) - severity(b.condition) ||
-        (paths.get(a.locationId ?? "") ?? "").localeCompare(
-          paths.get(b.locationId ?? "") ?? "",
-        ) ||
-        (a.locationSection ?? "").localeCompare(b.locationSection ?? "") ||
-        a.id.localeCompare(b.id),
-    );
-    eligible.sort(
-      (a, b) =>
+        compareBulkBoxNumbers(boxNumbers.get(b.locationId ?? ""), boxNumbers.get(a.locationId ?? "")) ||
         severity(a.condition) - severity(b.condition) ||
         (paths.get(a.locationId ?? "") ?? "").localeCompare(
           paths.get(b.locationId ?? "") ?? "",
@@ -307,12 +301,13 @@ export async function bulkStock(
   }
   items.sort(
     (a, b) =>
+      compareBulkBoxNumbers(boxNumbers.get(b.locationId), boxNumbers.get(a.locationId)) ||
       a.location.localeCompare(b.location) ||
       (a.section ?? "").localeCompare(b.section ?? "") ||
       a.name.localeCompare(b.name) ||
       a.id.localeCompare(b.id),
   );
-  return { items, groups, stock, protectedCopies };
+  return { items, groups, stock, protectedCopies, boxNumbers };
 }
 
 type Pending = {
@@ -520,7 +515,8 @@ export function getBulkContext(
                   ? a.quantity - b.quantity
                   : browse.sort === "name"
                     ? a.name.localeCompare(b.name, undefined, { numeric: true })
-                    : `${a.location} ${a.section ?? ""} ${a.name}`.localeCompare(
+                    : ("boxNumbers" in data ? compareBulkBoxNumbers(data.boxNumbers.get(a.locationId), data.boxNumbers.get(b.locationId)) : 0) ||
+                      `${a.location} ${a.section ?? ""} ${a.name}`.localeCompare(
                         `${b.location} ${b.section ?? ""} ${b.name}`,
                         undefined,
                         { numeric: true },
