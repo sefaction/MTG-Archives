@@ -72,6 +72,8 @@ async function verifyHighBoxOrder(db: PrismaClient, tag: string) {
   const held = { id: lowLot.id, quantity: 1, stamp: handoffStamp(lowLot) };
   const pinned = await getBulkContext(db, f.owner, { scope: { held: [held] } });
   assert.equal(pinned.marked!.find(row => row.id === held.id)?.pulledQuantity, 1);
+  assert.equal(pinned.plan!.items.find(row => row.id === held.id)?.quantity, 1, "marking a lower stack does not prioritize its unmarked copies");
+  assert.equal(pinned.plan!.items.find(row => row.id === f.mid.id)?.quantity, 4);
   const excluded = await getBulkContext(db, f.owner, { scope: { excludedLocations: [f.high.id], held: [held] } });
   assert.ok(excluded.plan!.items.every(row => ![f.highNormal.id, f.highDamaged.id].includes(row.id)));
   assert.equal(excluded.plan!.totalCopies, 10);

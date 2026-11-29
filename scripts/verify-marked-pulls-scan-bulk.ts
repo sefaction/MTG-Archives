@@ -24,11 +24,9 @@ const picked = (context: BulkContext) =>
   }));
 async function main() {
   const url = new URL(process.env.DATABASE_URL!);
-  if (
-    process.env.MTG_MARKED_PULLS_TEST !== "1" ||
-    url.hostname !== "marked-pulls-db" ||
-    url.pathname !== "/marked_pulls_fixture"
-  )
+  const isolatedFixture = (url.hostname === "marked-pulls-db" && url.pathname === "/marked_pulls_fixture") ||
+    (url.hostname === "bulk-high-boxes-db" && url.pathname === "/bulk_high_boxes_marked_fixture");
+  if (process.env.MTG_MARKED_PULLS_TEST !== "1" || !isolatedFixture)
     throw Error("Use the isolated marked-pulls fixture database.");
   const db = new PrismaClient();
   try {
