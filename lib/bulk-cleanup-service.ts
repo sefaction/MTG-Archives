@@ -298,7 +298,7 @@ export async function bulkStock(
   }
   items.sort(
     (a, b) =>
-      compareBulkBoxNumbers(boxNumbers.get(b.locationId), boxNumbers.get(a.locationId)) ||
+      compareBulkBoxNumbers(boxNumbers.get(b.locationId ?? ""), boxNumbers.get(a.locationId ?? "")) ||
       a.location.localeCompare(b.location) ||
       (a.section ?? "").localeCompare(b.section ?? "") ||
       a.name.localeCompare(b.name) ||
@@ -512,7 +512,7 @@ export function getBulkContext(
                   ? a.quantity - b.quantity
                   : browse.sort === "name"
                     ? a.name.localeCompare(b.name, undefined, { numeric: true })
-                    : ("boxNumbers" in data ? compareBulkBoxNumbers(data.boxNumbers.get(a.locationId), data.boxNumbers.get(b.locationId)) : 0) ||
+                    : ("boxNumbers" in data ? compareBulkBoxNumbers(data.boxNumbers.get(a.locationId ?? ""), data.boxNumbers.get(b.locationId ?? "")) : 0) ||
                       `${a.location} ${a.section ?? ""} ${a.name}`.localeCompare(
                         `${b.location} ${b.section ?? ""} ${b.name}`,
                         undefined,
