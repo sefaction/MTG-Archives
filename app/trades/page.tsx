@@ -438,12 +438,6 @@ function TradeDeskLane({
         ) : (
           <div className="rounded-lg border border-dashed border-zinc-800 px-3 py-8 text-center text-sm text-zinc-500">
             <p>{emptyMessage}</p>
-            <a
-              href="#trade-builder"
-              className={cn(filterPrimaryButtonClass, "mt-3 inline-flex")}
-            >
-              Open proposal builder
-            </a>
           </div>
         )}
       </div>
@@ -715,7 +709,7 @@ export default async function TradesPage({
     ? params.proposerId || user.playerId || players[0]?.id || ""
     : user.playerId || "";
   const receiverId =
-    params.receiverId || players.find((p) => p.id !== proposerId)?.id || "";
+    players.find((p) => p.id === params.receiverId && p.id !== proposerId)?.id || "";
   const tradeView: TradePageView =
     params.view === "wishlist" ||
     params.view === "active" ||
@@ -1079,8 +1073,7 @@ export default async function TradesPage({
                 Trade Desk
               </h2>
               <p className="text-xs text-zinc-500">
-                Choose one partner, then add cards from either wishlist lane or
-                inventory search.
+                Choose who you want to trade with.
               </p>
             </div>
             <form method="get" className="flex flex-wrap items-end gap-2">
@@ -1105,9 +1098,11 @@ export default async function TradesPage({
                 Trade partner
                 <select
                   name="receiverId"
+                  required
                   defaultValue={receiverId}
                   className={cn(filterSelectClass, "mt-1 w-full")}
                 >
+                  <option value="">Choose a partner</option>
                   {players
                     .filter((player) => player.id !== proposerId)
                     .map((player) => (
@@ -1117,18 +1112,11 @@ export default async function TradesPage({
                     ))}
                 </select>
               </label>
-              <button className={filterButtonClass}>Load desk</button>
+              <button className={filterButtonClass}>Open draft</button>
             </form>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg border border-sky-900/60 bg-sky-950/20 px-3 py-2 text-center text-xs text-sky-100">
-            <span>Pairing board:</span>
-            <span className="text-zinc-400">
-              drag a wishlist card into its proposal slot, or drop it onto a
-              card in the opposite lane to add both.
-            </span>
-          </div>
-
+          {receiverId && (
           <div className="grid items-start gap-3 xl:grid-cols-[minmax(15rem,0.85fr)_minmax(23rem,1.3fr)_minmax(15rem,0.85fr)]">
             <TradeDeskLane
               title="Cards I want"
@@ -1195,7 +1183,7 @@ export default async function TradesPage({
               actionLabel="Offer"
               pairingSide="offered"
             />
-          </div>
+          </div>)}
         </section>
       ) : null}
 

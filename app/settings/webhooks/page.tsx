@@ -790,8 +790,8 @@ export default async function WebhookSettingsPage({
         )}
       </section>
 
-      <section className={`${panelClass} p-4 text-sm`}>
-        <h2 className="font-semibold">Destination security</h2>
+      <details className={`${panelClass} p-4 text-sm`}>
+        <summary className="cursor-pointer font-semibold">Destination security</summary>
         <p className="app-muted mt-1">
           Generic JSON receivers compute HMAC-SHA256 over{" "}
           <code className="text-stone-200">
@@ -809,7 +809,7 @@ export default async function WebhookSettingsPage({
           encrypted Discord webhook URL contains Discord&apos;s token, and
           messages disable all allowed mentions.
         </p>
-      </section>
+      </details>
     </main>
   );
 }

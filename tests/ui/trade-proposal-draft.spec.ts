@@ -53,7 +53,7 @@ test("proposal validation retains multiline notes until a successful retry", asy
       const page = await contexts[index].newPage(); page.setDefaultTimeout(10000);
       await login(page, f.people[0].username, password);
       await page.goto(`/trades?receiverId=${f.people[1].playerId}&offeredInventoryItemId=${f.items[index].id}`);
-      const submit = page.getByRole("button", { name: "Submit Proposal", exact: true });
+      const submit = page.getByRole("button", { name: "Review proposal", exact: true });
       await expect(submit).toBeEnabled();
       await page.getByText("Add message or notes", { exact: true }).click();
       const notes = `Please keep the condition note: "surface scratches".\nSecond line for ${width}px.`;
@@ -65,12 +65,14 @@ test("proposal validation retains multiline notes until a successful retry", asy
       await peer.getByText("Add message or notes", { exact: true }).click();
       const reservationNote = `${tag}-availability-${width}`;
       await peer.getByLabel("Message / notes").fill(reservationNote);
-      await peer.getByRole("button", { name: "Submit Proposal", exact: true }).click();
+      await peer.getByRole("button", { name: "Review proposal", exact: true }).click();
+      await peer.getByRole("button", { name: "Send proposal", exact: true }).click();
       await expect(peer.getByText("Trade proposal sent.", { exact: true })).toBeVisible();
       const reservation = database<string>(`return (await p.trade.findFirstOrThrow({where:{createdByUserId:${q(f.people[0].id)},message:${q(reservationNote)}}})).id;`);
       await peer.close();
       const before = counts(), stock = database(`return p.inventoryItem.findUniqueOrThrow({where:{id:${q(f.items[index].id)}}});`);
       await submit.click();
+      await page.getByRole("button", { name: "Send proposal" }).click();
       await expect(page.getByRole("alert").filter({ hasText: /already reserved or unavailable/ })).toBeVisible();
       await expect(submit).toBeEnabled();
       const retained = await field.inputValue();
@@ -85,6 +87,7 @@ test("proposal validation retains multiline notes until a successful retry", asy
       if (retained !== notes) await field.fill(notes);
       database(`await p.trade.update({where:{id:${q(reservation)}},data:{status:'CANCELLED',cancelledAt:new Date()}});return true;`);
       await submit.click();
+      await page.getByRole("button", { name: "Send proposal" }).click();
       await expect(page.getByText("Trade proposal sent.", { exact: true })).toBeVisible();
       await expect(field).toHaveValue("");
       const stored = database<string>(`return (await p.trade.findFirstOrThrow({where:{createdByUserId:${q(f.people[0].id)},status:'PROPOSED',lines:{some:{inventoryItemId:${q(f.items[index].id)}}}}})).message;`);

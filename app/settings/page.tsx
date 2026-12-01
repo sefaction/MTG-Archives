@@ -221,11 +221,7 @@ export default async function SettingsPage({
           <p className="app-muted text-xs font-medium uppercase tracking-wider">
             Account
           </p>
-          <h1 className="text-2xl font-bold">Settings</h1>
-          <a href="/settings/connections" className="underline text-sm">Connections · ChatGPT scan review</a>
-          <p className="app-muted text-sm">
-            Personalize the workspace, notifications, and public collection.
-          </p>
+          <h1 className="collection-heading">Settings</h1>
         </div>
         <nav
           aria-label="Account and settings"
@@ -237,6 +233,8 @@ export default async function SettingsPage({
           <a href="/settings" className={filterPrimaryButtonClass}>
             Settings home
           </a>
+          <a href="/settings/connections" className={filterButtonClass}>Connected accounts</a>
+          <a href="/settings/pricing-alerts" className={filterButtonClass}>Price alerts</a>
           <a href="/change-password" className={filterButtonClass}>
             Password
           </a>
@@ -257,7 +255,7 @@ export default async function SettingsPage({
             ["pricing", "Pricing"],
             ["notifications", "Notifications"],
             ["collection", "Collection"],
-            ["public-inventory-sharing", "Inventory sharing"],
+            ...(user.playerId ? [["bulk-cleanup", "Bulk cleanup"], ["public-inventory-sharing", "Inventory sharing"]] : []),
             ["public-wishlist-sharing", "Wishlist sharing"],
           ].map(([id, label]) => (
             <a key={id} href={`#${id}`} className={filterButtonClass}>
@@ -273,8 +271,6 @@ export default async function SettingsPage({
         ) : null}
       </section>
 
-      {user.playerId && <BulkCleanupSettings enabled={user.bulkCleanupEnabled} maxCopies={user.bulkCleanupMaxCopies}
-        includeDecks={user.bulkCleanupIncludeDecks} revision={user.bulkCleanupRevision} />}
       <form action={updateVisibilitySettings} className="space-y-4">
         <div className="grid items-start gap-4 xl:grid-cols-2">
           <section
@@ -562,7 +558,7 @@ export default async function SettingsPage({
 
         <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--app-border-strong)] bg-[color-mix(in_srgb,var(--app-surface)_94%,transparent)] px-4 py-3 shadow-xl shadow-[var(--app-shadow)] backdrop-blur">
           <p className="app-muted text-sm">
-            Changes apply only after you save.
+            Saves appearance, identity, pricing, notifications and collection visibility.
           </p>
           <SubmitButton
             pendingLabel="Saving settings..."
@@ -572,6 +568,8 @@ export default async function SettingsPage({
           </SubmitButton>
         </div>
       </form>
+      {user.playerId && <BulkCleanupSettings enabled={user.bulkCleanupEnabled} maxCopies={user.bulkCleanupMaxCopies}
+        includeDecks={user.bulkCleanupIncludeDecks} revision={user.bulkCleanupRevision} />}
       {user.playerId ? <section id="public-inventory-sharing" aria-labelledby="public-inventory-sharing-heading" className="space-y-3 rounded border border-[var(--app-border)] p-4">
         <h2 id="public-inventory-sharing-heading" className="text-xl font-semibold">Public Inventory sharing</h2>
         <p className="text-sm app-muted">Your personalized link stays on your collection. Share it directly or use it as the destination for your store’s QR code.</p>

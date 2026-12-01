@@ -173,13 +173,13 @@ export default async function EmailSettingsPage({
           </SubmitButton>
         </form>
       </section>
-      <section
+      <details
         className="app-panel space-y-3 p-4"
-        aria-label="Email delivery history"
+        id="delivery-history" open={params.history === "1"}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Recent email deliveries</h2>
-          <a href="/settings/email" className={filterButtonClass}>
+        <summary className="cursor-pointer font-semibold">Recent email deliveries</summary>
+        <div>
+          <a href="/settings/email?history=1#delivery-history" className={filterButtonClass}>
             Refresh delivery history
           </a>
         </div>
@@ -220,7 +220,7 @@ export default async function EmailSettingsPage({
             ))}
           </article>
         ))}
-      </section>
+      </details>
     </main>
   );
 }

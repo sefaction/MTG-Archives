@@ -108,8 +108,8 @@ test("deck library controls keep creation and empty results actionable", () => {
     deckWorkspace,
     /<h2 className="text-lg font-semibold text-zinc-100">/,
   );
-  assert.match(deckWorkspace, /const \[createDeckOpen, setCreateDeckOpen\]/);
-  assert.match(deckWorkspace, /onClick=\{\(\) => setCreateDeckOpen\(true\)\}/);
   assert.match(deckWorkspace, /aria-pressed=\{viewMode === "table"\}/);
-  assert.match(deckWorkspace, /Clear the filters or create a new deck/);
+  assert.equal((deckWorkspace.match(/>\s*New deck\s*<\/summary>/g) ?? []).length, 1);
+  assert.match(deckWorkspace, /Your deck library is empty/);
+  assert.match(deckWorkspace, /No shared decks yet/);
 });

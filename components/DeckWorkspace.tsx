@@ -364,7 +364,6 @@ export function DeckWorkspace({
   const [editingDeck, setEditingDeck] = useState<DeckWorkspaceDeck | null>(
     null,
   );
-  const [createDeckOpen, setCreateDeckOpen] = useState(false);
   const [savingDeck, setSavingDeck] = useState(false);
   const [editError, setEditError] = useState("");
   const editForm = useRef<HTMLFormElement>(null);
@@ -679,15 +678,6 @@ export function DeckWorkspace({
                   Clear all
                 </button>
               )}
-              {!readOnly ? (
-                <button
-                  type="button"
-                  onClick={() => setCreateDeckOpen(true)}
-                  className={filterPrimaryButtonClass}
-                >
-                  Create deck
-                </button>
-              ) : null}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -761,12 +751,10 @@ export function DeckWorkspace({
 
       {!readOnly ? (
         <details
-          open={createDeckOpen}
-          onToggle={(event) => setCreateDeckOpen(event.currentTarget.open)}
           className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
         >
           <summary className="cursor-pointer font-semibold text-sky-100">
-            + New deck
+            New deck
           </summary>
           <form action={createDeck} className="mt-4 grid gap-3 md:grid-cols-6">
             <label className={cn(filterFieldClass, "md:col-span-2")}>
@@ -1214,13 +1202,10 @@ export function DeckWorkspace({
                       >
                         <div className="mx-auto max-w-md space-y-3">
                           <p className="font-medium text-zinc-300">
-                            No decks match these filters.
+                            {decks.length ? "No decks match these filters." : readOnly ? "No shared decks yet." : "Your deck library is empty."}
                           </p>
-                          <p>
-                            Clear the filters or create a new deck to start
-                            building your library.
-                          </p>
-                          <div className="flex flex-wrap justify-center gap-2">
+
+                          {decks.length > 0 && <div className="flex flex-wrap justify-center gap-2">
                             <button
                               type="button"
                               onClick={() => {
@@ -1235,16 +1220,7 @@ export function DeckWorkspace({
                             >
                               Clear filters
                             </button>
-                            {!readOnly ? (
-                              <button
-                                type="button"
-                                onClick={() => setCreateDeckOpen(true)}
-                                className={filterPrimaryButtonClass}
-                              >
-                                + New deck
-                              </button>
-                            ) : null}
-                          </div>
+                          </div>}
                         </div>
                       </td>
                     </tr>

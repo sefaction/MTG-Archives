@@ -37,7 +37,7 @@ async function openOrCreatePrivateDeck(page: import("@playwright/test").Page) {
     await page.waitForURL(/\/decks\/[^/]+$/);
     return new URL(page.url()).pathname;
   }
-  await page.getByText("+ New deck").click();
+  await page.getByText("New deck").click();
   await page.getByLabel("Deck name").fill(deckName);
   await page.getByLabel("Visibility").selectOption("PRIVATE");
   await page.getByRole("button", { name: "Create deck" }).click();

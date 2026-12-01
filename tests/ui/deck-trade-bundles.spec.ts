@@ -59,7 +59,8 @@ async function addDeck(page: Page, deck: Deck, side: "offer" | "request") {
 async function submit(page: Page, message: string) {
   await page.getByText("Add message or notes", { exact: true }).click();
   await page.getByLabel("Message / notes").fill(message);
-  await page.getByRole("button", { name: "Submit Proposal", exact: true }).click();
+  await page.getByRole("button", { name: "Review proposal", exact: true }).click();
+      await page.getByRole("button", { name: "Send proposal", exact: true }).click();
   await expect(page.getByText("Trade proposal sent.", { exact: true })).toBeVisible();
   return database<string>(`return (await p.trade.findFirstOrThrow({where:{message:${q(message)}}})).id;`);
 }
@@ -113,7 +114,7 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     expect(JSON.stringify(complete)).not.toMatch(/PRIVATE-LIST-NOTE|PRIVATE-STOCK-NOTE|ownerUserId|originalOpenerId|folderId|tagIds|locationId/);
     await alice.goto(`/decks/${f.decks[0].id}`); await alice.getByRole("link", { name: "Offer whole deck", exact: true }).click();
     await alice.getByRole("combobox", { name: "Trade partner", exact: true }).selectOption(f.people[1].playerId);
-    await alice.getByRole("button", { name: "Load desk", exact: true }).click();
+    await alice.getByRole("button", { name: "Open draft", exact: true }).click();
     const offeredPicker = alice.getByRole("region", { name: "Whole decks to offer" });
     await expect(offeredPicker.getByRole("heading", { name: `Review ${f.decks[0].name}`, exact: true })).toBeVisible();
     await offeredPicker.getByRole("checkbox").check(); await offeredPicker.getByRole("button", { name: "Add whole deck", exact: true }).click();
@@ -208,7 +209,7 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     await expect((await openTrade(alice,counter,true)).getByRole('region',{name:`Whole deck: ${f.decks[0].name}`})).toBeVisible();
     for(const requestOnly of [false,true]){
       const deck=f.decks[requestOnly?4:1];await alice.goto(`/trades?receiverId=${f.people[1].playerId}`);
-      await expect(alice.getByRole('button',{name:'Submit Proposal',exact:true})).toBeDisabled();
+      await expect(alice.getByRole('button',{name:'Review proposal',exact:true})).toBeDisabled();
       await addDeck(alice,deck,requestOnly?'request':'offer');const gift=await submit(alice,tag+' gift '+requestOnly);
       await (await openTrade(bob,gift)).getByRole('button',{name:'Accept',exact:true}).click();await expect.poll(()=>state(gift).status).toBe('ACCEPTED_PENDING_EXCHANGE');
       await confirm(alice,0,requestOnly?[deck]:[],true,gift,false);await confirm(bob,1,requestOnly?[]:[deck],false,gift,false);

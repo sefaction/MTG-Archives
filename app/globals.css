@@ -1114,3 +1114,6 @@ a:hover {
 .add-method span { color: var(--app-link); }
 
 .account-error { border-inline-start: 3px solid currentColor; padding: .75rem 1rem; background: var(--app-surface); color: light-dark(#7b2337, #fecaca); }
+
+.trade-review-dialog { margin: auto; width: min(32rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: 1.25rem; border: 1px solid var(--app-border-strong); border-radius: .75rem; background: var(--app-surface); color: var(--app-text); }
+.trade-review-dialog::backdrop { background: rgb(0 0 0 / .65); }

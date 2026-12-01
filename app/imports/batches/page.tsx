@@ -23,7 +23,7 @@ export default async function BatchDashboardPage({searchParams}: {searchParams: 
       <a className={button} href="/imports/scan?input=scanner#new-scan-batch">New scanner batch</a></div>
     <ImportTaskNav selected="batches" />
     <AcquisitionBatchRefresh />
-    <AcquisitionRerunControl scope="MINE" />
+    <details className={`${panel} p-3`}><summary className="cursor-pointer font-medium">Recognition tools for my batches</summary><AcquisitionRerunControl scope="MINE" /></details>
     <section aria-label="Card totals" className="grid grid-cols-2 lg:grid-cols-6 gap-3">
       {([ ["Saved cards", data.totals.captured], ["Evaluated", data.totals.evaluated], ["Assigned to storage", data.totals.assigned], ["Confirmed matches", data.totals.confirmed], ["Added to Inventory", data.totals.added], ["Ignored", data.totals.ignored] ] as const).map(([label, count]) =>
         <div key={label} className={`${panel} p-3`}><p className="text-xs text-[var(--app-muted)]">{label}</p><p className="text-2xl font-semibold tabular-nums">{format(count)}</p></div>)}
@@ -47,7 +47,7 @@ export default async function BatchDashboardPage({searchParams}: {searchParams: 
         <AcquisitionBatchStateBar total={batch.captured} states={batch.states} />
         {!batch.cancelled && !batch.trashed && batch.pending && <p className="text-sm">{format(batch.captured - batch.ignored - batch.confirmed)} {batch.captured - batch.ignored - batch.confirmed === 1 ? "match needs" : "matches need"} confirmation · {format(batch.confirmed - batch.added)} confirmed {batch.confirmed - batch.added === 1 ? "card awaits" : "cards await"} Inventory addition{batch.failed ? ` · ${format(batch.failed)} ${batch.failed === 1 ? "card needs" : "cards need"} processing attention` : ""}</p>}
         {batch.trashExpiresAt && batch.trashed && <p className="text-sm">Restore before {new Date(batch.trashExpiresAt).toLocaleString("en-US", {timeZone: "America/Chicago"})}.</p>}
-        <div className="flex flex-wrap items-start gap-3">{!batch.trashed && <a href={`/imports/scan?batch=${encodeURIComponent(batch.id)}`} className={button}>{batch.cancelled ? "View saved cards" : "Open batch"}</a>}
+        <div className="flex flex-wrap items-start gap-3">{!batch.trashed && <a href={`/imports/scan?batch=${encodeURIComponent(batch.id)}`} className={button}>{batch.cancelled ? "View saved cards" : batch.pending ? "Resume review" : "View batch"}</a>}
           <AcquisitionBatchActions id={batch.id} batchNumber={batch.batchNumber} cancelled={batch.cancelled} trashed={batch.trashed} draining={batch.draining} /></div>
       </article>)}
       <nav aria-label="Batch pages" className="flex flex-wrap items-center gap-3">{data.page > 1 && <a className={button} href={href(query.view, data.page - 1)}>Previous</a>}

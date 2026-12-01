@@ -433,7 +433,7 @@ export function CardHunt({
             ) : (
               <>
                 <section aria-label="Decks to hunt" className="space-y-2">
-                  <h2 className="font-semibold">Saved decks</h2>
+                  <h2 className="font-semibold">Choose a deck</h2>
                   <p className="text-sm text-[var(--app-muted)]">
                     Choose one or more decks. Each deck gets its own copies.
                   </p>
@@ -483,7 +483,7 @@ export function CardHunt({
                 </section>
                 <section aria-label="Pasted lists" className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-semibold">Pasted lists</h2>
+                    <h2 className="font-semibold">Paste a list</h2>
                     <button
                       type="button"
                       className={filterButtonClass}
@@ -640,7 +640,7 @@ export function CardHunt({
                 ? "Finding your cards…"
                 : card
                   ? "Find copies"
-                  : "Build hunt"}
+                  : "Find cards"}
             </button>
           </fieldset>
           <p className="mt-3 text-xs text-[var(--app-muted)]">

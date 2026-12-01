@@ -151,11 +151,12 @@ export default async function AdminPricesPage({
           <div>
             <h1 className="text-3xl font-bold">Pricing worker</h1>
             <p className="mt-1 text-sm text-zinc-400">
-              Monitor worker health and recent refresh jobs. Calculate
-              historical coverage separately when needed.
+              {!status.available ? "Pricing database unavailable" : status.heartbeats[0]
+                ? `Worker reported ${status.heartbeats[0].status.toLowerCase()} at ${dateLabel(status.heartbeats[0].last_seen_at)}`
+                : "Waiting for the first worker update"}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <details className="space-y-2"><summary className="cursor-pointer font-medium">Pricing maintenance</summary>
             <form action={enqueueMappingJob}>
               <SubmitButton
                 pendingLabel="Queueing..."
@@ -174,7 +175,7 @@ export default async function AdminPricesPage({
                 Queue refresh job
               </SubmitButton>
             </form>
-          </div>
+</details>
         </div>
 
         {!status.available ? (
