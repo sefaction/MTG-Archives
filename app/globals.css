@@ -1062,7 +1062,7 @@ a:hover {
 .appearance-swatch i:nth-child(2) { background: var(--app-link); }
 .appearance-swatch i:last-child { background: var(--app-muted); }
 .inventory-pilot .inventory-page-heading { align-items: center; margin-block: 24px; }
-.inventory-pilot h1, .collection-page-title { font: normal clamp(2rem, 4vw, 3rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
+.inventory-pilot h1 { font: normal clamp(2rem, 4vw, 3rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
 .inventory-add-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border-radius: 6px; background: var(--app-accent); color: var(--app-accent-contrast); font-weight: 650; }
 [data-theme="izzet"] .inventory-add-action { color: #07111f; }
 .inventory-pilot .inventory-card-title { display: inline-flex; gap: 9px; align-items: center; text-align: left; color: var(--app-link); font-weight: 600; }

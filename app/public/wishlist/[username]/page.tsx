@@ -27,10 +27,10 @@ export default async function PublicWishlistPage({ params, searchParams }: {
   const query = new URLSearchParams(browseParams); query.delete("page");
   const clear = new URLSearchParams(query); clear.delete("cardName"); clear.delete("category");
   const clearHref = `${actionPath}?${clear}`;
-  return <main className="min-w-0 space-y-4 p-4 sm:p-8">
+  return <main className="inventory-pilot min-w-0 space-y-4 p-4 sm:p-8">
     <PublicNav />
-    <header className="space-y-2">
-      <h1 className="collection-page-title break-words">{wishlist.username}&apos;s public Wishlist</h1>
+    <header className="inventory-page-heading">
+      <h1 className="break-words">{wishlist.username}&apos;s public Wishlist</h1>
     </header>
     {wishlist.categories.length === 0 ? <p>No Wishlist categories are shared.</p> : <InventoryWorkspace cardName={wishlist.params.cardName}>
       <InventoryQuickCardNameSearch actionPath={actionPath} suggestionsEndpoint={`${apiBase}/filter-suggestions`} params={browseParams} />
@@ -42,7 +42,7 @@ export default async function PublicWishlistPage({ params, searchParams }: {
         {!wishlist.rows.length ? <div className="rounded border border-zinc-800 p-4 text-zinc-400">
           <p>No wishes in this category.</p><Link href={clearHref} className="mt-2 inline-block underline">Clear filters</Link>
         </div> : null}
-        <InventoryBrowser rows={wishlist.rows} players={[]} locations={[]} cardLabels={{}} isAdmin={false}
+        <InventoryBrowser collectionPilot rows={wishlist.rows} players={[]} locations={[]} cardLabels={{}} isAdmin={false}
           uiMode="public-readonly" collectionKind="wishlist" displayMode="exact" showPricing={wishlist.showPricing}
           totalMatchingCount={wishlist.totalMatchingCount} totalMatchingCards={wishlist.totalMatchingCards}
           currentPage={wishlist.page} totalPages={wishlist.totalPages} hasNextPage={wishlist.hasNextPage} hasPreviousPage={wishlist.page > 1}

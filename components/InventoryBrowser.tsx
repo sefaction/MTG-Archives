@@ -358,6 +358,8 @@ const collectionDefaults: VisibilityState = {
 
 const phoneCollectionDefaults = { ...collectionDefaults, locationSummary: false, preferredPriceLabel: false };
 const phonePublicDefaults = { ...phoneCollectionDefaults, currentOwner: false, printingCount: false, locationCount: false };
+const wishlistDefaults = { ...collectionDefaults, wishCategory: true, printingPreference: false };
+const phoneWishlistDefaults = { ...wishlistDefaults, preferredPriceLabel: false };
 
 const INVENTORY_SCROLL_STORAGE_KEY = "mtg-inventory-scroll-y";
 const detailBlockClass = "rounded border border-zinc-800 bg-zinc-950/70";
@@ -1836,31 +1838,28 @@ export function InventoryBrowser({
   // after hydration so a saved binder/column layout cannot rebuild the page.
   const [viewMode, setViewMode] = useState<"table" | "binder">("table");
   const [cardSize, setCardSize] = useState<CollectionCardSize>("medium");
-  const initialColumns = collectionPilot ? collectionDefaults : defaults;
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() =>
-    wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : initialColumns,
-  );
+  const initialColumns = wishlistMode ? wishlistDefaults : collectionPilot ? collectionDefaults : defaults;
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(initialColumns);
   useEffect(() => {
-    const initial = wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : initialColumns;
     try {
       setViewMode(localStorage.getItem("inventoryViewMode") === "binder" ? "binder" : "table");
       setCardSize(normalizeCollectionCardSize(localStorage.getItem("inventoryCardSize")));
       const narrow = window.matchMedia("(max-width: 899px)");
-      const phoneDefaults = uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults;
+      const phoneDefaults = wishlistMode ? phoneWishlistDefaults : uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults;
       const restoreColumns = () => {
         try {
           const saved = localStorage.getItem("inventoryColumns");
-          setColumnVisibility(saved ? { ...(wishlistMode ? initial : defaults), ...JSON.parse(saved) }
-            : collectionPilot && narrow.matches ? phoneDefaults : initial);
+          setColumnVisibility(saved ? { ...defaults, ...JSON.parse(saved) }
+            : collectionPilot && narrow.matches ? phoneDefaults : initialColumns);
         } catch {
-          setColumnVisibility(initial);
+          setColumnVisibility(initialColumns);
         }
       };
       restoreColumns();
       narrow.addEventListener("change", restoreColumns);
       return () => narrow.removeEventListener("change", restoreColumns);
     } catch {
-      setColumnVisibility(initial);
+      setColumnVisibility(initialColumns);
     }
   }, [wishlistMode, initialColumns, collectionPilot, uiMode]);
   const [message, setMessage] = useState<string>("");
@@ -2455,8 +2454,14 @@ export function InventoryBrowser({
               <>
                 {row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={30} height={42} loading="lazy" className="inventory-printing-thumb" />}
                 <span>{row.original.cardName}
-                  <small>{row.original.displayMode === "grouped" ? `${row.original.printingCount} printings` : [row.original.setCode, row.original.collectorNumber && `#${row.original.collectorNumber}`, row.original.foilStatus !== "NONFOIL" && row.original.foilStatus].filter(Boolean).join(" · ")}</small>
-                  <small className="inventory-card-location">{row.original.locationSummary}</small>
+                  {row.original.wishlist ? (
+                    <small>{row.original.wishlist.printing} · {row.original.wishlist.finish}</small>
+                  ) : (
+                    <>
+                      <small>{row.original.displayMode === "grouped" ? `${row.original.printingCount} printings` : [row.original.setCode, row.original.collectorNumber && `#${row.original.collectorNumber}`, row.original.foilStatus !== "NONFOIL" && row.original.foilStatus].filter(Boolean).join(" · ")}</small>
+                      <small className="inventory-card-location">{row.original.locationSummary}</small>
+                    </>
+                  )}
                 </span>
               </>
             ) : row.original.cardName}
