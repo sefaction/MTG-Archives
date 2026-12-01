@@ -2,6 +2,8 @@
 
 A new collector should be able to add one card, find its box and section, and offer it to another player without knowing what a batch, a desk or a resolver is. Start with those three journeys. Keep the seven main destinations and the familiar Inventory table and binder. The biggest opportunities are inside destinations, where several competing actions often appear before the first decision.
 
+**[Visual redesign guide and six before-and-after comparisons](visual/README.md)** ? [Ten-screen design study](visual/index.html)
+
 [Page walkthrough and route-by-route changes](PAGES.md) · [Control index](CONTROLS.md) · [Browser controls and interaction results](BROWSER.md)
 
 ## What people encounter today
