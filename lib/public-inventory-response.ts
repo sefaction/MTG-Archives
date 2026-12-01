@@ -1,3 +1,9 @@
+import {
+  publicLocationSummary as locationSummary,
+  aggregatePublicLocationBreakdown,
+  publicLocationPartKey,
+  type PublicLocationPart,
+} from "@/lib/public-inventory-locations";
 import { selectInventoryCardPrice } from "@/lib/inventory-price";
 import { scopedPublicInventoryParams, publicInventoryRowsWithoutPricing, type PublicInventoryMember } from "@/lib/public-inventory-scope";
 import { NextResponse } from "next/server";
@@ -23,13 +29,6 @@ type PublicOwner = {
   color: string;
 };
 
-type PublicLocationPart = {
-  locationId: string | null;
-  name: string;
-  quantity: number;
-  inventoryItemIds?: string[];
-};
-
 function publicOwnerFor(item: any): PublicOwner {
   const user = item.currentOwner?.users?.[0];
   return {
@@ -41,32 +40,6 @@ function publicOwnerFor(item: any): PublicOwner {
 
 function publicLocationName(item: any) {
   return item.location?.name || "Public collection";
-}
-
-function locationSummary(parts: PublicLocationPart[]) {
-  if (!parts.length) return "Public collection";
-  if (parts.length <= 2)
-    return parts.map((part) => `${part.name}: ${part.quantity}`).join(" · ");
-  const total = parts.reduce((sum, part) => sum + part.quantity, 0);
-  const ownerCount = new Set(parts.map((part) => part.name.split(" — ")[0]))
-    .size;
-  return `${total} public cards across ${ownerCount} collections`;
-}
-
-function aggregatePublicLocationBreakdown(parts: PublicLocationPart[]) {
-  const byLocation = new Map<string, PublicLocationPart>();
-  for (const part of parts) {
-    const key = part.locationId ?? part.name;
-    const existing = byLocation.get(key);
-    if (existing) {
-      existing.quantity += part.quantity;
-      existing.inventoryItemIds = [
-        ...(existing.inventoryItemIds ?? []),
-        ...(part.inventoryItemIds ?? []),
-      ];
-    } else byLocation.set(key, { ...part });
-  }
-  return Array.from(byLocation.values());
 }
 
 function publicExactPrintingKey(item: any) {
@@ -84,6 +57,7 @@ function getGlobalPublicExactPrintings(items: any[]) {
     const key = publicExactPrintingKey(item);
     const locationPart = {
       locationId: item.locationId ?? null,
+      section: item.locationSection ?? null,
       name: `${ownerName} — ${locationName}`,
       quantity: item.quantity,
       inventoryItemIds: [item.id],
@@ -125,7 +99,8 @@ function getGlobalPublicExactPrintings(items: any[]) {
     existing.sourceItemIds.push(item.id);
     existing.ownerBreakdown.push(ownerPart);
     const previousLocation = existing.locationBreakdown.find(
-      (part: PublicLocationPart) => part.name === locationPart.name,
+      (part: PublicLocationPart) =>
+        publicLocationPartKey(part) === publicLocationPartKey(locationPart),
     );
     if (previousLocation) {
       previousLocation.quantity += locationPart.quantity;
@@ -251,6 +226,7 @@ function toInventoryBrowserRows({
               ).map((location: any) => ({
                 locationId: location.locationId ?? null,
                 name: location.name,
+                section: location.section ?? null,
                 quantity: location.quantity,
                 inventoryItemIds: location.inventoryItemIds ?? [],
               })),
