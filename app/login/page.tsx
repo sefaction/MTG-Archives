@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { filterInputClass } from "@/components/filterStyles";
 import { login } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -20,34 +21,23 @@ export default async function LoginPage({
       String(formData.get("password") || ""),
     );
     if (result.ok)
-      redirect(result.forcePasswordChange ? "/change-password" : returnTo);
+      redirect(result.forcePasswordChange ? `/change-password?next=${encodeURIComponent(returnTo)}` : returnTo);
     redirect(`/login?error=1&next=${encodeURIComponent(returnTo)}`);
   }
 
   return (
     <main className="mx-auto max-w-lg p-8">
       <Nav />
-      <div className="mb-4 space-y-3">
-        <h1 className="text-3xl font-bold">Log in to MTG Inventory</h1>
-        <p className="text-sm text-zinc-400">
-          Use your local account to manage inventory, imports, and trades.
-        </p>
-        <Link
-          className="inline-block rounded border border-sky-700 px-3 py-2 text-sm"
-          href="/public/inventory"
-          prefetch={false}
-        >
-          Browse public inventory
-        </Link>
-      </div>
+      <div className="account-form space-y-4">
+      <h1 className="collection-heading">Log in</h1>
       {params.error ? (
-        <p className="mb-3 rounded border border-red-800 bg-red-950/40 p-3 text-red-100">
-          Invalid username/email or password, or the account is inactive.
+        <p id="login-error" role="alert" className="account-error">
+          Unable to log in. Check your username or email and password.
         </p>
       ) : null}
       <form
         action={doLogin}
-        className="space-y-4 rounded border border-zinc-800 p-6"
+        className="app-panel space-y-4 p-5"
       >
         <input
           type="hidden"
@@ -58,26 +48,32 @@ export default async function LoginPage({
           Username or email
           <input
             name="identifier"
+            autoComplete="username"
+            autoFocus={Boolean(params.error)}
+            aria-describedby={params.error ? "login-error" : undefined}
             required
-            className="mt-1 w-full rounded bg-zinc-900 p-2"
+            className={`${filterInputClass} mt-1 w-full`}
           />
         </label>
         <label className="block text-sm">
           Password
           <input
             name="password"
+            autoComplete="current-password"
             type="password"
             required
-            className="mt-1 w-full rounded bg-zinc-900 p-2"
+            className={`${filterInputClass} mt-1 w-full`}
           />
         </label>
         <SubmitButton
           pendingLabel="Signing in…"
-          className="w-full rounded bg-sky-600 p-2 font-semibold"
+          className="inventory-add-action w-full"
         >
           Log in
         </SubmitButton>
       </form>
+      <Link href="/public/inventory" className="inline-block underline">Browse public cards</Link>
+      </div>
     </main>
   );
 }

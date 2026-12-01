@@ -1112,3 +1112,5 @@ a:hover {
 }
 .add-method:hover, .add-method:focus-visible { background: var(--app-surface-3); border-color: var(--app-link); }
 .add-method span { color: var(--app-link); }
+
+.account-error { border-inline-start: 3px solid currentColor; padding: .75rem 1rem; background: var(--app-surface); color: light-dark(#7b2337, #fecaca); }

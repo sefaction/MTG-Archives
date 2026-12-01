@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { filterButtonClass } from "@/components/filterStyles";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Nav } from "@/components/Nav";
@@ -42,6 +43,7 @@ export default async function DashboardPage({
     adminCards,
     adminOpenTrades,
     additions,
+    recentBatch,
   ] = await Promise.all([
     ownerId
       ? prisma.inventoryItem.count({
@@ -94,20 +96,29 @@ export default async function DashboardPage({
       ? prisma.trade.count({ where: { status: { in: openTradeStatuses } } })
       : Promise.resolve(0),
     getCollectionAdditions(prisma, ownerId, user?.preferredPriceProvider),
+    ownerId ? prisma.acquisitionSession.findFirst({
+      where: { ownerPlayerId: ownerId, deletedAt: null, trashedAt: null, cancelledAt: null, phase: { in: ["DRAFT", "CAPTURING", "PAUSED", "STOPPING"] } },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, batchNumber: true },
+    }) : null,
   ]);
 
   return (
     <main className="min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <div>
-        <h1 className="text-3xl font-bold">
+        <h1 className="collection-heading">
           {adminModeActive ? "Admin Dashboard" : "My Dashboard"}
         </h1>
-        <p className="text-zinc-400">
-          {adminModeActive
-            ? "Your collection summary, with a separate system overview below."
-            : "A quick view of your MTG inventory and open trade activity."}
-        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-3" aria-label="Collection tasks">
+          {user ? <>
+            {incomingTrades > 0 ? <Link className="inventory-add-action" href="/trades?view=active">Review incoming proposals ({incomingTrades})</Link> : null}
+            {recentBatch ? <Link className={incomingTrades ? filterButtonClass : "inventory-add-action"} href={`/imports/scan?batch=${encodeURIComponent(recentBatch.id)}`}>Resume batch {recentBatch.batchNumber}</Link> : null}
+            <Link className={incomingTrades || recentBatch ? filterButtonClass : "inventory-add-action"} href="/imports">Add cards</Link>
+            <Link className={filterButtonClass} href="/inventory">Find a card</Link>
+          </> : <Link className="inventory-add-action" href="/login">Log in</Link>}
+          <Link href="/public/inventory" className="underline">Public Inventory</Link>
+        </div>
       </div>
       {authMessage ? (
         <p className="rounded border border-amber-800 bg-amber-950/40 p-3 text-amber-100">
@@ -194,47 +205,6 @@ export default async function DashboardPage({
           </p>
         </section>
       ) : null}
-      <section
-        aria-label="Collection tasks"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
-      >
-        <Link className="rounded border border-zinc-800 p-4" href="/inventory">
-          <h2 className="font-semibold">Inventory</h2>
-          <p className="text-sm text-zinc-400">
-            Search, filter, edit, and export card inventory.
-          </p>
-        </Link>
-        <Link className="rounded border border-zinc-800 p-4" href="/imports">
-          <h2 className="font-semibold">Add cards</h2>
-          <p className="text-sm text-zinc-400">
-            Upload a CSV, review matches, and add cards.
-          </p>
-        </Link>
-        <Link className="rounded border border-zinc-800 p-4" href="/trades">
-          <h2 className="font-semibold">Trades</h2>
-          <p className="text-sm text-zinc-400">
-            Create and respond to user-to-user trade proposals.
-          </p>
-        </Link>
-        <Link
-          className="rounded border border-cyan-800 bg-cyan-950/20 p-4"
-          href="/league"
-        >
-          <h2 className="font-semibold text-cyan-100">Commander League</h2>
-          <p className="text-sm text-zinc-400">
-            Open standings, record games, and browse League decks.
-          </p>
-        </Link>
-        <Link
-          className="rounded border border-zinc-800 p-4"
-          href="/public/inventory"
-        >
-          <h2 className="font-semibold">Public Inventory</h2>
-          <p className="text-sm text-zinc-400">
-            Browse public cards and collections shared by users.
-          </p>
-        </Link>
-      </section>
       <section className="rounded border border-zinc-800 p-4">
         <h2 className="mb-3 text-xl font-semibold">
           Recently updated inventory
@@ -246,10 +216,10 @@ export default async function DashboardPage({
                 key={item.id}
                 className="flex justify-between gap-3 border-b border-zinc-900 pb-2"
               >
-                <span>
+                <Link className="underline" href={`/inventory?${new URLSearchParams({cardName: item.card.name, set: item.card.setCode, ...(item.locationId ? {locationId: item.locationId} : {}), ...(item.locationSection ? {locationSection: item.locationSection, locationSectionMatch: "exact"} : {})})}`}>
                   {item.card.name} ({item.card.setCode.toUpperCase()} #
                   {item.card.collectorNumber})
-                </span>
+                </Link>
                 <span className="text-zinc-400">qty {item.quantity}</span>
               </li>
             ))}
