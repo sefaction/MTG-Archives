@@ -1085,3 +1085,13 @@ a:hover {
 @media (max-width: 899px) {
   .inventory-pilot .inventory-card-location { display: block; }
 }
+.inventory-card-detail {
+  --drawer-error: light-dark(#751b2d, #fecaca);
+  --drawer-success: light-dark(#205139, #a7f3d0);
+}
+.inventory-card-detail .text-red-300 { color: var(--drawer-error); }
+.inventory-card-detail button.text-red-100 {
+  color: var(--drawer-error);
+  background-color: var(--app-surface);
+}
+.inventory-card-detail button.text-red-100:hover { background-color: var(--app-surface-3); }

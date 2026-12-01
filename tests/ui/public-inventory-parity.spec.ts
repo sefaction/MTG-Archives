@@ -81,6 +81,27 @@ test("Public inventory shares browse tasks without exposing private inventory", 
         return color;
       });
       await expect(anon.locator(".inventory-results tbody tr").first()).toHaveCSS("background-color", surface);
+      const cardButton = anon.getByRole("button", { name: `${tag} Public`, exact: true });
+      await cardButton.click();
+      const drawer = anon.getByRole("dialog", { name: `${tag} Public`, exact: true });
+      const palette = await drawer.evaluate((element) => {
+        const probe = document.createElement("span");
+        element.append(probe);
+        const resolve = (token: string) => {
+          probe.style.color = `var(--app-${token})`;
+          return getComputedStyle(probe).color;
+        };
+        const colors = { page: resolve("bg"), text: resolve("text"), muted: resolve("muted") };
+        probe.remove();
+        return colors;
+      });
+      await expect(drawer).toHaveCSS("background-color", palette.page);
+      await expect(drawer.getByRole("heading", { level: 2 })).toHaveCSS("color", palette.text);
+      const printing = drawer.locator("section").filter({ hasText: "Collector #" });
+      await expect(printing).toHaveCSS("background-color", surface);
+      await expect(printing.getByText("Collector #", { exact: true })).toHaveCSS("color", palette.muted);
+      await anon.keyboard.press("Escape");
+      await expect(cardButton).toBeFocused();
       expect(
         await anon.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth + 1,

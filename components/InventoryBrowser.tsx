@@ -362,9 +362,9 @@ const wishlistDefaults = { ...collectionDefaults, wishCategory: true, printingPr
 const phoneWishlistDefaults = { ...wishlistDefaults, preferredPriceLabel: false };
 
 const INVENTORY_SCROLL_STORAGE_KEY = "mtg-inventory-scroll-y";
-const detailBlockClass = "rounded border border-zinc-800 bg-zinc-950/70";
+const detailBlockClass = "rounded border border-[var(--app-border)] bg-[var(--app-surface)]";
 const detailHeaderClass =
-  "border-b border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold uppercase tracking-normal text-zinc-200";
+  "border-b border-[var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 text-xs font-semibold uppercase tracking-normal text-[var(--app-text)]";
 const detailBodyClass = "space-y-3 p-3";
 
 type CardPriceHistoryResponse = {
@@ -598,19 +598,19 @@ function FaceStats({
     powerToughness || [power, toughness].filter(Boolean).join("/");
   if (!displayPowerToughness && !loyalty && !defense) return null;
   return (
-    <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-2">
+    <div className="flex flex-wrap gap-2 border-t border-[var(--app-border)] pt-2">
       {displayPowerToughness ? (
-        <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-semibold">
+        <span className="rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] px-2 py-1 font-semibold">
           {displayPowerToughness}
         </span>
       ) : null}
       {loyalty ? (
-        <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1">
+        <span className="rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] px-2 py-1">
           Loyalty {loyalty}
         </span>
       ) : null}
       {defense ? (
-        <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1">
+        <span className="rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] px-2 py-1">
           Defense {defense}
         </span>
       ) : null}
@@ -627,11 +627,11 @@ function CardFaceMechanics({
 }) {
   const paragraphs = oracleParagraphs(face.oracleText);
   return (
-    <div className={cn(index > 0 && "border-t border-zinc-800 pt-3")}>
+    <div className={cn(index > 0 && "border-t border-[var(--app-border)] pt-3")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           {face.name ? <div className="font-semibold">{face.name}</div> : null}
-          <div className="mt-1 font-medium text-zinc-200">
+          <div className="mt-1 font-medium text-[var(--app-text)]">
             {face.typeLine || "-"}
           </div>
         </div>
@@ -642,7 +642,7 @@ function CardFaceMechanics({
         ) : null}
       </div>
       {paragraphs.length ? (
-        <div className="mt-3 space-y-2 leading-relaxed text-zinc-100">
+        <div className="mt-3 space-y-2 leading-relaxed text-[var(--app-text)]">
           {paragraphs.map((paragraph, paragraphIndex) => (
             <p key={`${paragraphIndex}-${paragraph.slice(0, 16)}`}>
               <OracleText text={paragraph} />
@@ -667,7 +667,7 @@ function CardImageFlipper({ row }: { row: InventoryRow }) {
   const currentLabel = showBack ? "Show front face" : "Show back face";
 
   return (
-    <div className="rounded border border-zinc-800 bg-zinc-900 p-2">
+    <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
       {front ? (
         <>
           <div className="[perspective:1000px]">
@@ -717,7 +717,7 @@ function CardImageFlipper({ row }: { row: InventoryRow }) {
           ) : null}
         </>
       ) : (
-        <div className="aspect-[63/88] flex items-center justify-center text-sm text-zinc-400">
+        <div className="aspect-[63/88] flex items-center justify-center text-sm app-muted">
           No image
         </div>
       )}
@@ -756,11 +756,11 @@ function MeldPartnerLink({ row }: { row: InventoryRow }) {
   if (!partner) return null;
 
   return (
-    <div className="rounded border border-zinc-800 bg-zinc-900 p-2 text-xs text-zinc-300">
-      <div className="font-semibold text-zinc-100">Meld partner</div>
+    <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2 text-xs text-[var(--app-text)]">
+      <div className="font-semibold text-[var(--app-text)]">Meld partner</div>
       <div className="mt-1">{partner.name}</div>
       {partner.typeLine ? (
-        <div className="mt-1 text-zinc-500">{partner.typeLine}</div>
+        <div className="mt-1 app-muted">{partner.typeLine}</div>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-2">
         <a
@@ -802,11 +802,11 @@ function InventoryDetailPanel({
     <section className={detailBlockClass}>
       <div className={detailHeaderClass}>Wishlist</div>
       <div className={detailBodyClass}>
-        <p><span className="text-zinc-400">Wanted:</span> {row.quantity}</p>
+        <p><span className="app-muted">Wanted:</span> {row.quantity}</p>
         <p>{row.wishlist.categoryLabel}</p>
         <p>{row.wishlist.printing}</p>
         <p>{row.wishlist.finish}</p>
-        {showPricing ? <p><span className="text-zinc-400">Catalog unit price:</span> {priceLabel}</p> : null}
+        {showPricing ? <p><span className="app-muted">Catalog unit price:</span> {priceLabel}</p> : null}
       </div>
     </section>
   );
@@ -816,54 +816,54 @@ function InventoryDetailPanel({
       <div className={detailBodyClass}>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <div className="text-xs uppercase text-zinc-500">Quantity</div>
+            <div className="text-xs uppercase app-muted">Quantity</div>
             {row.quantity}
           </div>
           {showPricing ? <div>
-            <div className="text-xs uppercase text-zinc-500">Price</div>
+            <div className="text-xs uppercase app-muted">Price</div>
             {priceLabel}
           </div> : null}
           {!row.rollupPrinting ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Condition</div>
+              <div className="text-xs uppercase app-muted">Condition</div>
               {row.condition || "-"}
             </div>
           ) : null}
           {capabilities.canViewVisibility ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Visibility</div>
+              <div className="text-xs uppercase app-muted">Visibility</div>
               {friendlyVisibility(row.effectiveVisibility)}
             </div>
           ) : null}
           {capabilities.canViewOwnerAdminFields ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Owner</div>
+              <div className="text-xs uppercase app-muted">Owner</div>
               {row.currentOwner}
             </div>
           ) : null}
           {capabilities.canViewPrivateSourceInfo && !row.rollupPrinting ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Source</div>
+              <div className="text-xs uppercase app-muted">Source</div>
               {friendlySource(row.sourceType)}
             </div>
           ) : null}
         </div>
         {visibleLocationBreakdown.length ? (
-          <div className="border-t border-zinc-800 pt-3">
-            <div className="mb-2 text-xs font-semibold uppercase text-zinc-500">
+          <div className="border-t border-[var(--app-border)] pt-3">
+            <div className="mb-2 text-xs font-semibold uppercase app-muted">
               Copies by location
             </div>
             <div className="space-y-1">
               {visibleLocationBreakdown.map((location, index) => (
                 <div
                   key={location.inventoryItemId ?? `${location.locationId ?? location.name}-${index}`}
-                  className="flex items-center justify-between rounded bg-zinc-900 px-2 py-1"
+                  className="flex items-center justify-between rounded bg-[var(--app-surface-2)] px-2 py-1"
                 >
                   <span className="min-w-0">
                     {location.name}
                     {location.section ? ` / ${location.section}` : ""}
                     {row.rollupPrinting ? (
-                      <span className="block text-xs text-zinc-400">
+                      <span className="block text-xs app-muted">
                         {[
                           location.foilStatus,
                           location.condition,
@@ -885,8 +885,8 @@ function InventoryDetailPanel({
           </div>
         ) : null}
         {capabilities.canViewPrivateSourceInfo && !row.rollupPrinting && row.notes ? (
-          <div className="border-t border-zinc-800 pt-3">
-            <div className="text-xs uppercase text-zinc-500">Notes</div>
+          <div className="border-t border-[var(--app-border)] pt-3">
+            <div className="text-xs uppercase app-muted">Notes</div>
             <div>{row.notes}</div>
           </div>
         ) : null}
@@ -1005,34 +1005,34 @@ function CardPriceHistoryPanel({
           <span>Price history</span>
           {showFinish ? ` · ${finish}` : null}
         </span>
-        <span className="text-zinc-500">{open ? "Hide" : "Show"}</span>
+        <span className="app-muted">{open ? "Hide" : "Show"}</span>
       </button>
       {open ? (
         <div className={detailBodyClass}>
           {loading ? (
-            <div className="flex items-center gap-2 text-zinc-400">
+            <div className="flex items-center gap-2 app-muted">
               <LoadingSpinner className="h-3 w-3" />
               Loading price history...
             </div>
           ) : error ? (
-            <p className="text-red-200">{error}</p>
+            <p className="text-[var(--drawer-error)]">{error}</p>
           ) : history && !history.available ? (
-            <p className="text-zinc-400">
+            <p className="app-muted">
               Pricing history is unavailable right now.
             </p>
           ) : history && !history.card?.mtgjsonUuid ? (
-            <p className="text-zinc-400">
+            <p className="app-muted">
               This printing has not been mapped to MTGJSON yet.
             </p>
           ) : history && !points.length ? (
-            <p className="text-zinc-400">
+            <p className="app-muted">
               No 90-day TCGplayer history has been imported for this printing.
             </p>
           ) : history ? (
             <>
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded border border-zinc-800 bg-zinc-900/70 p-2">
-                  <div className="text-xs uppercase text-zinc-500">Current</div>
+                <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
+                  <div className="text-xs uppercase app-muted">Current</div>
                   <div className="font-semibold">
                     {formatHistoryMoney(
                       history.change.current,
@@ -1040,26 +1040,26 @@ function CardPriceHistoryPanel({
                     )}
                   </div>
                 </div>
-                <div className="rounded border border-zinc-800 bg-zinc-900/70 p-2">
-                  <div className="text-xs uppercase text-zinc-500">Start</div>
+                <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
+                  <div className="text-xs uppercase app-muted">Start</div>
                   <div className="font-semibold">
                     {formatHistoryMoney(history.change.start, history.currency)}
                   </div>
                 </div>
-                <div className="rounded border border-zinc-800 bg-zinc-900/70 p-2">
-                  <div className="text-xs uppercase text-zinc-500">Change</div>
+                <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
+                  <div className="text-xs uppercase app-muted">Change</div>
                   <div className="font-semibold">
                     {formatHistoryChange(history.change, history.currency)}
                   </div>
                 </div>
               </div>
-              <div className="overflow-hidden rounded border border-zinc-800">
+              <div className="overflow-hidden rounded border border-[var(--app-border)]">
                 {latestPoints.map((point) => (
                   <div
                     key={point.observedDate}
-                    className="flex justify-between border-t border-zinc-800 px-2 py-1 first:border-t-0"
+                    className="flex justify-between border-t border-[var(--app-border)] px-2 py-1 first:border-t-0"
                   >
-                    <span className="text-zinc-400">{point.observedDate}</span>
+                    <span className="app-muted">{point.observedDate}</span>
                     <span className="font-medium">
                       {formatHistoryMoney(point.price, history.currency)}
                     </span>
@@ -1125,9 +1125,9 @@ function InventoryAddToDeckControl({
       </summary>
       <form
         action={onAddToDeck}
-        className="mt-2 space-y-2 rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-left shadow-xl"
+        className="mt-2 space-y-2 rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-3 text-left shadow-xl"
       >
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs app-muted">
           Adds this printing to the deck list. Inventory stays where it is.
         </p>
         <label className={filterLabelClass}>
@@ -1339,7 +1339,7 @@ function CardDetail({
         )
           closeView();
       }}
-      className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-2xl overflow-y-auto border-0 border-l border-zinc-800 bg-zinc-950 p-4 text-zinc-100 backdrop:bg-black/50"
+      className="inventory-card-detail fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-2xl overflow-y-auto border-0 border-l border-[var(--app-border)] bg-[var(--app-bg)] p-4 text-[var(--app-text)] backdrop:bg-black/50"
     >
       {huntOpen && (
         <div className="space-y-4">
@@ -1379,16 +1379,16 @@ function CardDetail({
           {onAddTradeWishlist && tradeWishlistTargets.length === 1 ? (
             <form
               action={saveTradeWishlist}
-              className="flex items-center gap-2 rounded border border-zinc-700 bg-zinc-900/80 p-1"
+              className="flex items-center gap-2 rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-1"
             >
               <input
                 type="hidden"
                 name="inventoryItemId"
                 value={tradeWishlistTargets[0].inventoryItemId}
               />
-              <label className="flex items-center gap-1 text-xs text-zinc-400">
+              <label className="flex items-center gap-1 text-xs app-muted">
                 {tradeWishlistTargets[0].wishlistedQuantity ? (
-                  <span className="whitespace-nowrap text-emerald-300">
+                  <span className="whitespace-nowrap text-[var(--drawer-success)]">
                     Wishlisted ×{tradeWishlistTargets[0].wishlistedQuantity}
                   </span>
                 ) : (
@@ -1424,15 +1424,15 @@ function CardDetail({
               >
                 Choose trade target
               </summary>
-              <div className="mt-2 space-y-2 rounded-lg border border-zinc-700 bg-zinc-900 p-2 shadow-xl">
-                <p className="px-1 text-xs text-zinc-400">
+              <div className="mt-2 space-y-2 rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-2 shadow-xl">
+                <p className="px-1 text-xs app-muted">
                   Choose an owner and exact printing.
                 </p>
                 {tradeWishlistTargets.map((target) => (
                   <form
                     key={`${target.inventoryItemId}-${target.ownerName}`}
                     action={saveTradeWishlist}
-                    className="flex items-center justify-between gap-3 rounded border border-zinc-700 bg-zinc-950/70 p-2"
+                    className="flex items-center justify-between gap-3 rounded border border-[var(--app-border-strong)] bg-[var(--app-surface)] p-2"
                   >
                     <input
                       type="hidden"
@@ -1448,11 +1448,11 @@ function CardDetail({
                           }}
                         />
                         <span className="truncate">{target.ownerName}</span>
-                        <span className="text-xs text-zinc-500">
+                        <span className="text-xs app-muted">
                           ×{target.availableQuantity}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-xs text-zinc-400">
+                      <div className="mt-0.5 text-xs app-muted">
                         {[
                           `${target.setCode.toUpperCase()} #${target.collectorNumber}`,
                           target.foilStatus,
@@ -1463,7 +1463,7 @@ function CardDetail({
                           .join(" · ")}
                       </div>
                       {target.wishlistedQuantity ? (
-                        <div className="mt-1 text-xs font-medium text-emerald-300">
+                        <div className="mt-1 text-xs font-medium text-[var(--drawer-success)]">
                           Already wishlisted ×{target.wishlistedQuantity}
                         </div>
                       ) : null}
@@ -1531,7 +1531,7 @@ function CardDetail({
         </div>
       </div>
       {wishlistError ? (
-        <p role="alert" className="mb-4 rounded border border-red-800 p-3 text-sm text-red-200">
+        <p role="alert" className="mb-4 rounded border border-red-800 p-3 text-sm text-[var(--drawer-error)]">
           {wishlistError}
         </p>
       ) : null}
@@ -1560,7 +1560,7 @@ function CardDetail({
         </aside>
         <div className="space-y-3 text-sm">
           <section className={detailBlockClass}>
-            <div className="flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900 px-3 py-2">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2">
               <h3 className="font-semibold">{row.cardName}</h3>
               <div className="shrink-0">
                 <CardManaCost card={row} showFaceNames={!cardFaces.length} />
@@ -1577,11 +1577,11 @@ function CardDetail({
                 ))
               ) : (
                 <>
-                  <div className="border-b border-zinc-800 pb-2 font-medium">
+                  <div className="border-b border-[var(--app-border)] pb-2 font-medium">
                     {row.typeLine || "-"}
                   </div>
                   {topLevelOracleParagraphs.length ? (
-                    <div className="space-y-2 leading-relaxed text-zinc-100">
+                    <div className="space-y-2 leading-relaxed text-[var(--app-text)]">
                       {topLevelOracleParagraphs.map((paragraph, index) => (
                         <p key={`${index}-${paragraph.slice(0, 16)}`}>
                           <OracleText text={paragraph} />
@@ -1607,7 +1607,7 @@ function CardDetail({
             <div className={detailHeaderClass}>Printing</div>
             <div className="grid grid-cols-2 gap-3 p-3">
               <div>
-                <div className="text-xs uppercase text-zinc-500">Set</div>
+                <div className="text-xs uppercase app-muted">Set</div>
                 <SetLabel
                   setCode={row.setCode}
                   setName={row.setName}
@@ -1616,25 +1616,25 @@ function CardDetail({
                 />
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">
+                <div className="text-xs uppercase app-muted">
                   Collector #
                 </div>
                 {row.collectorNumber || "-"}
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">Released</div>
+                <div className="text-xs uppercase app-muted">Released</div>
                 {formatReleaseDate(row.releasedAt)}
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">Rarity</div>
+                <div className="text-xs uppercase app-muted">Rarity</div>
                 {row.rarity || "-"}
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">Treatment</div>
+                <div className="text-xs uppercase app-muted">Treatment</div>
                 {treatment}
               </div>
               <div className="col-span-2">
-                <div className="text-xs uppercase text-zinc-500">Artist</div>
+                <div className="text-xs uppercase app-muted">Artist</div>
                 {row.artist || "-"}
               </div>
             </div>
@@ -1648,17 +1648,17 @@ function CardDetail({
                 return (
                   <div
                     key={format}
-                    className="grid min-h-8 grid-cols-[minmax(0,1fr)_4.75rem] items-center gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-2"
+                    className="grid min-h-8 grid-cols-[minmax(0,1fr)_4.75rem] items-center gap-2 rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] px-2"
                   >
-                    <span className="truncate text-xs font-medium text-zinc-200">
+                    <span className="truncate text-xs font-medium text-[var(--app-text)]">
                       {format}
                     </span>
                     <span
                       className={cn(
                         "inline-flex h-5 w-full items-center justify-center rounded px-1.5 text-[10px] font-semibold uppercase",
                         legal
-                          ? "bg-emerald-900/70 text-emerald-100"
-                          : "bg-zinc-700 text-zinc-200",
+                          ? "bg-emerald-900 text-emerald-100"
+                          : "bg-[var(--app-surface-3)] text-[var(--app-text)]",
                       )}
                     >
                       {String(status).replace("_", " ")}
@@ -3715,12 +3715,12 @@ export function InventoryBrowser({
               closeAuditTrail();
           }}
           style={{ marginTop: 0 }}
-          className="fixed inset-y-0 left-auto right-0 m-0 h-full max-h-full w-full max-w-3xl overflow-y-auto border-0 border-l border-zinc-800 bg-zinc-950 p-4 text-zinc-100 backdrop:bg-black/60"
+          className="inventory-card-detail fixed inset-y-0 left-auto right-0 m-0 h-full max-h-full w-full max-w-3xl overflow-y-auto border-0 border-l border-[var(--app-border)] bg-[var(--app-bg)] p-4 text-[var(--app-text)] backdrop:bg-black/60"
         >
             <div className="flex items-start justify-between mb-4">
               <div>
                 <h2 className="text-xl font-bold">Audit Trail</h2>
-                <p className="text-sm text-zinc-400">{auditRow.cardName}</p>
+                <p className="text-sm app-muted">{auditRow.cardName}</p>
               </div>
               <button
                 onClick={closeAuditTrail}
@@ -3730,11 +3730,11 @@ export function InventoryBrowser({
               </button>
             </div>
             {auditLoading ? (
-              <div className="rounded border border-zinc-800 p-4 text-sm text-zinc-400">
+              <div className="rounded border border-[var(--app-border)] p-4 text-sm app-muted">
                 Loading audit trail…
               </div>
             ) : auditError ? (
-              <div className="rounded border border-red-800 bg-red-950/30 p-4 text-sm text-red-200">
+              <div className="rounded border border-red-800 bg-[var(--app-surface)] p-4 text-sm text-[var(--drawer-error)]">
                 {auditError}
               </div>
             ) : null}

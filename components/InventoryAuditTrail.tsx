@@ -160,7 +160,7 @@ export function InventoryAuditTrail({
 }: Props) {
   if (!entries.length) {
     return (
-      <div className="rounded border border-zinc-800 p-4 text-sm text-zinc-400">
+      <div className="rounded border border-[var(--app-border)] p-4 text-sm app-muted">
         No audit history for this inventory item yet.
       </div>
     );
@@ -177,23 +177,23 @@ export function InventoryAuditTrail({
         return (
           <section
             key={entry.id}
-            className="rounded border border-zinc-800 bg-zinc-950 p-3 text-sm"
+            className="rounded border border-[var(--app-border)] bg-[var(--app-surface)] p-3 text-sm"
           >
-            <div className="mb-3 flex flex-col gap-1 border-b border-zinc-800 pb-2">
+            <div className="mb-3 flex flex-col gap-1 border-b border-[var(--app-border)] pb-2">
               <div className="font-semibold">
                 {friendlyEnum(entry.changeType)}
               </div>
-              {summary ? <div className="text-zinc-200">{summary}</div> : null}
-              <div className="text-zinc-400">
+              {summary ? <div className="text-[var(--app-text)]">{summary}</div> : null}
+              <div className="app-muted">
                 {new Date(entry.createdAt).toLocaleString()}
               </div>
               <div>
                 Changed by:{" "}
-                <span className="text-zinc-200">{entry.changedBy || "—"}</span>
+                <span className="text-[var(--app-text)]">{entry.changedBy || "—"}</span>
               </div>
               <div>
                 Reason:{" "}
-                <span className="text-zinc-200">{entry.reason || "—"}</span>
+                <span className="text-[var(--app-text)]">{entry.reason || "—"}</span>
               </div>
             </div>
             <div className="font-medium mb-2">Changed fields:</div>
@@ -201,7 +201,7 @@ export function InventoryAuditTrail({
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-zinc-800 text-zinc-400">
+                    <tr className="border-b border-[var(--app-border)] app-muted">
                       <th className="p-2">Field</th>
                       <th className="p-2">Before</th>
                       <th className="p-2">After</th>
@@ -213,7 +213,7 @@ export function InventoryAuditTrail({
                         key={change.field}
                         className="border-b border-zinc-900 bg-sky-950/10"
                       >
-                        <td className="p-2 font-medium text-zinc-100">
+                        <td className="p-2 font-medium text-[var(--app-text)]">
                           {change.label}
                         </td>
                         <td className="p-2 text-zinc-300">{change.before}</td>
