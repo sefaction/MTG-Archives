@@ -69,7 +69,7 @@ test("trade desk uses compact scrollable card lanes", () => {
 });
 
 test("wishlist cards can be clicked, dragged into slots, or paired together", () => {
-  assert.match(tradesPage, /Pairing board:/);
+  assert.match(tradeBuilder, /Review proposal/);
   assert.match(tradesPage, /<TradePairingCard/);
   assert.match(tradesPage, /pairingSide="requested"/);
   assert.match(tradesPage, /pairingSide="offered"/);

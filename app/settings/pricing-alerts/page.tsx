@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Nav } from "@/components/Nav";
@@ -149,11 +150,9 @@ export default async function PricingAlertsPage({
     }
   }
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
-      <a href="/settings" className="text-sm text-sky-200 underline">
-        Back to Settings
-      </a>
+      <AccountSettingsNav current="/settings/pricing-alerts" />
       <section className="space-y-2 rounded border border-zinc-800 bg-zinc-950/60 p-4">
         <h1 className="collection-heading">Price alerts</h1>
         <p className="text-sm text-zinc-400">

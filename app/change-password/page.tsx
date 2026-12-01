@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import { safeLocalReturnPath } from "@/lib/local-return-path";
 import { filterInputClass } from "@/components/filterStyles";
 import bcrypt from "bcryptjs";
@@ -37,8 +38,9 @@ export default async function ChangePasswordPage({
     redirect(returnTo);
   }
   return (
-    <main className="mx-auto max-w-lg p-8">
+    <main className="task-workspace mx-auto max-w-lg p-8">
       <Nav />
+      {!user.forcePasswordChange && <AccountSettingsNav current="/change-password" />}
       <div className="account-form">
         <h1 className="collection-heading mb-4">Change Password</h1>
         {user.forcePasswordChange ? (

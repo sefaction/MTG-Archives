@@ -104,7 +104,7 @@ export default async function DashboardPage({
   ]);
 
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <div>
         <h1 className="collection-heading">

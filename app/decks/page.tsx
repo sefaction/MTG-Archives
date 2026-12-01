@@ -194,7 +194,7 @@ export default async function DecksPage() {
   });
 
   return (
-    <main className="space-y-6 p-4 sm:p-6 lg:p-8">
+    <main className="task-workspace space-y-6 p-4 sm:p-6 lg:p-8">
       <Nav />
       <section className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
         <div>

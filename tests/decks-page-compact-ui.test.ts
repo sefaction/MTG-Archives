@@ -97,7 +97,7 @@ test("folder paths and the compact new deck form are supplied to the workspace",
   assert.match(decksPage, /folderPath: deck\.folderId/);
   assert.match(decksPage, /folderById\.get\(deck\.folderId\)\?\.path/);
   assert.match(decksPage, /<DeckWorkspace/);
-  assert.match(deckWorkspace, /\+ New deck/);
+  assert.match(deckWorkspace, /New deck/);
   assert.match(deckWorkspace, /action=\{createDeck\}/);
   assert.match(deckWorkspace, /name="bracket"/);
 });

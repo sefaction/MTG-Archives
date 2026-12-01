@@ -2703,7 +2703,7 @@ export function InventoryBrowser({
                 checked={c.getIsVisible()}
                 onChange={c.getToggleVisibilityHandler()}
               />{" "}
-              {c.columnDef.header as string}
+              {typeof c.columnDef.header === "string" ? c.columnDef.header : "Preferred Price"}
             </label>
           ))}
       </div>

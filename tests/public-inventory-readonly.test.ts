@@ -68,7 +68,7 @@ test("shared inventory browser defines public read-only capabilities", () => {
 });
 
 test("public entry points point at the global public inventory", () => {
-  assert.match(loginPage, /Browse public inventory/);
+  assert.match(loginPage, /Browse public cards/);
   assert.match(loginPage, /\/public\/inventory/);
   assert.match(nav, /<Link href="\/" className="app-nav-brand">/);
   assert.match(nav, /<Link href="\/public\/inventory" className="app-nav-link">Public<\/Link>/);

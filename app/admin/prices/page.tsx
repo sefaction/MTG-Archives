@@ -143,7 +143,7 @@ export default async function AdminPricesPage({
     );
 
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <AdminNav active="prices" />
       <section className="space-y-4 rounded border border-zinc-800 bg-zinc-950/60 p-4">

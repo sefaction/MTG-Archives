@@ -97,8 +97,10 @@ export default async function CardPricingPage({
   const currency = currencyCode(query.currency);
   const range = normalizePriceHistoryRange(query.range);
   const policy = getPricingRetentionPolicy();
+  const marketFilters = new URLSearchParams(query.marketFilters);
+  marketFilters.set("view", "market");
   const link = (nextRange: typeof range) =>
-    `/pricing/card/${encodeURIComponent(cardId)}?${new URLSearchParams({ provider, finish, priceType, currency, range: nextRange })}`;
+    `/pricing/card/${encodeURIComponent(cardId)}?${new URLSearchParams({ provider, finish, priceType, currency, range: nextRange, marketFilters: marketFilters.toString() })}`;
   let history: Awaited<ReturnType<typeof getCardPriceHistory>> | null = null;
   let error: string | null = null;
   if (card.mtgjsonUuid) {
@@ -119,9 +121,9 @@ export default async function CardPricingPage({
     }
   }
   return (
-    <main className="min-w-0 space-y-5 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-5 p-4 sm:p-8">
       <Nav />
-      <a className="text-sm text-sky-200 underline" href="/pricing?view=market">
+      <a className="text-sm text-sky-200 underline" href={`/pricing?${marketFilters}`}>
         Back to owned movers
       </a>
       <section className="space-y-3 rounded border border-zinc-800 bg-zinc-950/60 p-4">

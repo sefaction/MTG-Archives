@@ -1117,3 +1117,42 @@ a:hover {
 
 .trade-review-dialog { margin: auto; width: min(32rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: 1.25rem; border: 1px solid var(--app-border-strong); border-radius: .75rem; background: var(--app-surface); color: var(--app-text); }
 .trade-review-dialog::backdrop { background: rgb(0 0 0 / .65); }
+
+/* Paired surfaces for task pages that share the collection palette. Artwork
+   keeps its own overlay and typography. */
+.task-workspace h1 { font: normal clamp(2rem, 4vw, 3rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
+.task-workspace :where(a, button, summary, input, textarea, select):focus-visible {
+  outline: 2px solid var(--app-link);
+  outline-offset: 2px;
+}
+.task-workspace :is(.text-zinc-50, .text-zinc-100, .text-zinc-200, .text-zinc-300, .text-stone-50, .text-stone-100, .text-stone-200, .text-stone-300):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-text); }
+.task-workspace :is(.text-zinc-400, .text-zinc-500, .text-zinc-600, .text-stone-400, .text-stone-500, .text-stone-600):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-muted); }
+.task-workspace :is(.border-zinc-600, .border-zinc-700, .border-zinc-800, .border-zinc-900, .border-stone-600, .border-stone-700, .border-stone-800, .border-stone-900):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { border-color: var(--app-border); }
+.task-workspace :is(.bg-zinc-950, .bg-stone-950, [class^="bg-zinc-950/"], [class*=" bg-zinc-950/"], [class^="bg-stone-950/"], [class*=" bg-stone-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-surface); }
+.task-workspace :is(.bg-zinc-800, .bg-zinc-900, .bg-stone-900, [class^="bg-zinc-900/"], [class*=" bg-zinc-900/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-surface-2); }
+.task-workspace :is(.text-sky-100, .text-sky-200, .text-sky-300, .text-sky-400, .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-link); }
+.task-workspace :is(.bg-sky-950, [class^="bg-sky-950/"], [class*=" bg-sky-950/"], .bg-cyan-950, [class^="bg-cyan-950/"], [class*=" bg-cyan-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-accent-soft); }
+.task-workspace :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: light-dark(#634016, #fcd99b); }
+.task-workspace :is(.bg-amber-950, [class^="bg-amber-950/"], [class*=" bg-amber-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: light-dark(#d3c9b6, #352a1e); }
+.task-workspace :is(.text-red-100, .text-red-200, .text-red-300, .text-red-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: light-dark(#762539, #fecaca); }
+.task-workspace :is(.bg-red-950, [class^="bg-red-950/"], [class*=" bg-red-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: light-dark(#d7c4c5, #361e2a); }
+.task-workspace :is(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: light-dark(#1f503c, #b3efca); }
+.task-workspace :is(.bg-emerald-950, [class^="bg-emerald-950/"], [class*=" bg-emerald-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: light-dark(#c1cfc5, #122d29); }
+
+.task-workspace :is(.hover\:bg-zinc-900, .hover\:bg-zinc-800):hover { background-color: var(--app-surface-3); }
+.task-workspace :is(input, select, textarea):where(.bg-zinc-900, .bg-zinc-950) { background-color: var(--app-control); }
+
+.card-detail-drawer {
+  inset: 0 0 0 auto;
+  width: min(44rem, 100%);
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  overflow-y: auto;
+  padding: 1rem;
+  border-inline-start: 1px solid var(--app-border-strong);
+  background: var(--app-surface);
+  color: var(--app-text);
+}
+.card-detail-drawer::backdrop { background: rgb(0 0 0 / .55); }

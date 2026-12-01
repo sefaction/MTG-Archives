@@ -720,7 +720,7 @@ export default async function TradesPage({
     params.wishlistMode === "cards" ? "cards" : "compact";
   if (!isAdmin && !user.playerId)
     return (
-      <main className="p-8">
+      <main className="task-workspace p-8">
         <Nav />
         <p className="rounded border border-red-800 p-3">
           Your user account is not linked to an inventory owner, so you cannot

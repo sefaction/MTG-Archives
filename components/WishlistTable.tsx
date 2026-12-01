@@ -1,5 +1,6 @@
 "use client";
 
+import { CardDetailDrawer } from "./CardDetailDrawer";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import {
@@ -282,11 +283,7 @@ function WishlistDetailDrawer({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/50" onClick={onClose}>
-      <div
-        className="absolute right-0 top-0 h-full w-full max-w-3xl overflow-y-auto border-l border-zinc-800 bg-zinc-950 p-4"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <CardDetailDrawer label={row.card.name} onClose={onClose}>
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-sky-100">{row.card.name}</h2>
@@ -696,8 +693,7 @@ function WishlistDetailDrawer({
             </p>
           )}
         </section>
-      </div>
-    </div>
+    </CardDetailDrawer>
   );
 }
 

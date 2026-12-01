@@ -129,7 +129,7 @@ export default async function AdminNotificationsPage({
   );
 
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <AdminNav active="notifications" />
       <header className="flex flex-wrap items-start justify-between gap-4">

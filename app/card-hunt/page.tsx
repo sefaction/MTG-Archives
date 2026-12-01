@@ -16,7 +16,7 @@ export default async function CardHuntPage({searchParams}: {
   const decks = await prisma.deck.findMany({where: {ownerUserId: user.id, commanderLeagueDeck: null},
     orderBy: [{name: "asc"}, {id: "asc"}], select: {id: true, name: true}});
   const initialDeckId = decks.find((deck) => deck.id === query.deckId)?.id;
-  return <main className="min-w-0 space-y-4 p-4 sm:p-8">
+  return <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
     <Nav deckHunt={Boolean(initialDeckId && user.playerId)} />
     <div className="mb-6">
       {initialDeckId && user.playerId && (

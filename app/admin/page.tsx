@@ -102,7 +102,7 @@ export default async function Page({
       ].some((value) => value?.toLowerCase().includes(query.toLowerCase())),
   );
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <AdminNav active={view} />
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -119,7 +119,7 @@ export default async function Page({
 
       {view === "overview" ? (
         <>
-          <AcquisitionRerunControl scope="ALL" />
+          <details className="app-panel p-4"><summary className="cursor-pointer font-semibold">Recognition tools for all accounts</summary><AcquisitionRerunControl scope="ALL" /></details>
           <section className="grid gap-3 md:grid-cols-4">
             {[
               ["Users", users.length, "Local accounts"],

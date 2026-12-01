@@ -12,7 +12,9 @@ export default async function CorrectionPage() {
   return <main className="min-w-0 p-3 sm:p-6 space-y-4"><Nav />
     <a href="/imports/scan" className="underline text-sm">Back to Scan cards</a>
     <h1 className="text-3xl font-bold">Correction photos</h1>
-    <p className="text-sm">Photos and saved suggestions are kept privately when a review changes the suggested printing. A 2% random sample of new scans also helps show how often normal scans need corrections. Collected labels still need independent verification.</p>
+    <details className="text-sm"><summary className="cursor-pointer font-medium">How photos are selected</summary>
+      <p className="mt-2">Private examples include changed matches and a 2% sample of new scans. Labels need independent verification.</p>
+    </details>
     <CorrectionLibrary owners={ids.map(id => ({ id, name: players.find(p => p.id === id)?.displayName ?? "Archived owner" }))} initialOwner={user.playerId ?? ids[0] ?? ""} />
   </main>;
 }

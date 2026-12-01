@@ -159,7 +159,7 @@ export default async function CommanderLeagueStatsPage({
   ] as const;
 
   return (
-    <main className="mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
       <LeagueNav leagueId={league.id} active="stats" />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>

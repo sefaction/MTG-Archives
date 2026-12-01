@@ -76,7 +76,7 @@ export default async function AdminBackupsPage({
   const backupDir = getApplicationBackupDir();
 
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <AdminNav active="backups" />
 

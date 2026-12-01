@@ -30,7 +30,7 @@ export default async function DeckAnalysisPage({
   );
 
   return (
-    <main className="deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
+    <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
       <Nav />
       <section className="app-panel p-3">
         <Link href={`/decks/${deck.id}`} className="text-sm text-cyan-300">

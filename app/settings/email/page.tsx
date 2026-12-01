@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Nav } from "@/components/Nav";
@@ -88,12 +89,10 @@ export default async function EmailSettingsPage({
     queue: "The test could not be queued. Check configuration and try again.",
   };
   return (
-    <main className="min-w-0 space-y-5 p-4 md:p-8">
+    <main className="task-workspace min-w-0 space-y-5 p-4 md:p-8">
       <Nav />
       <section className="app-panel space-y-3 p-4">
-        <a href="/settings" className="text-sm text-[var(--app-link)]">
-          Back to settings
-        </a>
+        <AccountSettingsNav current="/settings/email" />
         <h1 className="text-2xl font-bold">Email notifications</h1>
         <p className="app-muted text-sm">
           Email is optional and delivered by the background worker. No browser

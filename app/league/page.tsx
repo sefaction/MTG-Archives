@@ -55,7 +55,7 @@ export default async function CommanderLeaguesPage({
   );
 
   return (
-    <main className="mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
       <LeagueNav />
       <header>
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
@@ -73,7 +73,7 @@ export default async function CommanderLeaguesPage({
         </p>
       ) : null}
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section aria-label="My leagues" className="grid gap-4 md:grid-cols-3">
         {leagues.map((league) => (
           <Link
             key={league.id}
@@ -92,7 +92,7 @@ export default async function CommanderLeaguesPage({
         ))}
         {!leagues.length ? (
           <p className="app-muted md:col-span-3">
-            You are not in a Commander league yet. Create the first one below.
+            You have no leagues yet.
           </p>
         ) : null}
       </section>

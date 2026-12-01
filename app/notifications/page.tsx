@@ -25,7 +25,7 @@ export default async function NotificationsPage() {
   ]);
 
   return (
-    <main className="space-y-6 p-4 sm:p-8">
+    <main className="task-workspace space-y-6 p-4 sm:p-8">
       <Nav />
 
       <section className="flex flex-wrap items-start justify-between gap-3">

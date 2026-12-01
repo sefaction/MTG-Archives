@@ -159,7 +159,7 @@ export default async function WishlistPage({
   );
   if (reason === "members" || reason === "sets") {
     return (
-      <main className="space-y-6 p-4 sm:p-8">
+      <main className="task-workspace space-y-6 p-4 sm:p-8">
         {heading}
         {reason === "members"
           ? <MemberWishlist ownerUserId={user.id} page={params.memberPage} />

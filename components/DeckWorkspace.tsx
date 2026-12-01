@@ -1233,7 +1233,7 @@ export function DeckWorkspace({
               {deckPage.items.map((deck) => (
                 <article
                   key={deck.id}
-                  className="group relative isolate min-h-[27rem] overflow-hidden rounded-xl border border-zinc-700 bg-gradient-to-br from-zinc-950 to-zinc-900/70 p-4 transition hover:-translate-y-0.5 hover:border-zinc-500 hover:shadow-2xl"
+                  className="deck-art group relative isolate min-h-[27rem] overflow-hidden rounded-xl border border-zinc-700 bg-gradient-to-br from-zinc-950 to-zinc-900/70 p-4 transition hover:-translate-y-0.5 hover:border-zinc-500 hover:shadow-2xl"
                 >
                   {deck.commanderImages.length ? (
                     <>
