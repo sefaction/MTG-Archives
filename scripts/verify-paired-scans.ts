@@ -886,9 +886,11 @@ async function main() {
         side === "FRONT" ? ["Goblin", "Magic Arena PLAY FREE"] : ["Magic Arena PLAY FREE", "Goblin"]);
       await syntheticTokenReadings(single, side);
       const continuation = await scannerContinuation(db, actor.userId, single.run.runId);
+      assert("scanProfile" in continuation.scanner);
       assert.equal(continuation.scanner.scanProfile, "TOKEN");
+      assert("operatorLoadedBothSides" in continuation.scanner);
       assert.equal(continuation.scanner.operatorLoadedBothSides, true);
-      assert.equal(continuation.scanner.operatorLoadedSimplexFronts, undefined);
+      assert.equal("operatorLoadedSimplexFronts" in continuation.scanner, false);
       assert.equal(continuation.scanner.settings.duplex, true);
       assert.deepEqual((await readPairedScanBatch(db, actor, single.run.sessionId)).singleSidedSuggestion,
         {tokenSide: side, reverse: "MARKETING"});
