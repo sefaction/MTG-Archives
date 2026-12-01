@@ -148,6 +148,30 @@ test("single-sided detection, side-specific boundary repairs and normal review c
       fullPage: true,
     });
   }
+  await item.getByText("More", { exact: true }).click();
+  await item
+    .getByRole("button", { name: "Recheck both sides", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await page.request.get(
+              `/api/acquisition/${fixture.singleTokenBatch}/paired`,
+            )
+          ).json()
+        ).item.revision,
+    )
+    .toBe(both.item.revision + 1);
+  await expect(
+    item
+      .getByRole("group", { name: "Token face 1", exact: true })
+      .getByRole("combobox"),
+  ).toHaveValue(fixture.goblin + ":0");
+  await expect(
+    item.getByRole("combobox", { name: "Condition", exact: true }),
+  ).toHaveValue("LP");
   await item.getByRole("checkbox", { name: /I checked both images/ }).check();
   await item
     .getByRole("button", { name: "Confirm physical item", exact: true })
@@ -178,6 +202,7 @@ test("reverse-first singles and the two-column list retain the same printing con
     .getByRole("button", { name: "Two-column list", exact: true })
     .click();
   const list = page.getByRole("region", { name: "Saved cards", exact: true });
+  await list.scrollIntoViewIfNeeded();
   await expect(
     list.getByRole("group", { name: "Token face 2", exact: true }),
   ).toBeVisible();
@@ -335,12 +360,18 @@ test("art review keeps stamp choices separate and remains usable on desktop and 
   await expect(
     page.getByRole("combobox", { name: "Stamp", exact: true }),
   ).toHaveValue("GOLD_PLANESWALKER");
+  await expect(
+    page.getByRole("button", { name: "Confirm physical item", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("combobox", { name: "Condition", exact: true })
+    .selectOption("NM");
   await page.getByRole("checkbox", { name: /I checked both images/ }).check();
   await page
     .getByRole("button", { name: "Confirm physical item", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Confirmed pair", exact: true }),
+    page.getByRole("heading", { name: "Confirmed physical item", exact: true }),
   ).toBeVisible();
   const state = await (
     await page.request.get(`/api/acquisition/${fixture.artBatch}/paired`)

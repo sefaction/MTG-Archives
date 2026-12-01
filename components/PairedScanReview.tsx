@@ -1094,7 +1094,7 @@ function PairItem({
             : item.ignored
               ? "Set aside"
               : item.saved
-                ? "Confirmed pair"
+                ? "Confirmed physical item"
                 : "Review physical item"}
         </h3>
         {stored && (
@@ -1203,14 +1203,15 @@ function PairItem({
                         ? item.saved.cardId
                         : null),
                   ));
-          const reference =
+          const nonTokenSide =
             state.profile === "TOKEN" &&
             ((tokenMode === "SINGLE_FRONT" && index === 1) ||
-              (tokenMode === "SINGLE_BACK" && index === 0))
-              ? null
-              : state.profile === "TOKEN" || side === draft.artworkSide
-                ? chosen?.imageUri
-                : chosen?.backImageUri;
+              (tokenMode === "SINGLE_BACK" && index === 0));
+          const reference = nonTokenSide
+            ? null
+            : state.profile === "TOKEN" || side === draft.artworkSide
+              ? chosen?.imageUri
+              : chosen?.backImageUri;
           return (
             <div key={side} className="min-w-0 space-y-2">
               <h4 className="font-semibold">
@@ -1266,7 +1267,13 @@ function PairItem({
                       />
                     </a>
                   ) : (
-                    <p className="text-sm p-2">Choose a printing to compare</p>
+                    <p className="text-sm p-2">
+                      {nonTokenSide
+                        ? reverse === "MARKETING"
+                          ? "Advertising reverse"
+                          : "Non-token reverse"
+                        : "Choose a printing to compare"}
+                    </p>
                   )}
                 </div>
               </div>
@@ -1335,7 +1342,15 @@ function PairItem({
                       />
                       <AcquisitionEvidenceFields
                         evidence={record.evidence}
-                        selected={record.printing}
+                        selected={
+                          chosen
+                            ? {
+                                ...chosen,
+                                id: chosen.cardId,
+                                lang: chosen.language,
+                              }
+                            : record.printing
+                        }
                         status={record.recognitionStatus}
                         reasons={
                           record.suggestions.find(
@@ -1572,7 +1587,13 @@ function PairItem({
               onChange={(e) => setChecked(e.target.checked)}
             />
             I checked both images against this one physical item and the
-            selected printing{state.profile === "TOKEN" ? "s" : " and stamp"}.
+            selected printing
+            {state.profile === "TOKEN"
+              ? tokenMode === "DOUBLE"
+                ? "s"
+                : ""
+              : " and stamp"}
+            .
           </label>
           <button
             className={primary}
