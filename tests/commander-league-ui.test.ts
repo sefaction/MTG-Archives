@@ -173,8 +173,9 @@ test("league app exposes standings, card stats, public locations, and dashboard 
   assert.doesNotMatch(dashboard, /Unique cards used/);
   assert.match(leagueStats, /Most-played cards/);
   assert.match(dashboard, /League inventory locations/);
-  assert.match(archiveDashboard, /href="\/league"/);
-  assert.match(archiveDashboard, /Commander League/);
+  assert.match(archiveDashboard, /<Nav/);
+  const navigation = readFileSync("components/ArchiveNavigation.tsx", "utf8");
+  assert.match(navigation, /\["\/league", "Commander League"\]/);
 });
 
 test("league analytics exposes overall and per-player deck trends", () => {

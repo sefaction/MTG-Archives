@@ -47,7 +47,7 @@ test("settings page renders and saves per-user identity color", () => {
   assert.match(settings, /type="color"/);
   assert.match(settings, /normalizePlayerColor\(fd\.get\("playerColor"\)\)/);
   assert.match(settings, /tx\.player\.update/);
-  assert.match(settings, /data: \{ color: playerColor \}/);
+  assert.match(settings, /tx\.player\.update\(\{ where: \{ id: user\.player\.id \}, data: \{ color \}/);
 });
 
 test("settings are organized as a responsive account dashboard", () => {
@@ -64,7 +64,9 @@ test("settings are organized as a responsive account dashboard", () => {
   assert.match(settings, /grid items-start gap-4 xl:grid-cols-2/);
   assert.match(settings, /xl:col-span-2/);
   assert.match(settings, /has-\[:checked\]:border-/);
-  assert.match(settings, /sticky bottom-3/);
+  for (const section of ["appearance", "identity", "pricing", "notifications", "collection"]) {
+    assert.ok(settings.includes(`<form action={savePreferences.bind(null, "${section}")}`));
+  }
   assert.match(settings, /className=\{filterPrimaryButtonClass\}/);
 });
 
