@@ -255,9 +255,9 @@ test("single-card and deck add-real-copy UIs use deliberate printing search and 
     "components/SingleCardInventoryAdd.tsx",
     "utf8",
   );
-  assert.match(singleCard, /Add single card/);
+  assert.match(singleCard, /Add one card/);
   assert.match(singleCard, /Include Scryfall fallback for plain-name searches/);
-  assert.match(singleCard, /onClick=\{search\}/);
+  assert.match(singleCard, /void search\(\)/);
   assert.match(singleCard, /action=\{addSingleCardToInventory\}/);
 
   const deckEditor = readFileSync("components/DeckListEditor.tsx", "utf8");

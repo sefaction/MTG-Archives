@@ -1062,7 +1062,7 @@ a:hover {
 .appearance-swatch i:nth-child(2) { background: var(--app-link); }
 .appearance-swatch i:last-child { background: var(--app-muted); }
 .inventory-pilot .inventory-page-heading { align-items: center; margin-block: 24px; }
-.inventory-pilot h1 { font: normal clamp(2rem, 4vw, 3rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
+.collection-heading, .inventory-pilot h1 { font: normal clamp(2rem, 4vw, 3rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
 .inventory-add-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border-radius: 6px; background: var(--app-accent); color: var(--app-accent-contrast); font-weight: 650; }
 [data-theme="izzet"] .inventory-add-action { color: #07111f; }
 .inventory-pilot .inventory-card-title { display: inline-flex; gap: 9px; align-items: center; text-align: left; color: var(--app-link); font-weight: 600; }
@@ -1095,3 +1095,20 @@ a:hover {
   background-color: var(--app-surface);
 }
 .inventory-card-detail button.text-red-100:hover { background-color: var(--app-surface-3); }
+
+.add-method {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--app-border-strong);
+  border-radius: .5rem;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.add-method:hover, .add-method:focus-visible { background: var(--app-surface-3); border-color: var(--app-link); }
+.add-method span { color: var(--app-link); }

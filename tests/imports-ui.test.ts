@@ -13,7 +13,7 @@ test("import upload redirects directly to the active review workspace", () => {
 });
 
 test("import page surfaces recent batches near upload controls", () => {
-  assert.match(source, /New CSV import/);
+  assert.match(source, /Import a file/);
   assert.match(source, /Recent imports/);
   assert.match(source, /href="\/imports\?view=history#import-history"/);
   assert.match(source, /id="import-history"/);

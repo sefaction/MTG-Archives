@@ -50,9 +50,6 @@ export default async function ScanPage({
     <main className="min-w-0 p-3 sm:p-6 space-y-4">
       <Nav />
       <div>
-        <a className="underline text-sm" href="/imports">
-          Back to Add &amp; export
-        </a>
         <h1 className="text-3xl font-bold">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
       </div>
       <ImportTaskNav selected={photoInput ?? "scan"} />

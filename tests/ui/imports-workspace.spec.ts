@@ -96,9 +96,9 @@ test("Imports separates tasks and preserves upload, review, commit, history and 
     await page.waitForURL(/\/dashboard/);
     await page.goto("/imports");
     const tasks = page.getByRole("navigation", { name: "Import tasks" });
-    await expect(
-      tasks.getByRole("link", { name: "Import CSV", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", {name:"Add cards", exact:true})).toBeVisible();
+    await expect(page.getByLabel("CSV file")).toHaveCount(0);
+    await tasks.getByRole("link", {name:"Import a file", exact:true}).click();
     await expect(page.getByLabel("CSV file")).toBeVisible();
     expect((await page.getByLabel("CSV file").boundingBox())!.y).toBeLessThan(
       768,
@@ -108,16 +108,19 @@ test("Imports separates tasks and preserves upload, review, commit, history and 
     ).toHaveCount(0);
     await expect(page.getByText("Foreign private sentinel.csv")).toHaveCount(0);
     await page.screenshot({ path: "test-results/imports-capture-desktop.png" });
-    await tasks.getByRole("link", { name: "Add single card", exact: true }).click();
+    await tasks.getByText("Change task", { exact: true }).click();
+    await tasks.getByRole("link", { name: "Add one card", exact: true }).click();
     await expect(
       page.getByLabel("Search by card name or printing"),
     ).toBeVisible();
     await expect(page.getByLabel("CSV file")).toHaveCount(0);
+    await tasks.getByText("Change task", { exact: true }).click();
     await tasks.getByRole("link", { name: "Export inventory", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Download CSV", exact: true }),
     ).toBeVisible();
-    await tasks.getByRole("link", { name: "Import CSV", exact: true }).click();
+    await tasks.getByText("Change task", { exact: true }).click();
+    await tasks.getByRole("link", { name: "Import a file", exact: true }).click();
 
     // Actual capture and background local-printing resolution; no inventory mutation before commit.
     const csv = `Quantity,Name,Set,Collector Number,Scryfall ID,Section\n2,Forest,${fixture.card.setCode},${fixture.card.collectorNumber},${fixture.card.scryfallId},Pocket 1\n3,Forest,${fixture.card.setCode},${fixture.card.collectorNumber},${fixture.card.scryfallId},\n`;
@@ -188,6 +191,7 @@ test("Imports separates tasks and preserves upload, review, commit, history and 
       ),
     ).toBe(5);
     await expect(commit).toHaveCount(0);
+    await tasks.getByText("Change task", { exact: true }).click();
     await tasks.getByRole("link", { name: "CSV import history", exact: true }).click();
     await expect(
       page.getByRole("link", { name: tag + ".csv", exact: true }),
@@ -333,7 +337,8 @@ test("Imports separates tasks and preserves upload, review, commit, history and 
         `return p.inventoryAuditLog.count({where:{changeType:'import_undo',inventoryItem:{currentOwnerId:${quote(fixture.owner)}}}});`,
       ),
     ).toBe(2);
-    await page.getByRole("link", { name: "Import CSV", exact: true }).click();
+    await tasks.getByText("Change task", { exact: true }).click();
+    await page.getByRole("link", { name: "Import a file", exact: true }).click();
     await expect(
       page.getByRole("combobox", { name: "Current owner", exact: true }),
     ).toBeVisible();

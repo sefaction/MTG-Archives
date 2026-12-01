@@ -23,8 +23,8 @@ export async function addSingleCardToInventory(fd: FormData) {
   if (!cardId) throw new Error("Select a printing before adding inventory.");
   if (!locationId) throw new Error("Choose a destination location.");
   const quantity = normalizeManualInventoryQuantity(fd.get("quantity"));
-  await prisma.$transaction(async (tx) => {
-    await addInventoryCardToLocation(tx, {
+  const added = await prisma.$transaction(async (tx) => {
+    return addInventoryCardToLocation(tx, {
       ownerPlayerId: user.playerId!,
       cardId,
       locationId,
@@ -41,5 +41,5 @@ export async function addSingleCardToInventory(fd: FormData) {
   revalidatePath("/imports");
   revalidatePath("/inventory");
   revalidatePath("/locations");
-  redirect("/imports?singleCardAdded=1");
+  redirect(`/imports?singleCardAdded=1&addedItem=${encodeURIComponent(added.inventory.id)}`);
 }

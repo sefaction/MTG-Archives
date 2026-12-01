@@ -44,7 +44,7 @@ export function SingleCardInventoryAdd({
   const [response, setResponse] = useState<DeckCardSearchResponse | null>(null);
   const [selected, setSelected] = useState<DeckCardSearchResult | null>(null);
   const [status, setStatus] = useState(
-    "Search local printings or use Scryfall syntax such as command tower set:c20.",
+    "",
   );
   const [loading, setLoading] = useState(false);
 
@@ -91,7 +91,7 @@ export function SingleCardInventoryAdd({
       {!embedded || added ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!embedded ? (
-            <h2 className="text-xl font-semibold">Add single card</h2>
+            <h2 className="text-xl font-semibold">Add one card</h2>
           ) : null}
           {added ? (
             <span className="rounded border border-emerald-700 px-2 py-1 text-sm text-emerald-100">
@@ -100,7 +100,7 @@ export function SingleCardInventoryAdd({
           ) : null}
         </div>
       ) : null}
-      <div className="grid gap-2 md:grid-cols-[1fr_auto]">
+      <form onSubmit={(event) => { event.preventDefault(); void search(); }} className="grid gap-2 md:grid-cols-[1fr_auto]">
         <label className={filterFieldClass}>
           Search by card name or printing
           <input
@@ -111,14 +111,13 @@ export function SingleCardInventoryAdd({
           />
         </label>
         <button
-          type="button"
-          onClick={search}
+          type="submit"
           disabled={loading}
           className={cn(filterPrimaryButtonClass, "self-end")}
         >
           {loading ? "Searching…" : "Search"}
         </button>
-      </div>
+      </form>
       <label className="flex items-center gap-2 text-sm text-zinc-300">
         <input
           type="checkbox"

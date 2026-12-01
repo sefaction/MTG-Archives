@@ -118,6 +118,7 @@ type SearchParams = {
   status?: string;
   q?: string;
   singleCardAdded?: string;
+  addedItem?: string;
   exportTools?: string;
   ownerId?: string;
   locationId?: string | string[];
@@ -448,13 +449,22 @@ export default async function ImportsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const user = await requireAuth();
+  const params = await searchParams;
+  if (!params.view && !params.batchId && params.exportTools !== "1" && params.singleCardAdded !== "1") {
+    return (
+      <main className="imports-workspace min-w-0 space-y-5 p-4 sm:p-8">
+        <Nav />
+        <h1 className="collection-heading">Add cards</h1>
+        <ImportTaskNav selected="home" />
+      </main>
+    );
+  }
   const userWithPlayer = await prisma.user.findUnique({
     where: { id: user.id },
     include: { player: true },
   });
   const accessScope = await getAccessScope(userWithPlayer ?? user);
   const isAdmin = accessScope?.mode === "admin";
-  const params = await searchParams;
   const players = await prisma.player.findMany({
     where: { active: true },
     orderBy: { displayName: "asc" },
@@ -903,7 +913,7 @@ export default async function ImportsPage({
       await prisma.importBatch.deleteMany({ where: { id: { in: ids } } });
     }
     revalidatePath("/imports");
-    redirect("/imports");
+    redirect("/imports?view=history#import-history");
   }
 
   async function deleteImportHistory(fd: FormData) {
@@ -947,7 +957,7 @@ export default async function ImportsPage({
     }
     if (!batchIds.length) {
       revalidatePath("/imports");
-      redirect("/imports");
+      redirect("/imports?view=history#import-history");
     }
     await prisma.importResolutionAttempt.deleteMany({
       where: { importBatchItem: { importBatchId: { in: batchIds } } },
@@ -959,7 +969,7 @@ export default async function ImportsPage({
       where: { id: { in: batchIds } },
     });
     revalidatePath("/imports");
-    redirect("/imports");
+    redirect("/imports?view=history#import-history");
   }
 
   async function undoImportBatch(fd: FormData) {
@@ -1281,6 +1291,20 @@ export default async function ImportsPage({
         : ["add", "export", "history"].includes(params.view ?? "")
           ? params.view!
           : "csv";
+  const addedItem = workspaceView === "add" && params.singleCardAdded === "1" && params.addedItem && user.playerId
+    ? await prisma.inventoryItem.findFirst({
+        where: { id: params.addedItem, currentOwnerId: user.playerId },
+        select: { card: { select: { name: true, setCode: true, collectorNumber: true } }, location: { select: { id: true, name: true } }, locationSection: true },
+      })
+    : null;
+  const addedFilter = new URLSearchParams();
+  if (addedItem) {
+    addedFilter.set("cardName", addedItem.card.name);
+    addedFilter.set("set", addedItem.card.setCode);
+    if (addedItem.location) addedFilter.set("locationId", addedItem.location.id);
+    if (addedItem.locationSection) addedFilter.set("locationSection", addedItem.locationSection);
+    addedFilter.set("locationSectionMatch", addedItem.locationSection ? "exact" : "empty");
+  }
   const readyCopyCount = selectedItems
     .filter(isImportItemReadyToCommit)
     .reduce(
@@ -1306,24 +1330,6 @@ export default async function ImportsPage({
   return (
     <main className="imports-workspace min-w-0 p-3 sm:p-6 space-y-4">
       <Nav />
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold">Add &amp; export</h1>
-          <p className="text-sm text-[var(--app-muted)]">
-            Add cards, import a collection, or export your inventory.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {selectedBatch ? (
-            <a className={filterButtonClass} href="#import-review">
-              Current import
-            </a>
-          ) : null}
-          <a className={filterButtonClass} href="/api/imports/sample">
-            Sample CSV
-          </a>
-        </div>
-      </div>
       <ImportTaskNav selected={workspaceView}>
         {selectedBatch && (
           <a
@@ -1340,13 +1346,15 @@ export default async function ImportsPage({
           className={cn(filterPanelClass, "space-y-3")}
           aria-labelledby="manual-add-title"
         >
-          <h2 id="manual-add-title" className="text-lg font-semibold">
-            Add single card
-          </h2>
+          <h1 id="manual-add-title" className="collection-heading">Add one card</h1>
           <p className="text-sm text-[var(--app-muted)]">
             Adding to {userWithPlayer?.player?.displayName ?? "your inventory"}.
             Unsaved form entries are discarded when you leave this task.
           </p>
+          {addedItem && <p role="status" className="app-panel flex flex-wrap items-center justify-between gap-2 p-3">
+            <span>Added {addedItem.card.name} ({addedItem.card.setCode.toUpperCase()} #{addedItem.card.collectorNumber}) to {addedItem.location?.name || "Inventory"}{addedItem.locationSection && `, section ${addedItem.locationSection}`}.</span>
+            <a href={`/inventory?${addedFilter}`} className="underline">View in Inventory</a>
+          </p>}
           <SingleCardInventoryAdd
             storageLocations={manualStorageLocations}
             locations={manualLocations.map((location) => ({
@@ -1355,14 +1363,14 @@ export default async function ImportsPage({
             }))}
             defaultLocationId={manualDefaultLocation?.id}
             sectionSuggestions={manualSectionSuggestions}
-            added={params.singleCardAdded === "1"}
+            added={params.singleCardAdded === "1" && !addedItem}
             embedded
           />
         </section>
       )}
       {workspaceView === "export" && (
         <section className={cn(filterPanelClass, "space-y-3")}>
-          <h2 className="text-lg font-semibold">Export Inventory</h2>
+          <h1 className="collection-heading">Export inventory</h1>
           <InventoryExportForm
             owners={exportOwners}
             initialOwnerId={initialExportOwnerId}
@@ -1375,7 +1383,7 @@ export default async function ImportsPage({
         <section className={cn(filterPanelClass, "space-y-4")}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold">New CSV import</h2>
+              <h1 className="collection-heading">Import a file</h1>
               <p className="text-sm text-[var(--app-muted)]">
                 MTG Inventory sample files and Moxfield collection exports are
                 supported.
@@ -1445,6 +1453,7 @@ export default async function ImportsPage({
                 className={cn(filterInputClass, "mt-1 w-full")}
               />
             </label>
+            <a className="text-sm underline lg:row-start-2" href="/api/imports/sample">Download sample CSV</a>
             <SubmitButton
               pendingLabel="Identifying cards…"
               className={cn(filterPrimaryButtonClass, "lg:min-w-36")}
@@ -1503,7 +1512,7 @@ export default async function ImportsPage({
 
       {workspaceView === "history" && (
         <section id="import-history" className="space-y-2 scroll-mt-4">
-          <h2 className="text-xl font-semibold">Import History</h2>
+          <h1 className="collection-heading">Import History</h1>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -1765,14 +1774,14 @@ export default async function ImportsPage({
           className={cn(filterPanelClass, "scroll-mt-4 space-y-4")}
         >
           <div>
-            <h2 className="text-xl font-semibold">
+            <h1 className="text-xl font-semibold">
               {selectedBatch.status === "IMPORTED"
                 ? "Completed"
                 : selectedBatch.status === "UNDONE"
                   ? "Undone"
                   : "Review"}
               : {selectedBatch.filename}
-            </h2>
+            </h1>
             <p className="text-sm text-[var(--app-muted)]">
               Owner: {selectedBatch.selectedPlayer.displayName} · Status:{" "}
               {selectedBatch.status}
