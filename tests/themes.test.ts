@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const themes = readFileSync("lib/themes.ts", "utf8");
+import { APP_THEMES, normalizeAppTheme } from "../lib/themes";
 const schema = readFileSync("prisma/schema.prisma", "utf8");
 const migration = readFileSync(
   "prisma/migrations/20260627120000_user_theme/migration.sql",
@@ -13,20 +13,10 @@ const settings = readFileSync("app/settings/page.tsx", "utf8");
 const playerColors = readFileSync("lib/player-colors.ts", "utf8");
 const globals = readFileSync("app/globals.css", "utf8");
 
-test("theme registry defines six selectable app themes", () => {
-  const ids = Array.from(themes.matchAll(/id: "([^"]+)"/g)).map(
-    (match) => match[1],
-  );
-  assert.deepEqual(ids, [
-    "golgari",
-    "azorius",
-    "izzet",
-    "selesnya",
-    "rakdos",
-    "lotus",
-  ]);
-  assert.match(themes, /DEFAULT_APP_THEME = "golgari"/);
-  assert.match(themes, /normalizeAppTheme/);
+test("two appearance options preserve legacy brightness on read", () => {
+  assert.deepEqual(APP_THEMES.map((theme) => theme.label), ["Dark", "Light"]);
+  for (const id of ["azorius", "selesnya", "lotus"]) assert.equal(normalizeAppTheme(id), "azorius");
+  for (const id of ["izzet", "golgari", "rakdos", null, "unknown"]) assert.equal(normalizeAppTheme(id), "izzet");
 });
 
 test("user theme is persisted with a safe default", () => {
@@ -79,14 +69,7 @@ test("settings are organized as a responsive account dashboard", () => {
 });
 
 test("global stylesheet exposes theme tokens for each app theme", () => {
-  for (const id of [
-    "golgari",
-    "azorius",
-    "izzet",
-    "selesnya",
-    "rakdos",
-    "lotus",
-  ]) {
+  for (const { id } of APP_THEMES) {
     assert.match(globals, new RegExp(`data-theme="${id}"`));
   }
   assert.match(globals, /--app-bg:/);

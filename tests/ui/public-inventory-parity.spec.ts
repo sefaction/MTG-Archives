@@ -66,14 +66,7 @@ test("Public inventory shares browse tasks without exposing private inventory", 
         name: /move selected|bulk delete|save changes/i,
       }),
     ).toHaveCount(0);
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "izzet",
-      "rakdos",
-      "lotus",
-      "selesnya",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await anon.evaluate(
         (value) => (document.documentElement.dataset.theme = value),
         theme,

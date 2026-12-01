@@ -486,14 +486,7 @@ test("League season, linked printings, member decks and recorded matches retain 
     }
     await alice.setViewportSize({ width: 1366, height: 768 });
     await alice.goto(leaguePath);
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "rakdos",
-      "lotus",
-      "selesnya",
-      "izzet",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await alice.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);

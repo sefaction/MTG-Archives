@@ -236,14 +236,7 @@ test("real Inventory workspace composes search, preserves context and reflows wi
       table.getByText("Island", { exact: true }).first(),
     ).toBeVisible();
     await expect(filters).toHaveAttribute("aria-expanded", "true");
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "izzet",
-      "rakdos",
-      "lotus",
-      "selesnya",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate(
         (theme) => (document.documentElement.dataset.theme = theme),
         theme,

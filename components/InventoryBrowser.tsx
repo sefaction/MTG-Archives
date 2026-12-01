@@ -346,6 +346,16 @@ const defaults: VisibilityState = {
   locationSummary: true,
 };
 
+const collectionDefaults: VisibilityState = {
+  ...defaults,
+  setCode: false,
+  rarity: false,
+  manaCost: false,
+  typeLine: false,
+  colorIdentity: false,
+  foil: false,
+};
+
 const INVENTORY_SCROLL_STORAGE_KEY = "mtg-inventory-scroll-y";
 const detailBlockClass = "rounded border border-zinc-800 bg-zinc-950/70";
 const detailHeaderClass =
@@ -1689,6 +1699,7 @@ export function InventoryBrowser({
   locations,
   cardLabels,
   isAdmin,
+  collectionPilot = false,
   uiMode = isAdmin ? "admin-editable" : "owner-editable",
   capabilities: capabilityOverrides,
   displayMode,
@@ -1729,6 +1740,7 @@ export function InventoryBrowser({
   locations: PickRef[];
   cardLabels: Record<string, string>;
   isAdmin: boolean;
+  collectionPilot?: boolean;
   uiMode?: InventoryUiMode;
   capabilities?: Partial<InventoryCapabilities>;
   displayMode: "exact" | "grouped";
@@ -1821,19 +1833,21 @@ export function InventoryBrowser({
   // after hydration so a saved binder/column layout cannot rebuild the page.
   const [viewMode, setViewMode] = useState<"table" | "binder">("table");
   const [cardSize, setCardSize] = useState<CollectionCardSize>("medium");
+  const initialColumns = collectionPilot ? collectionDefaults : defaults;
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() =>
-    wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : defaults,
+    wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : initialColumns,
   );
   useEffect(() => {
-    const initial = wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : defaults;
+    const initial = wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : initialColumns;
     try {
       setViewMode(localStorage.getItem("inventoryViewMode") === "binder" ? "binder" : "table");
       setCardSize(normalizeCollectionCardSize(localStorage.getItem("inventoryCardSize")));
-      setColumnVisibility({ ...initial, ...JSON.parse(localStorage.getItem("inventoryColumns") || "null") });
+      const savedColumns = localStorage.getItem("inventoryColumns");
+      setColumnVisibility(savedColumns ? { ...(wishlistMode ? initial : defaults), ...JSON.parse(savedColumns) } : initial);
     } catch {
       setColumnVisibility(initial);
     }
-  }, [wishlistMode]);
+  }, [wishlistMode, initialColumns]);
   const [message, setMessage] = useState<string>("");
   const [editingStackId, setEditingStackId] = useState("");
   const [splittingStackId, setSplittingStackId] = useState("");
@@ -2411,7 +2425,8 @@ export function InventoryBrowser({
         header: "Card Name",
         cell: ({ row }) => (
           <button
-            className="underline text-left"
+            className={collectionPilot ? "inventory-card-title" : "underline text-left"}
+            aria-label={collectionPilot ? row.original.cardName : undefined}
             onClick={(event) => {
               if (
                 selectionAvailable &&
@@ -2421,7 +2436,15 @@ export function InventoryBrowser({
               else setSelected(row.original);
             }}
           >
-            {row.original.cardName}
+            {collectionPilot ? (
+              <>
+                {row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={30} height={42} loading="lazy" className="inventory-printing-thumb" />}
+                <span>{row.original.cardName}
+                  <small>{row.original.displayMode === "grouped" ? `${row.original.printingCount} printings` : [row.original.setCode, row.original.collectorNumber && `#${row.original.collectorNumber}`, row.original.foilStatus !== "NONFOIL" && row.original.foilStatus].filter(Boolean).join(" · ")}</small>
+                  <small className="inventory-card-location">{row.original.locationSummary}</small>
+                </span>
+              </>
+            ) : row.original.cardName}
           </button>
         ),
       },
@@ -2605,6 +2628,7 @@ export function InventoryBrowser({
       capabilities.canViewPrivateSourceInfo,
       capabilities.canViewVisibility,
       canShowPublicOwnerIdentity,
+      collectionPilot,
       wishlistMode,
       showPricing,
       displayMode,

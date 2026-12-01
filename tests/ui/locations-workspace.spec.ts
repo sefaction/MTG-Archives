@@ -315,14 +315,7 @@ test("Locations browses first and preserves storage, management, deck and owner 
       });
     }
     await page.setViewportSize({ width: 1366, height: 768 });
-    for (const theme of [
-      "azorius",
-      "golgari",
-      "rakdos",
-      "lotus",
-      "selesnya",
-      "izzet",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);

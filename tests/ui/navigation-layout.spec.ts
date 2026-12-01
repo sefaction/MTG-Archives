@@ -143,14 +143,7 @@ test("account navigation preference persists across sessions, isolates users and
       await expect(shell.locator(".archive-utilities").getByRole("link", { name: "Settings", exact: true })).toBeVisible();
     }
     await page.setViewportSize({ width: 1366, height: 768 });
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "izzet",
-      "rakdos",
-      "lotus",
-      "selesnya",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate((theme) => {
         document.documentElement.dataset.theme = theme;
       }, theme);

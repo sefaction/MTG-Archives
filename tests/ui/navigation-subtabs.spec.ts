@@ -108,7 +108,7 @@ test("horizontal sections share one preview row while vertical and phone navigat
     await expect(row.getByRole("link", { name: "Back to my dashboard" })).toHaveAttribute("href", "/dashboard");
     await page.goto("/wishlist?reason=decks");
     await page.mouse.move(1000, 600);
-    for (const theme of ["golgari", "azorius", "izzet", "rakdos", "lotus", "selesnya"]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       const link = row.getByRole("link", { name: "Deck needs", exact: true });
       expect(await link.evaluate(node => getComputedStyle(node).borderTopStyle)).toBe("solid");
