@@ -525,7 +525,7 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
     await row.getByRole("checkbox", { name: /I checked both images/ }).check();
   }
   let lost = false;
-  let frozen: { reviews: unknown[] } | undefined;
+  let frozen: { reviews: { slotId: string; revision: number }[] } | undefined;
   let partialStatus: number | undefined;
   await page.route(
     `**/api/acquisition/${fixture.tokenBatch}/paired`,
@@ -560,11 +560,20 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
   await expect(
     page.getByRole("button", { name: "Retry saved request", exact: true }),
   ).toBeVisible();
-  expect(partialStatus).toBe(409);
+  await expect.poll(() => partialStatus).toBe(409);
   const partial = await (
     await page.request.get(`/api/acquisition/${fixture.tokenBatch}/paired`)
   ).json();
   expect(partial.confirmed).toBe(1);
+  const firstPage = partial.entries.find(
+    (entry: { slotId: string }) => entry.slotId === frozen!.reviews[0].slotId,
+  ).page;
+  const firstAfterPrefix = await (
+    await page.request.get(
+      `/api/acquisition/${fixture.tokenBatch}/paired?page=${firstPage}`,
+    )
+  ).json();
+  expect(firstAfterPrefix.item.revision).toBe(frozen!.reviews[0].revision + 1);
   await page.reload();
   await page
     .getByRole("button", { name: "Retry saved request", exact: true })
@@ -572,6 +581,12 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
   await expect(
     page.getByRole("button", { name: "Retry saved request", exact: true }),
   ).toHaveCount(0);
+  const firstAfterRetry = await (
+    await page.request.get(
+      `/api/acquisition/${fixture.tokenBatch}/paired?page=${firstPage}`,
+    )
+  ).json();
+  expect(firstAfterRetry.item.revision).toBe(firstAfterPrefix.item.revision);
   const duplicate = await page.request.post(
     `/api/acquisition/${fixture.tokenBatch}/paired`,
     {
