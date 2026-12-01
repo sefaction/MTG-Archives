@@ -5,7 +5,7 @@ import { InventoryBrowser } from "@/components/InventoryBrowser";
 import { InventoryWorkspace } from "@/components/InventoryWorkspace";
 import { InventoryQuickCardNameSearch } from "@/components/InventoryQuickCardNameSearch";
 import { PublicWishlistCategoryFilter } from "@/components/PublicWishlistCategoryFilter";
-import { PublicCollectionNav } from "@/components/PublicCollectionNav";
+import { PublicNav } from "@/components/PublicNav";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { publicWishlistPageUsername, publicWishlistLink } from "@/lib/public-inventory-link";
@@ -28,10 +28,9 @@ export default async function PublicWishlistPage({ params, searchParams }: {
   const clear = new URLSearchParams(query); clear.delete("cardName"); clear.delete("category");
   const clearHref = `${actionPath}?${clear}`;
   return <main className="min-w-0 space-y-4 p-4 sm:p-8">
-    <PublicCollectionNav />
+    <PublicNav />
     <header className="space-y-2">
-      <h1 className="break-words text-3xl font-bold">{wishlist.username}&apos;s public Wishlist</h1>
-      <p className="text-zinc-400">Shared wishes by reason. Each reason keeps its own wanted quantity.</p>
+      <h1 className="collection-page-title break-words">{wishlist.username}&apos;s public Wishlist</h1>
     </header>
     {wishlist.categories.length === 0 ? <p>No Wishlist categories are shared.</p> : <InventoryWorkspace cardName={wishlist.params.cardName}>
       <InventoryQuickCardNameSearch actionPath={actionPath} suggestionsEndpoint={`${apiBase}/filter-suggestions`} params={browseParams} />

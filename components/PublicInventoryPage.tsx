@@ -30,7 +30,6 @@ import { addPublicInventoryToTradeWishlist } from "@/app/public/inventory/action
 import { buildPublicTradeWishlistTargets } from "@/lib/public-trade-wishlist-targets";
 import { addDeckCard } from "@/app/decks/actions";
 import { PublicNav } from "@/components/PublicNav";
-import { PublicCollectionNav } from "@/components/PublicCollectionNav";
 
 import { publicInventoryLink } from "@/lib/public-inventory-link";
 import { scopedPublicInventoryParams, publicInventoryRowsWithoutPricing, type PublicInventoryMember } from "@/lib/public-inventory-scope";
@@ -438,16 +437,11 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
   const clearFiltersHref = `${actionPath}?${clearFilterParams.toString()}`;
 
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
-      {member ? <PublicCollectionNav /> : <PublicNav active="inventory" />}
+    <main className="inventory-pilot min-w-0 space-y-4 p-4 sm:p-8">
+      <PublicNav active={member ? "member-inventory" : "inventory"} />
 
-      <header className="space-y-2">
-        <h1 className="text-3xl font-bold">{member ? `${member.displayName}’s inventory` : "Public inventory"}</h1>
-        <p className="text-zinc-400">
-          {member ? "Browse this collection’s shared cards. Showing " : "Browse shared cards across public collections. Showing "}
-          {result.visibleCards} public copies on this page. Private cards and
-          storage stay hidden.
-        </p>
+      <header className="inventory-page-heading">
+        <h1 className="break-words">{member ? `${member.displayName}’s inventory` : "Public inventory"}</h1>
       </header>
 
       <InventoryWorkspace
@@ -501,6 +495,7 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
           </p>
           {rows.length ? (
             <InventoryBrowser
+              collectionPilot
               rows={rows}
               players={[]}
               locations={result.publicLocations.map((location) => ({
@@ -552,8 +547,8 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
               ) : (
                 <>
                   <p>No public inventory is available yet.</p>
-                  <Link className="mt-2 inline-block underline" href="/login">
-                    Log in to manage your own collection visibility.
+                  <Link className="mt-2 inline-block underline" href={viewer ? "/settings#public-inventory-sharing" : "/login"}>
+                    {viewer ? "Inventory sharing settings" : "Log in to manage your collection"}
                   </Link>
                 </>
               )}

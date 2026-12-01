@@ -52,7 +52,7 @@ for (const publicInventory of [false, true]) {
       await expect(page.getByLabel("Query arguments")).toHaveValue(query);
       if (publicInventory) {
         await expect(page.getByText("No public cards match these filters.")).toBeVisible();
-        await expect(page.getByText(/Showing 0 public copies on this page/)).toBeVisible();
+        await expect(page.locator(".inventory-result-summary")).toContainText("0 public copies on this page");
       } else {
         await expect(page.getByText(/^0 matching cards · Page/)).toBeVisible();
       }
