@@ -655,7 +655,7 @@ export function TradeBuilder({
         </p>
         <button type="button" disabled={!canSubmit} className={filterPrimaryButtonClass}
           onClick={() => review.current?.showModal()}>Review proposal</button>
-        <dialog ref={review} aria-labelledby="trade-review-title" className="trade-review-dialog space-y-4">
+        <dialog ref={review} aria-labelledby="trade-review-title" className="action-review-dialog space-y-4">
           <h2 id="trade-review-title" className="text-xl font-semibold">Review proposal with {receiverName}</h2>
           {[{ label: give, lines: offered, decks: offeredDecks }, { label: receive, lines: requested, decks: requestedDecks }].map(group => (
             <section key={group.label}>

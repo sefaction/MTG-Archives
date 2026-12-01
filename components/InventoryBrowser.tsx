@@ -1876,6 +1876,26 @@ export function InventoryBrowser({
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveError, setMoveError] = useState("");
   const selectionAnchor = useRef<string | null>(null);
+  const [deleteReview, setDeleteReview] = useState<{ subject: string; typed: boolean } | null>(null);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const deleteDecision = useRef<((confirmed: boolean) => void) | null>(null);
+  const deleteDialog = useInventoryModal(Boolean(deleteReview));
+  useEffect(() => () => deleteDecision.current?.(false), []);
+  const confirmRemoval = useCallback((subject: string, typed = false) => {
+    if (deleteDecision.current) return Promise.resolve(false);
+    return new Promise<boolean>(resolve => {
+      deleteDecision.current = resolve;
+      setDeletePhrase("");
+      setDeleteReview({ subject, typed });
+    });
+  }, []);
+  function finishRemovalReview(confirmed: boolean) {
+    const resolve = deleteDecision.current;
+    deleteDecision.current = null;
+    setDeleteReview(null);
+    resolve?.(confirmed);
+  }
+
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [bulkDestinationLocationId, setBulkDestinationLocationId] =
     useState("");
@@ -2208,17 +2228,7 @@ export function InventoryBrowser({
         : selectionMode === "all"
           ? `${entriesCount} matching inventory entries containing ${cardsCount} total cards`
           : `${entriesCount} selected inventory entries containing ${cardsCount} total cards`;
-      if (entriesCount >= 100 || selectionMode === "all") {
-        const typed = window.prompt(
-          `Delete ${subject}? This cannot be undone. Type DELETE to confirm.`,
-        );
-        if (typed !== "DELETE") {
-          setMessage(
-            "Deletion cancelled. Type DELETE to confirm large deletes.",
-          );
-          return;
-        }
-      } else if (!window.confirm(`Delete ${subject}? This cannot be undone.`)) {
+      if (!(await confirmRemoval(subject, entriesCount >= 100 || selectionMode === "all"))) {
         setMessage("Deletion cancelled.");
         return;
       }
@@ -2261,6 +2271,7 @@ export function InventoryBrowser({
       }
     },
     [
+      confirmRemoval,
       allMatchingSelected,
       clearSelection,
       currentLocationId,
@@ -2712,6 +2723,22 @@ export function InventoryBrowser({
 
   return (
     <div className="space-y-3">
+      {deleteReview && (
+        <dialog ref={deleteDialog} aria-label="Review inventory deletion" className="action-review-dialog space-y-4"
+          onCancel={event => { event.preventDefault(); finishRemovalReview(false); }}>
+          <h2 className="text-xl font-semibold">Delete inventory?</h2>
+          <p>This permanently removes {deleteReview.subject}.</p>
+          {deleteReview.typed && <label className="block">Type DELETE to confirm
+            <input className={cn(filterInputClass, "mt-1 block w-full")} value={deletePhrase} autoComplete="off"
+              onChange={event => setDeletePhrase(event.target.value)} />
+          </label>}
+          <div className="flex flex-wrap gap-3">
+            <button autoFocus type="button" className={filterButtonClass} onClick={() => finishRemovalReview(false)}>Cancel</button>
+            <button type="button" className={filterButtonClass} disabled={deleteReview.typed && deletePhrase !== "DELETE"}
+              onClick={() => finishRemovalReview(true)}>Confirm deletion</button>
+          </div>
+        </dialog>
+      )}
       <datalist id="inventory-location-sections">
         {locationSectionSuggestions.map((section) => (
           <option key={section} value={section} />
@@ -4552,12 +4579,7 @@ export function InventoryBrowser({
                   <form
                     action={async (fd) => {
                       try {
-                        if (
-                          !window.confirm(
-                            "Delete this inventory item? This cannot be undone from this dialog.",
-                          )
-                        )
-                          return;
+                        if (!(await confirmRemoval(`${editing.cardName} from inventory`))) return;
                         await onDeleteInventoryItem(fd);
                         setMessage("Inventory item deleted.");
                         setEditing(null);

@@ -516,7 +516,7 @@ export default async function DeckDetailPage({
         <header className="space-y-2 p-3">
           <Link
             href={
-              leagueDeck ? `/league/${leagueDeck.leagueId}/decks` : "/decks"
+              leagueDeck ? `/league/${leagueDeck.leagueId}/decks?round=${encodeURIComponent(leagueDeck.roundId)}` : "/decks"
             }
             className="text-sm"
           >

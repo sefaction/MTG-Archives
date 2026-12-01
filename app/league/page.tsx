@@ -58,14 +58,8 @@ export default async function CommanderLeaguesPage({
     <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
       <LeagueNav />
       <header>
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
-          Independent competition workspace
-        </p>
         <h1 className="break-words text-3xl font-bold">Commander League</h1>
-        <p className="app-muted mt-2 max-w-3xl">
-          Run yearly leagues, freeze the decks submitted for each monthly game,
-          calculate standings, and measure the cards that shape the field.
-        </p>
+
       </header>
       {params.error ? (
         <p className="rounded border border-red-800 bg-red-950/40 p-3 text-red-100">

@@ -834,7 +834,7 @@ export function AcquisitionCapture({
       {!batchId ? (
         <section id="new-scan-batch" className={panel + " scroll-mt-4"} aria-label="New scan batch">
           <h2 className="text-xl font-semibold mb-3">
-            {photoInput ? "Set up a new photo batch" : "Set up a new scan batch"}
+            {photoInput ? "Choose a photo destination" : "Choose a scan destination"}
           </h2>
           {!setupMessage && <p className="text-sm mb-3">{photoInput === "camera" ? "Choose a destination and start a batch, then open your camera to photograph cards." : photoInput === "photos" ? "Choose a destination and start a batch, then select card photos from this computer or your phone's photo library." : "Choose a destination and card input below. Starting a scanner batch sends the scan command to the connected computer."}</p>}
           {setupMessage && <p className="text-sm mb-3" role="status">{setupMessage}</p>}

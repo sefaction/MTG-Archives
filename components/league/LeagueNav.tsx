@@ -1,3 +1,4 @@
+import { Nav } from "../Nav";
 import Link from "next/link";
 
 export function LeagueNav({
@@ -8,6 +9,8 @@ export function LeagueNav({
   active?: "season" | "decks" | "stats";
 }) {
   return (
+    <>
+    <Nav />
     <nav
       className="app-nav mb-6 flex flex-wrap items-center gap-3"
       aria-label="Commander League"
@@ -40,9 +43,7 @@ export function LeagueNav({
           </Link>
         </>
       ) : null}
-      <Link className="app-nav-link" href="/dashboard">
-        Return to MTG Archives
-      </Link>
     </nav>
+    </>
   );
 }

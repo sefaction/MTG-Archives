@@ -1115,8 +1115,8 @@ a:hover {
 
 .account-error { border-inline-start: 3px solid currentColor; padding: .75rem 1rem; background: var(--app-surface); color: light-dark(#7b2337, #fecaca); }
 
-.trade-review-dialog { margin: auto; width: min(32rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: 1.25rem; border: 1px solid var(--app-border-strong); border-radius: .75rem; background: var(--app-surface); color: var(--app-text); }
-.trade-review-dialog::backdrop { background: rgb(0 0 0 / .65); }
+.action-review-dialog { margin: auto; width: min(32rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: 1.25rem; border: 1px solid var(--app-border-strong); border-radius: .75rem; background: var(--app-surface); color: var(--app-text); }
+.action-review-dialog::backdrop { background: rgb(0 0 0 / .65); }
 
 /* Paired surfaces for task pages that share the collection palette. Artwork
    keeps its own overlay and typography. */
@@ -1130,7 +1130,7 @@ a:hover {
 .task-workspace :is(.border-zinc-600, .border-zinc-700, .border-zinc-800, .border-zinc-900, .border-stone-600, .border-stone-700, .border-stone-800, .border-stone-900):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { border-color: var(--app-border); }
 .task-workspace :is(.bg-zinc-950, .bg-stone-950, [class^="bg-zinc-950/"], [class*=" bg-zinc-950/"], [class^="bg-stone-950/"], [class*=" bg-stone-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-surface); }
 .task-workspace :is(.bg-zinc-800, .bg-zinc-900, .bg-stone-900, [class^="bg-zinc-900/"], [class*=" bg-zinc-900/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-surface-2); }
-.task-workspace :is(.text-sky-100, .text-sky-200, .text-sky-300, .text-sky-400, .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-link); }
+.task-workspace :is(.text-sky-50, .text-cyan-50, .text-sky-100, .text-sky-200, .text-sky-300, .text-sky-400, .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-link); }
 .task-workspace :is(.bg-sky-950, [class^="bg-sky-950/"], [class*=" bg-sky-950/"], .bg-cyan-950, [class^="bg-cyan-950/"], [class*=" bg-cyan-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-accent-soft); }
 .task-workspace :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: light-dark(#634016, #fcd99b); }
 .task-workspace :is(.bg-amber-950, [class^="bg-amber-950/"], [class*=" bg-amber-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: light-dark(#d3c9b6, #352a1e); }

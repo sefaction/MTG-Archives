@@ -209,7 +209,7 @@ export default async function SettingsPage({
   }
 
   return (
-    <main className="p-8 space-y-6">
+    <main className="task-workspace min-w-0 space-y-6 p-4 sm:p-8">
       <Nav />
       {params.error ? <p role="status" className="rounded border border-amber-800 p-3 text-sm text-amber-200">{params.error}</p> : null}
       {params.saved ? (

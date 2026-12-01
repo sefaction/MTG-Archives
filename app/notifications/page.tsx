@@ -41,7 +41,7 @@ export default async function NotificationsPage() {
             disabled={unreadCount === 0}
             className="rounded-md border border-cyan-800 bg-cyan-950/30 px-3 py-2 text-sm text-cyan-100 hover:border-cyan-600"
           >
-            Mark all read
+            Mark all read ({unreadCount})
           </SubmitButton>
         </form>
       </section>

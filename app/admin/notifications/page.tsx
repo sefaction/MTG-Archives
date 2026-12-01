@@ -63,8 +63,8 @@ async function retryDelivery(formData: FormData) {
   if (!job || job.status !== NotificationDeliveryStatus.FAILED) {
     redirect("/admin/notifications?error=Delivery+job+is+not+retryable");
   }
-  await prisma.notificationDeliveryJob.update({
-    where: { id: job.id },
+  const retried = await prisma.notificationDeliveryJob.updateMany({
+    where: { id: job.id, status: NotificationDeliveryStatus.FAILED, attemptCount: job.attemptCount },
     data: {
       status: NotificationDeliveryStatus.PENDING,
       nextAttemptAt: new Date(),
@@ -74,6 +74,7 @@ async function retryDelivery(formData: FormData) {
       maxAttempts: Math.max(job.maxAttempts, job.attemptCount + 1),
     },
   });
+  if (!retried.count) redirect("/admin/notifications?error=Delivery+job+has+already+changed");
   revalidatePath("/admin/notifications");
   redirect(`/admin/notifications?retried=${encodeURIComponent(job.id)}`);
 }
@@ -189,7 +190,7 @@ export default async function AdminNotificationsPage({
         {Object.values(NotificationDeliveryStatus).map((status) => (
           <div
             key={status}
-            className="rounded-lg border border-[#2a332d] bg-[#101614] p-4"
+            className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] p-4"
           >
             <p className="text-xs uppercase tracking-wide text-stone-500">
               {status}
@@ -201,8 +202,8 @@ export default async function AdminNotificationsPage({
         ))}
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-[#2a332d] bg-[#101614]">
-        <div className="border-b border-[#2a332d] p-4">
+      <section className="overflow-hidden rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)]">
+        <div className="border-b border-[var(--app-border)] p-4">
           <h2 className="text-lg font-semibold text-stone-100">Recent jobs</h2>
           <p className="text-sm text-stone-400">
             Destination keys are identifiers only; secrets and credentials do
@@ -211,7 +212,7 @@ export default async function AdminNotificationsPage({
         </div>
         <form
           method="get"
-          className="flex flex-wrap items-end gap-3 border-b border-[#2a332d] p-4 text-sm"
+          className="flex flex-wrap items-end gap-3 border-b border-[var(--app-border)] p-4 text-sm"
         >
           <label className="flex min-w-0 flex-1 flex-col gap-1">
             Find a recent job
@@ -347,11 +348,11 @@ export default async function AdminNotificationsPage({
           </p>
         )}
       </section>
-      <details className="rounded-lg border border-[#2a332d] bg-[#101614]">
+      <details className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)]">
         <summary className="cursor-pointer p-4 font-medium">
           Queue diagnostics
         </summary>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2a332d] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--app-border)] p-4">
           <div>
             <h2 className="text-lg font-semibold text-stone-100">
               Queue diagnostics
