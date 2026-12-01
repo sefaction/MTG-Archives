@@ -72,6 +72,15 @@ test("Public inventory shares browse tasks without exposing private inventory", 
         theme,
       );
       await expect(anon.locator(".inventory-results")).toBeVisible();
+      const surface = await anon.evaluate(() => {
+        const sample = document.createElement("span");
+        sample.style.color = "var(--app-surface)";
+        document.body.append(sample);
+        const color = getComputedStyle(sample).color;
+        sample.remove();
+        return color;
+      });
+      await expect(anon.locator(".inventory-results tbody tr").first()).toHaveCSS("background-color", surface);
       expect(
         await anon.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth + 1,

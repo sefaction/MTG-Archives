@@ -38,7 +38,7 @@ export default async function PublicWishlistPage({ params, searchParams }: {
         categories={publicWishlistCategories.filter(category => wishlist.categories.includes(category.value))
           .map(category => ({ value: category.value, label: category.label, count: wishlist.categoryCounts[category.value] ?? 0 }))} />
       <div className="inventory-results">
-        <p className="inventory-result-summary">{wishlist.totalMatchingCount.toLocaleString()} wishes · {wishlist.totalMatchingCards.toLocaleString()} requested copies</p>
+        <p className="inventory-result-summary">{wishlist.totalMatchingCount.toLocaleString()} {wishlist.totalMatchingCount === 1 ? "wish" : "wishes"} · {wishlist.totalMatchingCards.toLocaleString()} requested {wishlist.totalMatchingCards === 1 ? "copy" : "copies"}</p>
         {!wishlist.rows.length ? <div className="rounded border border-zinc-800 p-4 text-zinc-400">
           <p>No wishes in this category.</p><Link href={clearHref} className="mt-2 inline-block underline">Clear filters</Link>
         </div> : null}

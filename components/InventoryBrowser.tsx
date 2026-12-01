@@ -412,7 +412,6 @@ function ownerColorStyles(hexColor?: string) {
   const color = getPlayerColor(hexColor);
   return {
     color,
-    subtle: withOpacity(color, 0.12),
     fill: withOpacity(color, 0.22),
     strong: withOpacity(color, 0.42),
   };
@@ -3436,7 +3435,7 @@ export function InventoryBrowser({
                         shouldShowOwnerColor
                           ? {
                               borderLeft: `8px solid ${ownerStyles.color}`,
-                              background: `linear-gradient(90deg, ${ownerStyles.fill} 0%, ${ownerStyles.subtle} 18%, rgba(24,24,27,0.96) 72%)`,
+                              background: `linear-gradient(90deg, ${ownerStyles.fill}, transparent 72%), var(--app-surface)`,
                               boxShadow: `inset 0 1px 0 ${ownerStyles.strong}`,
                             }
                           : undefined
@@ -3510,7 +3509,7 @@ export function InventoryBrowser({
                     shouldShowOwnerColor
                       ? {
                           borderColor: ownerStyles.color,
-                          background: `linear-gradient(180deg, ${ownerStyles.fill} 0%, rgba(24,24,27,0.98) 42%, rgba(24,24,27,0.95) 100%)`,
+                          background: `linear-gradient(180deg, ${ownerStyles.fill}, transparent 42%), var(--app-surface)`,
                           boxShadow: `0 0 0 1px ${ownerStyles.strong}, 0 0 24px ${ownerStyles.strong}`,
                         }
                       : undefined
@@ -3615,7 +3614,7 @@ export function InventoryBrowser({
             Previous page
           </button>
           <span>
-            {totalMatchingCount} matching {wishlistMode ? "wishes" : "cards"} · Page {currentPage} of{" "}
+            {totalMatchingCount} matching {wishlistMode ? (totalMatchingCount === 1 ? "wish" : "wishes") : (totalMatchingCount === 1 ? "card" : "cards")} · Page {currentPage} of{" "}
             {totalPages || 1}
           </span>
           <button
