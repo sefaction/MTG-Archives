@@ -543,40 +543,29 @@ main:has(.archive-shell) > .account-form {
 
 [data-theme="azorius"] {
   color-scheme: light;
-  --app-bg: #eef5fb;
-  --app-bg-pattern:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.96),
-      rgba(238, 245, 251, 0.96) 20rem
-    ),
-    linear-gradient(
-      90deg,
-      rgba(37, 99, 235, 0.08),
-      rgba(14, 165, 233, 0.08) 52%,
-      rgba(234, 179, 8, 0.05)
-    );
-  --app-text: #172033;
-  --app-muted: #526078;
-  --app-surface: #ffffff;
-  --app-surface-2: #f8fbff;
-  --app-surface-3: #eef5ff;
-  --app-control: #ffffff;
-  --app-border: #c9d7e8;
-  --app-border-strong: #8aa7c8;
-  --app-link: #075985;
-  --app-link-hover: #92400e;
-  --app-accent: #2563eb;
-  --app-accent-contrast: #eff6ff;
-  --app-accent-soft: rgba(37, 99, 235, 0.12);
-  --app-focus: rgba(37, 99, 235, 0.22);
-  --app-selection-bg: #bfdbfe;
-  --app-selection-text: #0f172a;
-  --app-table-head: #e6eef8;
-  --app-table-border: #d7e2ef;
-  --app-row-hover: rgba(37, 99, 235, 0.08);
-  --app-shadow: rgba(15, 23, 42, 0.12);
-  --app-common-symbol: #52525b;
+  --app-bg: #bdc7cb;
+  --app-bg-pattern: none;
+  --app-text: #1b2832;
+  --app-muted: #394b56;
+  --app-surface: #cbd3d4;
+  --app-surface-2: #c4ced0;
+  --app-surface-3: #b5c1c5;
+  --app-control: #d5dcdb;
+  --app-border: #88999f;
+  --app-border-strong: #647780;
+  --app-link: #1d4661;
+  --app-link-hover: #5e391e;
+  --app-accent: #345c73;
+  --app-accent-contrast: #f0f2ed;
+  --app-accent-soft: rgba(52, 92, 115, 0.14);
+  --app-focus: #365d71;
+  --app-selection-bg: #375b6e;
+  --app-selection-text: #f0f2ed;
+  --app-table-head: #afbdc2;
+  --app-table-border: #93a3a9;
+  --app-row-hover: rgba(52, 92, 115, 0.09);
+  --app-shadow: rgba(27, 40, 50, 0.14);
+  --app-common-symbol: #394953;
 }
 
 :where(:root),
