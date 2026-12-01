@@ -34,6 +34,19 @@ import {
 type State = Awaited<ReturnType<typeof readPairedScanBatch>>;
 type Choice = ReturnType<typeof pairedCatalogChoices>[number];
 type Progress = ReturnType<typeof acquisitionProgressDto>;
+function matchesEntry(entry: State["entries"][number], filter: string) {
+  return filter === "ignored"
+    ? entry.ignored
+    : filter === "added"
+      ? entry.committed
+      : !entry.ignored &&
+        !entry.committed &&
+        (filter === "confirmed"
+          ? entry.confirmed
+          : filter === "pending"
+            ? !entry.confirmed
+            : true);
+}
 type Draft = {
   fingerprint: string | null;
   revision: number;
@@ -186,6 +199,15 @@ export function PairedScanReview({
     [batchId, page],
   );
   const refresh = useVisiblePolling(load, 4000);
+  const matchingEntries = (state?.entries ?? []).filter((entry) =>
+    matchesEntry(entry, filter),
+  );
+  const previousEntry = [...matchingEntries]
+    .reverse()
+    .find((entry) => entry.page < (state?.page ?? page));
+  const nextEntry = matchingEntries.find(
+    (entry) => entry.page > (state?.page ?? page),
+  );
   async function act(body: object, draftKey?: string, next = false) {
     if (inFlight.current || busy || (pending && body !== pending)) return false;
     inFlight.current = true;
@@ -196,7 +218,7 @@ export function PairedScanReview({
       const frozen = pending ?? {
         ...body,
         ...(draftKey ? { clientDraftKey: draftKey } : {}),
-        ...(next ? { clientNextPage: (state?.page ?? page) + 1 } : {}),
+        ...(next && nextEntry ? { clientNextPage: nextEntry.page } : {}),
       };
       localStorage.setItem(pendingKey, JSON.stringify(frozen));
       setPending(frozen);
@@ -390,7 +412,7 @@ export function PairedScanReview({
         {settled && (
           <a
             className={button}
-            href="/imports/scan?input=scanner#new-scan-batch"
+            href={`/imports/scan?input=scanner&continue=${scanner!.id}#new-scan-batch`}
           >
             New scanner batch
           </a>
@@ -518,8 +540,8 @@ export function PairedScanReview({
       >
         <button
           className={button}
-          disabled={page <= 0 || busy}
-          onClick={() => setPage((p) => p - 1)}
+          disabled={!previousEntry || busy}
+          onClick={() => previousEntry && setPage(previousEntry.page)}
         >
           Previous
         </button>
@@ -545,79 +567,79 @@ export function PairedScanReview({
         <span>of {state.total} review entries</span>
         <button
           className={button}
-          disabled={state.page + 1 >= state.total || busy}
-          onClick={() => setPage((p) => p + 1)}
+          disabled={!nextEntry || busy}
+          onClick={() => nextEntry && setPage(nextEntry.page)}
         >
           Next
         </button>
       </nav>
+      <label className="flex flex-wrap items-center gap-2">
+        Show cards
+        <select
+          className={input}
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            const first = state.entries.find((entry) =>
+              matchesEntry(entry, e.target.value),
+            );
+            if (first) setPage(first.page);
+          }}
+        >
+          <option value="all">Active cards</option>
+          <option value="pending">Pending</option>
+          <option value="confirmed">Ready to preview</option>
+          <option value="added">Added to Inventory</option>
+          <option value="ignored">Ignored</option>
+        </select>
+      </label>
+      <p className="text-sm">
+        Cards {state.entries[0] ? state.entries[0].page + 1 : 0}–
+        {(state.entries.at(-1)?.page ?? -1) + 1} of {state.total}. Filters cover
+        these 12 entries. Open a card to review or correct both sides.
+      </p>
+      <nav className="flex flex-wrap gap-2" aria-label="Saved-card pages">
+        <button
+          className={button}
+          disabled={busy || page < 12}
+          onClick={() => setPage(Math.max(0, Math.floor(page / 12) * 12 - 12))}
+        >
+          Previous cards
+        </button>
+        <button
+          className={button}
+          disabled={busy || Math.floor(page / 12) * 12 + 12 >= state.total}
+          onClick={() => setPage(Math.floor(page / 12) * 12 + 12)}
+        >
+          Next cards
+        </button>
+      </nav>
+      {layout === "focus" &&
+        state.item &&
+        !matchingEntries.some(
+          (entry) => entry.slotId === state.item!.slotId,
+        ) && (
+          <p role="status" className="text-sm">
+            This item is outside the current filter. Its review stays visible;
+            choose another card or change Show cards.
+          </p>
+        )}
       {layout === "list" && (
         <section aria-label="Saved cards" className={panel + " space-y-3"}>
-          <label className="flex flex-wrap items-center gap-2">
-            Show cards
-            <select
-              className={input}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="all">Active cards</option>
-              <option value="pending">Pending</option>
-              <option value="confirmed">Ready to preview</option>
-              <option value="added">Added to Inventory</option>
-              <option value="ignored">Ignored</option>
-            </select>
-          </label>
-          <p className="text-sm">
-            Cards {state.entries[0] ? state.entries[0].page + 1 : 0}–
-            {(state.entries.at(-1)?.page ?? -1) + 1} of {state.total}. Filters
-            cover these 12 entries. Open a card to review or correct both sides.
-          </p>
           <div className="grid lg:grid-cols-2 gap-4">
-            {state.entries
-              .filter((entry) =>
-                filter === "ignored"
-                  ? entry.ignored
-                  : filter === "added"
-                    ? entry.committed
-                    : !entry.ignored &&
-                      !entry.committed &&
-                      (filter === "confirmed"
-                        ? entry.confirmed
-                        : filter === "pending"
-                          ? !entry.confirmed
-                          : true),
-              )
-              .map((entry) => (
-                <PairListEntry
-                  key={`${entry.slotId}:${clearNonce}`}
-                  batchId={batchId}
-                  page={entry.page}
-                  draftKey={prefix + "draft:" + entry.slotId}
-                  openerChoices={openerChoices}
-                  disabled={busy || !!pending || !settled || !storageReady}
-                  advanced={mode === "advanced"}
-                  onDraft={scanDrafts}
-                  onAction={act}
-                />
-              ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              className={button}
-              disabled={busy || page < 12}
-              onClick={() =>
-                setPage(Math.max(0, Math.floor(page / 12) * 12 - 12))
-              }
-            >
-              Previous cards
-            </button>
-            <button
-              className={button}
-              disabled={busy || Math.floor(page / 12) * 12 + 12 >= state.total}
-              onClick={() => setPage(Math.floor(page / 12) * 12 + 12)}
-            >
-              Next cards
-            </button>
+            {matchingEntries.map((entry) => (
+              <PairListEntry
+                key={`${entry.slotId}:${clearNonce}`}
+                batchId={batchId}
+                page={entry.page}
+                draftKey={prefix + "draft:" + entry.slotId}
+                openerChoices={openerChoices}
+                disabled={busy || !!pending || !settled || !storageReady}
+                advanced={mode === "advanced"}
+                onDraft={scanDrafts}
+                onAction={act}
+              />
+            ))}
           </div>
         </section>
       )}
@@ -633,7 +655,7 @@ export function PairedScanReview({
             onDraft={scanDrafts}
             onAction={act}
             advanced={mode === "advanced"}
-            canNext={state.page + 1 < state.total}
+            canNext={!!nextEntry}
           />
         ) : layout === "focus" ? (
           <p>No saved images yet.</p>
@@ -870,14 +892,19 @@ function PairItem({
       stamp: item.saved?.profile === "ART" ? item.saved.stamp : "UNSTAMPED",
       artworkSide:
         item.saved?.profile === "ART" ? item.saved.artworkSide : "FRONT",
-      language: savedReview?.language ?? defaults?.language ?? "en",
+      language:
+        savedReview?.language ??
+        defaults?.language ??
+        state.evidence.find((e) => e.suggestedChoice?.language)?.suggestedChoice
+          ?.language ??
+        "en",
       finish: savedReview?.finish ?? defaults?.finish ?? "NONFOIL",
       condition: savedReview?.condition ?? defaults?.condition ?? "",
       openerPlayerId:
         savedReview?.openerPlayerId ?? defaults?.openerPlayerId ?? null,
       photos: item.photos.map((p) => p.id),
     }),
-    [item, defaults, savedReview],
+    [item, defaults, savedReview, state.evidence],
   );
   const [draft, setDraft] = useState(initial),
     [ready, setReady] = useState(false),
@@ -938,7 +965,34 @@ function PairItem({
     state.singleSidedSuggestion?.reverse ??
     "OTHER_NON_TOKEN";
   function edit(next: Partial<Draft>) {
-    const value = { ...draft, tokenMode, reverse, ...next };
+    // Freeze the visible printing as soon as the user edits. A subsequent crop
+    // or rerun temporarily has no proposals; it must not erase that selection.
+    const choice = (side: "FRONT" | "BACK") => {
+      const existing = side === "FRONT" ? draft.front : draft.back;
+      const saved =
+        item.saved?.profile === "TOKEN"
+          ? side === "FRONT"
+            ? item.saved.front
+            : item.saved.back
+          : null;
+      const evidence = state.evidence.find((e) => e.side === side);
+      return (
+        existing ??
+        evidence?.choices.find(
+          (c) => c.cardId === saved?.cardId && c.face === saved.face,
+        ) ??
+        evidence?.suggestedChoice ??
+        null
+      );
+    };
+    const value = {
+      ...draft,
+      front: state.profile === "TOKEN" ? choice("FRONT") : draft.front,
+      back: state.profile === "TOKEN" ? choice("BACK") : draft.back,
+      tokenMode,
+      reverse,
+      ...next,
+    };
     try {
       localStorage.setItem(draftKey, JSON.stringify(value));
       setDraft(value);
@@ -1223,7 +1277,13 @@ function PairItem({
                   batchId={batchId}
                   label={`Token face ${index + 1}`}
                   choices={options(side)}
-                  value={index === 0 ? draft.front : draft.back}
+                  value={
+                    (index === 0 ? draft.front : draft.back) ??
+                    (item.saved?.profile === "TOKEN"
+                      ? null
+                      : (state.evidence.find((e) => e.side === side)
+                          ?.suggestedChoice ?? null))
+                  }
                   saved={
                     item.saved?.profile === "TOKEN"
                       ? index === 0

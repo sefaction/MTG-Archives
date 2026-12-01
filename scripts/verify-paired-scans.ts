@@ -45,6 +45,7 @@ import { acquisitionAnalysisForPhoto, acquisitionAnalysisReadySql, acquisitionAn
 import { requestAcquisitionRerun, runAcquisitionRerunOnce } from "../lib/acquisition-rerun";
 import { getAcquisitionCardReview } from "../lib/acquisition-store";
 import { bulkScans, bulkOwner } from "../lib/bulk-cleanup-service";
+import { scannerContinuation } from "../lib/scanner-continuation";
 import { readScannerCapacity } from "../lib/scanner-capacity";
 import { giveInventoryCard } from "../lib/card-handoffs";
 import { handoffStamp } from "../lib/card-handoff-policy";
@@ -884,6 +885,11 @@ async function main() {
       const single = await batch("TOKEN", ["FRONT", "BACK"], undefined,
         side === "FRONT" ? ["Goblin", "Magic Arena PLAY FREE"] : ["Magic Arena PLAY FREE", "Goblin"]);
       await syntheticTokenReadings(single, side);
+      const continuation = await scannerContinuation(db, actor.userId, single.run.runId);
+      assert.equal(continuation.scanner.scanProfile, "TOKEN");
+      assert.equal(continuation.scanner.operatorLoadedBothSides, true);
+      assert.equal(continuation.scanner.operatorLoadedSimplexFronts, undefined);
+      assert.equal(continuation.scanner.settings.duplex, true);
       assert.deepEqual((await readPairedScanBatch(db, actor, single.run.sessionId)).singleSidedSuggestion,
         {tokenSide: side, reverse: "MARKETING"});
       const decision: PairedDecision = {profile: "TOKEN", front: side === "FRONT" ? {cardId: goblin.id, face: 0} : null,
