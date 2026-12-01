@@ -41,5 +41,5 @@ export async function addSingleCardToInventory(fd: FormData) {
   revalidatePath("/imports");
   revalidatePath("/inventory");
   revalidatePath("/locations");
-  redirect(`/imports?singleCardAdded=1&addedItem=${encodeURIComponent(added.inventory.id)}`);
+  redirect(`/imports?singleCardAdded=1&addedItem=${encodeURIComponent(added.inventory.id)}&receipt=${crypto.randomUUID()}`);
 }

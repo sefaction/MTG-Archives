@@ -119,6 +119,7 @@ type SearchParams = {
   q?: string;
   singleCardAdded?: string;
   addedItem?: string;
+  receipt?: string;
   exportTools?: string;
   ownerId?: string;
   locationId?: string | string[];
@@ -1349,13 +1350,16 @@ export default async function ImportsPage({
           <h1 id="manual-add-title" className="collection-heading">Add one card</h1>
           <p className="text-sm text-[var(--app-muted)]">
             Adding to {userWithPlayer?.player?.displayName ?? "your inventory"}.
-            Unsaved form entries are discarded when you leave this task.
+
           </p>
           {addedItem && <p role="status" className="app-panel flex flex-wrap items-center justify-between gap-2 p-3">
             <span>Added {addedItem.card.name} ({addedItem.card.setCode.toUpperCase()} #{addedItem.card.collectorNumber}) to {addedItem.location?.name || "Inventory"}{addedItem.locationSection && `, section ${addedItem.locationSection}`}.</span>
             <a href={`/inventory?${addedFilter}`} className="underline">View in Inventory</a>
           </p>}
           <SingleCardInventoryAdd
+            key={params.receipt || user.id}
+            userId={user.id}
+            receipt={addedItem ? params.receipt : undefined}
             storageLocations={manualStorageLocations}
             locations={manualLocations.map((location) => ({
               id: location.id,
