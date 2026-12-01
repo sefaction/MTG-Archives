@@ -526,6 +526,7 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
   }
   let lost = false;
   let frozen: { reviews: unknown[] } | undefined;
+  let partialStatus: number | undefined;
   await page.route(
     `**/api/acquisition/${fixture.tokenBatch}/paired`,
     async (route) => {
@@ -536,7 +537,19 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
       if (body?.action === "confirm-many" && !lost) {
         lost = true;
         frozen = body;
-        await route.fetch();
+        // Reject the second source binding after the first review commits, then
+        // lose that response. Retry must resume the original approved array.
+        const partial = {
+          ...body,
+          reviews: body.reviews.map((review: object, index: number) =>
+            index === 1
+              ? { ...review, sourceFingerprint: "0".repeat(64) }
+              : review,
+          ),
+        };
+        partialStatus = (
+          await route.fetch({ postData: JSON.stringify(partial) })
+        ).status();
         await route.abort("failed");
       } else await route.continue();
     },
@@ -547,6 +560,11 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
   await expect(
     page.getByRole("button", { name: "Retry saved request", exact: true }),
   ).toBeVisible();
+  expect(partialStatus).toBe(409);
+  const partial = await (
+    await page.request.get(`/api/acquisition/${fixture.tokenBatch}/paired`)
+  ).json();
+  expect(partial.confirmed).toBe(1);
   await page.reload();
   await page
     .getByRole("button", { name: "Retry saved request", exact: true })
