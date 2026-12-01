@@ -6,6 +6,10 @@ A new collector should be able to add one card, find its box and section, and of
 
 [Page walkthrough and route-by-route changes](PAGES.md) · [Control index](CONTROLS.md) · [Browser controls and interaction results](BROWSER.md)
 
+## Appearance decision
+
+Offer two choices throughout the site. Dark uses Izzet Workshop. Light is pending Brian’s review, with Azorius Ledger illustrated as a candidate. Apply the same layouts and controls in both modes and preserve existing users’ preferred brightness during migration. [Compare the two modes](visual/README.md#two-appearance-choices).
+
 ## What people encounter today
 
 | Priority | What the audit found | Proposed experience and acceptance |
