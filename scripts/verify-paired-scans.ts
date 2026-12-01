@@ -985,7 +985,7 @@ async function main() {
       await syntheticTokenReadings(singleToken, "FRONT");
       const singleReverse = await batch("TOKEN", ["FRONT", "BACK"], undefined, ["Magic Arena PLAY FREE", "Goblin"]);
       await syntheticTokenReadings(singleReverse, "BACK");
-      const reviewToken = await batch("TOKEN", ["FRONT", "BACK", "FRONT", "BACK"]),
+      const reviewToken = await batch("TOKEN", ["FRONT", "BACK", "FRONT", "BACK", "FRONT", "BACK"]),
         reviewArt = await batch("ART", ["BACK", "FRONT"]);
       const output = {
         user: tag,

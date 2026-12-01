@@ -34,6 +34,7 @@ import {
 type State = Awaited<ReturnType<typeof readPairedScanBatch>>;
 type Choice = ReturnType<typeof pairedCatalogChoices>[number];
 type Progress = ReturnType<typeof acquisitionProgressDto>;
+type CheckedReview = { body: object; draftKey: string };
 function matchesEntry(entry: State["entries"][number], filter: string) {
   return filter === "ignored"
     ? entry.ignored
@@ -118,6 +119,20 @@ export function PairedScanReview({
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [filter, setFilter] = useState("all");
   const inFlight = useRef(false);
+  const [checkedReviews, setCheckedReviews] = useState(
+    new Map<string, CheckedReview>(),
+  );
+  const registerReview = useCallback(
+    (id: string, review: CheckedReview | null) => {
+      setCheckedReviews((previous) => {
+        const next = new Map(previous);
+        if (review) next.set(id, review);
+        else next.delete(id);
+        return next;
+      });
+    },
+    [],
+  );
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
@@ -222,10 +237,8 @@ export function PairedScanReview({
       };
       localStorage.setItem(pendingKey, JSON.stringify(frozen));
       setPending(frozen);
-      const { clientDraftKey, clientNextPage, ...request } = frozen as Record<
-        string,
-        unknown
-      >;
+      const { clientDraftKey, clientDraftKeys, clientNextPage, ...request } =
+        frozen as Record<string, unknown>;
       const result = await call<{ revision?: number }>(
         `/api/acquisition/${batchId}/paired`,
         request,
@@ -249,7 +262,13 @@ export function PairedScanReview({
             );
         } else localStorage.removeItem(clientDraftKey);
       localStorage.removeItem(pendingKey);
+      if (Array.isArray(clientDraftKeys))
+        for (const key of clientDraftKeys) {
+          if (typeof key === "string" && key.startsWith(prefix + "draft:"))
+            localStorage.removeItem(key);
+        }
       setPending(null);
+      setCheckedReviews(new Map());
       scanDrafts();
       await refresh();
       setClearNonce((n) => n + 1);
@@ -626,6 +645,33 @@ export function PairedScanReview({
         )}
       {layout === "list" && (
         <section aria-label="Saved cards" className={panel + " space-y-3"}>
+          <button
+            className={primary}
+            disabled={
+              busy ||
+              !!pending ||
+              !storageReady ||
+              !settled ||
+              !checkedReviews.size
+            }
+            onClick={() => {
+              const checked = [...checkedReviews.values()];
+              void act({
+                action: "confirm-many",
+                reviews: checked.map((review) => ({
+                  ...review.body,
+                  requestKey: crypto.randomUUID(),
+                })),
+                clientDraftKeys: checked.map((review) => review.draftKey),
+              });
+            }}
+          >
+            Confirm {checkedReviews.size} checked items
+          </button>
+          <p className="text-sm">
+            Check both scans and the printing for each item. This saves the
+            checked reviews; add confirmed items to Inventory when ready.
+          </p>
           <div className="grid lg:grid-cols-2 gap-4">
             {matchingEntries.map((entry) => (
               <PairListEntry
@@ -638,6 +684,8 @@ export function PairedScanReview({
                 advanced={mode === "advanced"}
                 onDraft={scanDrafts}
                 onAction={act}
+                onReady={registerReview}
+                defaults={progress.defaults}
               />
             ))}
           </div>
@@ -726,6 +774,8 @@ function PairListEntry({
   advanced,
   onDraft,
   onAction,
+  onReady,
+  defaults,
 }: {
   batchId: string;
   page: number;
@@ -739,6 +789,8 @@ function PairListEntry({
     draftKey?: string,
     next?: boolean,
   ) => Promise<boolean>;
+  onReady: (id: string, review: CheckedReview | null) => void;
+  defaults: Progress["defaults"];
 }) {
   const target = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false),
@@ -795,7 +847,7 @@ function PairListEntry({
       <h4 className="font-semibold my-2">Card {page + 1}</h4>
       {state?.item ? (
         <PairItem
-          state={state}
+          state={{ ...state, defaults: defaults as State["defaults"] }}
           batchId={batchId}
           draftKey={draftKey}
           openerChoices={openerChoices}
@@ -804,6 +856,8 @@ function PairListEntry({
           canNext={false}
           onDraft={onDraft}
           onAction={onAction}
+          onReady={onReady}
+          compact
         />
       ) : (
         <p role="status">{error || "Loading saved card…"}</p>
@@ -865,6 +919,8 @@ function PairItem({
   onAction,
   advanced,
   canNext,
+  onReady,
+  compact = false,
 }: {
   state: State;
   batchId: string;
@@ -879,6 +935,8 @@ function PairItem({
   ) => Promise<boolean>;
   advanced: boolean;
   canNext: boolean;
+  onReady?: (id: string, review: CheckedReview | null) => void;
+  compact?: boolean;
 }) {
   const item = state.item!;
   const savedReview = item.review as Partial<Draft> | null,
@@ -934,7 +992,11 @@ function PairItem({
       !ready ||
       stored ||
       (draft.revision === initial.revision &&
-        draft.fingerprint === initial.fingerprint)
+        draft.fingerprint === initial.fingerprint &&
+        draft.finish === initial.finish &&
+        draft.condition === initial.condition &&
+        draft.language === initial.language &&
+        draft.openerPlayerId === initial.openerPlayerId)
     )
       return;
     const timer = setTimeout(() => {
@@ -942,7 +1004,17 @@ function PairItem({
       setChecked(false);
     }, 0);
     return () => clearTimeout(timer);
-  }, [ready, stored, draft.revision, draft.fingerprint, initial]);
+  }, [
+    ready,
+    stored,
+    draft.revision,
+    draft.fingerprint,
+    draft.finish,
+    draft.condition,
+    draft.language,
+    draft.openerPlayerId,
+    initial,
+  ]);
   const stale =
     draft.fingerprint !== item.sourceFingerprint ||
     draft.revision !== item.revision;
@@ -1030,11 +1102,11 @@ function PairItem({
           ? item.saved.front
           : item.saved.back
         : null;
-    return selected
-      ? { cardId: selected.cardId, face: selected.face }
-      : (saved ??
-          state.evidence.find((e) => e.side === side)?.suggestedChoice ??
-          null);
+    const face =
+      selected ??
+      saved ??
+      state.evidence.find((e) => e.side === side)?.suggestedChoice;
+    return face ? { cardId: face.cardId, face: face.face } : null;
   };
   const tokenDecision = () => ({
     profile: "TOKEN" as const,
@@ -1065,6 +1137,37 @@ function PairItem({
           artworkSide: draft.artworkSide,
           stamp: draft.stamp,
         };
+  const submission = JSON.stringify({
+    slotId: item.slotId,
+    revision: item.revision,
+    sourceFingerprint: item.sourceFingerprint,
+    decision,
+    attributes: {
+      language: draft.language,
+      finish: draft.finish,
+      condition: draft.condition,
+      openerPlayerId: draft.openerPlayerId,
+    },
+  });
+  const canConfirm =
+    !disabled &&
+    ready &&
+    checked &&
+    !stale &&
+    !!valid &&
+    attributesValid &&
+    !editingSide &&
+    !!item.sourceFingerprint &&
+    !storageError &&
+    !item.committed &&
+    !item.ignored;
+  useEffect(() => {
+    onReady?.(
+      item.slotId,
+      canConfirm ? { body: JSON.parse(submission), draftKey } : null,
+    );
+    return () => onReady?.(item.slotId, null);
+  }, [item.slotId, canConfirm, submission, draftKey, onReady]);
   function confirm(next: boolean) {
     void onAction(
       {
@@ -1174,7 +1277,11 @@ function PairItem({
           )}
         </div>
       )}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div
+        className={
+          "grid grid-cols-1 gap-4" + (compact ? "" : " md:grid-cols-2")
+        }
+      >
         {["FRONT", "BACK"].map((side, index) => {
           const photo =
             item.photos.find((p) => p.side === side) ??
@@ -1584,7 +1691,10 @@ function PairItem({
               type="checkbox"
               checked={checked}
               disabled={disabled || stale || !item.sourceFingerprint}
-              onChange={(e) => setChecked(e.target.checked)}
+              onChange={(e) => {
+                if (e.target.checked) edit({});
+                setChecked(e.target.checked);
+              }}
             />
             I checked both images against this one physical item and the
             selected printing
