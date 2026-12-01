@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import type { StorageLocation } from "@/lib/storage-sections";
 import { z } from "zod";
+import { captureUuid } from "@/lib/acquisition-browser-queue";
 import { FoilStatus } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SetSymbol } from "@/components/mtg/CardSymbols";
@@ -25,6 +26,7 @@ import {
 export type ManualAddLocation = { id: string; name: string };
 
 const draftSchema = z.object({
+  requestId: z.string().uuid().optional(),
   query: z.string(), quantity: z.number(), includeScryfall: z.boolean(),
   selected: z.object({ cardId: z.string(), name: z.string(), setCode: z.string(), collectorNumber: z.string().nullable() }).nullable(),
   foilStatus: z.nativeEnum(FoilStatus), condition: z.string(), language: z.string(),
@@ -69,7 +71,7 @@ export function SingleCardInventoryAdd({
         if (parsed.success) restored = parsed.data;
       }
     } catch { /* An unavailable or outdated draft should still allow a new entry. */ }
-    setDraft(restored);
+    setDraft({ ...restored, requestId: restored.requestId ?? captureUuid() });
     setReady(true);
   }, [blank, storageKey, receipt]);
   useEffect(() => {
@@ -216,6 +218,7 @@ export function SingleCardInventoryAdd({
             <option key={section} value={section} />
           ))}
         </datalist>
+        <input type="hidden" name="requestId" value={draft.requestId ?? ""} />
         <input type="hidden" name="cardId" value={selected?.cardId ?? ""} />
         <p className="text-sm text-[var(--app-text)] md:col-span-3">
           Selected: <span className="text-[var(--app-text)]">{selectedLabel}</span>

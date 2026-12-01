@@ -41,7 +41,7 @@ test("user can save a theme preference from settings", async ({ page }) => {
   );
 
   await page.getByLabel(/Azorius Ledger/).check();
-  await page.getByRole("button", { name: /^save settings$/i }).click();
+  await page.getByRole("button", { name: /^save appearance$/i }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "azorius");
 
   await page.goto("/inventory");
@@ -49,6 +49,6 @@ test("user can save a theme preference from settings", async ({ page }) => {
 
   await page.goto("/settings");
   await page.getByLabel(/Izzet Workshop/).check();
-  await page.getByRole("button", { name: /^save settings$/i }).click();
+  await page.getByRole("button", { name: /^save appearance$/i }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "izzet");
 });

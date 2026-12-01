@@ -18,7 +18,7 @@ test("public decks reuse the full deck workspace in read-only mode", () => {
 
 test("read-only deck workspaces retain browsing controls without mutation UI", () => {
   assert.match(deckWorkspace, /readOnly = false/);
-  assert.match(deckWorkspace, /!readOnly \? \([\s\S]*\+ New deck/);
+  assert.match(deckWorkspace, /!readOnly \? \([\s\S]*New deck/);
   assert.match(
     deckWorkspace,
     /!readOnly \? \([\s\S]*setOrganizationUnlocked/,

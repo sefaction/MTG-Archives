@@ -23,6 +23,7 @@ export type ManualInventoryAddInput = {
   language?: string | null;
   notes?: string | null;
   actingUserId?: string | null;
+  auditId?: string;
   reason?: string | null;
   allowDeckLocation?: boolean;
 };
@@ -107,6 +108,7 @@ export async function addInventoryCardToLocation(
     },
     emptyBefore: {},
     audit: ({ inventory, previous, beforeQuantity, created }) => ({
+      auditId: input.auditId,
       actingUserId: input.actingUserId,
       action: inventoryAuditAction.inventoryAdded,
       metadata: {

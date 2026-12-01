@@ -79,7 +79,7 @@ test("account navigation preference persists across sessions, isolates users and
     // Unsaved choices must not mutate account preferences or the current shell.
     await expect(shell).toHaveAttribute("data-navigation-layout", "sidebar");
     await page
-      .getByRole("button", { name: "Save settings", exact: true })
+      .getByRole("button", { name: "Save appearance", exact: true })
       .click();
     await expect(shell).toHaveAttribute("data-navigation-layout", "topbar");
     const saved = database<{ navigationLayout: string }>(
@@ -275,7 +275,7 @@ test("account navigation preference persists across sessions, isolates users and
     await page.goto("/settings");
     await page.getByRole("radio", { name: "Sidebar", exact: true }).check();
     await page
-      .getByRole("button", { name: "Save settings", exact: true })
+      .getByRole("button", { name: "Save appearance", exact: true })
       .click();
     await expect(shell).toHaveAttribute("data-navigation-layout", "sidebar");
     await page.goto("/change-password");

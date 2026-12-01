@@ -138,7 +138,7 @@ test("primary actions remain legible across themes and hover states", async ({
   await logIn(page);
   await page.goto("/settings");
   await page.addStyleTag({ content: "* { transition: none !important; }" });
-  const action = page.getByRole("button", { name: "Save settings" });
+  const action = page.getByRole("button", { name: "Save appearance" });
 
   for (const theme of ["izzet", "azorius"]) {
     await page.locator("html").evaluate((element, name) => {

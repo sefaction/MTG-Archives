@@ -1098,6 +1098,7 @@ export default async function TradesPage({
                 Trade partner
                 <select
                   name="receiverId"
+                  aria-label="Trade partner"
                   required
                   defaultValue={receiverId}
                   className={cn(filterSelectClass, "mt-1 w-full")}

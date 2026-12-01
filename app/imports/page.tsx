@@ -118,6 +118,7 @@ type SearchParams = {
   status?: string;
   q?: string;
   singleCardAdded?: string;
+  alreadyAdded?: string;
   addedItem?: string;
   receipt?: string;
   exportTools?: string;
@@ -1356,10 +1357,11 @@ export default async function ImportsPage({
             <span>Added {addedItem.card.name} ({addedItem.card.setCode.toUpperCase()} #{addedItem.card.collectorNumber}) to {addedItem.location?.name || "Inventory"}{addedItem.locationSection && `, section ${addedItem.locationSection}`}.</span>
             <a href={`/inventory?${addedFilter}`} className="underline">View in Inventory</a>
           </p>}
+          {params.alreadyAdded === "1" && <p role="status">This addition was already saved. Your quantity was recorded once.</p>}
           <SingleCardInventoryAdd
             key={params.receipt || user.id}
             userId={user.id}
-            receipt={addedItem ? params.receipt : undefined}
+            receipt={params.singleCardAdded === "1" ? params.receipt : undefined}
             storageLocations={manualStorageLocations}
             locations={manualLocations.map((location) => ({
               id: location.id,

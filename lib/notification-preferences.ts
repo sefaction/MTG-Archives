@@ -64,8 +64,8 @@ export async function notificationCategoryEnabled(
   return preference?.inAppEnabled ?? true;
 }
 
-export async function getLocalNotificationPreferences(userId: string) {
-  const preferences = await prisma.notificationPreference.findMany({
+export async function getLocalNotificationPreferences(userId: string, store: PreferenceStore = prisma) {
+  const preferences = await store.notificationPreference.findMany({
     where: {
       userId,
       category: { in: [...LOCAL_NOTIFICATION_CATEGORIES] },
