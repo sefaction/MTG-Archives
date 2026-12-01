@@ -56,7 +56,7 @@ async function navigationContrast(element: Locator) {
   return contrast(color(rendered.text), background);
 }
 
-test("navigation labels and route states remain legible on desktop and phone in six themes", async ({
+test("navigation labels and route states remain legible on desktop and phone in both modes", async ({
   page,
 }) => {
   await logIn(page);
@@ -94,7 +94,7 @@ test("navigation labels and route states remain legible on desktop and phone in 
   console.log("Navigation minimum contrast:", Object.fromEntries(minimum));
 });
 
-test("navigation brand hover text remains legible in all six themes", async ({
+test("navigation brand hover text remains legible in both modes", async ({
   page,
 }) => {
   await page.goto("/public");

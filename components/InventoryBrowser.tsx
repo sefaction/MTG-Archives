@@ -353,8 +353,10 @@ const collectionDefaults: VisibilityState = {
   manaCost: false,
   typeLine: false,
   colorIdentity: false,
-  foil: false,
+  foilStatus: false,
 };
+
+const phoneCollectionDefaults = { ...collectionDefaults, locationSummary: false, preferredPriceLabel: false };
 
 const INVENTORY_SCROLL_STORAGE_KEY = "mtg-inventory-scroll-y";
 const detailBlockClass = "rounded border border-zinc-800 bg-zinc-950/70";
@@ -1842,12 +1844,23 @@ export function InventoryBrowser({
     try {
       setViewMode(localStorage.getItem("inventoryViewMode") === "binder" ? "binder" : "table");
       setCardSize(normalizeCollectionCardSize(localStorage.getItem("inventoryCardSize")));
-      const savedColumns = localStorage.getItem("inventoryColumns");
-      setColumnVisibility(savedColumns ? { ...(wishlistMode ? initial : defaults), ...JSON.parse(savedColumns) } : initial);
+      const narrow = window.matchMedia("(max-width: 899px)");
+      const restoreColumns = () => {
+        try {
+          const saved = localStorage.getItem("inventoryColumns");
+          setColumnVisibility(saved ? { ...(wishlistMode ? initial : defaults), ...JSON.parse(saved) }
+            : collectionPilot && narrow.matches ? phoneCollectionDefaults : initial);
+        } catch {
+          setColumnVisibility(initial);
+        }
+      };
+      restoreColumns();
+      narrow.addEventListener("change", restoreColumns);
+      return () => narrow.removeEventListener("change", restoreColumns);
     } catch {
       setColumnVisibility(initial);
     }
-  }, [wishlistMode, initialColumns]);
+  }, [wishlistMode, initialColumns, collectionPilot]);
   const [message, setMessage] = useState<string>("");
   const [editingStackId, setEditingStackId] = useState("");
   const [splittingStackId, setSplittingStackId] = useState("");
