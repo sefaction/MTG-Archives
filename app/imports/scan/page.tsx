@@ -64,7 +64,7 @@ export default async function ScanPage({
           <ScannerConnections newBatchHref="/imports/scan?input=scanner#new-scan-batch" />
         </div>
       </details>}
-      {pairedBatch ? <PairedScanReview batchId={pairedBatch.id} userId={user.id} locations={destinations} openerChoices={openerChoices}/> : <AcquisitionCapture
+      {pairedBatch ? <PairedScanReview batchId={pairedBatch.id} userId={user.id} locations={destinations} openerChoices={openerChoices} bulkCleanupEnabled={user.bulkCleanupEnabled}/> : <AcquisitionCapture
         key={initialBatch || initialSetup?.continueFrom || photoInput || "new"}
         userId={user.id}
         bulkCleanupEnabled={user.bulkCleanupEnabled}

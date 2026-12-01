@@ -16,6 +16,7 @@ import { searchLocalCardCatalog } from "./local-card-search";
 import { searchPairedCardsResult } from "./scryfall";
 import { upsertScryfallCard } from "./card-import";
 import type { Card } from "@prisma/client";
+import { classifyTokenSide, suggestedTokenReverse } from "./token-scan-sides";
 const sourceAllowed = (
   c: Pick<Card, "layout" | "digital" | "scryfallId">,
   profile: string,
@@ -61,6 +62,9 @@ export function pairedCatalogChoices(cards: Card[], profile: string) {
                     )?.image_uris?.normal ?? null)
                   : null,
               language: c.lang,
+              finishes: Array.isArray(c.finishes)
+                ? c.finishes.filter((f): f is string => typeof f === "string")
+                : [],
             },
           ];
         },
@@ -72,6 +76,7 @@ export async function readPairedScanBatch(
   actor: AcquisitionActor,
   batchId: string,
   rawPage: unknown = 0,
+  entryOnly = false,
 ) {
   const page = z.coerce.number().int().nonnegative().max(5000).parse(rawPage);
   const state = await acquisitionTransaction(db, async (tx) => {
@@ -150,11 +155,13 @@ export async function readPairedScanBatch(
       orderBy: { segment: "desc" },
       select: { id: true, status: true, reconciliation: true, outcome: true },
     });
-    const repair = await tx.acquisitionCaptureSlot.findMany({
-      where: slotWhere,
-      include: { photos: true },
-      orderBy: { position: "asc" },
-    });
+    const repair = entryOnly
+      ? []
+      : await tx.acquisitionCaptureSlot.findMany({
+          where: slotWhere,
+          include: { photos: true },
+          orderBy: { position: "asc" },
+        });
     const candidateBySlot = new Map(candidates.map((c) => [c.physicalId, c]));
     const repairSources = repair.flatMap((s) => {
       const c = candidateBySlot.get(s.id);
@@ -193,6 +200,27 @@ export async function readPairedScanBatch(
       unresolvedImages: repairSources.filter(
         (p) => imageCounts.get(p.slotId) !== 2,
       ).length,
+      entries: repair
+        .slice(Math.floor(at / 12) * 12, Math.floor(at / 12) * 12 + 12)
+        .map((s, index) => {
+          const c = candidateBySlot.get(s.id);
+          return {
+            slotId: s.id,
+            position: s.position,
+            page: Math.floor(at / 12) * 12 + index,
+            ignored: !!c?.ignored,
+            committed: !!c?.receipt,
+            confirmed: !!c?.review,
+            photos: s.photos
+              .filter((p) => p.generation === s.generation)
+              .map((p) => ({
+                id: p.id,
+                side: p.side,
+                ready: p.ready && !p.purgedAt,
+              })),
+          };
+        }),
+      positions: repair.map((s) => s.position),
       item: slot
         ? {
             slotId: slot.id,
@@ -218,6 +246,9 @@ export async function readPairedScanBatch(
         >["recognitionStatus"]
       | "USER_CONFIRMED";
     choices: ReturnType<typeof pairedCatalogChoices>;
+    record: Awaited<ReturnType<typeof getAcquisitionCardReview>> | null;
+    classification: ReturnType<typeof classifyTokenSide>;
+    suggestedChoice: ReturnType<typeof pairedCatalogChoices>[number] | null;
   }[] = await Promise.all(
     eligible.map(async (photo) => {
       const review = await getAcquisitionCardReview(
@@ -228,7 +259,10 @@ export async function readPairedScanBatch(
       );
       const savedIds =
         state.item?.saved?.profile === "TOKEN"
-          ? [state.item.saved.front.cardId, state.item.saved.back.cardId]
+          ? [
+              state.item.saved.front?.cardId,
+              state.item.saved.back?.cardId,
+            ].filter((id): id is string => !!id)
           : state.item?.saved?.profile === "ART"
             ? [state.item.saved.cardId]
             : [];
@@ -241,10 +275,40 @@ export async function readPairedScanBatch(
       const cards = ids.length
         ? await db.card.findMany({ where: { id: { in: ids } } })
         : [];
+      const choices = pairedCatalogChoices(cards, state.profile);
+      const topChoices = choices.filter(
+        (c) => c.cardId === review.suggestions[0]?.printing.id,
+      );
+      const reasons = review.suggestions[0]?.reasons ?? [];
+      const grounded =
+        ["STRONG_MATCH", "REVIEW_REQUIRED"].includes(
+          review.recognitionStatus,
+        ) &&
+        !reasons.some((reason) => reason.includes("CONTRADICTION")) &&
+        reasons.some((reason) =>
+          [
+            "TITLE_EXACT",
+            "TITLE_TEXT_AGREES",
+            "TITLE_AND_COLLECTOR_TEXT",
+          ].includes(reason),
+        );
       return {
         side: photo.side,
         status: review.recognitionStatus,
-        choices: pairedCatalogChoices(cards, state.profile),
+        choices,
+        suggestedChoice:
+          grounded && topChoices.length === 1 ? topChoices[0] : null,
+        record: review,
+        classification:
+          state.profile === "TOKEN"
+            ? classifyTokenSide(
+                review.evidence,
+                review.recognitionStatus,
+                grounded &&
+                  reasons.includes("SET_AND_COLLECTOR_TEXT") &&
+                  topChoices.length > 0,
+              )
+            : ("UNKNOWN" as const),
       };
     }),
   );
@@ -253,15 +317,29 @@ export async function readPairedScanBatch(
     const ids =
       saved.profile === "ART"
         ? [saved.cardId]
-        : [saved.front.cardId, saved.back.cardId];
+        : [saved.front?.cardId, saved.back?.cardId].filter(
+            (id): id is string => !!id,
+          );
     const choices = pairedCatalogChoices(
       await db.card.findMany({ where: { id: { in: ids } } }),
       state.profile,
     );
     for (const side of ["FRONT", "BACK"])
-      evidence.push({ side, status: "USER_CONFIRMED", choices });
+      evidence.push({
+        side,
+        status: "USER_CONFIRMED",
+        choices,
+        record: null,
+        classification: "UNKNOWN",
+        suggestedChoice: null,
+      });
   }
-  return { ...state, evidence };
+  return {
+    ...state,
+    evidence,
+    singleSidedSuggestion:
+      state.profile === "TOKEN" ? suggestedTokenReverse(evidence) : null,
+  };
 }
 export async function searchPairedCatalog(
   db: PrismaClient,
@@ -269,7 +347,31 @@ export async function searchPairedCatalog(
   batchId: string,
   raw: unknown,
 ) {
-  const query = z.string().trim().min(2).max(120).parse(raw);
+  const input = z
+    .object({
+      query: z.string().trim().max(120),
+      set: z
+        .string()
+        .trim()
+        .regex(/^[a-zA-Z0-9]{0,12}$/)
+        .default(""),
+      collector: z.string().trim().max(30).default(""),
+      language: z
+        .string()
+        .trim()
+        .regex(/^[a-zA-Z-]{0,20}$/)
+        .default(""),
+    })
+    .strict()
+    .parse(typeof raw === "string" ? { query: raw } : raw);
+  const { query } = input;
+  if (query.length < 2 && !input.set && !input.collector)
+    throw Error("Enter a name, set or collector number.");
+  const filters = {
+    setFilter: input.set,
+    collectorFilter: input.collector,
+    languageFilter: input.language,
+  };
   const row = await acquisitionTransaction(db, (tx) =>
     readAcquisitionRow(tx, actor, batchId, {}),
   );
@@ -287,14 +389,18 @@ export async function searchPairedCatalog(
     paperOnly: true,
     externalOnly: true,
     layouts,
+    ...filters,
   });
   if (!cards.length) {
     const external = await searchPairedCardsResult(
       "(" +
-        query +
+        (query || "*") +
         ") (" +
         layouts.map((layout) => "layout:" + layout).join(" or ") +
-        ") game:paper",
+        ") game:paper" +
+        (input.set ? " set:" + input.set : "") +
+        (input.collector ? " cn:" + JSON.stringify(input.collector) : "") +
+        (input.language ? " lang:" + input.language : ""),
     );
     if (external.ok)
       for (const card of external.data.data.slice(0, 40))
@@ -307,6 +413,7 @@ export async function searchPairedCatalog(
       paperOnly: true,
       externalOnly: true,
       layouts,
+      ...filters,
     });
   }
   return { choices: pairedCatalogChoices(cards, row.scanProfile) };

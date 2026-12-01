@@ -15,6 +15,9 @@ export async function searchLocalCardCatalog(
     paperOnly?: boolean;
     externalOnly?: boolean;
     layouts?: string[];
+    setFilter?: string;
+    collectorFilter?: string;
+    languageFilter?: string;
   },
 ): Promise<Card[]> {
   if (
@@ -28,13 +31,16 @@ export async function searchLocalCardCatalog(
   const externalFilter = input.externalOnly ? Prisma.sql`AND "scryfallId" IS NOT NULL` : Prisma.empty;
   if(input.layouts && (!input.layouts.length || input.layouts.length>3 || input.layouts.some(v=>!["token","double_faced_token","art_series"].includes(v)))) throw new Error("Invalid specialized catalog layouts");
   const layoutFilter=input.layouts ? Prisma.sql`AND layout IN (${Prisma.join(input.layouts)})` : Prisma.empty;
+  const filters = Prisma.sql`${input.setFilter ? Prisma.sql`AND lower("setCode")=${input.setFilter.toLowerCase()}` : Prisma.empty}
+    ${input.collectorFilter ? Prisma.sql`AND "collectorNumber"=${input.collectorFilter}` : Prisma.empty}
+    ${input.languageFilter ? Prisma.sql`AND lower(lang)=${input.languageFilter.toLowerCase()}` : Prisma.empty}`;
   // Broad types (e.g. Creature) can match most of the catalog. Keep that
   // ordered, bounded branch separate so it can stop early. Its first N rows
   // suffice for the first N of the union, using the same deterministic order.
   const typeMatch = input.includeTypeLine
     ? Prisma.sql`UNION (
         SELECT id, name, "releasedAt" FROM "Card"
-        WHERE "typeLine" ILIKE ${pattern} ${paperFilter} ${externalFilter} ${layoutFilter}
+        WHERE "typeLine" ILIKE ${pattern} ${paperFilter} ${externalFilter} ${layoutFilter} ${filters}
         ORDER BY name ASC, "releasedAt" DESC, id ASC
         LIMIT ${input.limit}
       )`
@@ -44,7 +50,7 @@ export async function searchLocalCardCatalog(
       SELECT id, name, "releasedAt" FROM "Card"
       WHERE (name ILIKE ${pattern}
         OR "setCode" ILIKE ${input.setCode}
-        OR "collectorNumber" = ${input.query}) ${paperFilter} ${externalFilter} ${layoutFilter}
+        OR "collectorNumber" = ${input.query}) ${paperFilter} ${externalFilter} ${layoutFilter} ${filters}
     )
     SELECT id FROM (SELECT * FROM matched ${typeMatch}) candidates
     ORDER BY name ASC, "releasedAt" DESC, id ASC

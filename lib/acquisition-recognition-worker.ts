@@ -339,7 +339,7 @@ export async function recognizeAcquisitionPhoto(
     native.orientations,
   );
   if(native.scannerLayout?.readingStatus==="COMPLETE")proposals=combineScannerLayoutReadings(snapshot.index,native);
-  if (!input.manualAnalysis?.region && (input.scanProfile === "ART" || needsAcquisitionPhotoText(proposals) ||
+  if (!input.manualAnalysis?.region && (input.scanProfile === "ART" || input.scanProfile === "TOKEN" || needsAcquisitionPhotoText(proposals) ||
       (input.inputKind === "CARD_SCAN" && native.scannerLayout?.readingStatus !== "COMPLETE" &&
         needsAcquisitionScannerFooter(proposals)))) {
     native.photoText = await readAcquisitionPhotoText(requestNative, bytes, input.inputKind,

@@ -355,6 +355,7 @@ export async function bulkScans(tx: BulkTx, owner: BulkOwner, batchId: string) {
       JOIN "AcquisitionSession" s ON s.id=r."sessionId"
       JOIN "AcquisitionCaptureSlot" slot ON slot.id=c."physicalId" AND slot."runId"=r.id
       JOIN "AcquisitionPhoto" p ON p."slotId"=slot.id AND p.generation=slot.generation AND p.ready AND p."purgedAt" IS NULL
+        AND (s."scanProfile"='STANDARD' OR p.side='FRONT')
       LEFT JOIN "AcquisitionCommitMember" receipt ON receipt."candidateId"=c.id
       WHERE s."ownerPlayerId"=${owner.playerId} AND s."trashedAt" IS NULL AND s."deletedAt" IS NULL
         AND s."cancelledAt" IS NULL AND s.phase <> 'CANCELLED' AND s.intent='ADD_NEW'
