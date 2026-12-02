@@ -4,7 +4,7 @@ import { readActiveTransfers, tradeWishlistContext, wishSelect } from "@/lib/tra
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ServerListPagination } from "@/components/ServerListPagination";
-import { listPageInfo, listPageSizes, canonicalBrowseQuery } from "@/lib/list-browse";
+import { listPage, listPageInfo, listPageSize, listPageSizes, canonicalBrowseQuery } from "@/lib/list-browse";
 import { tradeVisibilityWhere, tradeViewWhere, tradeHistoryWhere, readTradeHistory, tradeStatusTotal, activeTradeStatuses as activeStatuses, terminalTradeStatuses as terminalStatuses } from "@/lib/trade-browse";
 import type { ReactNode } from "react";
 import { Nav } from "@/components/Nav";
@@ -68,6 +68,7 @@ type SearchParams = {
   offeredInventoryItemId?: string;
   requestedInventoryItemId?: string;
   counterTradeId?: string;
+  focusTrade?: string;
   offerDeckId?: string;
   view?: string;
   wishlistMode?: string;
@@ -304,7 +305,7 @@ function OtherWishSources({ sources }: { sources: WishContext["otherSources"] })
 function WishTradeInfo({ row }: { row: TradeWishlistRow }) {
   return <div className="space-y-1 text-xs text-zinc-300">
     {row.context.transfers.map(t => <p key={t.tradeId + t.cardId}>
-      <Link className="underline" href={`/trades?view=active#trade-${t.tradeId}`}>
+      <Link className="underline" href={`/trades?view=active&focusTrade=${t.tradeId}#trade-${t.tradeId}`}>
         {t.status === "PROPOSED" ? "Proposed" : "Accepted"} &middot; {t.quantity} from {t.giverName}
       </Link>{t.cardId !== row.printingId && " (other printing)"}
     </p>)}
@@ -341,7 +342,7 @@ function TradeWishlistQuantityForm({
   compact?: boolean;
 }) {
   if (!row.cancelId) return <span>{row.context.remaining}</span>;
-  return (
+  const form = (
     <form
       action={updateTradeWishlistQuantity}
       className="inline-flex items-center justify-end gap-1"
@@ -367,6 +368,11 @@ function TradeWishlistQuantityForm({
       </SubmitButton>
     </form>
   );
+  if (row.quantity === row.context.remaining) return form;
+  return <div>
+    <span>{row.context.remaining}</span>
+    <details className="text-xs"><summary className="cursor-pointer">Edit total</summary>{form}</details>
+  </div>;
 }
 
 function TradeDeskLane({
@@ -844,10 +850,12 @@ export default async function TradesPage({
   const incomingWishes = outstanding.filter(wish => wish.targetOwnerPlayerId === user.playerId);
   const coveredWishes = wishes.filter(wish => context.remaining.get(wish.id) === 0 &&
     (tradeView === "wishlist" || (wish.ownerUserId === user.id ? wish.targetOwnerPlayerId : wish.ownerUser.playerId) === receiverId));
-  const visibleWishes = tradeView === "desk" ? [
-    ...myWishes.filter(wish => wish.targetOwnerPlayerId === receiverId),
-    ...incomingWishes.filter(wish => wish.ownerUser.playerId === receiverId),
-  ] : tradeView === "wishlist" ? [...myWishes, ...incomingWishes] : [];
+  const scopedWishes = tradeView === "wishlist" ? outstanding : tradeView === "desk"
+    ? outstanding.filter(wish => (wish.ownerUserId === user.id ? wish.targetOwnerPlayerId : wish.ownerUser.playerId) === receiverId)
+    : [];
+  const wishPage = listPageInfo(scopedWishes.length, listPage(params.page), listPageSize(params.pageSize, 50));
+  const offset = (wishPage.page - 1) * wishPage.pageSize;
+  const visibleWishes = scopedWishes.slice(offset, offset + wishPage.pageSize);
   const details = visibleWishes.length ? await prisma.tradeWishlistItem.findMany({
     where: { id: { in: visibleWishes.map(wish => wish.id) }, status: TradeWishlistStatus.OPEN,
       OR: [{ ownerUserId: user.id }, ...(user.playerId ? [{ targetOwnerPlayerId: user.playerId }] : [])] },
@@ -1043,6 +1051,8 @@ export default async function TradesPage({
           </p>
         </div>
       </div>
+      {wishPage.totalPages > 1 && <ServerListPagination label="Trade wishlist" page={wishPage}
+        query={{ ...params, pageSize: String(wishPage.pageSize) }} path="/trades" />}
       {(tradeView === "desk" || tradeView === "wishlist") && coveredWishes.length > 0 &&
         <Link className="inline-block text-sm underline" href="/trades?view=active">
           {coveredWishes.length} {coveredWishes.length === 1 ? "wish covered" : "wishes covered"} by accepted trades
@@ -1266,7 +1276,7 @@ export default async function TradesPage({
           key={title}
           title={title}
           count={trades.length}
-          defaultOpen={index === 0 && trades.length > 0}
+          defaultOpen={params.focusTrade ? trades.some(trade => trade.id === params.focusTrade) : index === 0 && trades.length > 0}
         >
           {trades.length ? (
             trades.map((trade) => {
@@ -1382,6 +1392,7 @@ export default async function TradesPage({
               return (
                 <details
                   key={trade.id}
+                  open={params.focusTrade === trade.id || undefined}
                   id={`trade-${trade.id}`}
                   data-trade-id={trade.id}
                   className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40"
