@@ -13,6 +13,7 @@ import {
 import { Nav } from "@/components/Nav";
 import { InventoryWorkspace } from "@/components/InventoryWorkspace";
 import { prisma } from "@/lib/prisma";
+import { scannerCapacityDestinations } from "@/lib/scanner-capacity";
 import { getStorageLocations } from "@/lib/storage-summary";
 import { moveInventoryStorageBatch } from "@/lib/inventory-storage-move";
 import { InventoryBrowser } from "@/components/InventoryBrowser";
@@ -292,10 +293,7 @@ export default async function InventoryPage({
       !location.systemManaged,
   );
   const locationTypes = await getActiveLocationTypes(prisma);
-  const storageLocations = await getStorageLocations(
-    prisma,
-    normalDestinationLocations,
-  );
+  const storageLocations = await scannerCapacityDestinations(prisma, await getStorageLocations(prisma, normalDestinationLocations));
   const setOptions: Array<{ setCode: string; setName: string | null }> = [];
   const cardNameOptions: string[] = [];
 
@@ -641,14 +639,14 @@ export default async function InventoryPage({
       });
       revalidatePath("/inventory");
       revalidatePath("/locations");
-      const refreshedLocations = await getStorageLocations(
+      const refreshedLocations = await scannerCapacityDestinations(prisma, await getStorageLocations(
         prisma,
         normalDestinationLocations.filter(
           (location) =>
             location.id === destinationLocationId ||
             location.id === sourceLocationIdRaw,
         ),
-      );
+      ));
       return {
         success: true as const,
         ...result,

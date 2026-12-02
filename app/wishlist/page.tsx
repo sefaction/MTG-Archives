@@ -177,7 +177,7 @@ export default async function WishlistPage({
   const type = (params.type || "").trim().toLowerCase();
   const finish = (params.finish || "").trim().toLowerCase();
   const sort = params.sort || "need";
-  const viewMode = params.viewMode === "binder" ? "binder" : "table";
+  const viewMode = params.viewMode;
   const cardSize = normalizeCollectionCardSize(params.cardSize);
   const pageSize = Math.min(100, asNumber(params.pageSize, 25));
   const page = Math.max(1, asNumber(params.page, 1));
@@ -299,7 +299,7 @@ export default async function WishlistPage({
           </label>
           <label className={filterFieldClass}>
             Availability
-            <input type="hidden" name="viewMode" value={viewMode} />
+            {viewMode && <input type="hidden" name="viewMode" value={viewMode} />}
             <input type="hidden" name="cardSize" value={cardSize} />
             <select
               name="tab"
@@ -490,7 +490,6 @@ export default async function WishlistPage({
         totalRows={totalRows}
         page={safePage}
         pageSize={pageSize}
-        viewMode={viewMode}
         cardSize={cardSize}
         query={{ ...params, reason, tab: availability }}
       />

@@ -27,6 +27,7 @@ import {
   getLocalNotificationPreferences,
   setLocalNotificationPreferences,
 } from "@/lib/notification-preferences";
+import { cardViewLabels, cardViews, parseCardView } from "@/lib/card-view";
 import { APP_THEMES, normalizeAppTheme } from "@/lib/themes";
 import { normalizeNavigationLayout } from "@/lib/navigation-layout";
 import { defaultVisibilityLabel } from "@/lib/visibility";
@@ -114,6 +115,15 @@ export default async function SettingsPage({
       let before: Record<string, string | boolean | null>;
       let after: Record<string, string | boolean | null>;
       switch (section) {
+        case "defaults": {
+          const defaultCardView = parseCardView(fd.get("defaultCardView"));
+          if (!defaultCardView) throw new Error("Choose a card view.");
+          before = { defaultCardView: user.defaultCardView, scanOnlyWithSpace: user.scanOnlyWithSpace, moveOnlyWithSpace: user.moveOnlyWithSpace };
+          const data = { defaultCardView, scanOnlyWithSpace: fd.get("scanOnlyWithSpace") === "on", moveOnlyWithSpace: fd.get("moveOnlyWithSpace") === "on" };
+          await tx.user.update({ where: { id: actor.id }, data });
+          after = data;
+          break;
+        }
         case "appearance": {
           before = { theme: user.theme, navigationLayout: user.navigationLayout };
           const data = { theme: normalizeAppTheme(fd.get("theme")), navigationLayout: normalizeNavigationLayout(fd.get("navigationLayout")) };
@@ -189,6 +199,7 @@ export default async function SettingsPage({
         >
           {[
             ["appearance", "Appearance"],
+            ["defaults", "My defaults"],
             ["identity", "Identity"],
             ["pricing", "Pricing"],
             ["notifications", "Notifications"],
@@ -278,6 +289,22 @@ export default async function SettingsPage({
             </div>
           </form>
 
+          <form id="defaults" action={savePreferences.bind(null, "defaults")} className={cn(filterPanelClass, "space-y-4")}>
+            <h2 className="text-xl font-semibold">My defaults</h2>
+            <label className="block space-y-1">
+              <span className="block font-medium">Default card view</span>
+              <select className={filterSelectClass} name="defaultCardView" defaultValue={parseCardView(user.defaultCardView) ?? "table"}>
+                {cardViews.map(view => <option key={view} value={view}>{cardViewLabels[view]}</option>)}
+              </select>
+            </label>
+            <fieldset className="space-y-2">
+              <legend className="font-medium">Only show destinations with free space</legend>
+              <label className="flex items-center gap-2"><input type="checkbox" name="scanOnlyWithSpace" defaultChecked={user.scanOnlyWithSpace} />When scanning cards</label>
+              <label className="flex items-center gap-2"><input type="checkbox" name="moveOnlyWithSpace" defaultChecked={user.moveOnlyWithSpace} />When moving cards</label>
+            </fieldset>
+            <SubmitButton pendingLabel="Saving..." className={filterPrimaryButtonClass}>Save defaults</SubmitButton>
+            {params.saved === "defaults" && <span role="status" className="ml-2">Saved.</span>}
+          </form>
           <form action={savePreferences.bind(null, "identity")} id="identity" className={cn(filterPanelClass, "space-y-4")}>
             <div>
               <p className="app-muted text-xs font-medium uppercase tracking-wider">

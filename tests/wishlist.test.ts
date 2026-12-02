@@ -381,8 +381,7 @@ test("wishlist drawer contains granular editing and manipulation sections", () =
 test("wishlist page includes inventory-style view, advanced filter, sort, and paging controls", () => {
   const page = readFileSync("app/wishlist/page.tsx", "utf8");
   const table = readFileSync("components/WishlistTable.tsx", "utf8");
-  assert.match(table, /Table View/);
-  assert.match(table, /Binder View/);
+  assert.match(table, /<CardViewSwitch/);
   assert.match(table, /Card Size:/);
   assert.match(table, /wishlistViewMode/);
   assert.match(table, /wishlistCardSize/);

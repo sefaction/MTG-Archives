@@ -1,4 +1,6 @@
 "use client";
+
+import { CardViewSwitch, useCardView } from "./WorkflowDefaults";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { InventoryCardDetails, type InventoryRow } from "./InventoryBrowser";
 import {
@@ -73,7 +75,7 @@ export function PullWorkspace({
     onBrowse: (browse: PullBrowse) => void;
   };
 }) {
-  const [view, setView] = useState<"table" | "binder">("table"),
+  const [view, setView] = useCardView("inventoryViewMode"),
     [size, setSize] = useState<CollectionCardSize>("medium"),
     [layout, setLayout] = useState("inventory"),
     [query, setQuery] = useState(""),
@@ -86,11 +88,6 @@ export function PullWorkspace({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        setView(
-          localStorage.getItem("inventoryViewMode") === "binder"
-            ? "binder"
-            : "table",
-        );
         setSize(
           normalizeCollectionCardSize(
             localStorage.getItem("inventoryCardSize"),
@@ -361,25 +358,7 @@ export function PullWorkspace({
       <div className="inventory-results min-w-0 space-y-3">
         <div className="inventory-view-toolbar flex flex-wrap items-center gap-2">
           <span className="text-sm">View:</span>
-          {(["table", "binder"] as const).map((value) => (
-            <button
-              type="button"
-              key={value}
-              aria-pressed={view === value}
-              className={cn(
-                filterButtonClass,
-                view === value && "!bg-[var(--app-accent-soft)]",
-              )}
-              onClick={() => {
-                setView(value);
-                try {
-                  localStorage.setItem("inventoryViewMode", value);
-                } catch {}
-              }}
-            >
-              {value === "table" ? "Table View" : "Binder View"}
-            </button>
-          ))}
+          <CardViewSwitch value={view} onChange={setView} />
           <select
             aria-label="Hunt layout"
             value={layout}
@@ -620,9 +599,9 @@ export function PullWorkspace({
             </nav>
           )}
           <div className="min-w-0">
-            {view === "table" ? (
+            {view !== "binder" ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table data-card-view={view} className="w-full text-left text-sm">
                   <thead>
                     <tr>
                       {[

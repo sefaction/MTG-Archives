@@ -1156,3 +1156,10 @@ a:hover {
   color: var(--app-text);
 }
 .card-detail-drawer::backdrop { background: rgb(0 0 0 / .55); }
+
+/* Keep text at its normal size while fitting more rows on a desktop. */
+table[data-card-view="compact"] :is(th, td) { padding-block: .2rem; }
+table[data-card-view="compact"] .inventory-card-title small { display: inline; margin-inline-start: .5rem; }
+@media (max-width: 899px) {
+  table[data-card-view="compact"] .inventory-card-title .inventory-card-location { display: block; margin-inline-start: 0; }
+}

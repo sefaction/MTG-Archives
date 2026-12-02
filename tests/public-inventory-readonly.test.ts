@@ -193,8 +193,7 @@ test("public inventory search keeps browsing filters and removes private/admin f
 });
 
 test("public inventory browser keeps read-only browse controls and hides write/admin controls", () => {
-  assert.match(inventoryBrowser, /Table View/);
-  assert.match(inventoryBrowser, /Binder View/);
+  assert.match(inventoryBrowser, /<CardViewSwitch/);
   assert.match(inventoryBrowser, /Display:/);
   assert.match(inventoryBrowser, /Page size:/);
   assert.match(inventoryBrowser, /Browsing mode:/);

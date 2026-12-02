@@ -16,6 +16,7 @@ import { useAcquisitionDrafts } from "./useAcquisitionDrafts";
 import { acquisitionDraftKey } from "@/lib/acquisition-browser-review-draft";
 import { SCANNER_CAPTURE_PROVIDER } from "@/lib/scanner-run-protocol";
 import { COUNTED_SCANNER_DEVICE } from "@/lib/scanner-counted-profile";
+import { useWorkflowDefaults } from "./WorkflowDefaults";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import {
   AcquisitionBatchDefaults,
@@ -126,7 +127,8 @@ export function AcquisitionCapture({
   const [scannerCapacity, setScannerCapacity] = useState<{ locationId: string; section: string; remaining: number | null; pendingSection: number; pendingTotal: number; destination?: StorageLocation } | null>(null);
   const [capacityRevision, setCapacityRevision] = useState(0);
   const [capacityError, setCapacityError] = useState("");
-  const [capacityFilter, setCapacityFilter] = useState(false);
+  const { scanOnlyWithSpace } = useWorkflowDefaults();
+  const [capacityFilter, setCapacityFilter] = useState(scanOnlyWithSpace);
   const [scannerDetecting, setScannerDetecting] = useState(false);
   const pendingStart = useRef<PendingScannerStart | null>(null);
   const [pendingScanner, setPendingScanner] = useState<PendingScannerStart | null>(null);
@@ -851,7 +853,8 @@ export function AcquisitionCapture({
             section={section}
             capacityHint="Capacity is checked when the batch starts."
             showCapacitySummary={!countedScanner}
-            scanCapacityFilter={!photoInput}
+            scanCapacityFilter
+            defaultOnlyWithRoom={capacityFilter}
             onCapacityFilterChange={setCapacityFilter}
             onSectionChange={(value) => {
               setSection(value);

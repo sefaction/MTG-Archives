@@ -38,7 +38,7 @@ export default async function ScanPage({
   const initialBatch = params.batch ?? "";
   const pairedBatch = initialBatch ? await prisma.acquisitionSession.findFirst({where:{id:initialBatch,...owner,trashedAt:null,deletedAt:null,scanProfile:{in:["TOKEN","ART"]}},select:{id:true}}) : null;
   const destinations = await getStorageLocations(prisma, locations);
-  const storage = !initialBatch && !photoInput ? await scannerCapacityDestinations(prisma, destinations) : destinations;
+  const storage = await scannerCapacityDestinations(prisma, destinations);
   let initialSetup: ScannerContinuation | null = null, setupMessage = "";
   if (!initialBatch && !photoInput && params.continue) {
     try {
@@ -61,7 +61,7 @@ export default async function ScanPage({
           <ScannerConnections newBatchHref="/imports/scan?input=scanner#new-scan-batch" />
         </div>
       </details>}
-      {pairedBatch ? <PairedScanReview batchId={pairedBatch.id} userId={user.id} locations={destinations} openerChoices={openerChoices} bulkCleanupEnabled={user.bulkCleanupEnabled}/> : <AcquisitionCapture
+      {pairedBatch ? <PairedScanReview batchId={pairedBatch.id} userId={user.id} locations={storage} openerChoices={openerChoices} bulkCleanupEnabled={user.bulkCleanupEnabled}/> : <AcquisitionCapture
         key={initialBatch || initialSetup?.continueFrom || photoInput || "new"}
         userId={user.id}
         bulkCleanupEnabled={user.bulkCleanupEnabled}

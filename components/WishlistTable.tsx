@@ -1,5 +1,7 @@
 "use client";
 
+import { CardViewSwitch, useCardView } from "./WorkflowDefaults";
+
 import { CardDetailDrawer } from "./CardDetailDrawer";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
@@ -711,7 +713,6 @@ export function WishlistTable({
   totalRows,
   page,
   pageSize,
-  viewMode,
   cardSize: initialCardSize,
   query,
 }: {
@@ -719,17 +720,10 @@ export function WishlistTable({
   totalRows: number;
   page: number;
   pageSize: number;
-  viewMode: "table" | "binder";
   cardSize: CollectionCardSize;
   query: Record<string, string | undefined>;
 }) {
-  const [activeViewMode, setActiveViewMode] = useState<"table" | "binder">(
-    () => {
-      if (typeof window === "undefined") return viewMode;
-      const stored = localStorage.getItem("wishlistViewMode");
-      return stored === "table" || stored === "binder" ? stored : viewMode;
-    },
-  );
+  const [activeViewMode, setActiveViewMode] = useCardView("wishlistViewMode");
   const [cardSize, setCardSize] = useState<CollectionCardSize>(() =>
     typeof window !== "undefined"
       ? normalizeCollectionCardSize(
@@ -954,26 +948,7 @@ export function WishlistTable({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-zinc-400">View:</span>
-          <button
-            type="button"
-            className={`border px-2 py-1 ${activeViewMode === "table" ? "bg-zinc-800" : ""}`}
-            onClick={() => {
-              setActiveViewMode("table");
-              localStorage.setItem("wishlistViewMode", "table");
-            }}
-          >
-            Table View
-          </button>
-          <button
-            type="button"
-            className={`border px-2 py-1 ${activeViewMode === "binder" ? "bg-zinc-800" : ""}`}
-            onClick={() => {
-              setActiveViewMode("binder");
-              localStorage.setItem("wishlistViewMode", "binder");
-            }}
-          >
-            Binder View
-          </button>
+          <CardViewSwitch value={activeViewMode} onChange={setActiveViewMode} />
           {activeViewMode === "binder" ? (
             <>
               <span className="ml-2 text-sm text-zinc-400">Card Size:</span>
@@ -1004,7 +979,7 @@ export function WishlistTable({
           Use row menus for commit or printing actions.
         </div>
       ) : null}
-      {activeViewMode === "table" ? (
+      {activeViewMode !== "binder" ? (
         <>
           <details>
             <summary className="cursor-pointer text-sm text-zinc-300">
@@ -1024,7 +999,7 @@ export function WishlistTable({
             </div>
           </details>
           <div className="overflow-x-auto border border-zinc-800">
-            <table className="w-full text-sm">
+            <table data-card-view={activeViewMode} className="w-full text-sm">
               <thead className="bg-zinc-950">
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>

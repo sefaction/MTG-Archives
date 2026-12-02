@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useWorkflowDefaults } from "./WorkflowDefaults";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import type { StorageLocation } from "@/lib/storage-sections";
 import type { acquisitionProgressDto } from "@/lib/acquisition-api";
@@ -53,6 +54,7 @@ export function AcquisitionCommitControls({
   previewRequest?: {id: number; all: boolean};
   onDestinationChange?: (locationId: string, section: string) => void;
 }) {
+  const { scanOnlyWithSpace } = useWorkflowDefaults();
   const [locationId, setLocationId] = useState(progress.locationId),
     [section, setSection] = useState(progress.section);
   const [preview, setPreview] = useState<AcquisitionCommitPreview | null>(null);
@@ -228,7 +230,7 @@ export function AcquisitionCommitControls({
       {!stopped && <p className="text-sm"><a className="underline" href="#scan-capture">Go to capture controls</a></p>}
       <details open={!locationId}>
       <summary className="cursor-pointer text-sm">Change destination</summary>
-      <StorageDestinationPicker
+      <StorageDestinationPicker scanCapacityFilter defaultOnlyWithRoom={scanOnlyWithSpace}
         locations={locations}
         locationId={locationId}
         section={section}

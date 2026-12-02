@@ -14,6 +14,7 @@ import { CardHandoffDialog } from "./CardHandoffDialog";
 import { INVENTORY_SORT_FIELDS } from "@/lib/inventory-sort";
 import { PUBLIC_WISHLIST_SORT_FIELDS } from "@/lib/public-wishlist-sort";
 import { inventorySortHref } from "./inventorySortNavigation";
+import { CardViewSwitch, useCardView, useWorkflowDefaults } from "./WorkflowDefaults";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import { InventoryMoveDialog } from "./InventoryMoveDialog";
 import {
@@ -1835,13 +1836,13 @@ export function InventoryBrowser({
   const [auditError, setAuditError] = useState("");
   // The server and first client render must agree. Restore browser preferences
   // after hydration so a saved binder/column layout cannot rebuild the page.
-  const [viewMode, setViewMode] = useState<"table" | "binder">("table");
+  const [viewMode, setViewMode] = useCardView("inventoryViewMode");
+  const { moveOnlyWithSpace } = useWorkflowDefaults();
   const [cardSize, setCardSize] = useState<CollectionCardSize>("medium");
   const initialColumns = wishlistMode ? wishlistDefaults : collectionPilot ? collectionDefaults : defaults;
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(initialColumns);
   useEffect(() => {
     try {
-      setViewMode(localStorage.getItem("inventoryViewMode") === "binder" ? "binder" : "table");
       setCardSize(normalizeCollectionCardSize(localStorage.getItem("inventoryCardSize")));
       const narrow = window.matchMedia("(max-width: 899px)");
       const phoneDefaults = wishlistMode ? phoneWishlistDefaults : uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults;
@@ -2462,7 +2463,7 @@ export function InventoryBrowser({
           >
             {collectionPilot ? (
               <>
-                {row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={30} height={42} loading="lazy" className="inventory-printing-thumb" />}
+                {viewMode !== "compact" && row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={30} height={42} loading="lazy" className="inventory-printing-thumb" />}
                 <span>{row.original.cardName}
                   {row.original.wishlist ? (
                     <small>{row.original.wishlist.printing} · {row.original.wishlist.finish}</small>
@@ -2659,6 +2660,7 @@ export function InventoryBrowser({
       capabilities.canViewVisibility,
       canShowPublicOwnerIdentity,
       collectionPilot,
+      viewMode,
       wishlistMode,
       showPricing,
       displayMode,
@@ -2782,34 +2784,7 @@ export function InventoryBrowser({
       ) : null}
       <div className="inventory-view-toolbar flex flex-wrap gap-2 items-center">
         <span className={filterLabelClass}>View:</span>
-        <button
-          className={cn(
-            filterButtonClass,
-            "px-2 py-1",
-            viewMode === "table" && "!bg-[var(--app-accent-soft)]",
-          )}
-          onClick={() => {
-            setViewMode("table");
-            localStorage.setItem("inventoryViewMode", "table");
-          }}
-          aria-pressed={viewMode === "table"}
-        >
-          Table View
-        </button>
-        <button
-          className={cn(
-            filterButtonClass,
-            "px-2 py-1",
-            viewMode === "binder" && "!bg-[var(--app-accent-soft)]",
-          )}
-          onClick={() => {
-            setViewMode("binder");
-            localStorage.setItem("inventoryViewMode", "binder");
-          }}
-          aria-pressed={viewMode === "binder"}
-        >
-          Binder View
-        </button>
+        <CardViewSwitch value={viewMode} onChange={setViewMode} />
         {viewMode === "binder" ? <>
           <label className={cn(filterLabelClass, "ml-2")}>Sort by
             <select aria-label="Sort cards by" value={initialSortField}
@@ -2919,7 +2894,7 @@ export function InventoryBrowser({
             <option value="paginated">Paginated</option>
             <option value="infinite">Infinite scroll</option>
           </select>
-          {workspace && viewMode === "table" ? columnControls : null}
+          {workspace && viewMode !== "binder" ? columnControls : null}
         </InventoryViewOptions>
       </div>
 
@@ -3174,6 +3149,8 @@ export function InventoryBrowser({
                   <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
                     <StorageDestinationPicker
                       locations={liveStorageLocations}
+                      scanCapacityFilter
+                      defaultOnlyWithRoom={moveOnlyWithSpace}
                       locationId={bulkDestinationLocationId}
                       onLocationChange={(id) => {
                         setBulkDestinationLocationId(id);
@@ -3378,11 +3355,11 @@ export function InventoryBrowser({
         </div>
       ) : null}
 
-      {viewMode === "table" ? (
+      {viewMode !== "binder" ? (
         <>
           {!workspace ? columnControls : null}
           <div className="overflow-x-auto border border-zinc-800">
-            <table className="w-full text-sm">
+            <table data-card-view={viewMode} className="w-full text-sm">
               <thead>
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
