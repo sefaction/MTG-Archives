@@ -322,7 +322,7 @@ test("wishlist page is private and renders inventory-style table shell", () => {
   const table = readFileSync("components/WishlistTable.tsx", "utf8");
   assert.match(page, /requireLogin\(\)/);
   assert.match(page, /<WishlistTable\s+groups=\{pageGroups\}/);
-  assert.match(table, /<table className="w-full text-sm">/);
+  assert.match(table, /<table data-card-view=\{activeViewMode\} className="w-full text-sm">/);
   assert.match(table, /Columns/);
 });
 
