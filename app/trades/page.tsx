@@ -306,7 +306,7 @@ function WishTradeInfo({ row }: { row: TradeWishlistRow }) {
   return <div className="space-y-1 text-xs text-zinc-300">
     {row.context.transfers.map(t => <p key={t.tradeId + t.cardId}>
       <Link className="underline" href={`/trades?view=active&focusTrade=${t.tradeId}#trade-${t.tradeId}`}>
-        {t.status === "PROPOSED" ? "Proposed" : "Accepted"} &middot; {t.quantity} from {t.giverName}
+        {t.status === "PROPOSED" ? "Proposed" : "Accepted"} &middot; {t.quantity} {row.cancelId ? `from ${t.giverName}` : `to ${row.personLabel}`}
       </Link>{t.cardId !== row.printingId && " (other printing)"}
     </p>)}
     <OtherWishSources sources={row.context.otherSources} />
@@ -410,7 +410,7 @@ function TradeDeskLane({
               item={row.pairingItem}
               addLabel={actionLabel}
             >
-              <TradeCardPreview card={row.card} compact />
+              <TradeCardPreview card={row.card} compact drawerActions={<WishTradeInfo row={row} />} />
               <WishTradeInfo row={row} />
               <div className="mt-2 flex items-center justify-between gap-2 text-xs">
                 <span className="text-zinc-400">
@@ -511,6 +511,7 @@ function groupTradeWishlistRows(rows: TradeWishlistRow[]) {
 function TradeWishlistDrawerActions({ row }: { row: TradeWishlistRow }) {
   return (
     <>
+      <WishTradeInfo row={row} />
       <Link
         href={row.negotiateHref}
         className={cn(filterPrimaryButtonClass, "text-center text-xs")}
