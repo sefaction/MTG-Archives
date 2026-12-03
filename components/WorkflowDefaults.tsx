@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { cardViews, cardViewLabels, parseCardView, type CardView } from "@/lib/card-view";
 import { cn, filterButtonClass } from "./filterStyles";
@@ -16,21 +16,24 @@ export function useWorkflowDefaults() {
   return useContext(DefaultsContext);
 }
 
+function subscribeCardView(notify: () => void) {
+  window.addEventListener("storage", notify);
+  return () => window.removeEventListener("storage", notify);
+}
+
 export function useCardView(storageKey: string) {
   const { cardView } = useWorkflowDefaults();
   const explicit = parseCardView(useSearchParams().get("viewMode"));
-  const [legacy, setLegacy] = useState<CardView | null>(null);
-  useEffect(() => {
-    if (cardView) return;
-    try { setLegacy(parseCardView(localStorage.getItem(storageKey))); } catch {}
-  }, [cardView, storageKey]);
+  const legacy = useSyncExternalStore(subscribeCardView, () => {
+    if (cardView) return null;
+    try { return parseCardView(localStorage.getItem(storageKey)); } catch { return null; }
+  }, () => null);
 
   function choose(view: CardView) {
     const url = new URL(window.location.href);
     url.searchParams.set("viewMode", view);
     window.history.replaceState(null, "", url);
     if (!cardView) {
-      setLegacy(view);
       try { localStorage.setItem(storageKey, view); } catch {}
     }
   }

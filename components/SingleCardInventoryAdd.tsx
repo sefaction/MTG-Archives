@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import type { StorageLocation } from "@/lib/storage-sections";
 import { z } from "zod";
@@ -34,16 +34,7 @@ const draftSchema = z.object({
 });
 type Draft = z.infer<typeof draftSchema>;
 
-export function SingleCardInventoryAdd({
-  locations,
-  userId,
-  receipt,
-  storageLocations = [],
-  defaultLocationId,
-  added,
-  embedded = false,
-  sectionSuggestions = [],
-}: {
+type ManualAddProps = {
   locations: ManualAddLocation[];
   userId: string;
   receipt?: string;
@@ -52,33 +43,46 @@ export function SingleCardInventoryAdd({
   added?: boolean;
   embedded?: boolean;
   sectionSuggestions?: string[];
-}) {
-  const blank = useMemo<Draft>(() => ({
-    query: "", quantity: 1, includeScryfall: false, selected: null, foilStatus: FoilStatus.NONFOIL,
-    condition: "NM", language: "EN", locationId: defaultLocationId ?? "", section: "", notes: "",
-  }), [defaultLocationId]);
-  const [draft, setDraft] = useState(blank);
-  const [ready, setReady] = useState(false);
+};
+
+const subscribeHydration = () => () => {};
+
+export function SingleCardInventoryAdd(props: ManualAddProps) {
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
+  if (!hydrated) return <p role="status">Loading card entry...</p>;
+  return <ManualAddForm key={JSON.stringify([props.userId, props.receipt, props.defaultLocationId])} {...props} />;
+}
+
+function ManualAddForm({
+  locations,
+  userId,
+  receipt,
+  storageLocations = [],
+  defaultLocationId,
+  added,
+  embedded = false,
+  sectionSuggestions = [],
+}: ManualAddProps) {
   const storageKey = `manual-add:${userId}`;
-  useEffect(() => {
-    let restored = blank;
+  const [draft, setDraft] = useState<Draft>(() => {
+    let restored: Draft = {
+      query: "", quantity: 1, includeScryfall: false, selected: null, foilStatus: FoilStatus.NONFOIL,
+      condition: "NM", language: "EN", locationId: defaultLocationId ?? "", section: "", notes: "",
+    };
     try {
-      if (receipt && sessionStorage.getItem(storageKey + ":receipt") !== receipt) {
-        sessionStorage.removeItem(storageKey);
-        sessionStorage.setItem(storageKey + ":receipt", receipt);
-      } else {
+      if (!receipt || sessionStorage.getItem(storageKey + ":receipt") === receipt) {
         const parsed = draftSchema.safeParse(JSON.parse(sessionStorage.getItem(storageKey) ?? "null"));
         if (parsed.success) restored = parsed.data;
       }
     } catch { /* An unavailable or outdated draft should still allow a new entry. */ }
-    setDraft({ ...restored, requestId: restored.requestId ?? captureUuid() });
-    setReady(true);
-  }, [blank, storageKey, receipt]);
+    return { ...restored, requestId: restored.requestId ?? captureUuid() };
+  });
   useEffect(() => {
-    if (ready) {
-      try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch { /* Storage may be unavailable. */ }
-    }
-  }, [draft, ready, storageKey]);
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(draft));
+      if (receipt) sessionStorage.setItem(storageKey + ":receipt", receipt);
+    } catch { /* Storage may be unavailable. */ }
+  }, [draft, storageKey, receipt]);
   const update = (changes: Partial<Draft>) => setDraft(previous => ({ ...previous, ...changes }));
   const { query, quantity, includeScryfall, selected } = draft;
   const [response, setResponse] = useState<DeckCardSearchResponse | null>(null);
@@ -143,7 +147,6 @@ export function SingleCardInventoryAdd({
         <label className={filterFieldClass}>
           Search by card name or printing
           <input
-            disabled={!ready}
             value={query}
             onChange={(event) => update({query:event.target.value})}
             className={cn(filterInputClass, "mt-1 w-full")}
@@ -152,7 +155,7 @@ export function SingleCardInventoryAdd({
         </label>
         <button
           type="submit"
-          disabled={!ready || loading}
+          disabled={loading}
           className={cn(filterPrimaryButtonClass, "self-end")}
         >
           {loading ? "Searching…" : "Search"}
