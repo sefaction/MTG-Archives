@@ -40,7 +40,7 @@ test("imports exports a whole collection or one normal location", async ({
   await page.goto("/imports?exportTools=1");
 
   await expect(
-    page.getByText("Export Inventory", { exact: true }),
+    page.getByRole("heading", { level: 1, name: "Export inventory", exact: true }),
   ).toBeVisible();
   const exportForm = page.locator('form[action="/api/inventory/export"]');
   const target = exportForm.locator('select[name="scope"]');

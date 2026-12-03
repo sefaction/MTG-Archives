@@ -142,9 +142,9 @@ test("public inventory keeps owner/location filters while using shared styling",
     inventoryPage,
     /importExportHref=\{user \? importExportHref : undefined\}/,
   );
-  assert.match(importsPage, /Export Inventory<\/h2>/);
+  assert.match(importsPage, /<h1[^>]*>Export inventory<\/h1>/);
   assert.match(importsPage, /<InventoryExportForm/);
-  assert.doesNotMatch(publicInventoryPage, /Export Inventory/);
+  assert.doesNotMatch(publicInventoryPage, /<InventoryExportForm|Export inventory/i);
   assert.doesNotMatch(publicInventoryPage, /onBulkDeleteInventory=/);
 });
 
