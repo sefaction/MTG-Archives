@@ -1,6 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
+  ...(process.env.MTG_MEMBER_CONNECTOR_UI === "1" ? {webServer:{
+    command:"node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p 13665",
+    url:"http://127.0.0.1:13665/.well-known/oauth-protected-resource",timeout:150000,reuseExistingServer:false,
+  }} : {}),
   testDir: "./tests/ui",
   timeout: 30_000,
   expect: {

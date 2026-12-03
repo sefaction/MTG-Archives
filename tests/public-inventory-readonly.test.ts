@@ -27,10 +27,7 @@ const publicInventoryListApi = fs.readFileSync(
   "lib/public-inventory-response.ts",
   "utf8",
 );
-const publicInventoryActions = fs.readFileSync(
-  "app/public/inventory/actions.ts",
-  "utf8",
-);
+const publicInventoryActions = ["app/public/inventory/actions.ts","lib/public-trade-wish.ts"].map(file=>fs.readFileSync(file,"utf8")).join("\n");
 const inventorySearch = fs.readFileSync(
   "components/InventoryAdvancedSearch.tsx",
   "utf8",

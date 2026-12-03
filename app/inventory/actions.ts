@@ -4,31 +4,14 @@ import { getAccessScope, requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma, TradeStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { lockInventoryDeckSources, assertInventoryDeckWritable, activeDeckTradeStatuses } from "@/lib/deck-write-fence";
+import { deleteInventoryStack } from "@/lib/inventory-delete";
+import { lockInventoryDeckSources, activeDeckTradeStatuses } from "@/lib/deck-write-fence";
 
 const activeTradeStatuses: TradeStatus[] = [
   TradeStatus.PROPOSED,
   TradeStatus.ACCEPTED_PENDING_EXCHANGE,
   TradeStatus.PARTIALLY_COMMITTED,
 ];
-
-async function assertNotReserved(tx: Prisma.TransactionClient, inventoryItemId: string) {
-  const activeTrade = await tx.trade.findFirst({
-    where: {
-      status: { in: activeTradeStatuses },
-      OR: [
-        { offeredInventoryItemId: inventoryItemId },
-        { requestedInventoryItemId: inventoryItemId },
-        { lines: { some: { inventoryItemId } } },
-      ],
-    },
-    select: { id: true, status: true },
-  });
-  if (activeTrade)
-    throw new Error(
-      "This inventory item is reserved in an active trade and cannot be deleted.",
-    );
-}
 
 export async function deleteInventoryItem(fd: FormData) {
   const actionUser = await requireLogin();
@@ -41,33 +24,7 @@ export async function deleteInventoryItem(fd: FormData) {
   if (!inventoryItemId) throw new Error("Missing inventory item id.");
   if (!reason) throw new Error("A delete reason is required.");
   await prisma.$transaction(async (tx) => {
-    const lockedDeckIds = await lockInventoryDeckSources(tx, [inventoryItemId]);
-    await tx.$queryRaw`SELECT "id" FROM "InventoryItem" WHERE "id" = ${inventoryItemId} FOR UPDATE`;
-    await assertNotReserved(tx, inventoryItemId);
-    const item = await tx.inventoryItem.findUnique({
-      where: { id: inventoryItemId },
-      include: { card: true, currentOwner: true },
-    });
-    if (!item) throw new Error("Inventory item not found.");
-    await assertInventoryDeckWritable(tx, item.locationId, lockedDeckIds);
-    if (!actionIsAdmin) {
-      if (!actionUser.playerId) throw new Error("Your account is not linked to an inventory owner.");
-      if (item.currentOwnerId !== actionUser.playerId) throw new Error("You can only delete inventory you own.");
-    }
-    const beforeJson = { ...item } as any;
-    await tx.inventoryAuditLog.create({
-      data: {
-        inventoryItemId: item.id,
-        changedByUserId: actionUser.id,
-        changeType: actionIsAdmin
-          ? "admin_delete_inventory"
-          : "user_delete_inventory",
-        reason,
-        beforeJson,
-        afterJson: { ...beforeJson, deleted: true },
-      },
-    });
-    await tx.inventoryItem.delete({ where: { id: item.id } });
+    await deleteInventoryStack(tx, actionUser, actionIsAdmin, inventoryItemId, reason);
   });
   revalidatePath("/inventory");
 }

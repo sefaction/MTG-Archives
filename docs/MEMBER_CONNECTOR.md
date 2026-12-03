@@ -1,0 +1,27 @@
+# MTG Archives in ChatGPT
+
+Open **Settings → Connections** on the archive to find the server URL and client ID. After adding the server, sign in with the archive account you want to use. Grant archive read access to ask questions. Check **Allow ChatGPT to make changes** if you also want it to act. Existing scan connections can request the expanded permissions by reconnecting.
+
+| Ask ChatGPT | What it can do |
+| --- | --- |
+| “Where are all my Lightning Bolts? Which boxes have room?” | Search exact names or printings, count matching copies across pages, show owners, locations and sections, and check capacity after pending scans using your scan or move defaults. |
+| “What is my collection worth? What about this foil?” | Estimate collection, location or card value using your pricing provider. Collection totals show copies without a usable USD price. |
+| “Which copies should I pull for this deck?” | Read deck plans, plan a card hunt, create a private deck, add a printing and commit physical copies. |
+| “What do I still need from this set or deck?” | Calculate deck needs, browse manual wishes and public wishlists, find missing set targets, and update your own wishes. |
+| “Is this wish already in an accepted trade? Who else has it?” | Read wishlist quantities, alternative partners, public stock, both sides of a trade and its current status. |
+| “Offer one of these cards to Sam.” | Prepare card proposals and counters, accept, decline or cancel a proposal, or confirm your side of an actual physical exchange. Each participant confirms separately. |
+| “Give this copy to Alex.” | Show eligible stock and recipients, record a handoff and look up its history. |
+| “Add these copies to my box.” | Create storage, add copies, move stock between locations or sections, or delete a selected stack. |
+| “How did our league score? Which rows failed in my import?” | Read games, standings, import status and row messages, check notifications and update workflow defaults. |
+
+## Confirming changes
+
+For trade actions, partner wishlist activity, gifts, deck commitments and inventory deletion, ChatGPT shows the affected members, cards and quantities. Confirm in the following chat message. A preview expires after ten minutes. A change to the reviewed facts requires a new preview. Retrying a successful confirmation during that window returns its receipt. Claiming a physical exchange requires the member to say that the cards changed hands.
+
+The MCP client presents the summary and collects the chat reply. The server checks the grant, the permitted participant, the signed preview and current records before applying the change. **Settings → Connections → Revoke access** ends that connection.
+
+## Workflows still on the site
+
+Use the site for file uploads, physical scanner controls, advanced deck editing and playtesting, whole-deck trade proposals and receipt settings, league setup and score entry, bulk cleanup, pricing-alert and delivery settings, passwords and account security. Member operations do not confer administration privileges. The existing scan-review tools and their separate permissions are described in the [scan review guide](CHATGPT_BATCH_REVIEW.md).
+
+The standard database migration expands the existing grant scope constraint. The server URL, OAuth client ID and installation settings carry forward.

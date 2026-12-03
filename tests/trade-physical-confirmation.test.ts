@@ -8,9 +8,9 @@ import { InventoryLocationKind, TradeStatus } from "@prisma/client";
 // Execute the actual action and validator without connecting to the shared app,
 // database, notification workers or inventory. Completion remains a spy here;
 // the existing lifecycle browser test covers the real atomic transfer.
-const source = readFileSync("app/trades/actions.ts", "utf8");
+const source = ["app/trades/actions.ts","lib/trade-exchange.ts"].map(file => readFileSync(file,"utf8")).join("\n");
 const tree = ts.createSourceFile("actions.ts", source, ts.ScriptTarget.Latest, true);
-const names = new Set(["assertTradeDestinationLocation", "confirmPhysicalTrade"]);
+const names = new Set(["assertTradeDestinationLocation", "confirmPhysicalTrade","planPhysicalConfirmation","recordPhysicalConfirmation"]);
 const functions = tree.statements.filter(
   (node): node is ts.FunctionDeclaration =>
     ts.isFunctionDeclaration(node) && names.has(node.name?.text ?? ""),

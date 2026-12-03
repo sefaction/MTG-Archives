@@ -109,7 +109,7 @@ export function getHandoffHistory(
     timeout: 10000,
   });
 }
-async function readHandoffHistory(
+export async function readHandoffHistory(
   db: Db,
   actor: HandoffActor,
   input: HistoryInput,
@@ -231,7 +231,7 @@ export function getHandoffOptions(
     timeout: 10000,
   });
 }
-async function readHandoffOptions(
+export async function readHandoffOptions(
   db: Db,
   actor: HandoffActor,
   itemIds: string[],

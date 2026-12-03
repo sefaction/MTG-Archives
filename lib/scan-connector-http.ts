@@ -6,7 +6,7 @@ export function connectorJson(value: unknown, status = 200, headers: Record<stri
 export function connectorMetadata(kind: "resource" | "authorization") {
   const origin = connectorOrigin();
   if (kind === "resource") return {resource: connectorResource(), authorization_servers: [origin],
-    scopes_supported: [...connectorScopes], bearer_methods_supported: ["header"], resource_name: "MTG Archives scan review"};
+    scopes_supported: [...connectorScopes], bearer_methods_supported: ["header"], resource_name: "MTG Archives"};
   return {issuer: origin, authorization_endpoint: origin + "/settings/connections/authorize",
     token_endpoint: origin + "/api/scan-connector/token", revocation_endpoint: origin + "/api/scan-connector/revoke",
     response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"],

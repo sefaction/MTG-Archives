@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { isBasicLandCard } from "./card-types";
 import { matchesDeckCardPrinting } from "./deck-commitments";
 
@@ -52,7 +52,10 @@ function reference(wish: PublicWish, card: { id?: string; setCode: string; colle
 // Public queries select only the fields needed to compute wishes. Never serialize
 // private Wishlist views, deck names, member identities, notes or storage details.
 export async function getPublicWishlistReferences(db: PrismaClient, username: string) {
-  return db.$transaction(async tx => {
+  return db.$transaction(tx => readPublicWishlistReferences(tx,username));
+}
+
+export async function readPublicWishlistReferences(tx: Prisma.TransactionClient, username: string) {
     const owner = await tx.user.findUnique({
       where: { username, isActive: true },
       select: { id: true, username: true, playerId: true, publicWishlistCategories: true, publicInventoryHidePricing: true },
@@ -123,7 +126,6 @@ export async function getPublicWishlistReferences(db: PrismaClient, username: st
     }
     return { username: owner.username, categories, hidePricing: owner.publicInventoryHidePricing === true,
       wishes: [...grouped.values()].sort((a, b) => a.name.localeCompare(b.name) || a.printing.localeCompare(b.printing)) };
-  });
 }
 
 // Keep the original five-field projection stable for other consumers.

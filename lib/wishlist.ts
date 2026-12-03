@@ -443,7 +443,7 @@ const cardSelect = {
 } as const;
 
 export async function getWishlistView(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, "wishlistItem" | "deck" | "inventoryItem">,
   ownerUserId: string,
   ownerPlayerId: string | null | undefined,
   reason: "combined" | "manual" | "decks" = "combined",

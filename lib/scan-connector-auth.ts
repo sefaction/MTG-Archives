@@ -1,19 +1,19 @@
 import type {Prisma, PrismaClient, ScanConnectorGrant} from "@prisma/client";
 import {isAdminUser} from "./auth-policy";
 import {ACCESS_SECONDS, CONNECTOR_CLIENT_ID, GRANT_SECONDS, connectorAuthorization,
-  connectorResource, connectorScopes, connectorSecurityKey, credentialDigest, opaqueCredential, pkceChallenge} from "./scan-connector-policy";
+  connectorResource, connectorScopes, connectorSecurityKey, credentialDigest, opaqueCredential, parseConnectorScopes, pkceChallenge} from "./scan-connector-policy";
 
 type Db = Prisma.TransactionClient;
 export class ConnectorAuthorizationError extends Error {
   constructor(public scopes = "scans:read") { super("Link an authorized MTG Archives account"); }
 }
-async function validGrant(db: Db, grant: ScanConnectorGrant | null) {
-  if (!grant || grant.revokedAt || grant.expiresAt.getTime() <= Date.now()) throw new ConnectorAuthorizationError();
+async function validGrant(db: Db, grant: ScanConnectorGrant | null, scopes = "scans:read") {
+  if (!grant || grant.revokedAt || grant.expiresAt.getTime() <= Date.now()) throw new ConnectorAuthorizationError(scopes);
   const user = await db.user.findUnique({where: {id: grant.userId}, include: {player: true}});
   const admin = isAdminUser(user, user?.player);
   if (!user?.isActive || user.forcePasswordChange || (!user.player?.active && !admin) ||
     connectorSecurityKey(user, admin) !== grant.securityKey || grant.scopes.includes("scans:all-users") && !admin)
-    throw new ConnectorAuthorizationError();
+    throw new ConnectorAuthorizationError(scopes);
   return {grant, user, actor: {userId: user.id, adminMode: grant.scopes.includes("scans:all-users")}};
 }
 export async function connectorAccess(db: Db, token: string, required: string[] = ["scans:read"], lock = false) {
@@ -26,7 +26,7 @@ export async function connectorAccess(db: Db, token: string, required: string[] 
     row = await db.scanConnectorToken.findUnique({where: {hash}, include: {grant: true}});
   }
   if (!row || row.rotatedAt || row.expiresAt.getTime() <= Date.now()) throw new ConnectorAuthorizationError(required.join(" "));
-  const access = await validGrant(db, row.grant);
+  const access = await validGrant(db, row.grant, required.join(" "));
   if (row.scopes.some(scope => !row!.grant.scopes.includes(scope)))
     throw new ConnectorAuthorizationError(required.join(" "));
   if (required.some(scope => !row!.scopes.includes(scope)))
@@ -34,7 +34,7 @@ export async function connectorAccess(db: Db, token: string, required: string[] 
   return {...access, grant: {...access.grant, scopes: row.scopes}, actor: {...access.actor, adminMode: row.scopes.includes("scans:all-users")}};
 }
 export async function createConnectorAuthorization(db: PrismaClient, userId: string, params: URLSearchParams,
-  permission: {confirm: boolean; allUsers: boolean; adminMode: boolean}) {
+  permission: {confirm: boolean; allUsers: boolean; adminMode: boolean; archiveWrite?: boolean}) {
   const request = connectorAuthorization(params);
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR SHARE`;
@@ -44,7 +44,8 @@ export async function createConnectorAuthorization(db: PrismaClient, userId: str
     if (permission.allUsers && (!admin || !permission.adminMode || !request.scopes.includes("scans:all-users")))
       throw new ConnectorAuthorizationError("scans:read scans:all-users");
     if (permission.confirm && !request.scopes.includes("scans:confirm")) throw new ConnectorAuthorizationError("scans:read scans:confirm");
-    const scopes = ["scans:read", ...(permission.confirm ? ["scans:confirm"] : []), ...(permission.allUsers ? ["scans:all-users"] : [])];
+    if (permission.archiveWrite && !request.scopes.includes("archive:write")) throw new ConnectorAuthorizationError("archive:read archive:write");
+    const scopes = [...request.scopes.filter(scope => scope === "scans:read" || scope === "archive:read"), ...(permission.archiveWrite ? ["archive:write"] : []), ...(permission.confirm ? ["scans:confirm"] : []), ...(permission.allUsers ? ["scans:all-users"] : [])];
     const grant = await tx.scanConnectorGrant.create({data: {userId, scopes, securityKey: connectorSecurityKey(user, admin),
       expiresAt: new Date(Date.now() + GRANT_SECONDS * 1000)}});
     const code = opaqueCredential();
@@ -91,7 +92,8 @@ export async function exchangeConnectorToken(db: PrismaClient, input: URLSearchP
       const {grant} = await validGrant(tx, await tx.scanConnectorGrant.findUnique({where: {id: row.grantId}}));
       const requested = input.get("scope");
       const scopes = requested ? [...new Set(requested.trim().split(/\s+/))] : row.scopes;
-      if (!scopes.includes("scans:read") || scopes.some(scope => !row!.scopes.includes(scope) || !grant.scopes.includes(scope))) return null;
+      try { parseConnectorScopes(scopes.join(" ")); } catch { return null; }
+      if (scopes.some(scope => !row!.scopes.includes(scope) || !grant.scopes.includes(scope))) return null;
       await tx.scanConnectorToken.update({where: {hash: row.hash}, data: {rotatedAt: new Date()}});
       return tokenPair(tx, grant, scopes);
     }

@@ -2,7 +2,7 @@ import {createHash, randomBytes} from "node:crypto";
 import {z} from "zod";
 
 export const CONNECTOR_CLIENT_ID = "mtg-archives-chatgpt";
-export const connectorScopes = ["scans:read", "scans:confirm", "scans:all-users"] as const;
+export const connectorScopes = ["scans:read", "scans:confirm", "scans:all-users", "archive:read", "archive:write"] as const;
 export const opaqueCredential = () => randomBytes(32).toString("base64url");
 export const credentialDigest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 export const pkceChallenge = (value: string) => createHash("sha256").update(value).digest("base64url");
@@ -21,7 +21,11 @@ export const connectorResource = () => connectorOrigin() + "/api/scan-connector/
 
 export function parseConnectorScopes(value: string) {
   const scopes = [...new Set(value.trim().split(/\s+/).filter(Boolean))];
-  if (!scopes.includes("scans:read") || scopes.some(scope => !connectorScopes.includes(scope as typeof connectorScopes[number])))
+  const hasScanRead = scopes.includes("scans:read");
+  const hasArchiveRead = scopes.includes("archive:read");
+  if ((!hasScanRead && !hasArchiveRead) ||
+    (!hasScanRead && scopes.some(scope => scope.startsWith("scans:"))) ||
+    (!hasArchiveRead && scopes.includes("archive:write")) || scopes.some(scope => !connectorScopes.includes(scope as typeof connectorScopes[number])))
     throw new Error("Unsupported connector permissions");
   return scopes;
 }

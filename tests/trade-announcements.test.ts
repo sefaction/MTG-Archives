@@ -17,7 +17,7 @@ const adminPage = readFileSync(
   "app/admin/notifications/trade-announcements/page.tsx",
   "utf8",
 );
-const tradeActions = readFileSync("app/trades/actions.ts", "utf8");
+const tradeActions = readFileSync("lib/trade-exchange.ts", "utf8");
 
 function announcementPayload() {
   return buildTradeAnnouncementPayload({
