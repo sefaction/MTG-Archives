@@ -1,3 +1,5 @@
+import { matchesDeckCardPrinting } from "./deck-commitments";
+import { getDeckRowCommittedQuantity } from "./deck-committed-printings";
 import { readPublicWishTarget, savePublicTradeWish } from "./public-trade-wish";
 import {
   loadTradeForAction,
@@ -429,8 +431,16 @@ async function describe(tx: Tx, actor: Actor, change: Change) {
       quantity: { gt: 0 },
     },
     include: {
-      card: { select: { name: true, setCode: true, collectorNumber: true } },
-      location: { select: { name: true, kind: true } },
+      card: {
+        select: {
+          id: true,
+          oracleId: true,
+          name: true,
+          setCode: true,
+          collectorNumber: true,
+        },
+      },
+      location: { select: { id: true, name: true, kind: true } },
     },
   });
   const stack = {
@@ -458,6 +468,10 @@ async function describe(tx: Tx, actor: Actor, change: Change) {
     select: {
       id: true,
       cardId: true,
+      oracleId: true,
+      card: {
+        select: { id: true, name: true, setCode: true, collectorNumber: true },
+      },
       cardName: true,
       quantity: true,
       section: true,
@@ -467,11 +481,42 @@ async function describe(tx: Tx, actor: Actor, change: Change) {
   });
   if (change.quantity > item.quantity - reserved)
     throw new MemberInputError("There are too few available copies.");
+  const match = matchesDeckCardPrinting(row, item);
+  if (!match || item.location?.kind === "DECK")
+    throw new MemberInputError(
+      "Choose matching copies held in ordinary inventory.",
+    );
+  const stock = await tx.inventoryItem.findMany({
+    where: {
+      quantity: { gt: 0 },
+      currentOwnerId: actor.playerId,
+      location: { deckId: row.deck.id },
+    },
+    select: {
+      id: true,
+      cardId: true,
+      quantity: true,
+      card: { select: { id: true, oracleId: true, name: true } },
+    },
+  });
+  const committed = await getDeckRowCommittedQuantity(
+    tx,
+    row.deck.id,
+    row.id,
+    stock,
+  );
+  if (change.quantity > row.quantity - committed)
+    throw new MemberInputError("The deck row does not need that many copies.");
   return {
     action: change.kind,
     quantity: change.quantity,
     from: stack,
     to: row,
+    alreadyCommitted: committed,
+    printingChange:
+      match === "other"
+        ? { previous: row.card ?? { name: row.cardName }, next: item.card }
+        : null,
   };
 }
 

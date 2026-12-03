@@ -179,6 +179,20 @@ export async function verifyMemberConnector(db: PrismaClient) {
       quantity: 1,
     });
     assert.equal((await owner.call("search_inventory")).totalCopies, 4);
+    const firstStack = await owner.call("search_inventory", {
+      limit: 1,
+      exactName: true,
+      cardName: tag,
+    });
+    const secondStack = await owner.call("search_inventory", {
+      limit: 1,
+      exactName: true,
+      cardName: tag,
+      afterId: firstStack.nextAfterId,
+    });
+    assert.equal(firstStack.totalCopies, 4);
+    assert.equal(secondStack.nextAfterId, null);
+    assert.notEqual(firstStack.rows[0].id, secondStack.rows[0].id);
     const target = await db.inventoryItem.findFirstOrThrow({
       where: { currentOwnerId: ids[0], locationId: destination.id },
     });
@@ -189,6 +203,19 @@ export async function verifyMemberConnector(db: PrismaClient) {
     };
     await assert.rejects(other.call("preview_member_change", { change }));
     const first = await owner.call("preview_member_change", { change });
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 11 * 60_000;
+      await assert.rejects(
+        owner.call("confirm_member_change", {
+          confirmationToken: first.confirmationToken,
+        }),
+        /expired/,
+      );
+    } finally {
+      Date.now = realNow;
+    }
+
     assert.equal(first.summary.stack.quantity, 1);
     await assert.rejects(
       other.call("confirm_member_change", {
@@ -267,6 +294,17 @@ export async function verifyMemberConnector(db: PrismaClient) {
       (await other.call("get_trade_wishlist_context", { cardName: tag }))
         .rows[0].requested,
       1,
+    );
+    await assert.rejects(
+      owner.call("preview_member_change", {
+        change: {
+          kind: "commit_to_deck",
+          inventoryItemId: added.inventoryItemId,
+          deckCardId: row.id,
+          quantity: 1,
+        },
+      }),
+      /does not need/,
     );
     const proposal = {
       kind: "propose_trade",
