@@ -69,6 +69,8 @@ export async function Nav({ deckHunt = false, sectionNavigation }: { deckHunt?: 
         </div>
       ) : null}
       <Navigation
+        key={user?.id}
+        userId={user?.id ?? ""}
         appName={appName}
         deckHunt={deckHunt}
         navigationLayout={normalizeNavigationLayout(user?.navigationLayout)}

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 test("horizontal sections share one preview row while vertical and phone navigation retain disclosures", async ({ page, browser, baseURL }) => {
   test.skip(process.env.MTG_LOCAL_PILOT_TEST !== "1", "Requires an owned disposable review database");
   const container = process.env.MTG_NAVIGATION_TEST_CONTAINER ?? "";
-  expect(container).toMatch(/^mtg-(navigation-hover|compact-navigation|horizontal-subtabs)-review$/);
+  expect(container).toMatch(/^mtg-(navigation-hover|compact-navigation|horizontal-subtabs|sidebar)-review$/);
   expect(baseURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   test.setTimeout(120_000);
   const username = `navigation-${randomUUID()}`;
@@ -119,9 +119,23 @@ test("horizontal sections share one preview row while vertical and phone navigat
     database(`await p.user.update({where:{id:${JSON.stringify(userId)}},data:{navigationLayout:'sidebar'}});return true;`);
     await page.goto("/dashboard");
     const toggle = rail.getByRole("button", { name: "Inventory sections", exact: true });
+    const submenu = page.locator("#archive-submenu-inventory");
+    const wishlistToggle = rail.getByRole("button", { name: "Wishlist sections", exact: true });
+    await expect(rail.getByRole("button", { expanded: true })).toHaveCount(4);
     await toggle.focus();
     await page.keyboard.press("Enter");
-    const submenu = page.locator("#archive-submenu-inventory");
+    await expect(submenu).toBeHidden();
+    await wishlistToggle.click();
+    const league = rail.getByRole("link", { name: "Commander League" });
+    const beforeHover = await league.boundingBox();
+    await toggle.hover();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await wishlistToggle.focus();
+    await league.hover();
+    await expect(rail.getByRole("button", { expanded: true })).toHaveCount(2);
+    expect(await league.boundingBox()).toEqual(beforeHover);
+    await toggle.focus();
+    await page.keyboard.press("Space");
     await expect(submenu).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(toggle).toBeFocused();
@@ -129,6 +143,9 @@ test("horizontal sections share one preview row while vertical and phone navigat
     await page.keyboard.press("Enter");
     await submenu.getByRole("link", { name: "Collector", exact: true }).click();
     await expect(page).toHaveURL(/\/collector/);
+    await page.reload();
+    await expect(submenu).toBeVisible();
+    await expect(wishlistToggle).toHaveAttribute("aria-expanded", "false");
     await page.screenshot({ path: test.info().outputPath("navigation-subtabs-sidebar.png") });
 
     database(`await p.user.update({where:{id:${JSON.stringify(userId)}},data:{navigationLayout:'topbar'}});return true;`);
@@ -157,7 +174,7 @@ test("horizontal sections share one preview row while vertical and phone navigat
 test("compact account options preserve Settings, explicit Admin Mode and logout", async ({ page, baseURL }) => {
   test.skip(process.env.MTG_LOCAL_PILOT_TEST !== "1", "Requires an owned disposable review database");
   const container = process.env.MTG_NAVIGATION_TEST_CONTAINER ?? "";
-  expect(container).toMatch(/^mtg-(navigation-hover|compact-navigation|horizontal-subtabs)-review$/);
+  expect(container).toMatch(/^mtg-(navigation-hover|compact-navigation|horizontal-subtabs|sidebar)-review$/);
   expect(baseURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   const username = `account-${randomUUID()}`;
   const password = randomUUID();
