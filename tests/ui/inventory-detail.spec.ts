@@ -104,6 +104,7 @@ test("compact cards show storage only in the location summary column", async ({ 
     await expect(title).not.toContainText((await location.innerText()).trim());
   }
 
+  await page.getByText("View options", { exact: true }).click();
   await page.getByText("Columns", { exact: true }).click();
   await page.getByRole("checkbox", { name: "Location summary", exact: true }).uncheck();
   await page.reload();
