@@ -357,7 +357,7 @@ const collectionDefaults: VisibilityState = {
   foilStatus: false,
 };
 
-const phoneCollectionDefaults = { ...collectionDefaults, locationSummary: false, preferredPriceLabel: false };
+const phoneCollectionDefaults = { ...collectionDefaults, preferredPriceLabel: false };
 const phonePublicDefaults = { ...phoneCollectionDefaults, currentOwner: false, printingCount: false, locationCount: false };
 const wishlistDefaults = { ...collectionDefaults, wishCategory: true, printingPreference: false };
 const phoneWishlistDefaults = { ...wishlistDefaults, preferredPriceLabel: false };
@@ -1845,7 +1845,10 @@ export function InventoryBrowser({
     try {
       setCardSize(normalizeCollectionCardSize(localStorage.getItem("inventoryCardSize")));
       const narrow = window.matchMedia("(max-width: 899px)");
-      const phoneDefaults = wishlistMode ? phoneWishlistDefaults : uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults;
+      const phoneDefaults = wishlistMode ? phoneWishlistDefaults : {
+        ...(uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults),
+        locationSummary: viewMode === "compact",
+      };
       const restoreColumns = () => {
         try {
           const saved = localStorage.getItem("inventoryColumns");
@@ -1861,7 +1864,7 @@ export function InventoryBrowser({
     } catch {
       setColumnVisibility(initialColumns);
     }
-  }, [wishlistMode, initialColumns, collectionPilot, uiMode]);
+  }, [wishlistMode, initialColumns, collectionPilot, uiMode, viewMode]);
   const [message, setMessage] = useState<string>("");
   const [editingStackId, setEditingStackId] = useState("");
   const [splittingStackId, setSplittingStackId] = useState("");
@@ -2470,7 +2473,7 @@ export function InventoryBrowser({
                   ) : (
                     <>
                       <small>{row.original.displayMode === "grouped" ? `${row.original.printingCount} printings` : [row.original.setCode, row.original.collectorNumber && `#${row.original.collectorNumber}`, row.original.foilStatus !== "NONFOIL" && row.original.foilStatus].filter(Boolean).join(" · ")}</small>
-                      <small className="inventory-card-location">{row.original.locationSummary}</small>
+                      {viewMode !== "compact" && <small className="inventory-card-location">{row.original.locationSummary}</small>}
                     </>
                   )}
                 </span>

@@ -52,7 +52,7 @@ const test = base.extend<{ account: Account }>({
   },
 });
 
-async function openDetails(page: Page, account: Account) {
+async function logIn(page: Page, account: Account) {
   await page.goto("/login");
   await page.getByLabel(/username or email/i).fill(account.username);
   await page.getByLabel(/^password$/i).fill(account.password);
@@ -65,6 +65,10 @@ async function openDetails(page: Page, account: Account) {
     await page.getByRole("button", { name: /change password/i }).click();
     await page.waitForURL(/\/dashboard/);
   }
+}
+
+async function openDetails(page: Page, account: Account) {
+  await logIn(page, account);
   await page.goto("/inventory?cardName=Hanweir");
   await expect(
     page.getByRole("heading", { level: 1, name: /inventory/i }),
@@ -82,6 +86,31 @@ async function openDetails(page: Page, account: Account) {
     page.getByRole("button", { name: "Close", exact: true }),
   ).toBeVisible();
 }
+
+test("compact cards show storage only in the location summary column", async ({ page, account }) => {
+  await logIn(page, account);
+  await page.goto("/inventory?viewMode=compact");
+  const table = page.locator('table[data-card-view="compact"]');
+  const row = table.locator("tbody tr").first();
+  const summary = table.getByRole("columnheader", { name: "Location summary", exact: true });
+  const title = row.locator(".inventory-card-title");
+  if (!account.disposable && !(await title.count())) test.skip(true, "Requires an inventory card");
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(summary).toBeVisible();
+    const index = await summary.evaluate(cell => (cell as HTMLTableCellElement).cellIndex);
+    const location = row.getByRole("cell").nth(index);
+    await expect(location).toHaveText(/\S/);
+    await expect(title).not.toContainText((await location.innerText()).trim());
+  }
+
+  await page.getByText("Columns", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Location summary", exact: true }).uncheck();
+  await page.reload();
+  await expect(title).toBeVisible();
+  await expect(summary).toHaveCount(0);
+  await expect(title.locator(".inventory-card-location")).toHaveCount(0);
+});
 
 test("inventory detail drawer renders card information blocks", async ({
   page,
