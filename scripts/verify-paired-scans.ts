@@ -41,12 +41,17 @@ import {
   commitAcquisitionCards,
 } from "../lib/acquisition-commit-service";
 import { resolvePairedCardIdentity } from "../lib/paired-scan-identities";
+import { acquisitionAnalysisForPhoto, acquisitionAnalysisReadySql, acquisitionAnalysisCandidateFence } from "../lib/acquisition-analysis-scope";
+import { requestAcquisitionRerun, runAcquisitionRerunOnce } from "../lib/acquisition-rerun";
+import { getAcquisitionCardReview } from "../lib/acquisition-store";
+import { bulkScans, bulkOwner } from "../lib/bulk-cleanup-service";
+import { scannerContinuation } from "../lib/scanner-continuation";
 import { readScannerCapacity } from "../lib/scanner-capacity";
 import { giveInventoryCard } from "../lib/card-handoffs";
 import { handoffStamp } from "../lib/card-handoff-policy";
 import { moveInventoryStorageBatch } from "../lib/inventory-storage-move";
 import { purgeCommittedAcquisitionPhotos } from "../lib/acquisition-photo-retention";
-import { readAcquisitionPhotoBytes } from "../lib/acquisition-files";
+import { readAcquisitionPhotoBytes, canonicalizeAcquisitionPhoto } from "../lib/acquisition-files";
 import { eligibleScannerOriginals } from "../lib/scanner-retention";
 import { ensureCorrectionAccount } from "../lib/acquisition-correction-library";
 import type { PairedDecision } from "../lib/paired-scan-policy";
@@ -202,6 +207,7 @@ async function main() {
       profile: "TOKEN" | "ART",
       sides: ("FRONT" | "BACK" | "UNKNOWN")[],
       paperCounts?: number[],
+      labels?: string[],
     ) {
       await pulse();
       const request = {
@@ -243,14 +249,14 @@ async function main() {
                 },
               }),
         };
-        const label =
+        const label = labels?.[index] ?? (
           profile === "ART"
             ? index % 2
               ? "Island art card reverse"
               : "Island art card artwork"
             : index % 2
               ? "Treasure"
-              : "Goblin";
+              : "Goblin");
         const bytes = await sharp(
           Buffer.from(
             `<svg width="300" height="420"><rect width="300" height="420" fill="${index % 2 ? "#efe0b5" : "#a3c7c2"}"/><rect x="12" y="12" width="276" height="396" rx="15" fill="none" stroke="#222" stroke-width="8"/><text x="25" y="75" font-size="19">${label}</text><text x="25" y="340" font-size="17">SYNTHETIC REVIEW</text><text x="25" y="375" font-size="13">TST ${index + 1} / ${side}</text></svg>`,
@@ -280,6 +286,9 @@ async function main() {
           ).photoId,
           receipt.photoId,
         );
+        const prepared = await canonicalizeAcquisitionPhoto(receipt.photoId, receipt.digest, new AbortController().signal);
+        await db.acquisitionProcessingJob.updateMany({where: {artifact: {sourceId: receipt.photoId}, stage: "photo-canonical-v1"},
+          data: {status: "COMPLETE", output: prepared}});
       }
       const broken =
         sides.some((s) => s === "UNKNOWN") ||
@@ -299,6 +308,25 @@ async function main() {
       const finish = { ...execution, outcome };
       await finishScannerRun(db, token, finish, epoch);
       return { run, images, finish };
+    }
+    async function syntheticTokenReadings(capture: Awaited<ReturnType<typeof batch>>, tokenSide: "FRONT" | "BACK") {
+      for (const image of capture.images) {
+        const isToken = image.transfer.side === tokenSide;
+        const text = isToken ? "Goblin Token Creature TST 1" : "Magic The Gathering Arena PLAY FREE MTGArena.com";
+        const canonical = await db.acquisitionProcessingJob.findFirstOrThrow({where: {artifact: {sourceId: image.receipt.photoId}, stage: "photo-canonical-v1"}});
+        await db.acquisitionProcessingJob.create({data: {runId: canonical.runId, artifactId: canonical.artifactId,
+          candidateId: canonical.candidateId, candidateRevision: canonical.candidateRevision,
+          stage: "photo-recognition-v1", versionKey: "token-controls-synthetic-readings-v1", status: "COMPLETE",
+          input: {photoId: image.receipt.photoId, digest: image.receipt.digest}, output: {
+            native: {geometry: {status: "PROPOSED", method: "declared-card-scan", quad: [[0,0],[299,0],[299,419],[0,419]]},
+              orientations: [{rotationDegrees: 0, text: {title: [text], footer: []}, lines: []}],
+              photoText: {version: 1, scope: "WHOLE_PHOTO", status: "COMPLETE", readings: [{rotationDegrees: 0, text: [text], truncated: false}]}},
+            proposals: {status: isToken ? "REVIEW_REQUIRED" : "NO_MATCH", automaticAcceptance: false,
+              totalProposals: isToken ? 1 : 0, truncated: false,
+              proposals: isToken ? [{card: {id: goblin.id, name: goblin.name, setCode: goblin.setCode, collectorNumber: goblin.collectorNumber},
+                reasons: ["TITLE_EXACT", "SET_AND_COLLECTOR_TEXT"], nameDistance: 0}] : [],
+              evidence: {setCodes: [], collectors: [], languages: []}, orientation: {status: "SELECTED", rotationDegrees: 0}}}}});
+      }
     }
     const tokenDecision: PairedDecision = {
       profile: "TOKEN",
@@ -849,13 +877,115 @@ async function main() {
       ).eligible.length,
       4,
     );
+    // Single-sided physical copies reuse ordinary catalog identity regardless of
+    // feed orientation. They still require both immutable source scans.
+    await recoverPairedScan(db, actor, duplicate.run.sessionId, {...settle, requestKey: randomUUID()});
+    const stockBeforeSingles = await db.inventoryItem.aggregate({_sum: {quantity: true}});
+    for (const side of ["FRONT", "BACK"] as const) {
+      const single = await batch("TOKEN", ["FRONT", "BACK"], undefined,
+        side === "FRONT" ? ["Goblin", "Magic Arena PLAY FREE"] : ["Magic Arena PLAY FREE", "Goblin"]);
+      await syntheticTokenReadings(single, side);
+      const continuation = await scannerContinuation(db, actor.userId, single.run.runId);
+      assert("scanProfile" in continuation.scanner);
+      assert.equal(continuation.scanner.scanProfile, "TOKEN");
+      assert("operatorLoadedBothSides" in continuation.scanner);
+      assert.equal(continuation.scanner.operatorLoadedBothSides, true);
+      assert.equal("operatorLoadedSimplexFronts" in continuation.scanner, false);
+      assert.equal(continuation.scanner.settings.duplex, true);
+      assert.deepEqual((await readPairedScanBatch(db, actor, single.run.sessionId)).singleSidedSuggestion,
+        {tokenSide: side, reverse: "MARKETING"});
+      const decision: PairedDecision = {profile: "TOKEN", front: side === "FRONT" ? {cardId: goblin.id, face: 0} : null,
+        back: side === "BACK" ? {cardId: goblin.id, face: 0} : null, reverse: "MARKETING"};
+      await confirm(single.run.sessionId, decision);
+      const proposal = await previewConfirmedAcquisitionCommit(db, actor, single.run.sessionId,
+        {locationId: box.id, section: "A", excludedPhotoIds: []});
+      assert.equal(proposal.count, 1);
+      const saved = await commitAcquisitionCards(db, actor, single.run.sessionId, {...commit,
+        requestKey: randomUUID(), photoIds: proposal.cards.map(c => c.photoId), previewToken: proposal.token});
+      const row = await db.inventoryItem.findUniqueOrThrow({where: {id: saved.inventoryItemIds[0]}});
+      assert.equal(row.cardId, goblin.id);
+      assert.equal((await readPairedScanBatch(db, actor, single.run.sessionId)).committed, 1);
+    }
+    assert.equal((await db.inventoryItem.aggregate({_sum: {quantity: true}}))._sum.quantity,
+      (stockBeforeSingles._sum.quantity ?? 0) + 2);
+    const isolatedSingle = await db.$transaction(tx => resolvePairedCardIdentity(tx,
+      {profile: "TOKEN", front: {cardId: mixedSource.id, face: 0}, back: null, reverse: "MARKETING"}));
+    assert.equal(isolatedSingle.layout, "token");
+    assert.equal(isolatedSingle.scryfallId, null);
+    assert.equal(isolatedSingle.applicationIdentityKind, "TOKEN_SINGLE");
+    assert.deepEqual(isolatedSingle.colors, ["R"]);
+
+    // Repair two sides independently, with a reviewed identity and real source
+    // bytes. SQL/final-publication fences must authorize both exact instructions.
+    const controls = await batch("TOKEN", ["FRONT", "BACK"]);
+    const controlsId = controls.run.sessionId;
+    await confirm(controlsId, tokenDecision);
+    const regionA = {version: 1, quad: [[.04,.04],[.96,.04],[.96,.96],[.04,.96]]};
+    const regionB = {version: 1, quad: [[.1,.1],[.9,.1],[.9,.9],[.1,.9]]};
+    const oldInputs: unknown[] = [];
+    for (const [index, region] of [regionA, regionB].entries()) {
+      const photoId = controls.images[index].receipt.photoId;
+      const current = await getAcquisitionCardReview(db, actor, controlsId, photoId);
+      const input = {action: "region", photoId, revision: current.revision, requestKey: randomUUID(), region};
+      await assert.rejects(saveAcquisitionReview(db, foreign, controlsId, input));
+      await saveAcquisitionReview(db, actor, controlsId, input);
+      assert.equal((await saveAcquisitionReview(db, actor, controlsId, input)).replay, true);
+      const source = await db.acquisitionPhoto.findUniqueOrThrow({where: {id: photoId}});
+      const candidate = await db.acquisitionCandidate.findUniqueOrThrow({where: {runId_physicalId: {runId: source.runId, physicalId: source.slotId}}});
+      oldInputs.push(acquisitionAnalysisForPhoto(candidate, source));
+    }
+    const sources = await db.acquisitionPhoto.findMany({where: {run: {sessionId: controlsId}}, orderBy: {side: "asc"}});
+    let candidate = await db.acquisitionCandidate.findFirstOrThrow({where: {runId: sources[0].runId}});
+    assert(candidate.review, "repair keeps the confirmed printing");
+    assert.equal(await db.acquisitionCandidate.count({where: {id: candidate.id,
+      ...acquisitionAnalysisCandidateFence({manualAnalysis: oldInputs[0]})}}), 0, "old-side publication is fenced after another edit");
+    for (const photo of sources) {
+      const saved = acquisitionAnalysisForPhoto(candidate, photo);
+      assert(saved);
+      assert.equal(saved.candidateRevision, candidate.revision);
+      assert.equal(await db.acquisitionCandidate.count({where: {id: candidate.id,
+        ...acquisitionAnalysisCandidateFence({manualAnalysis: saved})}}), 1);
+      const eligible = await db.$queryRaw<{id: string}[]>`SELECT j.id FROM "AcquisitionProcessingJob" j
+        JOIN "AcquisitionCandidate" c ON c.id=j."candidateId"
+        WHERE c.id=${candidate.id} AND j.input->>'photoId'=${photo.id} AND ${acquisitionAnalysisReadySql()}`;
+      assert(eligible.length, "current repaired side is eligible in the real queue SQL");
+      assert.deepEqual((await getAcquisitionCardReview(db, actor, controlsId, photo.id)).manualRegion, saved.region);
+    }
+    const beforeRerun = candidate.revision;
+    const rerun = {action: "rerun", requestKey: randomUUID(), source: {photoId: sources[0].id, digest: sources[0].digest, revision: beforeRerun}};
+    const firstRerun = await recoverPairedScan(db, actor, controlsId, rerun);
+    assert.equal(firstRerun.revision, beforeRerun + 1);
+    assert.equal((await recoverPairedScan(db, actor, controlsId, rerun)).revision, firstRerun.revision);
+    candidate = await db.acquisitionCandidate.findUniqueOrThrow({where: {id: candidate.id}});
+    assert(candidate.review, "rechecking preserves confirmation");
+    for (const [index, image] of controls.images.entries()) {
+      const record = await getAcquisitionCardReview(db, actor, controlsId, image.receipt.photoId);
+      assert.deepEqual(record.manualRegion, index === 0 ? regionA : regionB);
+    }
+    await db.$transaction(async tx => {
+      await tx.user.update({where: {id: actor.userId}, data: {bulkCleanupEnabled: true, bulkCleanupMaxCopies: 0}});
+      const owner = await bulkOwner(tx, actor.userId);
+      assert.equal((await bulkScans(tx, owner, controlsId)).items.length, 1,
+        "bulk cleanup counts one physical pair rather than two source images");
+    });
+    const unreviewed = await batch("TOKEN", ["FRONT", "BACK"]);
+    const untouched = await readPairedScanBatch(db, actor, unreviewed.run.sessionId);
+    await requestAcquisitionRerun(db, actor, {scope: "MINE", requestKey: randomUUID()});
+    while ((await runAcquisitionRerunOnce(db)).active) { /* Existing durable bounded cursor. */ }
+    const pendingCandidate = await db.acquisitionCandidate.findFirstOrThrow({where: {physicalId: untouched.item!.slotId}});
+    assert.equal(pendingCandidate.revision, untouched.item!.revision + 1, "global rerun revises each physical item once");
+    for (const image of unreviewed.images) {
+      const photo = await db.acquisitionPhoto.findUniqueOrThrow({where: {id: image.receipt.photoId}});
+      assert(acquisitionAnalysisForPhoto(pendingCandidate, photo), "global rerun binds both sides");
+    }
+
     if (seed) {
       // Separate untouched human sample; database checks above never mutate it.
-      await recoverPairedScan(db, actor, duplicate.run.sessionId, {
-        ...settle,
-        requestKey: randomUUID(),
-      });
-      const reviewToken = await batch("TOKEN", ["FRONT", "BACK"]),
+      const singleToken = await batch("TOKEN", ["FRONT", "BACK"], undefined, ["Goblin", "Magic Arena PLAY FREE"]);
+      await syntheticTokenReadings(singleToken, "FRONT");
+      const singleReverse = await batch("TOKEN", ["FRONT", "BACK"], undefined, ["Magic Arena PLAY FREE", "Goblin"]);
+      await syntheticTokenReadings(singleReverse, "BACK");
+      const reviewToken = await batch("TOKEN", ["FRONT", "BACK", "FRONT", "BACK", "FRONT", "BACK"]),
         reviewArt = await batch("ART", ["BACK", "FRONT"]);
       const output = {
         user: tag,
@@ -865,6 +995,8 @@ async function main() {
         goblin: goblin.id,
         treasure: treasure.id,
         art: art.id,
+        singleTokenBatch: singleToken.run.sessionId,
+        singleReverseBatch: singleReverse.run.sessionId,
       };
       await writeFile(
         path.join(

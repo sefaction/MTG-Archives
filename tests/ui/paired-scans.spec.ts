@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 type Fixture = {
   user: string;
   tokenBatch: string;
@@ -7,6 +7,8 @@ type Fixture = {
   goblin: string;
   treasure: string;
   art: string;
+  singleTokenBatch?: string;
+  singleReverseBatch?: string;
 };
 const fixture: Fixture = JSON.parse(
   process.env.MTG_PAIRED_REVIEW_FIXTURE ?? "null",
@@ -18,6 +20,214 @@ test.beforeEach(async ({ page }) => {
   );
   await login(page, fixture.user);
 });
+
+test("single-sided detection, side-specific boundary repairs and normal review controls survive reload and lost acknowledgements", async ({
+  page,
+}) => {
+  test.skip(
+    !fixture?.singleTokenBatch,
+    "Requires the token-control fixture extension",
+  );
+  test.setTimeout(120000);
+  await page.goto(`/imports/scan?batch=${fixture.singleTokenBatch}`);
+  const item = page.getByRole("region", {
+    name: "Review both sides",
+    exact: true,
+  });
+  await expect(
+    item.getByRole("combobox", { name: "Token sides", exact: true }),
+  ).toHaveValue("SINGLE_FRONT");
+  await expect(
+    item
+      .getByRole("group", { name: "Token face 1", exact: true })
+      .getByRole("combobox"),
+  ).toHaveValue(fixture.goblin + ":0");
+  await expect(
+    item.getByText(/Automatically detected marketing material/),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Batch settings", exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Batch review defaults", exact: true }),
+  ).toBeVisible();
+  await item
+    .getByRole("combobox", { name: "Condition", exact: true })
+    .selectOption("LP");
+  await page.getByRole("button", { name: "Advanced", exact: true }).click();
+  let lost = false;
+  await page.route(
+    `**/api/acquisition/${fixture.singleTokenBatch}/paired`,
+    async (route) => {
+      const body =
+        route.request().method() === "POST"
+          ? route.request().postDataJSON()
+          : null;
+      if (body?.action === "region" && !lost) {
+        lost = true;
+        await route.fetch();
+        await route.abort("failed");
+      } else await route.continue();
+    },
+  );
+  await item
+    .getByText("Scan 1 · Recognition and image inspection", { exact: true })
+    .click();
+  await item
+    .getByRole("button", { name: "Edit card boundary", exact: true })
+    .first()
+    .click();
+  const editor = page.getByRole("region", {
+    name: "Card boundary editor",
+    exact: true,
+  });
+  await editor
+    .getByRole("button", { name: "Card corner 1", exact: true })
+    .press("ArrowRight");
+  await editor
+    .getByRole("button", { name: "Apply boundary and recheck", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Retry saved request", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Retry saved request", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Retry saved request", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    item.getByRole("combobox", { name: "Condition", exact: true }),
+  ).toHaveValue("LP");
+  const firstState = await (
+    await page.request.get(
+      `/api/acquisition/${fixture.singleTokenBatch}/paired`,
+    )
+  ).json();
+  const firstRegion = firstState.evidence.find(
+    (e: { side: string }) => e.side === "FRONT",
+  ).record.manualRegion;
+  expect(firstRegion).toBeTruthy();
+  await item
+    .getByText("Scan 2 · Recognition and image inspection", { exact: true })
+    .click();
+  await item
+    .getByRole("button", { name: "Edit card boundary", exact: true })
+    .last()
+    .click();
+  await editor
+    .getByRole("button", { name: "Card corner 2", exact: true })
+    .press("ArrowLeft");
+  await editor
+    .getByRole("button", { name: "Apply boundary and recheck", exact: true })
+    .click();
+  await expect(editor).toHaveCount(0);
+  const both = await (
+    await page.request.get(
+      `/api/acquisition/${fixture.singleTokenBatch}/paired`,
+    )
+  ).json();
+  expect(
+    both.evidence.find((e: { side: string }) => e.side === "FRONT").record
+      .manualRegion,
+  ).toEqual(firstRegion);
+  expect(
+    both.evidence.find((e: { side: string }) => e.side === "BACK").record
+      .manualRegion,
+  ).toBeTruthy();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 950 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `test-results/token-controls-${width}.png`,
+      fullPage: true,
+    });
+  }
+  await item.getByText("More", { exact: true }).click();
+  await item
+    .getByRole("button", { name: "Recheck both sides", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await page.request.get(
+              `/api/acquisition/${fixture.singleTokenBatch}/paired`,
+            )
+          ).json()
+        ).item.revision,
+    )
+    .toBe(both.item.revision + 1);
+  await expect(
+    item
+      .getByRole("group", { name: "Token face 1", exact: true })
+      .getByRole("combobox"),
+  ).toHaveValue(fixture.goblin + ":0");
+  await expect(
+    item.getByRole("combobox", { name: "Condition", exact: true }),
+  ).toHaveValue("LP");
+  await item.getByRole("checkbox", { name: /I checked both images/ }).check();
+  await item
+    .getByRole("button", { name: "Confirm physical item", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Add 1 confirmed to Inventory", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Add 1 copy to Inventory", exact: true })
+    .click();
+  await expect(
+    page.getByText("Added 1 copy to Inventory.", { exact: false }),
+  ).toBeVisible();
+});
+
+test("reverse-first singles and the two-column list retain the same printing controls", async ({
+  page,
+}) => {
+  test.skip(
+    !fixture?.singleReverseBatch,
+    "Requires the token-control fixture extension",
+  );
+  await page.goto(`/imports/scan?batch=${fixture.singleReverseBatch}`);
+  await expect(
+    page.getByRole("combobox", { name: "Token sides", exact: true }),
+  ).toHaveValue("SINGLE_BACK");
+  await page
+    .getByRole("button", { name: "Two-column list", exact: true })
+    .click();
+  const list = page.getByRole("region", { name: "Saved cards", exact: true });
+  await list.scrollIntoViewIfNeeded();
+  await expect(
+    list.getByRole("group", { name: "Token face 2", exact: true }),
+  ).toBeVisible();
+  await list.getByText("Printing filters", { exact: true }).click();
+  await list
+    .getByRole("textbox", { name: "Set code", exact: true })
+    .fill("tst");
+  await list
+    .getByRole("textbox", { name: "Collector number", exact: true })
+    .fill("1");
+  await list
+    .getByRole("button", { name: "Find printing", exact: true })
+    .click();
+  await expect(
+    list
+      .getByRole("group", { name: "Token face 2", exact: true })
+      .getByRole("combobox"),
+  ).toHaveValue(fixture.goblin + ":0");
+  await page.setViewportSize({ width: 390, height: 950 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
 async function login(page: Page, user: string) {
   await page.goto("/login");
   await page.getByLabel(/username or email/i).fill(user);
@@ -26,7 +236,7 @@ async function login(page: Page, user: string) {
   await page.waitForURL(/dashboard/);
 }
 async function search(
-  page: Page,
+  page: Page | Locator,
   label: string,
   query: string,
   identity: string,
@@ -84,11 +294,14 @@ test("token review preserves drafts and retries the same lost-ACK confirmation b
     },
   );
   await page
-    .getByRole("button", { name: "Confirm physical item", exact: true })
+    .getByRole("button", { name: "Confirm and next", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Retry saved request", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("spinbutton", { name: "Item number", exact: true }),
+  ).toHaveValue("1");
   await page.reload();
   await page
     .getByRole("button", { name: "Retry saved request", exact: true })
@@ -96,6 +309,9 @@ test("token review preserves drafts and retries the same lost-ACK confirmation b
   await expect(
     page.getByRole("button", { name: "Retry saved request", exact: true }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("spinbutton", { name: "Item number", exact: true }),
+  ).toHaveValue("2");
   await page
     .getByRole("button", { name: "Add 1 confirmed to Inventory", exact: true })
     .click();
@@ -150,12 +366,18 @@ test("art review keeps stamp choices separate and remains usable on desktop and 
   await expect(
     page.getByRole("combobox", { name: "Stamp", exact: true }),
   ).toHaveValue("GOLD_PLANESWALKER");
+  await expect(
+    page.getByRole("button", { name: "Confirm physical item", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("combobox", { name: "Condition", exact: true })
+    .selectOption("NM");
   await page.getByRole("checkbox", { name: /I checked both images/ }).check();
   await page
     .getByRole("button", { name: "Confirm physical item", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Confirmed pair", exact: true }),
+    page.getByRole("heading", { name: "Confirmed physical item", exact: true }),
   ).toBeVisible();
   const state = await (
     await page.request.get(`/api/acquisition/${fixture.artBatch}/paired`)
@@ -257,4 +479,133 @@ test("profiles are visible at setup and private paired sources reject foreign us
   } finally {
     await context.close();
   }
+});
+
+test("pair-aware bulk confirmation retries a lost reply and commits two physical copies once", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90000);
+  await page.goto(`/imports/scan?batch=${fixture.tokenBatch}`);
+  await page
+    .getByRole("button", { name: "Batch settings", exact: true })
+    .click();
+  const defaults = page.getByRole("region", {
+    name: "Batch review defaults",
+    exact: true,
+  });
+  await defaults
+    .getByRole("combobox", { name: "Batch condition", exact: true })
+    .selectOption("NM");
+  await defaults
+    .getByRole("button", { name: "Save batch defaults", exact: true })
+    .click();
+  await expect(
+    defaults.getByText("Batch defaults saved.", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Two-column list", exact: true })
+    .click();
+  const list = page.getByRole("region", { name: "Saved cards", exact: true });
+  await list
+    .getByRole("heading", { name: "Card 3", exact: true })
+    .scrollIntoViewIfNeeded();
+  const rows = list.getByRole("region", {
+    name: "Review both sides",
+    exact: true,
+  });
+  await expect(rows).toHaveCount(2);
+  for (let i = 0; i < 2; i++) {
+    const row = rows.nth(i);
+    await search(row, "Token face 1", "Goblin", fixture.goblin + ":0");
+    await search(row, "Token face 2", "Treasure", fixture.treasure + ":0");
+    await expect(
+      row.getByRole("combobox", { name: "Condition", exact: true }),
+    ).toHaveValue("NM");
+    await row.getByRole("checkbox", { name: /I checked both images/ }).check();
+  }
+  let lost = false;
+  let frozen: { reviews: { slotId: string; revision: number }[] } | undefined;
+  let partialStatus: number | undefined;
+  await page.route(
+    `**/api/acquisition/${fixture.tokenBatch}/paired`,
+    async (route) => {
+      const body =
+        route.request().method() === "POST"
+          ? route.request().postDataJSON()
+          : null;
+      if (body?.action === "confirm-many" && !lost) {
+        lost = true;
+        frozen = body;
+        // Reject the second source binding after the first review commits, then
+        // lose that response. Retry must resume the original approved array.
+        const partial = {
+          ...body,
+          reviews: body.reviews.map((review: object, index: number) =>
+            index === 1
+              ? { ...review, sourceFingerprint: "0".repeat(64) }
+              : review,
+          ),
+        };
+        partialStatus = (
+          await route.fetch({ postData: JSON.stringify(partial) })
+        ).status();
+        await route.abort("failed");
+      } else await route.continue();
+    },
+  );
+  await list
+    .getByRole("button", { name: "Confirm 2 checked items", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Retry saved request", exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => partialStatus).toBe(409);
+  const partial = await (
+    await page.request.get(`/api/acquisition/${fixture.tokenBatch}/paired`)
+  ).json();
+  expect(partial.confirmed).toBe(1);
+  const firstPage = partial.entries.find(
+    (entry: { slotId: string }) => entry.slotId === frozen!.reviews[0].slotId,
+  ).page;
+  const firstAfterPrefix = await (
+    await page.request.get(
+      `/api/acquisition/${fixture.tokenBatch}/paired?page=${firstPage}`,
+    )
+  ).json();
+  expect(firstAfterPrefix.item.revision).toBe(frozen!.reviews[0].revision + 1);
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Retry saved request", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Retry saved request", exact: true }),
+  ).toHaveCount(0);
+  const firstAfterRetry = await (
+    await page.request.get(
+      `/api/acquisition/${fixture.tokenBatch}/paired?page=${firstPage}`,
+    )
+  ).json();
+  expect(firstAfterRetry.item.revision).toBe(firstAfterPrefix.item.revision);
+  const duplicate = await page.request.post(
+    `/api/acquisition/${fixture.tokenBatch}/paired`,
+    {
+      headers: { Origin: new URL(baseURL!).origin },
+      data: {
+        action: "confirm-many",
+        reviews: [frozen!.reviews[0], frozen!.reviews[0]],
+      },
+    },
+  );
+  expect(duplicate.status()).toBe(409);
+  expect(await duplicate.text()).toContain("once");
+  await page
+    .getByRole("button", { name: "Add 2 confirmed to Inventory", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Add 2 copies to Inventory", exact: true })
+    .click();
+  await expect(
+    page.getByText("Added 2 copies to Inventory.", { exact: false }),
+  ).toBeVisible();
 });

@@ -2,7 +2,8 @@ import { Prisma, type PrismaClient, type AcquisitionRecognitionRerun } from "@pr
 import { z } from "zod";
 import { isAdminUser } from "./auth-policy";
 import type { AcquisitionActor } from "./acquisition-store";
-import { acquisitionAnalysisForPhoto } from "./acquisition-analysis-scope";
+import { acquisitionAnalysisForPhoto, withAcquisitionPhotoAnalysis } from "./acquisition-analysis-scope";
+import { isPairedProfile } from "./paired-scan-profile";
 
 export const acquisitionRerunInput = z.object({
   scope: z.enum(["MINE", "ALL"]), requestKey: z.string().uuid(),
@@ -97,7 +98,7 @@ export async function runAcquisitionRerunOnce(db: PrismaClient) {
       return {queued: 0, active: false};
     }
     const candidates = await tx.$queryRaw<{id: string; sessionId: string}[]>`
-      SELECT c.id, s.id AS "sessionId" ${joins}
+      SELECT DISTINCT c.id, s.id AS "sessionId" ${joins}
       WHERE c.id>${request.cursor} AND ${eligible(request)} ORDER BY c.id LIMIT 40`;
     let queued = 0;
     // Acquire batch locks in a consistent order; all writes roll back together
@@ -106,16 +107,21 @@ export async function runAcquisitionRerunOnce(db: PrismaClient) {
       await tx.$queryRaw`SELECT id FROM "AcquisitionSession" WHERE id=${sessionId} FOR UPDATE`;
       let changed = 0;
       for (const target of candidates.filter(c => c.sessionId === sessionId)) {
-        const [source] = await tx.$queryRaw<{id: string; revision: number; manualAnalysis: Prisma.JsonValue;
+        const sources = await tx.$queryRaw<{id: string; revision: number; manualAnalysis: Prisma.JsonValue; scanProfile: string;
           photoId: string; digest: string; generation: number}[]>`
-          SELECT c.id,c.revision,c."manualAnalysis",photo.id AS "photoId",photo.digest,photo.generation ${joins}
+          SELECT c.id,c.revision,c."manualAnalysis",s."scanProfile",photo.id AS "photoId",photo.digest,photo.generation ${joins}
           WHERE c.id=${target.id} AND ${eligible(request)}`;
+        const source = sources[0];
         if (!source) continue;
-        const previous = acquisitionAnalysisForPhoto(source, {id: source.photoId, digest: source.digest, generation: source.generation});
+        let manualAnalysis = source.manualAnalysis;
+        for (const side of sources) {
+          const previous = acquisitionAnalysisForPhoto(source, {id: side.photoId, digest: side.digest, generation: side.generation});
+          manualAnalysis = withAcquisitionPhotoAnalysis(manualAnalysis, {version: 1, requestKey: request.id,
+            photoId: side.photoId, digest: side.digest, generation: side.generation,
+            candidateRevision: source.revision + 1, region: previous?.region ?? null}, isPairedProfile(source.scanProfile)) as Prisma.JsonValue;
+        }
         await tx.acquisitionCandidate.update({where: {id: source.id}, data: {
-          revision: {increment: 1}, manualAnalysis: {version: 1, requestKey: request.id,
-            photoId: source.photoId, digest: source.digest, generation: source.generation,
-            candidateRevision: source.revision + 1, region: previous?.region ?? null},
+          revision: {increment: 1}, manualAnalysis: manualAnalysis as Prisma.InputJsonValue,
         }});
         changed++;
       }

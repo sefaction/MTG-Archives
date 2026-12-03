@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import type {
   readPairedScanBatch,
   pairedCatalogChoices,
@@ -10,6 +10,16 @@ import type { StorageLocation } from "@/lib/storage-sections";
 import type { AcquisitionOpenerChoice } from "@/lib/acquisition-review";
 import { AcquisitionCommitControls } from "./AcquisitionCommitControls";
 import { useVisiblePolling } from "./useVisiblePolling";
+import { AcquisitionBatchDefaults } from "./AcquisitionReviewControls";
+import {
+  AcquisitionScanImage,
+  AcquisitionEvidenceFields,
+} from "./AcquisitionScanInspection";
+import { AcquisitionCardRegionEditor } from "./AcquisitionCardRegionEditor";
+import { AcquisitionPrintingDetails } from "./AcquisitionPrintingDetails";
+import { BulkCleanup } from "./BulkCleanup";
+import { acquisitionReferenceBoundary } from "@/lib/acquisition-printing";
+import type { TokenReverse } from "@/lib/token-scan-sides";
 import {
   artStampSchema,
   scanProfileLabels,
@@ -24,6 +34,20 @@ import {
 type State = Awaited<ReturnType<typeof readPairedScanBatch>>;
 type Choice = ReturnType<typeof pairedCatalogChoices>[number];
 type Progress = ReturnType<typeof acquisitionProgressDto>;
+type CheckedReview = { body: object; draftKey: string };
+function matchesEntry(entry: State["entries"][number], filter: string) {
+  return filter === "ignored"
+    ? entry.ignored
+    : filter === "added"
+      ? entry.committed
+      : !entry.ignored &&
+        !entry.committed &&
+        (filter === "confirmed"
+          ? entry.confirmed
+          : filter === "pending"
+            ? !entry.confirmed
+            : true);
+}
 type Draft = {
   fingerprint: string | null;
   revision: number;
@@ -32,10 +56,12 @@ type Draft = {
   stamp: ArtStamp;
   artworkSide: "FRONT" | "BACK";
   language: string;
-  finish: "NONFOIL" | "FOIL" | "ETCHED";
-  condition: "NM" | "LP" | "MP" | "HP" | "DMG";
+  finish: "UNKNOWN" | "NONFOIL" | "FOIL" | "ETCHED";
+  condition: "" | "NM" | "LP" | "MP" | "HP" | "DMG";
   openerPlayerId: string | null;
   photos: string[];
+  tokenMode?: "DOUBLE" | "SINGLE_FRONT" | "SINGLE_BACK";
+  reverse?: TokenReverse;
 };
 async function call<T>(
   url: string,
@@ -65,11 +91,13 @@ export function PairedScanReview({
   userId,
   locations,
   openerChoices,
+  bulkCleanupEnabled,
 }: {
   batchId: string;
   userId: string;
   locations: StorageLocation[];
   openerChoices: AcquisitionOpenerChoice[];
+  bulkCleanupEnabled: boolean;
 }) {
   const prefix = `mtg-paired:${userId}:${batchId}:`,
     pendingKey = prefix + "request";
@@ -87,11 +115,41 @@ export function PairedScanReview({
     [clearNonce, setClearNonce] = useState(0);
   const [imageHeight, setImageHeight] = useState(280);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [layout, setLayout] = useState<"focus" | "list">("focus");
+  const [mode, setMode] = useState<"simple" | "advanced">("simple");
+  const [filter, setFilter] = useState("all");
+  const inFlight = useRef(false);
+  const [checkedReviews, setCheckedReviews] = useState(
+    new Map<string, CheckedReview>(),
+  );
+  const registerReview = useCallback(
+    (id: string, review: CheckedReview | null) => {
+      setCheckedReviews((previous) => {
+        const next = new Map(previous);
+        if (review) next.set(id, review);
+        else next.delete(id);
+        return next;
+      });
+    },
+    [],
+  );
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
         const value = Number(localStorage.getItem(`mtg-paired-size:${userId}`));
         if (value >= 200 && value <= 440) setImageHeight(value);
+        setLayout(
+          localStorage.getItem(`mtg-acquisition-review-layout:${userId}`) ===
+            "list"
+            ? "list"
+            : "focus",
+        );
+        setMode(
+          localStorage.getItem(`mtg-acquisition-review-mode:${userId}`) ===
+            "advanced"
+            ? "advanced"
+            : "simple",
+        );
       } catch {
         /* Optional preference. */
       }
@@ -156,8 +214,18 @@ export function PairedScanReview({
     [batchId, page],
   );
   const refresh = useVisiblePolling(load, 4000);
-  async function act(body: object, draftKey?: string) {
-    if (busy || (pending && body !== pending)) return;
+  const matchingEntries = (state?.entries ?? []).filter((entry) =>
+    matchesEntry(entry, filter),
+  );
+  const previousEntry = [...matchingEntries]
+    .reverse()
+    .find((entry) => entry.page < (state?.page ?? page));
+  const nextEntry = matchingEntries.find(
+    (entry) => entry.page > (state?.page ?? page),
+  );
+  async function act(body: object, draftKey?: string, next = false) {
+    if (inFlight.current || busy || (pending && body !== pending)) return false;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     setRejected(false);
@@ -165,28 +233,56 @@ export function PairedScanReview({
       const frozen = pending ?? {
         ...body,
         ...(draftKey ? { clientDraftKey: draftKey } : {}),
+        ...(next && nextEntry ? { clientNextPage: nextEntry.page } : {}),
       };
       localStorage.setItem(pendingKey, JSON.stringify(frozen));
       setPending(frozen);
-      const { clientDraftKey, ...request } = frozen as Record<string, unknown>;
-      await call(`/api/acquisition/${batchId}/paired`, request);
+      const { clientDraftKey, clientDraftKeys, clientNextPage, ...request } =
+        frozen as Record<string, unknown>;
+      const result = await call<{ revision?: number }>(
+        `/api/acquisition/${batchId}/paired`,
+        request,
+      );
       if (
         typeof clientDraftKey === "string" &&
         clientDraftKey.startsWith(prefix + "draft:")
       )
-        localStorage.removeItem(clientDraftKey);
+        if (
+          ["region", "rerun"].includes(String(request.action)) &&
+          typeof result.revision === "number"
+        ) {
+          const saved = localStorage.getItem(clientDraftKey);
+          if (saved)
+            localStorage.setItem(
+              clientDraftKey,
+              JSON.stringify({
+                ...JSON.parse(saved),
+                revision: result.revision,
+              }),
+            );
+        } else localStorage.removeItem(clientDraftKey);
       localStorage.removeItem(pendingKey);
+      if (Array.isArray(clientDraftKeys))
+        for (const key of clientDraftKeys) {
+          if (typeof key === "string" && key.startsWith(prefix + "draft:"))
+            localStorage.removeItem(key);
+        }
       setPending(null);
+      setCheckedReviews(new Map());
       scanDrafts();
       await refresh();
       setClearNonce((n) => n + 1);
+      if (typeof clientNextPage === "number") setPage(clientNextPage);
+      return true;
     } catch (e) {
       setError((e as Error).message);
       setRejected(
         (e as { status?: number }).status === 409 ||
           (e as { status?: number }).status === 403,
       );
+      return false;
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -242,6 +338,58 @@ export function PairedScanReview({
             : ""}
           . Each confirmed pair counts as one physical copy.
         </p>
+        <div className="flex flex-wrap gap-2" aria-label="Batch actions">
+          <a
+            className={button}
+            href={`/imports/batches?q=${state.batchNumber}&view=all`}
+          >
+            Manage batch
+          </a>
+          <button
+            className={button}
+            onClick={() => {
+              const settings = document.getElementById(
+                "scan-defaults",
+              ) as HTMLDetailsElement;
+              settings.open = true;
+              settings.scrollIntoView({ block: "start" });
+            }}
+          >
+            Batch settings
+          </button>
+          <button
+            className={button}
+            onClick={() => {
+              const capture = document.getElementById(
+                "scan-capture",
+              ) as HTMLDetailsElement;
+              capture.open = true;
+              capture.scrollIntoView({ block: "start" });
+            }}
+          >
+            Capture controls
+          </button>
+        </div>
+      </section>
+      <details id="scan-defaults" className="min-w-0">
+        <summary className="cursor-pointer">Batch defaults · Change</summary>
+        <AcquisitionBatchDefaults
+          key={batchId}
+          batchId={batchId}
+          defaults={progress.defaults}
+          revision={progress.defaultsRevision}
+          openerChoices={openerChoices}
+          refresh={() => void refresh()}
+        />
+      </details>
+      <details id="scan-capture" className={panel}>
+        <summary className="cursor-pointer font-semibold">
+          Capture controls
+        </summary>
+        <p className="text-sm my-2">
+          {state.total} physical review entries · {state.repairSources.length}{" "}
+          available source images. Each duplex item retains both scans.
+        </p>
         {feeding && (
           <>
             <p role="status">
@@ -283,12 +431,12 @@ export function PairedScanReview({
         {settled && (
           <a
             className={button}
-            href="/imports/scan?input=scanner#new-scan-batch"
+            href={`/imports/scan?input=scanner&continue=${scanner!.id}#new-scan-batch`}
           >
             New scanner batch
           </a>
         )}
-      </section>
+      </details>
       {pending && (
         <div className={panel + " space-y-2"}>
           <p role="alert">
@@ -319,6 +467,57 @@ export function PairedScanReview({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-3 items-center">
+        <div
+          role="group"
+          aria-label="Review layout"
+          className="flex flex-wrap gap-2"
+        >
+          {(["focus", "list"] as const).map((value) => (
+            <button
+              key={value}
+              className={layout === value ? primary : button}
+              aria-pressed={layout === value}
+              disabled={busy}
+              onClick={() => {
+                setLayout(value);
+                try {
+                  localStorage.setItem(
+                    `mtg-acquisition-review-layout:${userId}`,
+                    value,
+                  );
+                } catch {
+                  /* Optional preference. */
+                }
+              }}
+            >
+              {value === "focus" ? "Focused review" : "Two-column list"}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label="Review mode" className="flex gap-2">
+          {(["simple", "advanced"] as const).map((value) => (
+            <button
+              key={value}
+              className={mode === value ? primary : button}
+              aria-pressed={mode === value}
+              onClick={() => {
+                setMode(value);
+                try {
+                  localStorage.setItem(
+                    `mtg-acquisition-review-mode:${userId}`,
+                    value,
+                  );
+                } catch {
+                  /* Optional preference. */
+                }
+              }}
+            >
+              {value === "simple" ? "Simple" : "Advanced"}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="flex flex-wrap gap-3 items-center text-sm">
         Image size
         <input
@@ -339,6 +538,20 @@ export function PairedScanReview({
           }}
         />
         <span>{imageHeight}px</span>
+        <button
+          className={button}
+          disabled={imageHeight === 280}
+          onClick={() => {
+            setImageHeight(280);
+            try {
+              localStorage.setItem(`mtg-paired-size:${userId}`, "280");
+            } catch {
+              /* Optional preference. */
+            }
+          }}
+        >
+          Reset card size
+        </button>
       </label>
       <nav
         className="flex flex-wrap gap-3 items-center"
@@ -346,8 +559,8 @@ export function PairedScanReview({
       >
         <button
           className={button}
-          disabled={page <= 0 || busy}
-          onClick={() => setPage((p) => p - 1)}
+          disabled={!previousEntry || busy}
+          onClick={() => previousEntry && setPage(previousEntry.page)}
         >
           Previous
         </button>
@@ -373,26 +586,148 @@ export function PairedScanReview({
         <span>of {state.total} review entries</span>
         <button
           className={button}
-          disabled={state.page + 1 >= state.total || busy}
-          onClick={() => setPage((p) => p + 1)}
+          disabled={!nextEntry || busy}
+          onClick={() => nextEntry && setPage(nextEntry.page)}
         >
           Next
         </button>
       </nav>
-      {state.item ? (
-        <PairItem
-          key={`${state.item.slotId}:${clearNonce}`}
-          state={state}
-          batchId={batchId}
-          draftKey={prefix + "draft:" + state.item.slotId}
-          disabled={busy || !!pending || !settled || !storageReady}
-          openerChoices={openerChoices}
-          onDraft={scanDrafts}
-          onAction={act}
-        />
-      ) : (
-        <p>No saved images yet.</p>
+      <label className="flex flex-wrap items-center gap-2">
+        Show cards
+        <select
+          className={input}
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            const first = state.entries.find((entry) =>
+              matchesEntry(entry, e.target.value),
+            );
+            if (first) setPage(first.page);
+          }}
+        >
+          <option value="all">Active cards</option>
+          <option value="pending">Pending</option>
+          <option value="confirmed">Ready to preview</option>
+          <option value="added">Added to Inventory</option>
+          <option value="ignored">Ignored</option>
+        </select>
+      </label>
+      <p className="text-sm">
+        Cards {state.entries[0] ? state.entries[0].page + 1 : 0}–
+        {(state.entries.at(-1)?.page ?? -1) + 1} of {state.total}. Filters cover
+        these 12 entries. Open a card to review or correct both sides.
+      </p>
+      <nav className="flex flex-wrap gap-2" aria-label="Saved-card pages">
+        <button
+          className={button}
+          disabled={busy || page < 12}
+          onClick={() => setPage(Math.max(0, Math.floor(page / 12) * 12 - 12))}
+        >
+          Previous cards
+        </button>
+        <button
+          className={button}
+          disabled={busy || Math.floor(page / 12) * 12 + 12 >= state.total}
+          onClick={() => setPage(Math.floor(page / 12) * 12 + 12)}
+        >
+          Next cards
+        </button>
+      </nav>
+      {layout === "focus" &&
+        state.item &&
+        !matchingEntries.some(
+          (entry) => entry.slotId === state.item!.slotId,
+        ) && (
+          <p role="status" className="text-sm">
+            This item is outside the current filter. Its review stays visible;
+            choose another card or change Show cards.
+          </p>
+        )}
+      {layout === "list" && (
+        <section aria-label="Saved cards" className={panel + " space-y-3"}>
+          <button
+            className={primary}
+            disabled={
+              busy ||
+              !!pending ||
+              !storageReady ||
+              !settled ||
+              !checkedReviews.size
+            }
+            onClick={() => {
+              const checked = [...checkedReviews.values()];
+              void act({
+                action: "confirm-many",
+                reviews: checked.map((review) => ({
+                  ...review.body,
+                  requestKey: crypto.randomUUID(),
+                })),
+                clientDraftKeys: checked.map((review) => review.draftKey),
+              });
+            }}
+          >
+            Confirm {checkedReviews.size} checked items
+          </button>
+          <p className="text-sm">
+            Check both scans and the printing for each item. This saves the
+            checked reviews; add confirmed items to Inventory when ready.
+          </p>
+          <div className="grid lg:grid-cols-2 gap-4">
+            {matchingEntries.map((entry) => (
+              <PairListEntry
+                key={`${entry.slotId}:${clearNonce}`}
+                batchId={batchId}
+                page={entry.page}
+                draftKey={prefix + "draft:" + entry.slotId}
+                openerChoices={openerChoices}
+                disabled={busy || !!pending || !settled || !storageReady}
+                advanced={mode === "advanced"}
+                onDraft={scanDrafts}
+                onAction={act}
+                onReady={registerReview}
+                defaults={progress.defaults}
+              />
+            ))}
+          </div>
+        </section>
       )}
+      <div id="paired-current-item" hidden={layout === "list"}>
+        {layout === "focus" && state.item ? (
+          <PairItem
+            key={`${state.item.slotId}:${clearNonce}`}
+            state={state}
+            batchId={batchId}
+            draftKey={prefix + "draft:" + state.item.slotId}
+            disabled={busy || !!pending || !settled || !storageReady}
+            openerChoices={openerChoices}
+            onDraft={scanDrafts}
+            onAction={act}
+            advanced={mode === "advanced"}
+            canNext={!!nextEntry}
+          />
+        ) : layout === "focus" ? (
+          <p>No saved images yet.</p>
+        ) : null}
+      </div>
+      <BulkCleanup
+        actorId={userId}
+        enabled={bulkCleanupEnabled}
+        batchId={batchId}
+        revision={progress.revision}
+        refresh={refresh}
+        blockedPhotos={blocked}
+        draftsReady={storageReady && !pending && settled}
+        canUsePhotos={(ids) =>
+          storageReady && !pending && !ids.some((id) => blocked.has(id))
+        }
+        onInspect={(position) => {
+          const index = state.positions.indexOf(position - 1);
+          if (index >= 0) {
+            setLayout("focus");
+            setPage(index);
+          }
+        }}
+      />
       <details className={panel}>
         <summary className="cursor-pointer font-semibold">
           Repair pairing
@@ -427,6 +762,106 @@ export function PairedScanReview({
           previewRequest={preview}
         />
       </section>
+    </div>
+  );
+}
+function PairListEntry({
+  batchId,
+  page,
+  draftKey,
+  openerChoices,
+  disabled,
+  advanced,
+  onDraft,
+  onAction,
+  onReady,
+  defaults,
+}: {
+  batchId: string;
+  page: number;
+  draftKey: string;
+  openerChoices: AcquisitionOpenerChoice[];
+  disabled: boolean;
+  advanced: boolean;
+  onDraft: () => void;
+  onAction: (
+    body: object,
+    draftKey?: string,
+    next?: boolean,
+  ) => Promise<boolean>;
+  onReady: (id: string, review: CheckedReview | null) => void;
+  defaults: Progress["defaults"];
+}) {
+  const target = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false),
+    [state, setState] = useState<State | null>(null),
+    [error, setError] = useState("");
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    if (target.current) observer.observe(target.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const next = await call<State>(
+          `/api/acquisition/${batchId}/paired?page=${page}&entry=1`,
+          undefined,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setState(next);
+        setError("");
+        if (
+          next.evidence.some((e) =>
+            ["WAITING", "PENDING", "RUNNING"].includes(e.status),
+          )
+        )
+          timer = setTimeout(load, 4000);
+      } catch {
+        if (!controller.signal.aborted) {
+          setError("Could not load this item; reconnecting.");
+          timer = setTimeout(load, 4000);
+        }
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [visible, batchId, page]);
+  return (
+    <div ref={target} className="min-w-0 min-h-40">
+      <h4 className="font-semibold my-2">Card {page + 1}</h4>
+      {state?.item ? (
+        <PairItem
+          state={{ ...state, defaults: defaults as State["defaults"] }}
+          batchId={batchId}
+          draftKey={draftKey}
+          openerChoices={openerChoices}
+          disabled={disabled}
+          advanced={advanced}
+          canNext={false}
+          onDraft={onDraft}
+          onAction={onAction}
+          onReady={onReady}
+          compact
+        />
+      ) : (
+        <p role="status">{error || "Loading saved card…"}</p>
+      )}
     </div>
   );
 }
@@ -482,6 +917,10 @@ function PairItem({
   openerChoices,
   onDraft,
   onAction,
+  advanced,
+  canNext,
+  onReady,
+  compact = false,
 }: {
   state: State;
   batchId: string;
@@ -489,7 +928,15 @@ function PairItem({
   disabled: boolean;
   openerChoices: AcquisitionOpenerChoice[];
   onDraft: () => void;
-  onAction: (body: object, draftKey?: string) => Promise<void>;
+  onAction: (
+    body: object,
+    draftKey?: string,
+    next?: boolean,
+  ) => Promise<boolean>;
+  advanced: boolean;
+  canNext: boolean;
+  onReady?: (id: string, review: CheckedReview | null) => void;
+  compact?: boolean;
 }) {
   const item = state.item!;
   const savedReview = item.review as Partial<Draft> | null,
@@ -503,20 +950,26 @@ function PairItem({
       stamp: item.saved?.profile === "ART" ? item.saved.stamp : "UNSTAMPED",
       artworkSide:
         item.saved?.profile === "ART" ? item.saved.artworkSide : "FRONT",
-      language: savedReview?.language ?? defaults?.language ?? "en",
+      language:
+        savedReview?.language ??
+        defaults?.language ??
+        state.evidence.find((e) => e.suggestedChoice?.language)?.suggestedChoice
+          ?.language ??
+        "en",
       finish: savedReview?.finish ?? defaults?.finish ?? "NONFOIL",
-      condition: savedReview?.condition ?? defaults?.condition ?? "NM",
+      condition: savedReview?.condition ?? defaults?.condition ?? "",
       openerPlayerId:
         savedReview?.openerPlayerId ?? defaults?.openerPlayerId ?? null,
       photos: item.photos.map((p) => p.id),
     }),
-    [item, defaults, savedReview],
+    [item, defaults, savedReview, state.evidence],
   );
   const [draft, setDraft] = useState(initial),
     [ready, setReady] = useState(false),
     [stored, setStored] = useState(false),
     [checked, setChecked] = useState(false),
     [storageError, setStorageError] = useState("");
+  const [editingSide, setEditingSide] = useState<string | null>(null);
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
@@ -539,7 +992,11 @@ function PairItem({
       !ready ||
       stored ||
       (draft.revision === initial.revision &&
-        draft.fingerprint === initial.fingerprint)
+        draft.fingerprint === initial.fingerprint &&
+        draft.finish === initial.finish &&
+        draft.condition === initial.condition &&
+        draft.language === initial.language &&
+        draft.openerPlayerId === initial.openerPlayerId)
     )
       return;
     const timer = setTimeout(() => {
@@ -547,16 +1004,72 @@ function PairItem({
       setChecked(false);
     }, 0);
     return () => clearTimeout(timer);
-  }, [ready, stored, draft.revision, draft.fingerprint, initial]);
+  }, [
+    ready,
+    stored,
+    draft.revision,
+    draft.fingerprint,
+    draft.finish,
+    draft.condition,
+    draft.language,
+    draft.openerPlayerId,
+    initial,
+  ]);
   const stale =
     draft.fingerprint !== item.sourceFingerprint ||
     draft.revision !== item.revision;
+  const tokenMode =
+    draft.tokenMode ??
+    (item.saved?.profile === "TOKEN"
+      ? !item.saved.back
+        ? "SINGLE_FRONT"
+        : !item.saved.front
+          ? "SINGLE_BACK"
+          : "DOUBLE"
+      : state.singleSidedSuggestion
+        ? state.singleSidedSuggestion.tokenSide === "FRONT"
+          ? "SINGLE_FRONT"
+          : "SINGLE_BACK"
+        : "DOUBLE");
+  const reverse =
+    draft.reverse ??
+    (item.saved?.profile === "TOKEN" ? item.saved.reverse : undefined) ??
+    state.singleSidedSuggestion?.reverse ??
+    "OTHER_NON_TOKEN";
   function edit(next: Partial<Draft>) {
-    const value = { ...draft, ...next };
+    // Freeze the visible printing as soon as the user edits. A subsequent crop
+    // or rerun temporarily has no proposals; it must not erase that selection.
+    const choice = (side: "FRONT" | "BACK") => {
+      const existing = side === "FRONT" ? draft.front : draft.back;
+      const saved =
+        item.saved?.profile === "TOKEN"
+          ? side === "FRONT"
+            ? item.saved.front
+            : item.saved.back
+          : null;
+      const evidence = state.evidence.find((e) => e.side === side);
+      return (
+        existing ??
+        evidence?.choices.find(
+          (c) => c.cardId === saved?.cardId && c.face === saved.face,
+        ) ??
+        evidence?.suggestedChoice ??
+        null
+      );
+    };
+    const value = {
+      ...draft,
+      front: state.profile === "TOKEN" ? choice("FRONT") : draft.front,
+      back: state.profile === "TOKEN" ? choice("BACK") : draft.back,
+      tokenMode,
+      reverse,
+      ...next,
+    };
     try {
       localStorage.setItem(draftKey, JSON.stringify(value));
       setDraft(value);
       setStored(true);
+      setChecked(false);
       onDraft();
     } catch {
       setStorageError(
@@ -581,24 +1094,100 @@ function PairItem({
       : null;
   const options = (side: string) =>
     state.evidence.find((e) => e.side === side)?.choices ?? [];
+  const selectedTokenFace = (side: "FRONT" | "BACK") => {
+    const selected = side === "FRONT" ? draft.front : draft.back;
+    const saved =
+      item.saved?.profile === "TOKEN"
+        ? side === "FRONT"
+          ? item.saved.front
+          : item.saved.back
+        : null;
+    const face =
+      selected ??
+      saved ??
+      state.evidence.find((e) => e.side === side)?.suggestedChoice;
+    return face ? { cardId: face.cardId, face: face.face } : null;
+  };
   const tokenDecision = () => ({
     profile: "TOKEN" as const,
-    front: draft.front
-      ? { cardId: draft.front.cardId, face: draft.front.face }
-      : item.saved?.profile === "TOKEN"
-        ? item.saved.front
-        : null,
-    back: draft.back
-      ? { cardId: draft.back.cardId, face: draft.back.face }
-      : item.saved?.profile === "TOKEN"
-        ? item.saved.back
-        : null,
+    front: tokenMode === "SINGLE_BACK" ? null : selectedTokenFace("FRONT"),
+    back: tokenMode === "SINGLE_FRONT" ? null : selectedTokenFace("BACK"),
+    ...(tokenMode !== "DOUBLE" ? { reverse } : {}),
   });
   const token = tokenDecision(),
     artId =
       draft.front?.cardId ??
       (item.saved?.profile === "ART" ? item.saved.cardId : null),
-    valid = state.profile === "TOKEN" ? token.front && token.back : artId;
+    valid =
+      state.profile === "TOKEN"
+        ? tokenMode === "DOUBLE"
+          ? token.front && token.back
+          : token.front || token.back
+        : artId;
+  const attributesValid =
+    draft.finish !== "UNKNOWN" &&
+    !!draft.condition &&
+    draft.language.trim().length >= 2;
+  const decision =
+    state.profile === "TOKEN"
+      ? token
+      : {
+          profile: "ART",
+          cardId: artId,
+          artworkSide: draft.artworkSide,
+          stamp: draft.stamp,
+        };
+  const submission = JSON.stringify({
+    slotId: item.slotId,
+    revision: item.revision,
+    sourceFingerprint: item.sourceFingerprint,
+    decision,
+    attributes: {
+      language: draft.language,
+      finish: draft.finish,
+      condition: draft.condition,
+      openerPlayerId: draft.openerPlayerId,
+    },
+  });
+  const canConfirm =
+    !disabled &&
+    ready &&
+    checked &&
+    !stale &&
+    !!valid &&
+    attributesValid &&
+    !editingSide &&
+    !!item.sourceFingerprint &&
+    !storageError &&
+    !item.committed &&
+    !item.ignored;
+  useEffect(() => {
+    onReady?.(
+      item.slotId,
+      canConfirm ? { body: JSON.parse(submission), draftKey } : null,
+    );
+    return () => onReady?.(item.slotId, null);
+  }, [item.slotId, canConfirm, submission, draftKey, onReady]);
+  function confirm(next: boolean) {
+    void onAction(
+      {
+        action: "confirm",
+        requestKey: crypto.randomUUID(),
+        slotId: item.slotId,
+        revision: item.revision,
+        sourceFingerprint: item.sourceFingerprint,
+        decision: decision as PairedDecision,
+        attributes: {
+          language: draft.language,
+          finish: draft.finish,
+          condition: draft.condition,
+          openerPlayerId: draft.openerPlayerId,
+        },
+      },
+      draftKey,
+      next,
+    );
+  }
   return (
     <section className={panel + " space-y-3"} aria-label="Review both sides">
       <div className="flex flex-wrap justify-between gap-3">
@@ -608,7 +1197,7 @@ function PairItem({
             : item.ignored
               ? "Set aside"
               : item.saved
-                ? "Confirmed pair"
+                ? "Confirmed physical item"
                 : "Review physical item"}
         </h3>
         {stored && (
@@ -630,7 +1219,69 @@ function PairItem({
         </p>
       )}
       {storageError && <p role="alert">{storageError}</p>}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {state.profile === "TOKEN" && (
+        <div className="flex flex-wrap gap-3 items-end">
+          <label>
+            Token sides
+            <select
+              className={input + " block"}
+              value={tokenMode}
+              disabled={
+                disabled || stale || item.committed || item.ignored || !ready
+              }
+              onChange={(e) =>
+                edit({ tokenMode: e.target.value as Draft["tokenMode"] })
+              }
+            >
+              <option value="DOUBLE">Two token faces</option>
+              <option value="SINGLE_FRONT">
+                Single-sided · token on scan 1
+              </option>
+              <option value="SINGLE_BACK">
+                Single-sided · token on scan 2
+              </option>
+            </select>
+          </label>
+          {tokenMode !== "DOUBLE" && (
+            <label>
+              Other side
+              <select
+                className={input + " block"}
+                value={reverse}
+                disabled={
+                  disabled || stale || item.committed || item.ignored || !ready
+                }
+                onChange={(e) =>
+                  edit({ reverse: e.target.value as TokenReverse })
+                }
+              >
+                <option value="MARKETING">Marketing / advertising</option>
+                <option value="CARD_BACK">Standard Magic card back</option>
+                <option value="OTHER_NON_TOKEN">
+                  Other verified non-token reverse
+                </option>
+              </select>
+            </label>
+          )}
+          {!item.saved && !stored && state.singleSidedSuggestion && (
+            <p role="status" className="text-sm">
+              Automatically detected{" "}
+              {state.singleSidedSuggestion.reverse === "MARKETING"
+                ? "marketing material"
+                : "a standard card back"}{" "}
+              on scan{" "}
+              {state.singleSidedSuggestion.tokenSide === "FRONT" ? 2 : 1}.
+              Single-sided token selected; check both images and the token
+              printing before confirming.
+            </p>
+          )}
+        </div>
+      )}
+      <div
+        className={
+          "grid grid-cols-1 gap-4" + (compact ? "" : " md:grid-cols-2")
+        }
+      >
         {["FRONT", "BACK"].map((side, index) => {
           const photo =
             item.photos.find((p) => p.side === side) ??
@@ -647,7 +1298,8 @@ function PairItem({
                 options(side).find(
                   (c) =>
                     c.cardId === savedFace?.cardId && c.face === savedFace.face,
-                ))
+                ) ??
+                state.evidence.find((e) => e.side === side)?.suggestedChoice)
               : (draft.front ??
                 state.evidence
                   .flatMap((e) => e.choices)
@@ -658,8 +1310,13 @@ function PairItem({
                         ? item.saved.cardId
                         : null),
                   ));
-          const reference =
-            state.profile === "TOKEN" || side === draft.artworkSide
+          const nonTokenSide =
+            state.profile === "TOKEN" &&
+            ((tokenMode === "SINGLE_FRONT" && index === 1) ||
+              (tokenMode === "SINGLE_BACK" && index === 0));
+          const reference = nonTokenSide
+            ? null
+            : state.profile === "TOKEN" || side === draft.artworkSide
               ? chosen?.imageUri
               : chosen?.backImageUri;
           return (
@@ -717,16 +1374,30 @@ function PairItem({
                       />
                     </a>
                   ) : (
-                    <p className="text-sm p-2">Choose a printing to compare</p>
+                    <p className="text-sm p-2">
+                      {nonTokenSide
+                        ? reverse === "MARKETING"
+                          ? "Advertising reverse"
+                          : "Non-token reverse"
+                        : "Choose a printing to compare"}
+                    </p>
                   )}
                 </div>
               </div>
-              {state.profile === "TOKEN" ? (
+              {state.profile === "TOKEN" &&
+              !(tokenMode === "SINGLE_FRONT" && index === 1) &&
+              !(tokenMode === "SINGLE_BACK" && index === 0) ? (
                 <CatalogPicker
                   batchId={batchId}
                   label={`Token face ${index + 1}`}
                   choices={options(side)}
-                  value={index === 0 ? draft.front : draft.back}
+                  value={
+                    (index === 0 ? draft.front : draft.back) ??
+                    (item.saved?.profile === "TOKEN"
+                      ? null
+                      : (state.evidence.find((e) => e.side === side)
+                          ?.suggestedChoice ?? null))
+                  }
                   saved={
                     item.saved?.profile === "TOKEN"
                       ? index === 0
@@ -742,10 +1413,163 @@ function PairItem({
                     !ready
                   }
                   onChange={(choice) =>
-                    edit(index === 0 ? { front: choice } : { back: choice })
+                    edit({
+                      ...(index === 0 ? { front: choice } : { back: choice }),
+                      ...(choice.language ? { language: choice.language } : {}),
+                    })
                   }
                 />
+              ) : state.profile === "TOKEN" ? (
+                <p className="text-sm">
+                  {reverse === "MARKETING"
+                    ? "Marketing / advertising reverse"
+                    : reverse === "CARD_BACK"
+                      ? "Standard Magic card back"
+                      : "Verified non-token reverse"}{" "}
+                  · retained as source evidence; adds no token face.
+                </p>
               ) : null}
+              {advanced &&
+                state.evidence.find((e) => e.side === side)?.record &&
+                photo?.ready &&
+                (() => {
+                  const record = state.evidence.find(
+                    (e) => e.side === side,
+                  )!.record!;
+                  return (
+                    <details className="min-w-0">
+                      <summary className="cursor-pointer">
+                        Scan {index + 1} · Recognition and image inspection
+                      </summary>
+                      <AcquisitionScanImage
+                        src={`/api/acquisition/${batchId}/photos/${photo.id}`}
+                        evidence={record.evidence}
+                        active
+                        position={item.position}
+                      />
+                      <AcquisitionEvidenceFields
+                        evidence={record.evidence}
+                        selected={
+                          chosen
+                            ? {
+                                ...chosen,
+                                id: chosen.cardId,
+                                lang: chosen.language,
+                              }
+                            : record.printing
+                        }
+                        status={record.recognitionStatus}
+                        reasons={
+                          record.suggestions.find(
+                            (s) => s.printing.id === chosen?.cardId,
+                          )?.reasons ?? []
+                        }
+                      />
+                      <AcquisitionPrintingDetails
+                        src={`/api/acquisition/${batchId}/photos/${photo.id}`}
+                        evidence={record.evidence}
+                        selected={
+                          chosen
+                            ? {
+                                ...chosen,
+                                id: chosen.cardId,
+                                lang: chosen.language,
+                              }
+                            : record.printing
+                        }
+                      />
+                      {!item.committed && !item.ignored && (
+                        <>
+                          <button
+                            className={button}
+                            disabled={disabled || stale}
+                            onClick={() => {
+                              edit({});
+                              setEditingSide(side);
+                            }}
+                          >
+                            Edit card boundary
+                          </button>
+                          {editingSide === side && (
+                            <AcquisitionCardRegionEditor
+                              src={`/api/acquisition/${batchId}/photos/${photo.id}`}
+                              record={record}
+                              latestRevision={item.revision}
+                              busy={disabled}
+                              suggestedRegion={
+                                record.evidence?.scannerLayout?.region ??
+                                acquisitionReferenceBoundary(
+                                  record.evidence?.printing,
+                                  chosen?.cardId,
+                                )
+                              }
+                              suggestedSource={
+                                record.evidence?.scannerLayout?.region
+                                  ? "scanner"
+                                  : "reference"
+                              }
+                              cancel={() => setEditingSide(null)}
+                              apply={async (region, revision, requestKey) => {
+                                const saved = await onAction(
+                                  {
+                                    action: "region",
+                                    photoId: photo.id,
+                                    revision,
+                                    requestKey,
+                                    region,
+                                  },
+                                  draftKey,
+                                );
+                                if (!saved)
+                                  throw Error(
+                                    "Boundary request was not acknowledged. Retry the saved request above before continuing.",
+                                  );
+                              }}
+                            />
+                          )}
+                          {record.scannerLayout && (
+                            <div className="my-2 flex flex-wrap gap-2">
+                              {record.scannerLayout.canSave && (
+                                <button
+                                  className={button}
+                                  disabled={disabled || stale || !!editingSide}
+                                  onClick={() =>
+                                    void onAction({
+                                      action: "scanner-layout",
+                                      photoId: photo.id,
+                                      revision: item.revision,
+                                      requestKey: crypto.randomUUID(),
+                                      reset: false,
+                                    })
+                                  }
+                                >
+                                  Reuse outline for future scans
+                                </button>
+                              )}
+                              {record.scannerLayout.saved && (
+                                <button
+                                  className={button}
+                                  disabled={disabled || stale || !!editingSide}
+                                  onClick={() =>
+                                    void onAction({
+                                      action: "scanner-layout",
+                                      photoId: photo.id,
+                                      revision: item.revision,
+                                      requestKey: crypto.randomUUID(),
+                                      reset: true,
+                                    })
+                                  }
+                                >
+                                  Remove saved scanner layout
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </details>
+                  );
+                })()}
             </div>
           );
         })}
@@ -821,7 +1645,7 @@ function PairItem({
                   edit({ finish: e.target.value as Draft["finish"] })
                 }
               >
-                {["NONFOIL", "FOIL", "ETCHED"].map((v) => (
+                {["UNKNOWN", "NONFOIL", "FOIL", "ETCHED"].map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
@@ -836,8 +1660,10 @@ function PairItem({
                   edit({ condition: e.target.value as Draft["condition"] })
                 }
               >
-                {["NM", "LP", "MP", "HP", "DMG"].map((v) => (
-                  <option key={v}>{v}</option>
+                {["", "NM", "LP", "MP", "HP", "DMG"].map((v) => (
+                  <option key={v} value={v}>
+                    {v || "Choose condition"}
+                  </option>
                 ))}
               </select>
             </label>
@@ -865,10 +1691,19 @@ function PairItem({
               type="checkbox"
               checked={checked}
               disabled={disabled || stale || !item.sourceFingerprint}
-              onChange={(e) => setChecked(e.target.checked)}
+              onChange={(e) => {
+                if (e.target.checked) edit({});
+                setChecked(e.target.checked);
+              }}
             />
             I checked both images against this one physical item and the
-            selected printing{state.profile === "TOKEN" ? "s" : " and stamp"}.
+            selected printing
+            {state.profile === "TOKEN"
+              ? tokenMode === "DOUBLE"
+                ? "s"
+                : ""
+              : " and stamp"}
+            .
           </label>
           <button
             className={primary}
@@ -878,39 +1713,32 @@ function PairItem({
               !checked ||
               stale ||
               !valid ||
+              !attributesValid ||
+              !!editingSide ||
               !item.sourceFingerprint ||
               !!storageError
             }
-            onClick={() => {
-              const decision =
-                state.profile === "TOKEN"
-                  ? token
-                  : {
-                      profile: "ART",
-                      cardId: artId,
-                      artworkSide: draft.artworkSide,
-                      stamp: draft.stamp,
-                    };
-              void onAction(
-                {
-                  action: "confirm",
-                  requestKey: crypto.randomUUID(),
-                  slotId: item.slotId,
-                  revision: item.revision,
-                  sourceFingerprint: item.sourceFingerprint,
-                  decision: decision as PairedDecision,
-                  attributes: {
-                    language: draft.language,
-                    finish: draft.finish,
-                    condition: draft.condition,
-                    openerPlayerId: draft.openerPlayerId,
-                  },
-                },
-                draftKey,
-              );
-            }}
+            onClick={() => confirm(false)}
           >
             Confirm physical item
+          </button>
+          <button
+            className={primary + " ml-2"}
+            disabled={
+              disabled ||
+              !ready ||
+              !checked ||
+              stale ||
+              !valid ||
+              !attributesValid ||
+              !!editingSide ||
+              !item.sourceFingerprint ||
+              !!storageError ||
+              !canNext
+            }
+            onClick={() => confirm(true)}
+          >
+            Confirm and next
           </button>
         </>
       )}
@@ -918,6 +1746,24 @@ function PairItem({
         <details>
           <summary className="cursor-pointer">More</summary>
           <div className="flex flex-wrap gap-2 mt-3">
+            {!item.ignored && (
+              <button
+                className={button}
+                disabled={disabled || stale || !!editingSide}
+                onClick={() =>
+                  void onAction(
+                    {
+                      action: "rerun",
+                      source: stamp,
+                      requestKey: crypto.randomUUID(),
+                    },
+                    stored ? draftKey : undefined,
+                  )
+                }
+              >
+                Recheck both sides
+              </button>
+            )}
             <button
               className={button}
               disabled={disabled || stored}
@@ -963,9 +1809,11 @@ function PairItem({
             )}
           </div>
           <p className="text-sm mt-2">
-            Set aside keeps the originals and removes this item from Inventory
-            addition. To retake, scan both sides in a new explicit batch; old
-            and new halves are never mixed automatically.
+            Rechecking reads both current source images again. Saved printing
+            choices, boundaries and Inventory are kept. Set aside keeps the
+            originals and removes this item from Inventory addition. To retake,
+            scan both sides in a new explicit batch; old and new halves are
+            never mixed automatically.
           </p>
         </details>
       )}
@@ -993,6 +1841,9 @@ function CatalogPicker({
     [results, setResults] = useState<Choice[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [setCode, setSetCode] = useState(""),
+    [collector, setCollector] = useState(""),
+    [language, setLanguage] = useState("");
   const all = [
     ...new Map(
       [...choices, ...results, ...(value ? [value] : [])].map((c) => [
@@ -1038,7 +1889,7 @@ function CatalogPicker({
             setResults(
               (
                 await call<{ choices: Choice[] }>(
-                  `/api/acquisition/${batchId}/paired?query=${encodeURIComponent(query)}`,
+                  `/api/acquisition/${batchId}/paired?${new URLSearchParams({ query, set: setCode, collector, language })}`,
                 )
               ).choices,
             );
@@ -1057,10 +1908,49 @@ function CatalogPicker({
           maxLength={120}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button className={button} disabled={busy || query.trim().length < 2}>
+        <button
+          className={button}
+          disabled={
+            busy ||
+            (query.trim().length < 2 && !setCode.trim() && !collector.trim())
+          }
+        >
           Find printing
         </button>
       </form>
+      <details className="text-sm">
+        <summary className="cursor-pointer">Printing filters</summary>
+        <div className="grid sm:grid-cols-3 gap-2 mt-2">
+          <label>
+            Set code
+            <input
+              className={input + " block w-full"}
+              value={setCode}
+              maxLength={12}
+              onChange={(e) => setSetCode(e.target.value)}
+            />
+          </label>
+          <label>
+            Collector number
+            <input
+              className={input + " block w-full"}
+              value={collector}
+              maxLength={30}
+              onChange={(e) => setCollector(e.target.value)}
+            />
+          </label>
+          <label>
+            Printing language
+            <input
+              className={input + " block w-full"}
+              value={language}
+              maxLength={20}
+              onChange={(e) => setLanguage(e.target.value)}
+              placeholder="en"
+            />
+          </label>
+        </div>
+      </details>
       {error && <p role="alert">{error}</p>}
     </fieldset>
   );
@@ -1074,7 +1964,7 @@ function PairRepair({
   state: State;
   batchId: string;
   disabled: boolean;
-  onAction: (body: object) => Promise<void>;
+  onAction: (body: object) => Promise<boolean>;
 }) {
   const [front, setFront] = useState(""),
     [back, setBack] = useState(""),

@@ -6,7 +6,14 @@ import {
   readAcquisitionRow,
   type AcquisitionActor,
 } from "./acquisition-store";
-import { requireVisibleAcquisitionBatch } from "./acquisition-batch-policy";
+import {
+  requireVisibleAcquisitionBatch,
+  requireProcessingAcquisitionBatch,
+} from "./acquisition-batch-policy";
+import {
+  acquisitionAnalysisForPhoto,
+  withAcquisitionPhotoAnalysis,
+} from "./acquisition-analysis-scope";
 import {
   isPairedProfile,
   operatorPairEvidenceSchema,
@@ -32,7 +39,7 @@ export const pairedRecoverySchema = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
-      action: z.enum(["unpair", "ignore", "restore", "pending"]),
+      action: z.enum(["unpair", "ignore", "restore", "pending", "rerun"]),
       requestKey: z.string().uuid(),
       source: stamp,
     })
@@ -75,7 +82,10 @@ export async function recoverPairedScan(
         ) !== payload
       )
         throw Error("Capture recovery request identity conflict.");
-      return { replay: true };
+      return {
+        replay: true,
+        revision: (JSON.parse(old.payload) as { revision?: number }).revision,
+      };
     }
     const scanner = await tx.scannerRun.findFirstOrThrow({
       where: { acquisitionRunId: runId },
@@ -89,6 +99,7 @@ export async function recoverPairedScan(
         "Capture is still active. Wait for the helper to finish before repairing pairs.",
       );
     const before: unknown[] = [];
+    let revision: number | undefined;
     if (input.action === "settle") {
       // A transport acknowledgement releases the device, never asserts an image count.
       await tx.scannerRun.update({
@@ -171,7 +182,46 @@ export async function recoverPairedScan(
         countConfirmed: false,
         revision: { increment: 1 },
       };
-      if (
+      if (input.action === "rerun") {
+        requireProcessingAcquisitionBatch(row);
+        if (a.candidate.ignored)
+          throw Error("Restore this item before rechecking it.");
+        const sources = await tx.acquisitionPhoto.findMany({
+          where: {
+            slotId: a.photo.slotId,
+            generation: a.photo.generation,
+            ready: true,
+            purgedAt: null,
+          },
+        });
+        let manualAnalysis = a.candidate.manualAnalysis;
+        revision = a.candidate.revision + 1;
+        for (const photo of sources) {
+          const previous = acquisitionAnalysisForPhoto(a.candidate, photo);
+          manualAnalysis = json(
+            withAcquisitionPhotoAnalysis(
+              manualAnalysis,
+              {
+                version: 1,
+                requestKey: input.requestKey,
+                photoId: photo.id,
+                digest: photo.digest,
+                generation: photo.generation,
+                candidateRevision: revision,
+                region: previous?.region ?? null,
+              },
+              true,
+            ),
+          ) as Prisma.JsonValue;
+        }
+        await tx.acquisitionCandidate.update({
+          where: { id: a.candidate.id },
+          data: {
+            revision,
+            manualAnalysis: manualAnalysis as Prisma.InputJsonValue,
+          },
+        });
+      } else if (
         input.action === "ignore" ||
         input.action === "restore" ||
         input.action === "pending"
@@ -354,26 +404,39 @@ export async function recoverPairedScan(
         data: { revision: { increment: 1 } },
       });
     }
-    if (input.action === "link" || input.action === "unpair") {
+    if (
+      input.action === "link" ||
+      input.action === "unpair" ||
+      input.action === "rerun"
+    ) {
       const ids =
-        input.action === "link"
-          ? [input.front.photoId, input.back.photoId]
-          : await tx.acquisitionPhoto
+        input.action === "rerun"
+          ? await tx.acquisitionPhoto
               .findMany({
                 where: {
-                  OR: [
-                    { id: input.source.photoId },
-                    {
-                      slot: {
-                        runId,
-                        requestKey: "operator-unpair:" + input.requestKey,
-                      },
-                    },
-                  ],
+                  slot: { photos: { some: { id: input.source.photoId } } },
                 },
                 select: { id: true },
               })
-              .then((p) => p.map((p) => p.id));
+              .then((photos) => photos.map((photo) => photo.id))
+          : input.action === "link"
+            ? [input.front.photoId, input.back.photoId]
+            : await tx.acquisitionPhoto
+                .findMany({
+                  where: {
+                    OR: [
+                      { id: input.source.photoId },
+                      {
+                        slot: {
+                          runId,
+                          requestKey: "operator-unpair:" + input.requestKey,
+                        },
+                      },
+                    ],
+                  },
+                  select: { id: true },
+                })
+                .then((p) => p.map((p) => p.id));
       const photos = await tx.acquisitionPhoto.findMany({
         where: { id: { in: ids } },
         include: { slot: true },
@@ -399,7 +462,9 @@ export async function recoverPairedScan(
           leaseExpiresAt: null,
         },
       });
-      for (const photo of photos) {
+      for (const photo of photos.filter(
+        (p) => p.generation === p.slot.generation,
+      )) {
         const candidate = await tx.acquisitionCandidate.findUniqueOrThrow({
           where: { runId_physicalId: { runId, physicalId: photo.slotId } },
         });
@@ -445,9 +510,10 @@ export async function recoverPairedScan(
           actorUserId: actor.userId,
           observedAt: new Date().toISOString(),
           before,
+          revision,
         }),
       },
     });
-    return { replay: false };
+    return { replay: false, revision };
   });
 }

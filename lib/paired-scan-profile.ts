@@ -13,7 +13,7 @@ export const artStampSchema = z.enum([
 export type ArtStamp = z.infer<typeof artStampSchema>;
 export const scanProfileLabels = {
   STANDARD: "Ordinary cards",
-  TOKEN: "Double-sided tokens",
+  TOKEN: "Tokens",
   ART: "Art cards",
 } as const;
 export function isPairedProfile(value: string): value is "TOKEN" | "ART" {
