@@ -25,7 +25,7 @@ test("legacy public profile routes are removed", () => {
   assert.equal(existsSync("app/u/[publicSlug]/page.tsx"), false);
   assert.equal(existsSync("app/u/[publicSlug]/inventory/page.tsx"), false);
   assert.equal(existsSync("app/u/[publicSlug]/decks/page.tsx"), false);
-  const navigation = readFileSync("components/PublicCollectionNav.tsx", "utf8");
+  const navigation = readFileSync("components/PublicNav.tsx", "utf8");
   assert.doesNotMatch(navigation, /\/u\/|publicSlug|publicProfileEnabled/);
   assert.match(navigation, /href="\/login"/);
 });

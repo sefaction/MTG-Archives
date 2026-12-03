@@ -6,6 +6,7 @@ const publicNav = readFileSync("components/PublicNav.tsx", "utf8");
 const publicHome = readFileSync("app/public/page.tsx", "utf8");
 const publicInventory = readFileSync("components/PublicInventoryPage.tsx", "utf8");
 const publicDecks = readFileSync("app/public/decks/page.tsx", "utf8");
+const memberWishlist = readFileSync("app/public/wishlist/[username]/page.tsx", "utf8");
 
 test("public navigation uses the authenticated app nav for signed-in viewers", () => {
   assert.match(publicNav, /getRenderUser\(\)/);
@@ -21,9 +22,9 @@ test("anonymous public navigation keeps public destinations and login", () => {
   assert.match(publicNav, /href="\/login"/);
 });
 
-test("all public index surfaces share authentication-aware navigation", () => {
-  for (const source of [publicHome, publicInventory, publicDecks]) {
+test("public indexes and member collections share authentication-aware navigation", () => {
+  for (const source of [publicHome, publicInventory, publicDecks, memberWishlist]) {
     assert.match(source, /import \{ PublicNav \}/);
-    assert.match(source, /<PublicNav active=/);
+    assert.match(source, /<PublicNav[\s/>]/);
   }
 });

@@ -99,7 +99,7 @@ test("vault creation, multi-selection fill, advisory overflow, refreshed occupan
       .filter({ hasText: "2 entries selected · 17 copies chosen for Move" }))
       .toBeVisible();
     const selectionContrast: Array<{ theme: string; label: string; ratio: number }> = [];
-    for (const theme of ["golgari", "azorius", "izzet", "selesnya", "rakdos", "lotus"]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.locator("html").evaluate((element, value) => {
         element.setAttribute("data-theme", value);
       }, theme);

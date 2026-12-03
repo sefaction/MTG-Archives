@@ -317,7 +317,8 @@ export default async function SettingsPage({
                 ))}
               </div>
             </fieldset>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <fieldset className="grid gap-3 sm:grid-cols-2">
+              <legend className="mb-2 font-medium">Color mode</legend>
               {APP_THEMES.map((theme) => (
                 <label
                   key={theme.id}
@@ -331,19 +332,13 @@ export default async function SettingsPage({
                     className="mt-0.5"
                   />
                   <span className="space-y-1">
-                    <span className="flex items-center gap-2 font-medium">
-                      {theme.label}
-                      <span className="app-muted rounded border border-[var(--app-border)] px-1.5 py-0.5 text-[0.6rem] uppercase tracking-wide">
-                        {theme.mode}
-                      </span>
-                    </span>
-                    <span className="app-muted block text-xs">
-                      {theme.description}
-                    </span>
+                    <strong className="block">{theme.label}</strong>
+                    <span className="app-muted block text-sm">{theme.description}</span>
                   </span>
+                  <span aria-hidden="true" data-theme={theme.id} className="appearance-swatch"><i /><i /><i /></span>
                 </label>
               ))}
-            </div>
+            </fieldset>
           </section>
 
           <section id="identity" className={cn(filterPanelClass, "space-y-4")}>

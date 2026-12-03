@@ -1074,7 +1074,7 @@ export default async function InventoryPage({
   const importExportHref = `/imports?${importExportParams.toString()}`;
 
   return (
-    <main className="p-8 space-y-4">
+    <main className="inventory-pilot p-8 space-y-4">
       <Nav />
       <div className="inventory-page-heading">
         <div>
@@ -1083,7 +1083,7 @@ export default async function InventoryPage({
             {adminModeActive ? "All owners · Admin mode" : "Your collection"}
           </p>
         </div>
-        <a className="shrink-0 text-sm text-sky-300 underline" href="/imports">Add cards</a>
+        <a className="inventory-add-action" href="/imports">Add cards</a>
       </div>
       {adminModeActive ? (
         <details className="border border-zinc-800 rounded p-3 space-y-2">
@@ -1186,6 +1186,7 @@ export default async function InventoryPage({
             </div>
           ) : null}
           <InventoryBrowser
+            collectionPilot
             storageLocations={storageLocations}
             rows={rows}
             players={visiblePlayers.map((p) => ({
