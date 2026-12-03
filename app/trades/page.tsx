@@ -1,3 +1,5 @@
+import { TradeWishlistOwnership } from "@/components/TradeWishlistOwnership";
+import { readWishlistOwnership } from "@/lib/trade-wishlist-ownership";
 import { readActiveTransfers, tradeWishlistContext, wishSelect } from "@/lib/trade-wishlist-context";
 ﻿export const dynamic = "force-dynamic";
 
@@ -304,6 +306,7 @@ function OtherWishSources({ sources }: { sources: WishContext["otherSources"] })
 
 function WishTradeInfo({ row }: { row: TradeWishlistRow }) {
   return <div className="space-y-1 text-xs text-zinc-300">
+    <TradeWishlistOwnership warning={row.ownershipWarning} />
     {row.context.transfers.map(t => <p key={t.tradeId + t.cardId}>
       <Link className="underline" href={`/trades?view=active&focusTrade=${t.tradeId}#trade-${t.tradeId}`}>
         {t.status === "PROPOSED" ? "Proposed" : "Accepted"} &middot; {t.quantity} {row.cancelId ? `from ${t.giverName}` : `to ${row.personLabel}`}
@@ -315,6 +318,7 @@ function WishTradeInfo({ row }: { row: TradeWishlistRow }) {
 }
 
 type TradeWishlistRow = {
+  ownershipWarning?: string;
   context: WishContext;
   printingId: string;
   id: string;
@@ -859,6 +863,7 @@ export default async function TradesPage({
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
   }) : [];
   const myTradeWishlist = details.filter(item => item.ownerUserId === user.id);
+  const ownership = await readWishlistOwnership(prisma, user.playerId, myTradeWishlist.map(item => item.cardId));
   const wantedFromMe = details.filter(item => item.targetOwnerPlayerId === user.playerId);
   const [initialOfferedItem, initialRequestedItem] = await Promise.all([
     params.offeredInventoryItemId
@@ -968,6 +973,7 @@ export default async function TradesPage({
       personColor: item.targetOwnerPlayer.color,
       quantity: item.quantity,
       printingId: item.cardId,
+      ownershipWarning: ownership.get(item.cardId),
       context: context.forWish(item),
       notes: item.notes,
       negotiateHref: `/trades?receiverId=${item.targetOwnerPlayerId}${

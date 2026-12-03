@@ -22,6 +22,7 @@ export type PublicTradeWishlistTarget = {
   condition?: string;
   language?: string;
   availableQuantity: number;
+  ownershipWarning?: string;
   wishlistItemId?: string;
   wishlistedQuantity?: number;
 };
@@ -41,6 +42,7 @@ export function buildPublicTradeWishlistTargets(
   sources: PublicTradeWishlistSource[],
   viewerPlayerId?: string | null,
   openWishlist: OpenTradeWishlistMatch[] = [],
+  ownership?: ReadonlyMap<string, string>,
 ): PublicTradeWishlistTarget[] {
   const targets = new Map<string, PublicTradeWishlistTarget>();
   const wishlistByOwnerAndCard = new Map(
@@ -71,7 +73,9 @@ export function buildPublicTradeWishlistTargets(
     const wishlistItem = wishlistByOwnerAndCard.get(
       publicTradeWishlistKey(source.ownerPlayerId, source.cardId),
     );
+    const warning = ownership?.get(source.cardId);
     targets.set(key, {
+      ...(warning && { ownershipWarning: warning }),
       inventoryItemId: source.inventoryItemId,
       ownerName: source.ownerName,
       ownerColor: source.ownerColor ?? undefined,

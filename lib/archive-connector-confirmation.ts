@@ -1,3 +1,4 @@
+import { readWishlistOwnership } from "./trade-wishlist-ownership";
 import { matchesDeckCardPrinting } from "./deck-commitments";
 import { getDeckRowCommittedQuantity } from "./deck-committed-printings";
 import { readPublicWishTarget, savePublicTradeWish } from "./public-trade-wish";
@@ -260,6 +261,7 @@ async function describe(tx: Tx, actor: Actor, change: Change) {
     throw new MemberInputError("A linked player is required.");
   if (change.kind === "wish_from_member") {
     const item = await readPublicWishTarget(tx, actor, change.inventoryItemId);
+    const ownership = await readWishlistOwnership(tx, actor.playerId, [item.cardId]);
     const previous = await tx.tradeWishlistItem.findUnique({
       where: {
         ownerUserId_targetOwnerPlayerId_cardId: {
@@ -277,6 +279,7 @@ async function describe(tx: Tx, actor: Actor, change: Change) {
       card: item.card.name,
       set: item.card.setCode,
       number: item.card.collectorNumber,
+      ownershipWarning: ownership.get(item.cardId),
       previousQuantity: previous?.status === "OPEN" ? previous.quantity : 0,
       requestedQuantity: change.quantity,
     };

@@ -116,3 +116,13 @@ test("annotates every matching printing with the viewer's existing owner-specifi
   assert.equal(targets[1].wishlistedQuantity, 4);
   assert.equal(targets[2].wishlistedQuantity, undefined);
 });
+
+test("warnings follow the selected printing across partners and grouped rows", () => {
+  const targets = buildPublicTradeWishlistTargets([
+    source({}), source({ ownerPlayerId: "owner-2" }),
+    source({ cardId: "card-2" }), source({ cardId: "card-3", ownerPlayerId: "viewer" }),
+  ], "viewer", [], new Map([["card-1", "You already own 1 copy of this printing."]]));
+  assert.equal(targets.filter(row => row.ownershipWarning).length, 2);
+  assert.equal(targets.filter(row => !row.ownershipWarning).length, 1);
+  assert.equal(targets.length, 3);
+});

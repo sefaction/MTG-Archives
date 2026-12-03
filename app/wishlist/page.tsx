@@ -162,7 +162,7 @@ export default async function WishlistPage({
       <main className="task-workspace space-y-6 p-4 sm:p-8">
         {heading}
         {reason === "members"
-          ? <MemberWishlist ownerUserId={user.id} page={params.memberPage} />
+          ? <MemberWishlist ownerUserId={user.id} viewerPlayerId={user.playerId} page={params.memberPage} />
           : <SetCompletionWishlist ownerUserId={user.id} page={params.setPage} />}
       </main>
     );
@@ -495,7 +495,7 @@ export default async function WishlistPage({
       />
       {reason !== "decks" && <WishlistSearchAdd />}
       {reason === "combined" && <>
-        <MemberWishlist ownerUserId={user.id} preview />
+        <MemberWishlist ownerUserId={user.id} viewerPlayerId={user.playerId} preview />
         <SetCompletionWishlist ownerUserId={user.id} preview />
       </>}
     </main>
