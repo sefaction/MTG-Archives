@@ -1,3 +1,15 @@
+import { collectorCatalog, type CollectorCatalog } from "./collector-catalog";
+import { readCollectorDetail, saveCollectorWishes } from "./collector-service";
+import { getStorageLocations } from "./storage-summary";
+import { scannerCapacityDestinations } from "./scanner-capacity";
+import {
+  scanLocationHasRoom,
+  scanParentRoom,
+  scanSectionHasRoom,
+} from "./scan-destination-filter";
+import { sectionRoom } from "./storage-sections";
+import { usdCopyValue } from "./pricing-workspace";
+import { selectPreferredCardPrice, finishForFoilStatus } from "./price-history";
 import { selectInventoryCardPrice } from "./inventory-price";
 import { readPublicWishlistReferences } from "./public-wishlist";
 import { addDeckPrinting } from "./deck-add-printing";
@@ -136,7 +148,10 @@ export function registerArchiveTools(
               isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
               timeout: 30000,
             }
-          : undefined,
+          : {
+              isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+              timeout: 30000,
+            },
       );
       return { content: [{ type: "text", text: JSON.stringify(result) }] };
     } catch (error) {
@@ -172,6 +187,162 @@ export function registerArchiveTools(
       };
     }
   }
+  async function withSetCatalog(
+    write: boolean,
+    set: string,
+    work: (tx: Tx, user: Member, catalog: CollectorCatalog) => Promise<unknown>,
+  ) {
+    const allowed = await run(write, async (_tx, user) => {
+      player(user);
+      return true;
+    });
+    if (allowed.isError) return allowed;
+    let catalog;
+    try {
+      catalog = await collectorCatalog(set);
+    } catch {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text" as const,
+            text: "The set catalog is unavailable. Check the set code and try again.",
+          },
+        ],
+      };
+    }
+    return run(write, (tx, user) => work(tx, user, catalog));
+  }
+  const setRequest = {
+    set: z.string().regex(/^[a-z0-9]{2,8}$/),
+    mode: z.enum(["grouped", "variants"]).default("grouped"),
+  };
+  server.registerTool(
+    "get_set_completion",
+    {
+      ...tool(
+        "See owned and missing cards for a set using the collector page's catalog, English printings and finish rules.",
+      ),
+      inputSchema: {
+        ...setRequest,
+        page: z.number().int().positive().default(1),
+        missingOnly: z.boolean().default(false),
+      },
+    },
+    (input) =>
+      withSetCatalog(false, input.set, async (tx, user, catalog) => ({
+        set: input.set,
+        checkedAt: catalog.checkedAt,
+        ...(await readCollectorDetail(
+          tx,
+          player(user),
+          input.set,
+          catalog.cards,
+          input,
+        )),
+      })),
+  );
+  server.registerTool(
+    "wish_for_missing_set_cards",
+    {
+      ...tool(
+        "Add one missing collector target or all missing targets in the selected set to your set completion wishlist. Existing wishes keep their preferences.",
+        true,
+        false,
+        true,
+      ),
+      inputSchema: {
+        ...setRequest,
+        selection: z.discriminatedUnion("scope", [
+          z.object({ scope: z.literal("one"), targetId: id }),
+          z.object({ scope: z.literal("all") }),
+        ]),
+      },
+    },
+    (input) =>
+      withSetCatalog(true, input.set, (tx, user, catalog) =>
+        saveCollectorWishes(
+          tx,
+          { userId: user.id, playerId: player(user) },
+          input.set,
+          catalog.cards,
+          input.mode,
+          input.selection,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_league_games",
+    {
+      ...tool(
+        "Find recorded games, participants, results and points in a league you belong to.",
+      ),
+      inputSchema: { leagueId: id, roundId: id.optional(), ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.commanderLeagueGame.findMany({
+            where: {
+              ...after(input),
+              leagueId: input.leagueId,
+              roundId: input.roundId,
+              league: { members: { some: { userId: user.id, active: true } } },
+            },
+            select: {
+              id: true,
+              status: true,
+              playedAt: true,
+              round: { select: { id: true, name: true } },
+              participants: {
+                orderBy: { id: "asc" },
+                select: {
+                  member: {
+                    select: { user: { select: { displayName: true } } },
+                  },
+                  result: true,
+                  finishPosition: true,
+                  pointsAwarded: true,
+                },
+              },
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_import_rows",
+    {
+      ...tool(
+        "Read row status, messages and matched printings for your import batch.",
+      ),
+      inputSchema: { batchId: id, status: name.optional(), ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.importBatchItem.findMany({
+            where: {
+              ...after(input),
+              importBatchId: input.batchId,
+              importBatch: { selectedPlayerId: player(user) },
+              status: input.status,
+            },
+            select: {
+              id: true,
+              rowNumber: true,
+              status: true,
+              message: true,
+              cardPrinting: { select: card },
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
   server.registerTool(
     "search_catalog",
     {
@@ -632,6 +803,132 @@ export function registerArchiveTools(
               })),
             ),
           ),
+        };
+      }),
+  );
+  server.registerTool(
+    "find_storage_space",
+    {
+      ...tool(
+        "Find your active storage locations and sections, including occupancy, known capacity and pending scans. Uses your scanning or moving space preference by default.",
+      ),
+      inputSchema: {
+        workflow: z.enum(["scan", "move"]).default("move"),
+        onlyWithSpace: z.boolean().optional(),
+        name: name.optional(),
+        ...paging,
+      },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const [prefs, locations] = await Promise.all([
+          tx.user.findUniqueOrThrow({
+            where: { id: user.id },
+            select: { scanOnlyWithSpace: true, moveOnlyWithSpace: true },
+          }),
+          tx.inventoryLocation.findMany({
+            where: {
+              ...after(input),
+              ownerPlayerId: player(user),
+              kind: "NORMAL",
+              active: true,
+              systemManaged: false,
+              name: { contains: input.name, mode: "insensitive" },
+            },
+            select: { id: true, name: true, type: true, storageLayout: true },
+            ...pageArgs(input),
+          }),
+        ]);
+        const window = page(locations, input);
+        const occupied = await scannerCapacityDestinations(
+          tx,
+          await getStorageLocations(tx, window.rows),
+        );
+        const onlyWithSpace =
+          input.onlyWithSpace ??
+          (input.workflow === "scan"
+            ? prefs.scanOnlyWithSpace
+            : prefs.moveOnlyWithSpace);
+        return {
+          onlyWithSpace,
+          nextAfterId: window.nextAfterId,
+          rows: occupied
+            .filter((loc) => !onlyWithSpace || scanLocationHasRoom(loc))
+            .map((loc) => ({
+              id: loc.id,
+              name: loc.name,
+              quantity: loc.quantity,
+              capacity: loc.capacity,
+              pending: loc.pendingQuantity ?? 0,
+              remaining: scanParentRoom(loc),
+              sections: loc.sections
+                .filter(
+                  (section) =>
+                    !onlyWithSpace || scanSectionHasRoom(loc, section),
+                )
+                .map((section) => ({
+                  ...section,
+                  remaining: sectionRoom(section, scanParentRoom(loc)),
+                })),
+            })),
+        };
+      }),
+  );
+  server.registerTool(
+    "get_collection_value",
+    {
+      ...tool(
+        "Estimate your collection value in USD from the stored prices and your preferred provider, optionally for one location. Counts copies with missing or non-USD prices separately.",
+      ),
+      inputSchema: { locationId: id.optional(), cardName: name.optional() },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const groups = await tx.inventoryItem.groupBy({
+          by: ["cardId", "foilStatus"],
+          where: {
+            currentOwnerId: player(user),
+            quantity: { gt: 0 },
+            locationId: input.locationId,
+            card: { name: { contains: input.cardName, mode: "insensitive" } },
+          },
+          _sum: { quantity: true },
+        });
+        const { preferredPriceProvider } = await tx.user.findUniqueOrThrow({
+          where: { id: user.id },
+          select: { preferredPriceProvider: true },
+        });
+        let copies = 0,
+          missingPriceCopies = 0,
+          value = 0;
+        for (let start = 0; start < groups.length; start += 500) {
+          const batch = groups.slice(start, start + 500);
+          const records = await tx.card.findMany({
+            where: { id: { in: batch.map((group) => group.cardId) } },
+            select: { id: true, prices: true },
+          });
+          const prices = new Map(records.map((row) => [row.id, row.prices]));
+          for (const group of batch) {
+            const quantity = group._sum.quantity ?? 0;
+            const selected = selectPreferredCardPrice(
+              undefined,
+              prices.get(group.cardId),
+              {
+                finish: finishForFoilStatus(group.foilStatus),
+                preferredProvider: preferredPriceProvider ?? undefined,
+              },
+            );
+            const quote = usdCopyValue(selected, quantity);
+            copies += quantity;
+            missingPriceCopies += quote.missing;
+            value += quote.value;
+          }
+        }
+        return {
+          currency: "USD",
+          estimatedValue: Math.round(value * 100) / 100,
+          copies,
+          missingPriceCopies,
         };
       }),
   );
@@ -1216,7 +1513,7 @@ export function registerArchiveTools(
     "preview_member_change",
     {
       ...tool(
-        "Prepare a card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
+        "Prepare a wishlist request from a member, card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
       ),
       _meta: { securitySchemes: [{ type: "oauth2", scopes: writeScopes }] },
       inputSchema: { change: memberChange },

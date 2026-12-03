@@ -1,3 +1,4 @@
+import { readPublicWishTarget, savePublicTradeWish } from "./public-trade-wish";
 import {
   loadTradeForAction,
   planPhysicalConfirmation,
@@ -44,6 +45,11 @@ const lines = z
   );
 export const memberChange = z.discriminatedUnion("kind", [
   z.object({
+    kind: z.literal("wish_from_member"),
+    inventoryItemId: id,
+    quantity: z.number().int().min(1).max(999),
+  }),
+  z.object({
     kind: z.literal("confirm_physical_exchange"),
     tradeId: id,
     destinationLocationId: id,
@@ -89,12 +95,19 @@ type Grant = Pick<ScanConnectorGrant, "id" | "securityKey">;
 type Actor = { id: string; displayName: string; playerId: string | null };
 export class MemberInputError extends Error {}
 
-function summaryCard(raw: Prisma.JsonValue) {
+function summaryCard(
+  raw: Prisma.JsonValue,
+  fallback?: {
+    name: string;
+    setCode: string | null;
+    collectorNumber: string | null;
+  },
+) {
   const s = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   return {
-    name: s.cardName ?? s.name,
-    set: s.setCode,
-    number: s.collectorNumber,
+    name: s.cardName ?? s.name ?? fallback?.name,
+    set: s.setCode ?? fallback?.setCode,
+    number: s.collectorNumber ?? fallback?.collectorNumber,
     finish: s.foilStatus,
     language: s.language,
     condition: s.condition,
@@ -134,6 +147,7 @@ export async function tradeDetails(tx: Tx, actor: Actor, tradeId: string) {
           id: true,
           side: true,
           snapshotDigest: true,
+          snapshotJson: true,
           deck: { select: { name: true } },
         },
       },
@@ -155,10 +169,62 @@ export async function tradeDetails(tx: Tx, actor: Actor, tradeId: string) {
       },
     },
   });
+  const stockCardIds = new Set<string>();
+  for (const line of trade.lines) {
+    const stock = line.snapshotJson;
+    if (
+      line.deckBundleId &&
+      stock &&
+      typeof stock === "object" &&
+      !Array.isArray(stock) &&
+      typeof stock.cardId === "string"
+    )
+      stockCardIds.add(stock.cardId);
+  }
+  const printings = new Map(
+    (stockCardIds.size
+      ? await tx.card.findMany({
+          where: { id: { in: [...stockCardIds] } },
+          select: {
+            id: true,
+            name: true,
+            setCode: true,
+            collectorNumber: true,
+          },
+        })
+      : []
+    ).map((card) => [card.id, card]),
+  );
+  const decks = trade.deckBundles.map(({ snapshotJson, ...bundle }) => {
+    const snapshot = z
+      .object({
+        deck: z.object({ name: z.string() }),
+        cards: z.array(
+          z.object({
+            cardName: z.string(),
+            quantity: z.number(),
+            section: z.string(),
+          }),
+        ),
+      })
+      .safeParse(snapshotJson);
+    return {
+      id: bundle.id,
+      side: bundle.side,
+      digest: bundle.snapshotDigest,
+      name: snapshot.success ? snapshot.data.deck.name : bundle.deck?.name,
+      plannedCards: snapshot.success ? snapshot.data.cards : [],
+    };
+  });
   const lines = trade.lines.map((l) => ({
     side: l.side,
     quantity: l.quantity,
-    printing: summaryCard(l.snapshotJson),
+    printing: summaryCard(
+      l.snapshotJson,
+      printings.get(
+        String((l.snapshotJson as Prisma.JsonObject)?.cardId ?? ""),
+      ),
+    ),
     deckBundleId: l.deckBundleId,
   }));
   if (!lines.length && !trade.deckBundles.length) {
@@ -183,13 +249,36 @@ export async function tradeDetails(tx: Tx, actor: Actor, tradeId: string) {
     proposer: trade.proposerPlayer,
     receiver: trade.receiverPlayer,
     lines,
-    decks: trade.deckBundles,
+    decks,
   };
 }
 
 async function describe(tx: Tx, actor: Actor, change: Change) {
   if (!actor.playerId)
     throw new MemberInputError("A linked player is required.");
+  if (change.kind === "wish_from_member") {
+    const item = await readPublicWishTarget(tx, actor, change.inventoryItemId);
+    const previous = await tx.tradeWishlistItem.findUnique({
+      where: {
+        ownerUserId_targetOwnerPlayerId_cardId: {
+          ownerUserId: actor.id,
+          targetOwnerPlayerId: item.currentOwnerId,
+          cardId: item.cardId,
+        },
+      },
+      select: { status: true, quantity: true },
+    });
+    return {
+      action: change.kind,
+      partner: item.currentOwner.displayName,
+      ownerPlayerId: item.currentOwnerId,
+      card: item.card.name,
+      set: item.card.setCode,
+      number: item.card.collectorNumber,
+      previousQuantity: previous?.status === "OPEN" ? previous.quantity : 0,
+      requestedQuantity: change.quantity,
+    };
+  }
   if (change.kind === "confirm_physical_exchange") {
     const trade = await tradeDetails(tx, actor, change.tradeId);
     if (trade.decks.length)
@@ -450,6 +539,15 @@ export async function confirmChange(
     );
   let result;
   switch (change.kind) {
+    case "wish_from_member":
+      result = await savePublicTradeWish(
+        tx,
+        actor,
+        change.inventoryItemId,
+        change.quantity,
+        undefined,
+      );
+      break;
     case "confirm_physical_exchange": {
       const trade = await loadTradeForAction(change.tradeId, tx);
       const plan = await planPhysicalConfirmation(

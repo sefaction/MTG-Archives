@@ -155,6 +155,18 @@ export async function verifyMemberConnector(db: PrismaClient) {
     await assert.rejects(
       other.call("add_inventory_copies", { ...add, requestId: randomUUID() }),
     );
+    assert.equal(
+      (await owner.call("get_collection_value")).missingPriceCopies,
+      4,
+    );
+    const locations = await owner.call("find_storage_space", {
+      onlyWithSpace: false,
+    });
+    assert.equal(
+      locations.rows.find((location: { id: string }) => location.id === ids[0])
+        .quantity,
+      4,
+    );
     const destination = await owner.call("create_location", {
       name: "Second fixture box",
     });
@@ -233,6 +245,29 @@ export async function verifyMemberConnector(db: PrismaClient) {
       deckCardId: row.id,
       quantity: 1,
     });
+    await assert.rejects(
+      other.call("preview_member_change", {
+        change: {
+          kind: "wish_from_member",
+          inventoryItemId: added.inventoryItemId,
+          quantity: 2,
+        },
+      }),
+    );
+    await db.inventoryLocation.update({
+      where: { id: ids[0] },
+      data: { visibility: "PUBLIC" },
+    });
+    await apply(other, {
+      kind: "wish_from_member",
+      inventoryItemId: added.inventoryItemId,
+      quantity: 1,
+    });
+    assert.equal(
+      (await other.call("get_trade_wishlist_context", { cardName: tag }))
+        .rows[0].requested,
+      1,
+    );
     const proposal = {
       kind: "propose_trade",
       receiverPlayerId: ids[1],

@@ -1,5 +1,7 @@
 # ChatGPT batch review connector
 
+The same endpoint also supports member archive questions and actions. See the [member connector guide](MEMBER_CONNECTOR.md).
+
 Brian requested individual connections so each user's ChatGPT can review all of that user's open scan batches. An administrator may explicitly authorize reviewing open batches for every user. The connector uses the same acquisition rules as the application and never treats a model-supplied user ID as authority.
 
 ## First delivery

@@ -57,7 +57,7 @@ test("multi-card trades aggregate duplicate card quantities by wishlist target",
 });
 
 test("trade completion reconciles wishlist quantities in the inventory transaction", () => {
-  const tradeActions = readFileSync("app/trades/actions.ts", "utf8");
+  const tradeActions = readFileSync("lib/trade-exchange.ts", "utf8");
 
   assert.match(tradeActions, /await fulfillCompletedTradeWishlists\(tx,/);
   assert.doesNotMatch(tradeActions, /revalidatePath\("\/wishlist"\)/);

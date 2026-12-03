@@ -103,8 +103,8 @@ export default async function AuthorizeConnector({
         )}
         <p className="text-sm">
           Connections expire after 30 days. Revoke access at any time in
-          Settings → Connections. Scan images and review evidence you request
-          will be shared with your ChatGPT conversation.
+          Settings → Connections. The archive information you request is shared
+          with this ChatGPT conversation.
         </p>
         <div className="flex gap-3 flex-wrap">
           <button

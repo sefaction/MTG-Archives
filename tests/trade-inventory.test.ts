@@ -69,10 +69,10 @@ test("trade receipts preserve missing provenance fields without inventing an ori
 });
 
 test("trade receipt path creates a separate lot instead of changing existing stacks", () => {
-  const source = readFileSync("app/trades/actions.ts", "utf8");
+  const source = readFileSync("lib/trade-exchange.ts", "utf8");
   const receipt = source.slice(
     source.indexOf("async function addToReceiver("),
-    source.indexOf("async function completeTradeIfReady("),
+    source.indexOf("export async function completeTradeInTransaction("),
   );
   assert.match(receipt, /receivedTradeInventoryData\(\s*item,/);
   assert.doesNotMatch(receipt, /inventoryItem\.(findFirst|update)/);

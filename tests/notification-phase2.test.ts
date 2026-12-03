@@ -18,10 +18,7 @@ const migration = readFileSync(
   "utf8",
 );
 const tradeActions = ["app/trades/actions.ts", "lib/trade-create.ts", "lib/trade-response.ts", "lib/trade-exchange.ts"].map(file => readFileSync(file, "utf8")).join("\n");
-const publicInventoryActions = readFileSync(
-  "app/public/inventory/actions.ts",
-  "utf8",
-);
+const publicInventoryActions = ["app/public/inventory/actions.ts","lib/public-trade-wish.ts"].map(file=>readFileSync(file,"utf8")).join("\n");
 const settingsPage = readFileSync("app/settings/page.tsx", "utf8");
 const worker = readFileSync("scripts/notification-worker.ts", "utf8");
 
