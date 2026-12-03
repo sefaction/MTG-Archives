@@ -1,5 +1,8 @@
 "use server";
 
+import { addDeckPrinting } from "@/lib/deck-add-printing";
+
+import { commitInventoryToDeckRow, deckMoveAuditMetadata, rejectLeagueInventoryCommitment } from "@/lib/deck-commit-row";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -141,15 +144,6 @@ async function requireManagedDeck(deckId: string) {
   return { user, deck, adminMode: scope?.mode === "admin" };
 }
 
-function rejectLeagueInventoryCommitment(deck: {
-  commanderLeagueDeck?: unknown;
-}) {
-  if (deck.commanderLeagueDeck) {
-    throw new Error(
-      "League decks do not support physical inventory commitment.",
-    );
-  }
-}
 
 async function ensureUniqueFolderName(
   ownerUserId: string,
@@ -586,32 +580,7 @@ export async function addDeckCard(fd: FormData) {
 
   await prisma.$transaction(async (tx) => {
     await lockWritableDeck(tx, deckId, deck.ownerUserId);
-    const existing = await tx.deckCard.findFirst({
-      where: { deckId, cardId: card.id, section },
-    });
-    if (existing) {
-      await tx.deckCard.update({
-        where: { id: existing.id },
-        data: {
-          quantity: existing.quantity + quantity,
-          notes: notes || existing.notes,
-        },
-      });
-    } else {
-      await tx.deckCard.create({
-        data: {
-          deckId,
-          cardId: card.id,
-          scryfallId: card.scryfallId,
-          oracleId: card.oracleId,
-          cardName: card.name,
-          section,
-          quantity,
-          isCommander: section === DeckSection.COMMANDER,
-          notes,
-        },
-      });
-    }
+    await addDeckPrinting(tx,deckId,card,section,quantity,notes);
 
     if (addInventoryCopy) {
       const added = await addInventoryCardToLocation(tx, {
@@ -979,106 +948,7 @@ export async function commitDeckCardToDeck(fd: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
-    await lockWritableDeck(tx, deckId, deck.ownerUserId);
-    rejectLeagueInventoryCommitment({
-      commanderLeagueDeck: await tx.commanderLeagueDeck.findUnique({
-        where: { archiveDeckId: deckId }, select: { id: true },
-      }),
-    });
-    const [deckCard, source] = await Promise.all([
-      tx.deckCard.findFirst({ where: { id: deckCardId, deckId } }),
-      tx.inventoryItem.findFirst({
-        where: {
-          id: inventoryItemId,
-          currentOwnerId: deck.ownerUser.playerId!,
-          quantity: { gt: 0 },
-        },
-        include: { card: true, location: true },
-      }),
-    ]);
-    if (!deckCard) throw new Error("Deck card not found.");
-    if (!source) throw new Error("Available inventory copy not found.");
-    if (source.location?.kind === InventoryLocationKind.DECK) {
-      throw new Error(
-        "Choose available inventory, not a card already committed to a deck.",
-      );
-    }
-    const matchType = matchesDeckCardPrinting(deckCard, {
-      id: source.id,
-      cardId: source.cardId,
-      quantity: source.quantity,
-      card: source.card,
-      location: source.location,
-    });
-    if (!matchType)
-      throw new Error("Selected inventory does not match this deck card.");
-
-    const deckLocation = await ensureDeckLocation(tx, deck);
-    const committedItems = await tx.inventoryItem.findMany({
-      where: {
-        currentOwnerId: deck.ownerUser.playerId!,
-        quantity: { gt: 0 },
-        locationId: deckLocation.id,
-      },
-      include: { card: true, location: true },
-    });
-    const committed = await getDeckRowCommittedQuantity(
-      tx, deck.id, deckCard.id, committedItems,
-    );
-    const remainingNeeded = Math.max(
-      0,
-      deckCard.quantity - committed,
-    );
-    if (quantity > remainingNeeded) {
-      throw new Error(
-        `Only ${remainingNeeded} more cards can be committed for this deck row.`,
-      );
-    }
-
-    if (matchType === "other") {
-      await tx.deckCard.update({
-        where: { id: deckCard.id },
-        data: {
-          cardId: source.card.id,
-          scryfallId: source.card.scryfallId,
-          oracleId: source.card.oracleId,
-          cardName: source.card.name,
-        },
-      });
-    }
-
-    const beforeSource = source;
-    const move = await moveInventoryQuantityWithinTransaction(tx, {
-      inventoryItemId: source.id,
-      toLocationId: deckLocation.id,
-      quantity,
-    });
-    const metadata = deckMoveAuditMetadata({
-      deckId: deck.id,
-      deckName: deck.name,
-      cardName: source.card.name,
-      sourceLocationId: beforeSource.locationId,
-      sourceLocationName: source.location?.name ?? "Unassigned",
-      destinationLocationId: deckLocation.id,
-      destinationLocationName: deckLocation.name,
-      quantityMoved: quantity,
-      beforeSourceQuantity: beforeSource.quantity,
-      afterSourceQuantity: move.sourceAfterQuantity,
-      beforeDestinationQuantity: move.destinationBeforeQuantity,
-      afterDestinationQuantity: move.destinationAfterQuantity,
-    });
-    await recordInventoryAudit({
-      tx,
-      inventoryItemId: move.auditInventoryItemId,
-      actingUserId: user.id,
-      action: inventoryAuditAction.committedToDeck,
-      before: auditDeckMoveSnapshot(beforeSource, metadata),
-      after: auditDeckMoveSnapshot(
-        { ...beforeSource, locationId: deckLocation.id, quantity },
-        metadata,
-      ),
-      reason: `Committed ${quantity} ${source.card.name} to ${deck.name}.`,
-    });
+    await commitInventoryToDeckRow(tx, user.id, deck.ownerUserId, { deckId, deckCardId, inventoryItemId, quantity });
   });
   revalidatePath(`/decks/${deckId}`);
   revalidatePath("/inventory");
@@ -1496,34 +1366,4 @@ export async function commitDeckImport(fd: FormData): Promise<{ error: string } 
     revalidatePath("/locations");
   }
   redirect(`/decks/${deckId}`);
-}
-
-function deckMoveAuditMetadata(input: {
-  deckId: string;
-  deckName: string;
-  cardName: string;
-  sourceLocationId: string | null;
-  sourceLocationName: string;
-  destinationLocationId: string;
-  destinationLocationName: string;
-  quantityMoved: number;
-  beforeSourceQuantity: number;
-  afterSourceQuantity: number;
-  beforeDestinationQuantity: number;
-  afterDestinationQuantity: number;
-}) {
-  return {
-    deckId: input.deckId,
-    deckName: input.deckName,
-    cardName: input.cardName,
-    sourceLocationId: input.sourceLocationId,
-    sourceLocationName: input.sourceLocationName,
-    destinationLocationId: input.destinationLocationId,
-    destinationLocationName: input.destinationLocationName,
-    quantityMoved: input.quantityMoved,
-    beforeSourceQuantity: input.beforeSourceQuantity,
-    afterSourceQuantity: input.afterSourceQuantity,
-    beforeDestinationQuantity: input.beforeDestinationQuantity,
-    afterDestinationQuantity: input.afterDestinationQuantity,
-  };
 }

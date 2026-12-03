@@ -1,9 +1,36 @@
+import { addDeckPrinting } from "./deck-add-printing";
+import { buildCardHunt, cardHuntInput } from "./card-hunt-service";
+import {
+  MemberInputError,
+  memberChange,
+  previewChange,
+  confirmChange,
+  tradeDetails,
+} from "./archive-connector-confirmation";
+import type { ScanConnectorGrant } from "@prisma/client";
+import {
+  tradeWishlistContext,
+  readActiveTransfers,
+  wishSelect,
+} from "./trade-wishlist-context";
+import { buildLeagueStandings } from "./commander-league";
+import { getWishlistView } from "./wishlist";
 import { moveInventoryStorageInTransaction } from "./inventory-storage-move";
-import { DeckFormat, FoilStatus, Prisma, TradeStatus, type PrismaClient } from "@prisma/client";
+import {
+  DeckFormat,
+  DeckSection,
+  FoilStatus,
+  Prisma,
+  TradeStatus,
+  type PrismaClient,
+} from "@prisma/client";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { connectorAccess, ConnectorAuthorizationError } from "./scan-connector-auth";
+import {
+  connectorAccess,
+  ConnectorAuthorizationError,
+} from "./scan-connector-auth";
 import { connectorChallenge } from "./scan-connector-http";
 import { credentialDigest } from "./scan-connector-policy";
 import { buildPublicInventoryWhere } from "./public-collection";
@@ -12,158 +39,1093 @@ import { createLocation } from "./inventory-locations";
 import { addInventoryCardToLocation } from "./inventory-manual";
 import { lockDeckOwners, lockWritableDeck } from "./deck-write-fence";
 import { cardViews } from "./card-view";
-import { handoffInput } from "./card-handoff-policy";
-import { giveInventoryCardInTransaction, readHandoffOptions } from "./card-handoffs";
+import { readHandoffOptions } from "./card-handoffs";
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(120);
 const quantity = z.number().int().min(1).max(999);
-const paging = { afterId: id.optional(), limit: z.number().int().min(1).max(100).default(30) };
-const card = { id: true, name: true, setCode: true, collectorNumber: true, lang: true } as const;
+const paging = {
+  afterId: id.optional(),
+  limit: z.number().int().min(1).max(100).default(30),
+};
+const card = {
+  id: true,
+  name: true,
+  setCode: true,
+  collectorNumber: true,
+  lang: true,
+} as const;
 type Paging = { afterId?: string; limit: number };
 function pageArgs({ limit }: Paging) {
   return { take: limit + 1, orderBy: { id: "asc" as const } };
 }
-function after({ afterId }: Paging) { return afterId ? { id: { gt: afterId } } : {}; }
-function page<T extends {id: string}>(rows: T[], { limit }: Paging) {
-  return { rows: rows.slice(0, limit), nextAfterId: rows.length > limit ? rows[limit - 1].id : null };
+function after({ afterId }: Paging) {
+  return afterId ? { id: { gt: afterId } } : {};
+}
+function page<T extends { id: string }>(rows: T[], { limit }: Paging) {
+  return {
+    rows: rows.slice(0, limit),
+    nextAfterId: rows.length > limit ? rows[limit - 1].id : null,
+  };
 }
 type Tx = Prisma.TransactionClient;
-type Member = { id: string; playerId: string | null };
-class MemberInputError extends Error {}
+type Member = { id: string; playerId: string | null; displayName: string };
 function player(user: Member) {
-  if (!user.playerId) throw new MemberInputError("Your account needs a linked player for this operation.");
+  if (!user.playerId)
+    throw new MemberInputError(
+      "Your account needs a linked player for this operation.",
+    );
   return user.playerId;
 }
 const readScopes = ["archive:read"];
 const writeScopes = ["archive:read", "archive:write"];
-function tool(description: string, write = false, destructive = false, idempotent = false) {
-  return { description, annotations: { readOnlyHint: !write, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: false },
-    _meta: { securitySchemes: [{ type: "oauth2", scopes: write ? writeScopes : readScopes }] } };
+function tool(
+  description: string,
+  write = false,
+  destructive = false,
+  idempotent = false,
+) {
+  return {
+    description,
+    annotations: {
+      readOnlyHint: !write,
+      destructiveHint: destructive,
+      idempotentHint: idempotent,
+      openWorldHint: false,
+    },
+    _meta: {
+      securitySchemes: [
+        { type: "oauth2", scopes: write ? writeScopes : readScopes },
+      ],
+    },
+  };
 }
 
-export function registerArchiveTools(server: McpServer, db: PrismaClient, token: string) {
-  async function run(write: boolean, work: (tx: Tx, user: Member) => Promise<unknown>): Promise<CallToolResult> {
+export function registerArchiveTools(
+  server: McpServer,
+  db: PrismaClient,
+  token: string,
+) {
+  async function run(
+    write: boolean,
+    work: (tx: Tx, user: Member, grant: ScanConnectorGrant) => Promise<unknown>,
+  ): Promise<CallToolResult> {
     try {
-      const result = await db.$transaction(async tx => {
-        const { user } = await connectorAccess(tx, token, write ? writeScopes : readScopes, write);
-        return work(tx, { id: user.id, playerId: user.playerId });
-      }, write ? { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30000 } : undefined);
+      const result = await db.$transaction(
+        async (tx) => {
+          const { user, grant } = await connectorAccess(
+            tx,
+            token,
+            write ? writeScopes : readScopes,
+            write,
+          );
+          return work(
+            tx,
+            {
+              id: user.id,
+              playerId: user.playerId,
+              displayName: user.displayName,
+            },
+            grant,
+          );
+        },
+        write
+          ? {
+              isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+              timeout: 30000,
+            }
+          : undefined,
+      );
       return { content: [{ type: "text", text: JSON.stringify(result) }] };
     } catch (error) {
       if (error instanceof ConnectorAuthorizationError) {
-        const scopes = [...new Set([...error.scopes.split(" "), ...(write ? writeScopes : readScopes)])];
-        return { isError: true, content: [{ type: "text", text: error.message }],
-          _meta: { "mcp/www_authenticate": [connectorChallenge(scopes.join(" "))] } };
+        const scopes = [
+          ...new Set([
+            ...error.scopes.split(" "),
+            ...(write ? writeScopes : readScopes),
+          ]),
+        ];
+        return {
+          isError: true,
+          content: [{ type: "text", text: error.message }],
+          _meta: {
+            "mcp/www_authenticate": [connectorChallenge(scopes.join(" "))],
+          },
+        };
       }
-      return { isError: true, content: [{ type: "text", text: error instanceof MemberInputError ? error.message :
-        "The requested record or change is unavailable. Check the selection and refresh its current state." }] };
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text:
+              error instanceof MemberInputError
+                ? error.message
+                : error instanceof Prisma.PrismaClientKnownRequestError &&
+                    error.code === "P2034"
+                  ? "Another change happened at the same time. Retry the same request."
+                  : "The requested record or change is unavailable. Check the selection and refresh its current state.",
+          },
+        ],
+      };
     }
   }
-  server.registerTool("search_catalog", { ...tool("Find paper printings by name, set or collector number. Use the printing ID for wishlist and inventory actions."), inputSchema: {
-    name, setCode: z.string().max(12).optional(), collectorNumber: z.string().max(32).optional(), ...paging,
-  } }, input => run(false, async tx => page(await tx.card.findMany({ where: { ...after(input), name: { contains: input.name, mode: "insensitive" },
-    OR: [{ digital: false }, { digital: null }], setCode: input.setCode, collectorNumber: input.collectorNumber },
-    select: { ...card, typeLine: true, manaCost: true, oracleText: true }, ...pageArgs(input) }), input)));
+  server.registerTool(
+    "search_catalog",
+    {
+      ...tool(
+        "Find paper printings by name, set or collector number. Use the printing ID for wishlist and inventory actions.",
+      ),
+      inputSchema: {
+        name,
+        setCode: z.string().max(12).optional(),
+        collectorNumber: z.string().max(32).optional(),
+        ...paging,
+      },
+    },
+    (input) =>
+      run(false, async (tx) =>
+        page(
+          await tx.card.findMany({
+            where: {
+              ...after(input),
+              name: { contains: input.name, mode: "insensitive" },
+              OR: [{ digital: false }, { digital: null }],
+              setCode: input.setCode,
+              collectorNumber: input.collectorNumber,
+            },
+            select: {
+              ...card,
+              typeLine: true,
+              manaCost: true,
+              oracleText: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
 
-  server.registerTool("search_inventory", { ...tool("Search your collection or publicly shared stock. Returns stack IDs, printing, quantity, location and section. Totals cover every matching stack across pages."), inputSchema: {
-    scope: z.enum(["mine", "public"]).default("mine"), cardName: name.optional(), cardId: id.optional(), locationId: id.optional(), section: z.string().max(100).optional(), ...paging,
-  } }, input => run(false, async (tx, user) => {
-    const where: Prisma.InventoryItemWhereInput = { AND: [input.scope === "public" ? buildPublicInventoryWhere({}) : { currentOwnerId: player(user) },
-      { quantity: { gt: 0 }, cardId: input.cardId, locationId: input.locationId, locationSection: input.section,
-        card: { name: { contains: input.cardName, mode: "insensitive" } } }] };
-    const [totals, rows] = await Promise.all([
-      tx.inventoryItem.aggregate({ where, _sum: { quantity: true }, _count: true }),
-      tx.inventoryItem.findMany({ where: { AND: [where, after(input)] }, select: { id: true, card: { select: card },
-        quantity: true, foilStatus: true, language: true, condition: true, locationId: true, locationSection: true,
-        location: { select: { name: true } } }, ...pageArgs(input) }),
-    ]);
-    return { totalCopies: totals._sum.quantity ?? 0, totalStacks: totals._count, ...page(rows, input) };
-  }));
-  server.registerTool("list_locations", { ...tool("Browse your storage hierarchy by name or parent ID."), inputSchema: { name: name.optional(), parentId: id.optional(), ...paging } },
-    input => run(false, async (tx, user) => page(await tx.inventoryLocation.findMany({ where: { ...after(input), ownerPlayerId: player(user),
-      name: { contains: input.name, mode: "insensitive" }, parentLocationId: input.parentId }, select: { id: true, name: true, parentLocationId: true, active: true, kind: true, type: true, isBulk: true, description: true }, ...pageArgs(input) }), input)));
-  server.registerTool("list_decks", { ...tool("Find your own decks or published decks by name and format."), inputSchema: { scope: z.enum(["mine","public"]).default("mine"), name: name.optional(), format: z.nativeEnum(DeckFormat).optional(), ...paging } },
-    input => run(false, async (tx, user) => page(await tx.deck.findMany({ where: { AND: [input.scope === "mine" ? { ownerUserId: user.id } : publicDeckWhere(),
-      { ...after(input), name: { contains: input.name, mode: "insensitive" }, format: input.format }] }, select: { id: true, name: true, format: true, description: true, bracket: true }, ...pageArgs(input) }), input)));
-  server.registerTool("list_deck_cards", { ...tool("Read the card list, quantities and sections of one of your decks or a published deck."), inputSchema: { deckId: id, cardName: name.optional(), ...paging } },
-    input => run(false, async (tx, user) => page(await tx.deckCard.findMany({ where: { ...after(input), deckId: input.deckId,
-      deck: { OR: [{ ownerUserId: user.id }, publicDeckWhere()] }, cardName: { contains: input.cardName, mode: "insensitive" } },
-      select: { id: true, cardId: true, cardName: true, section: true, quantity: true, isCommander: true }, ...pageArgs(input) }), input)));
-  server.registerTool("list_manual_wishes", { ...tool("Look up exact printings and quantities on your manual wishlist."), inputSchema: { cardName: name.optional(), ...paging } },
-    input => run(false, async (tx, user) => page(await tx.wishlistItem.findMany({ where: { ...after(input), ownerUserId: user.id, card: { name: { contains: input.cardName, mode: "insensitive" } } },
-      select: { id: true, quantity: true, priority: true, notes: true, desiredFinish: true, desiredCondition: true, desiredLanguage: true, card: { select: card } }, ...pageArgs(input) }), input)));
-  server.registerTool("list_trades", { ...tool("Read trades you proposed or received, including status, counterparties and exchange dates."), inputSchema: { status: z.nativeEnum(TradeStatus).optional(), ...paging } },
-    input => run(false, async (tx, user) => page(await tx.trade.findMany({ where: { ...after(input), status: input.status, OR: [{ proposerPlayerId: player(user) }, { receiverPlayerId: player(user) }] },
-      select: { id: true, status: true, proposerPlayer: { select: { displayName: true } }, receiverPlayer: { select: { displayName: true } }, message: true, proposedAt: true, acceptedAt: true, completedAt: true }, ...pageArgs(input) }), input)));
-  server.registerTool("list_leagues", { ...tool("Read Commander leagues in which you are an active member."), inputSchema: paging }, input => run(false, async (tx, user) =>
-    page(await tx.commanderLeague.findMany({ where: { ...after(input), members: { some: { userId: user.id, active: true } } },
-      select: { id: true, name: true, year: true, status: true, _count: { select: { games: true, rounds: true, members: true } } }, ...pageArgs(input) }), input)));
-  server.registerTool("list_imports", { ...tool("Check file import status and counts for your inventory."), inputSchema: paging }, input => run(false, async (tx, user) =>
-    page(await tx.importBatch.findMany({ where: { ...after(input), selectedPlayerId: player(user) }, select: { id: true, filename: true, status: true, totalRows: true, matchedRows: true, skippedRows: true, warningRows: true, errorRows: true, createdAt: true }, ...pageArgs(input) }), input)));
-  server.registerTool("list_notifications", { ...tool("Read your inbox or only unread notifications."), inputSchema: { unreadOnly: z.boolean().default(false), ...paging } }, input => run(false, async (tx, user) =>
-    page(await tx.notification.findMany({ where: { ...after(input), recipientUserId: user.id, readAt: input.unreadOnly ? null : undefined },
-      select: { id: true, title: true, message: true, category: true, readAt: true, createdAt: true }, ...pageArgs(input) }), input)));
-  server.registerTool("get_preferences", { ...tool("Read the linked account's card view, storage search defaults, appearance and price provider."), inputSchema: {} }, () => run(false, (tx, user) =>
-    tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { displayName: true, defaultCardView: true, scanOnlyWithSpace: true, moveOnlyWithSpace: true, navigationLayout: true, theme: true, preferredPriceProvider: true } })));
+  server.registerTool(
+    "search_inventory",
+    {
+      ...tool(
+        "Search your collection or publicly shared stock. Returns stack IDs, printing, quantity, location and section. Totals cover every matching stack across pages.",
+      ),
+      inputSchema: {
+        scope: z.enum(["mine", "public"]).default("mine"),
+        cardName: name.optional(),
+        exactName: z.boolean().default(false),
+        ownerPlayerId: id.optional(),
+        cardId: id.optional(),
+        locationId: id.optional(),
+        section: z.string().max(100).optional(),
+        ...paging,
+      },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const where: Prisma.InventoryItemWhereInput = {
+          AND: [
+            input.scope === "public"
+              ? buildPublicInventoryWhere({})
+              : { currentOwnerId: player(user) },
+            {
+              quantity: { gt: 0 },
+              currentOwnerId: input.ownerPlayerId,
+              cardId: input.cardId,
+              locationId: input.locationId,
+              locationSection: input.section,
+              card: {
+                name: {
+                  ...(input.exactName
+                    ? { equals: input.cardName }
+                    : { contains: input.cardName }),
+                  mode: "insensitive",
+                },
+              },
+            },
+          ],
+        };
+        const [totals, rows] = await Promise.all([
+          tx.inventoryItem.aggregate({
+            where,
+            _sum: { quantity: true },
+            _count: true,
+          }),
+          tx.inventoryItem.findMany({
+            where: { AND: [where, after(input)] },
+            select: {
+              id: true,
+              card: { select: card },
+              currentOwner: { select: { id: true, displayName: true } },
+              quantity: true,
+              foilStatus: true,
+              language: true,
+              condition: true,
+              locationId: true,
+              locationSection: true,
+              location: { select: { name: true } },
+            },
+            ...pageArgs(input),
+          }),
+        ]);
+        return {
+          totalCopies: totals._sum.quantity ?? 0,
+          totalStacks: totals._count,
+          ...page(rows, input),
+        };
+      }),
+  );
+  server.registerTool(
+    "list_locations",
+    {
+      ...tool("Browse your storage hierarchy by name or parent ID."),
+      inputSchema: {
+        name: name.optional(),
+        parentId: id.optional(),
+        ...paging,
+      },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.inventoryLocation.findMany({
+            where: {
+              ...after(input),
+              ownerPlayerId: player(user),
+              name: { contains: input.name, mode: "insensitive" },
+              parentLocationId: input.parentId,
+            },
+            select: {
+              id: true,
+              name: true,
+              parentLocationId: true,
+              active: true,
+              kind: true,
+              type: true,
+              isBulk: true,
+              description: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_decks",
+    {
+      ...tool("Find your own decks or published decks by name and format."),
+      inputSchema: {
+        scope: z.enum(["mine", "public"]).default("mine"),
+        name: name.optional(),
+        format: z.nativeEnum(DeckFormat).optional(),
+        ...paging,
+      },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.deck.findMany({
+            where: {
+              AND: [
+                input.scope === "mine"
+                  ? { ownerUserId: user.id }
+                  : publicDeckWhere(),
+                {
+                  ...after(input),
+                  name: { contains: input.name, mode: "insensitive" },
+                  format: input.format,
+                },
+              ],
+            },
+            select: {
+              id: true,
+              name: true,
+              format: true,
+              description: true,
+              bracket: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_deck_cards",
+    {
+      ...tool(
+        "Read the card list, quantities and sections of one of your decks or a published deck.",
+      ),
+      inputSchema: { deckId: id, cardName: name.optional(), ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.deckCard.findMany({
+            where: {
+              ...after(input),
+              deckId: input.deckId,
+              deck: { OR: [{ ownerUserId: user.id }, publicDeckWhere()] },
+              cardName: { contains: input.cardName, mode: "insensitive" },
+            },
+            select: {
+              id: true,
+              cardId: true,
+              cardName: true,
+              section: true,
+              quantity: true,
+              isCommander: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_manual_wishes",
+    {
+      ...tool(
+        "Look up exact printings and quantities on your manual wishlist.",
+      ),
+      inputSchema: { cardName: name.optional(), ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.wishlistItem.findMany({
+            where: {
+              ...after(input),
+              ownerUserId: user.id,
+              card: { name: { contains: input.cardName, mode: "insensitive" } },
+            },
+            select: {
+              id: true,
+              quantity: true,
+              priority: true,
+              notes: true,
+              desiredFinish: true,
+              desiredCondition: true,
+              desiredLanguage: true,
+              card: { select: card },
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_trades",
+    {
+      ...tool(
+        "Read trades you proposed or received, including status, counterparties and exchange dates.",
+      ),
+      inputSchema: { status: z.nativeEnum(TradeStatus).optional(), ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.trade.findMany({
+            where: {
+              ...after(input),
+              status: input.status,
+              OR: [
+                { proposerPlayerId: player(user) },
+                { receiverPlayerId: player(user) },
+              ],
+            },
+            select: {
+              id: true,
+              status: true,
+              proposerPlayer: { select: { displayName: true } },
+              receiverPlayer: { select: { displayName: true } },
+              message: true,
+              proposedAt: true,
+              acceptedAt: true,
+              completedAt: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "get_trade_wishlist_context",
+    {
+      ...tool(
+        "Which partners have the card I want? Shows your matching wishes, remaining quantities, active offers, accepted exchanges and alternative partners.",
+      ),
+      inputSchema: { cardName: name, ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const wishes = await tx.tradeWishlistItem.findMany({
+          where: {
+            ownerUserId: user.id,
+            status: "OPEN",
+            card: { name: { equals: input.cardName, mode: "insensitive" } },
+          },
+          select: wishSelect,
+          orderBy: { id: "asc" },
+        });
+        const context = tradeWishlistContext(
+          wishes,
+          await readActiveTransfers(tx, player(user)),
+          user.id,
+          user.playerId,
+        );
+        return page(
+          wishes
+            .filter((wish) => !input.afterId || wish.id > input.afterId)
+            .map((wish) => ({
+              id: wish.id,
+              cardId: wish.cardId,
+              cardName: wish.card.name,
+              partner: wish.targetOwnerPlayer.displayName,
+              requested: wish.quantity,
+              ...context.forWish(wish),
+            })),
+          input,
+        );
+      }),
+  );
+  server.registerTool(
+    "get_wishlist_needs",
+    {
+      ...tool(
+        "Calculate manual and deck wishlist needs using the site's ownership and availability rules. Totals apply to the selected wishlist reason.",
+      ),
+      inputSchema: {
+        reason: z.enum(["combined", "manual", "decks"]).default("combined"),
+        cardName: name.optional(),
+        offset: z.number().int().nonnegative().default(0),
+        limit: paging.limit,
+      },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const view = await getWishlistView(
+          tx,
+          user.id,
+          user.playerId,
+          input.reason,
+        );
+        const matches = view.groups.filter(
+          (group) =>
+            !input.cardName ||
+            group.card.name
+              .toLowerCase()
+              .includes(input.cardName.toLowerCase()),
+        );
+        return {
+          summary: view.summary,
+          totalMatches: matches.length,
+          nextOffset:
+            input.offset + input.limit < matches.length
+              ? input.offset + input.limit
+              : null,
+          rows: matches
+            .slice(input.offset, input.offset + input.limit)
+            .map((group) => ({
+              name: group.card.name,
+              cardId: group.card.id,
+              manual: group.manualQuantity,
+              deck: group.deckQuantity,
+              needed: group.needQuantity,
+              ready: group.readyQuantity,
+              toAcquire: group.getQuantity,
+            })),
+        };
+      }),
+  );
+  server.registerTool(
+    "get_trade",
+    {
+      ...tool(
+        "Inspect a trade you participate in, including both partners, offered and requested printings, quantities, whole decks and current status.",
+      ),
+      inputSchema: { tradeId: id },
+    },
+    (input) => run(false, (tx, user) => tradeDetails(tx, user, input.tradeId)),
+  );
+  server.registerTool(
+    "list_leagues",
+    {
+      ...tool("Read Commander leagues in which you are an active member."),
+      inputSchema: paging,
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.commanderLeague.findMany({
+            where: {
+              ...after(input),
+              members: { some: { userId: user.id, active: true } },
+            },
+            select: {
+              id: true,
+              name: true,
+              year: true,
+              status: true,
+              _count: { select: { games: true, rounds: true, members: true } },
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "get_league_standings",
+    {
+      ...tool(
+        "Calculate standings with the league scoring rules, optionally for one round.",
+      ),
+      inputSchema: { leagueId: id, roundId: id.optional() },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const league = await tx.commanderLeague.findFirstOrThrow({
+          where: {
+            id: input.leagueId,
+            members: { some: { userId: user.id, active: true } },
+          },
+          select: {
+            name: true,
+            games: {
+              where: { roundId: input.roundId },
+              select: {
+                participants: {
+                  select: {
+                    memberId: true,
+                    member: {
+                      select: { user: { select: { displayName: true } } },
+                    },
+                    result: true,
+                    pointsAwarded: true,
+                    finishPosition: true,
+                  },
+                },
+              },
+            },
+          },
+        });
+        return {
+          league: league.name,
+          standings: buildLeagueStandings(
+            league.games.flatMap((game) =>
+              game.participants.map((p) => ({
+                memberId: p.memberId,
+                displayName: p.member.user.displayName,
+                result: p.result,
+                pointsAwarded: p.pointsAwarded,
+                finishPosition: p.finishPosition,
+                participantCount: game.participants.length,
+              })),
+            ),
+          ),
+        };
+      }),
+  );
+  server.registerTool(
+    "plan_card_hunt",
+    {
+      ...tool(
+        "Plan a picking route through your collection for a deck, pasted list or exact printing, using stock after reservations.",
+      ),
+      inputSchema: { hunt: cardHuntInput },
+    },
+    (input) => run(false, (tx, user) => buildCardHunt(tx, user, input.hunt)),
+  );
+  server.registerTool(
+    "list_set_completion_wishes",
+    {
+      ...tool("Browse your set completion targets and finish preferences."),
+      inputSchema: { setCode: name.optional(), ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.collectorWishlistItem.findMany({
+            where: {
+              ...after(input),
+              ownerUserId: user.id,
+              setCode: input.setCode,
+            },
+            select: {
+              id: true,
+              setCode: true,
+              cardName: true,
+              collectorNumber: true,
+              preferredFinish: true,
+              allowOtherSets: true,
+              allowOtherFinishes: true,
+              mode: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_imports",
+    {
+      ...tool("Check file import status and counts for your inventory."),
+      inputSchema: paging,
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.importBatch.findMany({
+            where: { ...after(input), selectedPlayerId: player(user) },
+            select: {
+              id: true,
+              filename: true,
+              status: true,
+              totalRows: true,
+              matchedRows: true,
+              skippedRows: true,
+              warningRows: true,
+              errorRows: true,
+              createdAt: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "list_notifications",
+    {
+      ...tool("Read your inbox or only unread notifications."),
+      inputSchema: { unreadOnly: z.boolean().default(false), ...paging },
+    },
+    (input) =>
+      run(false, async (tx, user) =>
+        page(
+          await tx.notification.findMany({
+            where: {
+              ...after(input),
+              recipientUserId: user.id,
+              readAt: input.unreadOnly ? null : undefined,
+            },
+            select: {
+              id: true,
+              title: true,
+              message: true,
+              category: true,
+              readAt: true,
+              createdAt: true,
+            },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "get_preferences",
+    {
+      ...tool(
+        "Read the linked account's card view, storage search defaults, appearance and price provider.",
+      ),
+      inputSchema: {},
+    },
+    () =>
+      run(false, (tx, user) =>
+        tx.user.findUniqueOrThrow({
+          where: { id: user.id },
+          select: {
+            displayName: true,
+            defaultCardView: true,
+            scanOnlyWithSpace: true,
+            moveOnlyWithSpace: true,
+            navigationLayout: true,
+            theme: true,
+            preferredPriceProvider: true,
+          },
+        }),
+      ),
+  );
 
-  server.registerTool("set_manual_wish", { ...tool("Set the total desired quantity of an exact printing on your manual wishlist. Existing notes and printing preferences are preserved.", true, false, true),
-    inputSchema: { cardId: id, quantity } }, input => run(true, (tx, user) =>
-      tx.wishlistItem.upsert({ where: { ownerUserId_cardId: { ownerUserId: user.id, cardId: input.cardId } }, create: { ownerUserId: user.id, ...input },
-        update: { quantity: input.quantity }, select: { id: true, cardId: true, quantity: true } })));
-  server.registerTool("remove_manual_wish", { ...tool("Remove an exact printing from your manual wishlist.", true, true, true), inputSchema: { cardId: id } }, input => run(true, (tx, user) =>
-    tx.wishlistItem.deleteMany({ where: { ownerUserId: user.id, cardId: input.cardId } })));
-  server.registerTool("mark_notification_read", { ...tool("Mark one of your inbox notifications as read.", true, false, true), inputSchema: { notificationId: id } }, input => run(true, (tx, user) =>
-    tx.notification.updateMany({ where: { id: input.notificationId, recipientUserId: user.id, readAt: null }, data: { readAt: new Date() } })));
-  server.registerTool("set_workflow_defaults", { ...tool("Change your default card view or whether scanning and moving search only locations with room. Supply only the settings to change.", true, false, true),
-    inputSchema: { defaultCardView: z.enum(cardViews).optional(), scanOnlyWithSpace: z.boolean().optional(), moveOnlyWithSpace: z.boolean().optional() } }, input => run(true, async (tx, user) => {
-      if (!Object.keys(input).length) throw new MemberInputError("Choose at least one default.");
-      const select = { defaultCardView: true, scanOnlyWithSpace: true, moveOnlyWithSpace: true };
-      const before = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select });
-      const result = await tx.user.update({ where: { id: user.id }, data: input, select });
-      await tx.inventoryAuditLog.create({ data: { changedByUserId: user.id, changeType: "account_defaults_updated", beforeJson: before, afterJson: result } });
-      return result;
-    }));
-  server.registerTool("create_location", { ...tool("Create an ordinary storage location in your collection, optionally inside an existing parent.", true),
-    inputSchema: { name, parentLocationId: id.optional() } }, input => run(true, async (tx, user) => {
-      const created = await createLocation(tx, { ...input, ownerPlayerId: player(user) });
-      const result = { id: created.id, name: created.name, parentLocationId: created.parentLocationId };
-      await tx.inventoryAuditLog.create({ data: { changedByUserId: user.id, changeType: "location_created", beforeJson: {}, afterJson: result } });
-      return result;
-    }));
-  server.registerTool("create_deck", { ...tool("Create a new private empty deck for the linked account.", true), inputSchema: { name, format: z.nativeEnum(DeckFormat).default("CASUAL") } },
-    input => run(true, async (tx, user) => {
-      await lockDeckOwners(tx, [user.id]);
-      return tx.deck.create({ data: { ownerUserId: user.id, ...input, visibility: "PRIVATE" }, select: { id: true, name: true, format: true, visibility: true } });
-    }));
-  server.registerTool("rename_deck", { ...tool("Rename an ordinary deck you own.", true, false, true), inputSchema: { deckId: id, name } }, input => run(true, async (tx, user) => {
-    await lockWritableDeck(tx, input.deckId, user.id);
-    if (await tx.commanderLeagueDeck.findUnique({ where: { archiveDeckId: input.deckId }, select: { id: true } })) throw new MemberInputError("Use the league deck workflow for this deck.");
-    return tx.deck.update({ where: { id: input.deckId }, data: { name: input.name }, select: { id: true, name: true } });
-  }));
-  server.registerTool("add_inventory_copies", { ...tool("Add physical copies of one exact printing to your location. Reuse the same requestId when retrying.", true, false, true),
-    inputSchema: { requestId: z.string().uuid(), cardId: id, locationId: id, locationSection: z.string().max(100).optional(), quantity,
-      foilStatus: z.nativeEnum(FoilStatus).default("NONFOIL"), condition: z.enum(["NM","LP","MP","HP","DMG"]).default("NM"), language: z.string().min(2).max(12).default("EN") } }, input => run(true, async (tx, user) => {
-      const { requestId, ...details } = input;
-      const auditId = "mcp-add-" + credentialDigest(user.id + ":" + requestId);
-      const reason = "Connector inventory add " + credentialDigest(JSON.stringify(details));
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${auditId}, 0))`;
-      const previous = await tx.inventoryAuditLog.findUnique({ where: { id: auditId }, select: { inventoryItemId: true, reason: true } });
-      if (previous) {
-        if (previous.reason !== reason) throw new MemberInputError("This request ID was used with different details.");
-        return { inventoryItemId: previous.inventoryItemId, quantityAdded: input.quantity, replay: true };
-      }
-      const added = await addInventoryCardToLocation(tx, { ...details, ownerPlayerId: player(user), actingUserId: user.id, auditId, reason });
-      return { inventoryItemId: added.inventory.id, quantityAdded: input.quantity, replay: false };
-    }));
-  server.registerTool("move_inventory_copies", { ...tool("Move copies of your selected stack to a location or section. Supply the source quantity and location from search_inventory so a changed stack must be reviewed again.", true),
-    inputSchema: { inventoryItemId: id, sourceQuantity: z.number().int().positive(), sourceLocationId: id.nullable(), sourceSection: z.string().max(100).nullable(),
-      destinationLocationId: id, destinationSection: z.string().max(100).optional(), quantity: z.number().int().positive() } }, input => run(true, (tx, user) =>
-    moveInventoryStorageInTransaction(tx, { actorUserId: user.id, allowedOwnerId: player(user), destinationLocationId: input.destinationLocationId,
-      destinationLocationSection: input.destinationSection, itemIds: [input.inventoryItemId], selectedQuantities: { [input.inventoryItemId]: input.quantity },
-      expectedStacks: [{ id: input.inventoryItemId, quantity: input.sourceQuantity, locationId: input.sourceLocationId, locationSection: input.sourceSection }] })));
-  server.registerTool("prepare_card_handoff", { ...tool("See your eligible copies and recipients before giving cards. Use the returned request ID and stamp for the confirmed handoff."), inputSchema: { inventoryItemIds: z.array(id).min(1).max(100) } },
-    input => run(false, (tx, user) => readHandoffOptions(tx, { userId: user.id, adminMode: false }, input.inventoryItemIds)));
-  server.registerTool("give_cards", { ...tool("Record a requested handoff of physical cards to the chosen recipient. Use the reviewed quantity, recipient, stamp and request ID.", true, true, true),
-    inputSchema: handoffInput.shape }, input => run(true, (tx, user) => giveInventoryCardInTransaction(tx, { userId: user.id, adminMode: false }, input)));
+  server.registerTool(
+    "set_manual_wish",
+    {
+      ...tool(
+        "Set the total desired quantity of an exact printing on your manual wishlist. Existing notes and printing preferences are preserved.",
+        true,
+        false,
+        true,
+      ),
+      inputSchema: { cardId: id, quantity },
+    },
+    (input) =>
+      run(true, (tx, user) =>
+        tx.wishlistItem.upsert({
+          where: {
+            ownerUserId_cardId: { ownerUserId: user.id, cardId: input.cardId },
+          },
+          create: { ownerUserId: user.id, ...input },
+          update: { quantity: input.quantity },
+          select: { id: true, cardId: true, quantity: true },
+        }),
+      ),
+  );
+  server.registerTool(
+    "remove_manual_wish",
+    {
+      ...tool(
+        "Remove an exact printing from your manual wishlist.",
+        true,
+        true,
+        true,
+      ),
+      inputSchema: { cardId: id },
+    },
+    (input) =>
+      run(true, (tx, user) =>
+        tx.wishlistItem.deleteMany({
+          where: { ownerUserId: user.id, cardId: input.cardId },
+        }),
+      ),
+  );
+  server.registerTool(
+    "mark_notification_read",
+    {
+      ...tool(
+        "Mark one of your inbox notifications as read.",
+        true,
+        false,
+        true,
+      ),
+      inputSchema: { notificationId: id },
+    },
+    (input) =>
+      run(true, (tx, user) =>
+        tx.notification.updateMany({
+          where: {
+            id: input.notificationId,
+            recipientUserId: user.id,
+            readAt: null,
+          },
+          data: { readAt: new Date() },
+        }),
+      ),
+  );
+  server.registerTool(
+    "set_workflow_defaults",
+    {
+      ...tool(
+        "Change your default card view or whether scanning and moving search only locations with room. Supply only the settings to change.",
+        true,
+        false,
+        true,
+      ),
+      inputSchema: {
+        defaultCardView: z.enum(cardViews).optional(),
+        scanOnlyWithSpace: z.boolean().optional(),
+        moveOnlyWithSpace: z.boolean().optional(),
+      },
+    },
+    (input) =>
+      run(true, async (tx, user) => {
+        if (!Object.keys(input).length)
+          throw new MemberInputError("Choose at least one default.");
+        const select = {
+          defaultCardView: true,
+          scanOnlyWithSpace: true,
+          moveOnlyWithSpace: true,
+        };
+        const before = await tx.user.findUniqueOrThrow({
+          where: { id: user.id },
+          select,
+        });
+        const result = await tx.user.update({
+          where: { id: user.id },
+          data: input,
+          select,
+        });
+        await tx.inventoryAuditLog.create({
+          data: {
+            changedByUserId: user.id,
+            changeType: "account_defaults_updated",
+            beforeJson: before,
+            afterJson: result,
+          },
+        });
+        return result;
+      }),
+  );
+  server.registerTool(
+    "create_location",
+    {
+      ...tool(
+        "Create an ordinary storage location in your collection, optionally inside an existing parent.",
+        true,
+      ),
+      inputSchema: { name, parentLocationId: id.optional() },
+    },
+    (input) =>
+      run(true, async (tx, user) => {
+        const created = await createLocation(tx, {
+          ...input,
+          ownerPlayerId: player(user),
+        });
+        const result = {
+          id: created.id,
+          name: created.name,
+          parentLocationId: created.parentLocationId,
+        };
+        await tx.inventoryAuditLog.create({
+          data: {
+            changedByUserId: user.id,
+            changeType: "location_created",
+            beforeJson: {},
+            afterJson: result,
+          },
+        });
+        return result;
+      }),
+  );
+  server.registerTool(
+    "create_deck",
+    {
+      ...tool("Create a new private empty deck for the linked account.", true),
+      inputSchema: { name, format: z.nativeEnum(DeckFormat).default("CASUAL") },
+    },
+    (input) =>
+      run(true, async (tx, user) => {
+        await lockDeckOwners(tx, [user.id]);
+        return tx.deck.create({
+          data: { ownerUserId: user.id, ...input, visibility: "PRIVATE" },
+          select: { id: true, name: true, format: true, visibility: true },
+        });
+      }),
+  );
+  server.registerTool(
+    "add_deck_printing",
+    {
+      ...tool(
+        "Add a printing to the plan for one of your private ordinary decks. Supply the current row quantity (zero for a new row) to prevent accidental double adds.",
+        true,
+      ),
+      inputSchema: {
+        deckId: id,
+        cardId: id,
+        section: z.nativeEnum(DeckSection).default("MAINBOARD"),
+        quantity,
+        expectedQuantity: z.number().int().nonnegative(),
+      },
+    },
+    (input) =>
+      run(true, async (tx, user) => {
+        const deck = await lockWritableDeck(tx, input.deckId, user.id);
+        if (
+          deck.visibility !== "PRIVATE" ||
+          (await tx.commanderLeagueDeck.findUnique({
+            where: { archiveDeckId: deck.id },
+            select: { id: true },
+          }))
+        )
+          throw new MemberInputError("Choose a private ordinary deck.");
+        const row = await tx.deckCard.findFirst({
+          where: {
+            deckId: deck.id,
+            cardId: input.cardId,
+            section: input.section,
+          },
+        });
+        if ((row?.quantity ?? 0) !== input.expectedQuantity)
+          throw new MemberInputError(
+            "The row quantity changed. Read the deck list again.",
+          );
+        const printing = await tx.card.findUniqueOrThrow({
+          where: { id: input.cardId },
+          select: { id: true, scryfallId: true, oracleId: true, name: true },
+        });
+        return addDeckPrinting(
+          tx,
+          deck.id,
+          printing,
+          input.section,
+          input.quantity,
+          null,
+        );
+      }),
+  );
+  server.registerTool(
+    "rename_deck",
+    {
+      ...tool("Rename an ordinary deck you own.", true, false, true),
+      inputSchema: { deckId: id, name },
+    },
+    (input) =>
+      run(true, async (tx, user) => {
+        await lockWritableDeck(tx, input.deckId, user.id);
+        if (
+          await tx.commanderLeagueDeck.findUnique({
+            where: { archiveDeckId: input.deckId },
+            select: { id: true },
+          })
+        )
+          throw new MemberInputError(
+            "Use the league deck workflow for this deck.",
+          );
+        return tx.deck.update({
+          where: { id: input.deckId },
+          data: { name: input.name },
+          select: { id: true, name: true },
+        });
+      }),
+  );
+  server.registerTool(
+    "add_inventory_copies",
+    {
+      ...tool(
+        "Add physical copies of one exact printing to your location. Reuse the same requestId when retrying.",
+        true,
+        false,
+        true,
+      ),
+      inputSchema: {
+        requestId: z.string().uuid(),
+        cardId: id,
+        locationId: id,
+        locationSection: z.string().max(100).optional(),
+        quantity,
+        foilStatus: z.nativeEnum(FoilStatus).default("NONFOIL"),
+        condition: z.enum(["NM", "LP", "MP", "HP", "DMG"]).default("NM"),
+        language: z.string().min(2).max(12).default("EN"),
+      },
+    },
+    (input) =>
+      run(true, async (tx, user) => {
+        const { requestId, ...details } = input;
+        const auditId =
+          "mcp-add-" + credentialDigest(user.id + ":" + requestId);
+        const reason =
+          "Connector inventory add " +
+          credentialDigest(JSON.stringify(details));
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${auditId}, 0))`;
+        const previous = await tx.inventoryAuditLog.findUnique({
+          where: { id: auditId },
+          select: { inventoryItemId: true, reason: true },
+        });
+        if (previous) {
+          if (previous.reason !== reason)
+            throw new MemberInputError(
+              "This request ID was used with different details.",
+            );
+          return {
+            inventoryItemId: previous.inventoryItemId,
+            quantityAdded: input.quantity,
+            replay: true,
+          };
+        }
+        const added = await addInventoryCardToLocation(tx, {
+          ...details,
+          ownerPlayerId: player(user),
+          actingUserId: user.id,
+          auditId,
+          reason,
+        });
+        return {
+          inventoryItemId: added.inventory.id,
+          quantityAdded: input.quantity,
+          replay: false,
+        };
+      }),
+  );
+  server.registerTool(
+    "move_inventory_copies",
+    {
+      ...tool(
+        "Move copies of your selected stack to a location or section. Supply the source quantity and location from search_inventory so a changed stack must be reviewed again.",
+        true,
+      ),
+      inputSchema: {
+        inventoryItemId: id,
+        sourceQuantity: z.number().int().positive(),
+        sourceLocationId: id.nullable(),
+        sourceSection: z.string().max(100).nullable(),
+        destinationLocationId: id,
+        destinationSection: z.string().max(100).optional(),
+        quantity: z.number().int().positive(),
+      },
+    },
+    (input) =>
+      run(true, (tx, user) =>
+        moveInventoryStorageInTransaction(tx, {
+          actorUserId: user.id,
+          allowedOwnerId: player(user),
+          destinationLocationId: input.destinationLocationId,
+          destinationLocationSection: input.destinationSection,
+          itemIds: [input.inventoryItemId],
+          selectedQuantities: { [input.inventoryItemId]: input.quantity },
+          expectedStacks: [
+            {
+              id: input.inventoryItemId,
+              quantity: input.sourceQuantity,
+              locationId: input.sourceLocationId,
+              locationSection: input.sourceSection,
+            },
+          ],
+        }),
+      ),
+  );
+  server.registerTool(
+    "prepare_card_handoff",
+    {
+      ...tool(
+        "See your eligible copies and recipients before giving cards. Use the returned request ID and stamp for the confirmed handoff.",
+      ),
+      inputSchema: { inventoryItemIds: z.array(id).min(1).max(100) },
+    },
+    (input) =>
+      run(false, (tx, user) =>
+        readHandoffOptions(
+          tx,
+          { userId: user.id, adminMode: false },
+          input.inventoryItemIds,
+        ),
+      ),
+  );
+  server.registerTool(
+    "preview_member_change",
+    {
+      ...tool(
+        "Prepare a card trade proposal, counteroffer, trade response, handoff, inventory deletion or deck commitment. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
+      ),
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: writeScopes }] },
+      inputSchema: { change: memberChange },
+    },
+    (input) =>
+      run(true, (tx, user, grant) =>
+        previewChange(tx, user, grant, input.change),
+      ),
+  );
+  server.registerTool(
+    "confirm_member_change",
+    {
+      ...tool(
+        "Apply an exact previously displayed preview only after the user explicitly confirms it in a subsequent chat message. If expired or changed, request and present a fresh preview. Retrying a completed confirmation returns the receipt.",
+        true,
+        true,
+        true,
+      ),
+      inputSchema: { confirmationToken: z.string().min(1).max(65536) },
+    },
+    (input) =>
+      run(true, (tx, user, grant) =>
+        confirmChange(tx, user, grant, input.confirmationToken),
+      ),
+  );
 }
