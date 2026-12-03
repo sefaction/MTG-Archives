@@ -17,7 +17,7 @@ const migration = readFileSync(
   "prisma/migrations/20260728190000_notification_trade_events_and_digests/migration.sql",
   "utf8",
 );
-const tradeActions = readFileSync("app/trades/actions.ts", "utf8");
+const tradeActions = ["app/trades/actions.ts", "lib/trade-create.ts", "lib/trade-response.ts", "lib/trade-exchange.ts"].map(file => readFileSync(file, "utf8")).join("\n");
 const publicInventoryActions = readFileSync(
   "app/public/inventory/actions.ts",
   "utf8",

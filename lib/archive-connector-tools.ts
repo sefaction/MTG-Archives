@@ -1,3 +1,5 @@
+import { selectInventoryCardPrice } from "./inventory-price";
+import { readPublicWishlistReferences } from "./public-wishlist";
 import { addDeckPrinting } from "./deck-add-printing";
 import { buildCardHunt, cardHuntInput } from "./card-hunt-service";
 import {
@@ -39,7 +41,7 @@ import { createLocation } from "./inventory-locations";
 import { addInventoryCardToLocation } from "./inventory-manual";
 import { lockDeckOwners, lockWritableDeck } from "./deck-write-fence";
 import { cardViews } from "./card-view";
-import { readHandoffOptions } from "./card-handoffs";
+import { readHandoffHistory, readHandoffOptions } from "./card-handoffs";
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(120);
@@ -634,6 +636,118 @@ export function registerArchiveTools(
       }),
   );
   server.registerTool(
+    "list_members",
+    {
+      ...tool(
+        "Find active archive members by their public player name. Use the player ID when choosing a trade partner.",
+      ),
+      inputSchema: { name: name.optional(), ...paging },
+    },
+    (input) =>
+      run(false, async (tx) =>
+        page(
+          await tx.player.findMany({
+            where: {
+              ...after(input),
+              active: true,
+              users: { some: { isActive: true } },
+              displayName: { contains: input.name, mode: "insensitive" },
+            },
+            select: { id: true, displayName: true },
+            ...pageArgs(input),
+          }),
+          input,
+        ),
+      ),
+  );
+  server.registerTool(
+    "get_printing_price",
+    {
+      ...tool(
+        "Look up the archive's stored price for a printing and finish using your preferred price provider. Includes currency and provider when a quote exists.",
+      ),
+      inputSchema: {
+        cardId: id,
+        finish: z.nativeEnum(FoilStatus).default("NONFOIL"),
+      },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const [printing, settings] = await Promise.all([
+          tx.card.findUniqueOrThrow({
+            where: { id: input.cardId },
+            select: { ...card, prices: true },
+          }),
+          tx.user.findUniqueOrThrow({
+            where: { id: user.id },
+            select: { preferredPriceProvider: true },
+          }),
+        ]);
+        const { prices, ...description } = printing;
+        return {
+          printing: description,
+          finish: input.finish,
+          quote: selectInventoryCardPrice(
+            prices,
+            input.finish,
+            settings.preferredPriceProvider,
+          ),
+        };
+      }),
+  );
+  server.registerTool(
+    "get_public_wishlist",
+    {
+      ...tool(
+        "Read the wishlist categories a member shares under their archive username.",
+      ),
+      inputSchema: {
+        username: name,
+        cardName: name.optional(),
+        offset: z.number().int().nonnegative().default(0),
+        limit: paging.limit,
+      },
+    },
+    (input) =>
+      run(false, async (tx) => {
+        const view = await readPublicWishlistReferences(tx, input.username);
+        if (!view) throw new MemberInputError("Public wishlist unavailable.");
+        const rows = view.wishes.filter(
+          (wish) =>
+            !input.cardName ||
+            wish.name.toLowerCase().includes(input.cardName.toLowerCase()),
+        );
+        return {
+          username: view.username,
+          categories: view.categories,
+          totalMatches: rows.length,
+          rows: rows.slice(input.offset, input.offset + input.limit),
+          nextOffset:
+            input.offset + input.limit < rows.length
+              ? input.offset + input.limit
+              : null,
+        };
+      }),
+  );
+  server.registerTool(
+    "list_handoffs",
+    {
+      ...tool(
+        "Review gifts and direct exchanges you gave or received. Continue with the returned next cursor.",
+      ),
+      inputSchema: {
+        direction: z.enum(["all", "given", "received"]).default("all"),
+        query: name.optional(),
+        cardId: id.optional(),
+        before: z.string().max(1024).optional(),
+      },
+    },
+    (input) =>
+      run(false, (tx, user) =>
+        readHandoffHistory(tx, { userId: user.id, adminMode: false }, input),
+      ),
+  );
+  server.registerTool(
     "plan_card_hunt",
     {
       ...tool(
@@ -1102,7 +1216,7 @@ export function registerArchiveTools(
     "preview_member_change",
     {
       ...tool(
-        "Prepare a card trade proposal, counteroffer, trade response, handoff, inventory deletion or deck commitment. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
+        "Prepare a card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
       ),
       _meta: { securitySchemes: [{ type: "oauth2", scopes: writeScopes }] },
       inputSchema: { change: memberChange },

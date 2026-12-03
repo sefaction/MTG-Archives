@@ -19,7 +19,7 @@ function fixture(options: {
   const tx = {
     $executeRaw: async () => { events.push("owner-lock"); },
     $queryRaw: async () => { events.push("deck-lock"); },
-    deck: { findUnique: async () => ({ ...deck, ownerUserId: options.currentOwner ?? deck.ownerUserId }) },
+    deck: { findUniqueOrThrow: async () => deck, findUnique: async () => ({ ...deck, ownerUserId: options.currentOwner ?? deck.ownerUserId }) },
     tradeDeckBundle: { findFirst: async () => options.reserved ? { id: "trade" } : null },
     commanderLeagueDeck: { findUnique: async ({ where }: any) => {
       assert.equal(where.archiveDeckId, "deck"); events.push("league-recheck");

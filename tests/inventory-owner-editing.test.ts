@@ -91,11 +91,13 @@ test("normal edit action delegates stack-safe fields to the inventory stack help
 
 test("individual delete keeps owner authorization instead of admin-only access", () => {
   assert.match(inventoryActions, /const actionUser = await requireLogin\(\)/);
+  assert.match(inventoryActions, /deleteInventoryStack\(tx, actionUser, actionIsAdmin/);
+  const deletion = fs.readFileSync("lib/inventory-delete.ts","utf8");
   assert.match(
-    inventoryActions,
-    /item\.currentOwnerId !== actionUser\.playerId/,
+    deletion,
+    /item\.currentOwnerId !== actor\.playerId/,
   );
-  assert.match(inventoryActions, /You can only delete inventory you own/);
-  assert.match(inventoryActions, /"user_delete_inventory"/);
-  assert.match(inventoryActions, /"admin_delete_inventory"/);
+  assert.match(deletion, /You can only delete inventory you own/);
+  assert.match(deletion, /"user_delete_inventory"/);
+  assert.match(deletion, /"admin_delete_inventory"/);
 });

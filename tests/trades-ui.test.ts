@@ -4,7 +4,7 @@ import test from "node:test";
 
 const tradesPage = readFileSync("app/trades/page.tsx", "utf8");
 const tradeBuilder = readFileSync("components/TradeBuilder.tsx", "utf8");
-const tradeActions = readFileSync("app/trades/actions.ts", "utf8");
+const tradeActions = ["app/trades/actions.ts", "lib/trade-create.ts", "lib/trade-response.ts", "lib/trade-exchange.ts"].map(file => readFileSync(file, "utf8")).join("\n");
 const tradeCardPreview = readFileSync(
   "components/TradeCardPreview.tsx",
   "utf8",

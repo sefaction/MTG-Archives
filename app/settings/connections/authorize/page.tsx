@@ -67,7 +67,8 @@ export default async function AuthorizeConnector({
           <label className="flex gap-2 items-start">
             <input type="checkbox" name="archiveWrite" />
             <span>
-              Allow ChatGPT to make changes to your archive on your behalf.
+              Allow ChatGPT to make changes to your archive. You confirm trades,
+              gifts, deck commitments and deletions in chat.
             </span>
           </label>
         )}

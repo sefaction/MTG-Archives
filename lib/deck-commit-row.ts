@@ -25,6 +25,12 @@ export async function commitInventoryToDeckRow(
   if (!Number.isSafeInteger(quantity) || quantity <= 0)
     throw new Error("Choose a positive quantity.");
   await lockWritableDeck(tx, deckId, ownerUserId);
+  rejectLeagueInventoryCommitment({
+    commanderLeagueDeck: await tx.commanderLeagueDeck.findUnique({
+      where: { archiveDeckId: deckId },
+      select: { id: true },
+    }),
+  });
   const deck = await tx.deck.findUniqueOrThrow({
     where: { id: deckId },
     include: { ownerUser: { select: { playerId: true } } },
@@ -32,12 +38,6 @@ export async function commitInventoryToDeckRow(
   if (!deck.ownerUser.playerId)
     throw new Error("Deck owner is not linked to inventory.");
   await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${inventoryItemId} FOR UPDATE`;
-  rejectLeagueInventoryCommitment({
-    commanderLeagueDeck: await tx.commanderLeagueDeck.findUnique({
-      where: { archiveDeckId: deckId },
-      select: { id: true },
-    }),
-  });
   const [deckCard, source] = await Promise.all([
     tx.deckCard.findFirst({ where: { id: deckCardId, deckId } }),
     tx.inventoryItem.findFirst({

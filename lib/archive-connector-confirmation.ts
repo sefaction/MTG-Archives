@@ -1,4 +1,10 @@
 import {
+  loadTradeForAction,
+  planPhysicalConfirmation,
+  recordPhysicalConfirmation,
+  completeTradeInTransaction,
+} from "./trade-exchange";
+import {
   createTradeInTransaction,
   validateProposedTrade,
 } from "./trade-create";
@@ -37,6 +43,12 @@ const lines = z
     "Select each stack once.",
   );
 export const memberChange = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("confirm_physical_exchange"),
+    tradeId: id,
+    destinationLocationId: id,
+    cardsChangedHands: z.literal(true),
+  }),
   z.object({
     kind: z.literal("propose_trade"),
     receiverPlayerId: id,
@@ -178,6 +190,34 @@ export async function tradeDetails(tx: Tx, actor: Actor, tradeId: string) {
 async function describe(tx: Tx, actor: Actor, change: Change) {
   if (!actor.playerId)
     throw new MemberInputError("A linked player is required.");
+  if (change.kind === "confirm_physical_exchange") {
+    const trade = await tradeDetails(tx, actor, change.tradeId);
+    if (trade.decks.length)
+      throw new MemberInputError(
+        "Choose receipt settings for whole-deck exchanges on the Trades page.",
+      );
+    const full = await loadTradeForAction(change.tradeId, tx);
+    const plan = await planPhysicalConfirmation(
+      tx,
+      actor,
+      full,
+      change.destinationLocationId,
+    );
+    const destination = await tx.inventoryLocation.findFirstOrThrow({
+      where: {
+        id: change.destinationLocationId,
+        ownerPlayerId: actor.playerId,
+      },
+      select: { id: true, name: true },
+    });
+    return {
+      action: change.kind,
+      attestation: "The physical cards have changed hands.",
+      trade,
+      destination,
+      completesExchange: plan.willComplete,
+    };
+  }
   if (change.kind === "propose_trade") {
     const receiver = await tx.player.findFirstOrThrow({
       where: {
@@ -410,6 +450,22 @@ export async function confirmChange(
     );
   let result;
   switch (change.kind) {
+    case "confirm_physical_exchange": {
+      const trade = await loadTradeForAction(change.tradeId, tx);
+      const plan = await planPhysicalConfirmation(
+        tx,
+        actor,
+        trade,
+        change.destinationLocationId,
+      );
+      await recordPhysicalConfirmation(tx, actor, trade, plan, []);
+      await completeTradeInTransaction(tx, trade.id, actor.id);
+      result = await tx.trade.findUniqueOrThrow({
+        where: { id: trade.id },
+        select: { id: true, status: true },
+      });
+      break;
+    }
     case "propose_trade": {
       const { preferredPriceProvider } = await tx.user.findUniqueOrThrow({
         where: { id: actor.id },

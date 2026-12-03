@@ -111,6 +111,15 @@ export async function verifyMemberConnector(db: PrismaClient) {
       reader = await member(ids[0], "archive:read archive:write");
     const owner = await member(ids[0], "archive:read archive:write", true),
       other = await member(ids[1], "archive:read archive:write", true);
+    const discovery = await reader.client.listTools();
+    for (const required of [
+      "search_inventory",
+      "get_printing_price",
+      "preview_member_change",
+      "confirm_member_change",
+      "list_open_batches",
+    ])
+      assert.ok(discovery.tools.some((tool) => tool.name === required));
     assert.equal(reader.scopes, "archive:read");
     await assert.rejects(old.call("search_inventory"), /authorized/);
     await assert.rejects(reader.call("list_open_batches"), /authorized/);
@@ -267,10 +276,26 @@ export async function verifyMemberConnector(db: PrismaClient) {
     };
     await apply(owner, { kind: "give_cards", handoff });
     assert.equal((await other.call("search_inventory")).totalCopies, 1);
+    const exchange = {
+      kind: "confirm_physical_exchange",
+      tradeId: trade.id,
+      cardsChangedHands: true,
+    };
+    assert.equal(
+      (await apply(owner, { ...exchange, destinationLocationId: ids[0] }))
+        .status,
+      "PARTIALLY_COMMITTED",
+    );
+    assert.equal(
+      (await apply(other, { ...exchange, destinationLocationId: ids[1] }))
+        .status,
+      "COMPLETED",
+    );
+    assert.equal((await other.call("search_inventory")).totalCopies, 2);
     await revokeConnectorToken(db, owner.token);
     await assert.rejects(owner.call("search_inventory"), /authorized/);
     console.log(
-      "Member MCP passed scoped OAuth, discovery, private reads, write opt-in, inventory add and move, wish changes, cross-owner denial, preview freshness, replay and revocation.",
+      "Member MCP passed scoped OAuth, discovery, private reads, write opt-in, inventory add and move, wishlist edits, deck commitments, trade proposal, acceptance, physical exchange, gifts, preview freshness, replay and revocation.",
     );
   } finally {
     for (const c of connections) await c.close();
