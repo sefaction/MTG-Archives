@@ -161,6 +161,8 @@ main:has(.archive-shell) {
   border-radius: 6px;
   color: var(--app-text);
 }
+.archive-submenu-toggle > span { display: inline-block; transform: rotate(-90deg); }
+.archive-submenu-toggle[aria-expanded="true"] > span { transform: none; }
 .archive-submenu-toggle:hover,
 .archive-submenu-toggle[aria-expanded="true"] { background: var(--app-accent-soft); }
 .archive-submenu-toggle:focus-visible,

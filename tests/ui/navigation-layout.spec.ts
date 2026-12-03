@@ -45,7 +45,8 @@ test("account navigation preference persists across sessions, isolates users and
     const shell = page.locator(".archive-shell");
     await expect(shell).toHaveAttribute("data-navigation-layout", "sidebar");
     const rail = page.locator(".archive-rail");
-    await expect(rail.getByRole("link")).toHaveCount(8);
+    await expect(rail.locator(".archive-destination-heading > a")).toHaveCount(7);
+    await expect(rail.getByRole("button", { expanded: true })).toHaveCount(4);
     await openAccountOptions(shell.locator(".archive-utilities"));
     await expect(
       shell.locator(".archive-utilities").getByRole("link", { name: "Settings", exact: true }),

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { NavigationLayout } from "@/lib/navigation-layout";
 import { cn, filterButtonClass } from "./filterStyles";
 
@@ -47,13 +47,45 @@ const sectionLinks: Record<string, readonly (readonly [string, string])[]> = {
   ],
 };
 
-function NavigationDestination({ href, label, current, onNavigate, expanded, setExpanded, horizontal, previewed, onPreview, onOpenRow }: {
+function subscribeSidebar(notify: () => void) {
+  window.addEventListener("storage", notify);
+  window.addEventListener("archive-sidebar-change", notify);
+  return () => {
+    window.removeEventListener("storage", notify);
+    window.removeEventListener("archive-sidebar-change", notify);
+  };
+}
+
+function useCollapsedSections(userId: string) {
+  const storageKey = `archive-sidebar:${userId}`;
+  const stored = useSyncExternalStore(subscribeSidebar, () => {
+    try { return localStorage.getItem(storageKey) ?? ""; } catch { return ""; }
+  }, () => "");
+  const [fallback, setFallback] = useState<string | null>(null);
+  const collapsed = new Set((fallback ?? stored).split(" ").filter(Boolean));
+
+  function setOpen(section: string, open: boolean) {
+    const next = new Set(collapsed);
+    if (open) next.delete(section);
+    else next.add(section);
+    const value = [...next].join(" ");
+    try {
+      localStorage.setItem(storageKey, value);
+      setFallback(null);
+      window.dispatchEvent(new Event("archive-sidebar-change"));
+    } catch { setFallback(value); }
+  }
+  return { collapsed, setOpen };
+}
+
+function NavigationDestination({ href, label, current, onNavigate, expanded, setExpanded, sidebar, horizontal, previewed, onPreview, onOpenRow }: {
   href: string;
   label: string;
   current?: "page" | "location";
   onNavigate: () => void;
   expanded: boolean;
   setExpanded: (expanded: boolean) => void;
+  sidebar: boolean;
   horizontal: boolean;
   previewed: boolean;
   onPreview: (trigger: HTMLAnchorElement) => void;
@@ -61,15 +93,10 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
 }) {
   const group = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const links = sectionLinks[href];
   const panelId = `archive-submenu-${href.split("/")[1]}`;
-  const cancelClose = () => {
-    if (timeout.current) clearTimeout(timeout.current);
-  };
-  useEffect(() => () => { if (timeout.current) clearTimeout(timeout.current); }, []);
   useEffect(() => {
-    if (!expanded) return;
+    if (sidebar || !expanded) return;
     const outside = (event: PointerEvent) => {
       if (!group.current?.contains(event.target as Node)) setExpanded(false);
     };
@@ -77,7 +104,6 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
-      if (timeout.current) clearTimeout(timeout.current);
       setExpanded(false);
       if (group.current?.contains(document.activeElement)) button.current?.focus();
     };
@@ -87,7 +113,7 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape, true);
     };
-  }, [expanded, setExpanded]);
+  }, [expanded, setExpanded, sidebar]);
   if (horizontal) {
     return (
       <div className="archive-destination">
@@ -105,35 +131,26 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
   }
   return (
     <div ref={group} className="archive-destination"
-      onPointerEnter={(event) => {
-        cancelClose();
-        if (event.pointerType === "mouse" && links) setExpanded(true);
-      }}
-      onPointerLeave={() => {
-        cancelClose();
-        timeout.current = setTimeout(() => {
-          if (!group.current?.contains(document.activeElement)) setExpanded(false);
-        }, 200);
+      onKeyDown={(event) => {
+        if (sidebar && links && expanded && event.key === "Escape") {
+          event.stopPropagation();
+          setExpanded(false);
+          button.current?.focus();
+        }
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
+        if (!sidebar && !event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
       }}>
       <div className="archive-destination-heading">
-        <Link href={href} aria-current={current} onClick={() => {
-          setExpanded(false);
-          onNavigate();
-        }}>{label}</Link>
+        <Link href={href} aria-current={current} onClick={onNavigate}>{label}</Link>
         {links && <button ref={button} type="button" className="archive-submenu-toggle"
           aria-label={`${label} sections`} aria-expanded={expanded} aria-controls={panelId}
-          onClick={() => { cancelClose(); setExpanded(!expanded); }}>
+          onClick={() => setExpanded(!expanded)}>
           <span aria-hidden="true">⌄</span>
         </button>}
       </div>
       {links && <div id={panelId} className="archive-submenu" hidden={!expanded}>
-        {links.map(([target, text]) => <Link key={target} href={target} onClick={() => {
-          setExpanded(false);
-          onNavigate();
-        }}>{text}</Link>)}
+        {links.map(([target, text]) => <Link key={target} href={target} onClick={onNavigate}>{text}</Link>)}
       </div>}
     </div>
   );
@@ -145,12 +162,14 @@ function inSection(pathname: string, href: string) {
 
 export function ArchiveNavigation({
   appName,
+  userId,
   deckHunt = false,
   navigationLayout,
   sectionNavigation,
   children,
 }: {
   appName: string;
+  userId: string;
   deckHunt?: boolean;
   navigationLayout: NavigationLayout;
   sectionNavigation?: ReactNode;
@@ -158,7 +177,9 @@ export function ArchiveNavigation({
 }) {
   const pathname = usePathname();
   const [expandedDestination, setExpandedDestination] = useState<string | null>(null);
-  const [wide, setWide] = useState(false);
+  const [wide, setWide] = useState(navigationLayout === "sidebar");
+  const sidebar = navigationLayout === "sidebar" && wide;
+  const { collapsed, setOpen } = useCollapsedSections(userId);
   const [preview, setPreview] = useState<{ href: string; pathname: string } | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLAnchorElement | null>(null);
@@ -201,6 +222,7 @@ export function ArchiveNavigation({
     cancelRowClose();
     setPreview(null);
     if (menu.current?.open && window.matchMedia("(max-width: 1099px)").matches) {
+      setExpandedDestination(null);
       menu.current.open = false;
       menu.current.querySelector("summary")?.focus();
     }
@@ -266,8 +288,9 @@ export function ArchiveNavigation({
                 label={label}
                 current={section === href ? pathname === href ? "page" : "location" : undefined}
                 onNavigate={closeCompactMenu}
-                expanded={expandedDestination === href}
-                setExpanded={(expanded) => setExpandedDestination((current) => expanded ? href : current === href ? null : current)}
+                expanded={sidebar ? !collapsed.has(href) : expandedDestination === href}
+                setExpanded={(expanded) => sidebar ? setOpen(href, expanded) : setExpandedDestination((current) => expanded ? href : current === href ? null : current)}
+                sidebar={sidebar}
                 horizontal={horizontal}
                 previewed={previewHref === href && href !== section}
                 onPreview={(link) => previewSection(href, link)}
