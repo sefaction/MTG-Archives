@@ -231,7 +231,7 @@ export function getHandoffOptions(
     timeout: 10000,
   });
 }
-async function readHandoffOptions(
+export async function readHandoffOptions(
   db: Db,
   actor: HandoffActor,
   itemIds: string[],

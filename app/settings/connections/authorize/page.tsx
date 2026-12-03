@@ -9,9 +9,12 @@ export default async function AuthorizeConnector({searchParams}:{searchParams:Pr
   const user=await getCurrentUser();if(!user)redirect("/login?next="+encodeURIComponent("/settings/connections/authorize?"+query.toString()));
   const admin=isAdminUser(user,user.player),adminMode=await isAdminModeEnabled(user);
   return <main className="mx-auto max-w-2xl p-6 space-y-5"><Nav/><h1 className="text-2xl font-semibold">Connect ChatGPT to MTG Archives</h1>
-    <p>Connect as <strong>{user.displayName}</strong>. ChatGPT can read your open scan batches, private scan images, recognition evidence and printing choices.</p>
+    <p>Connect as <strong>{user.displayName}</strong>. </p>
+    {request.scopes.includes("scans:read") && <p>Allow ChatGPT to read your open batches, scan images and printing choices.</p>}
+    {request.scopes.includes("archive:read") && <p>Allow ChatGPT to read your collection, storage, decks, wishlist, trades, league membership, imports, notifications and preferences.</p>}
     <form method="post" action="/api/scan-connector/authorize" className="space-y-5 rounded border border-[var(--app-border)] p-4">
       <input type="hidden" name="authorization" value={query.toString()}/>
+      {request.scopes.includes("archive:write") && <label className="flex gap-2 items-start"><input type="checkbox" name="archiveWrite"/><span>Allow ChatGPT to make changes to your archive on your behalf.</span></label>}
       {request.scopes.includes("scans:confirm")&&<label className="flex gap-2 items-start"><input type="checkbox" name="confirm" defaultChecked/><span>Allow ChatGPT to confirm card matches. Uncertain cards can stay pending; this permission does not add cards to Inventory.</span></label>}
       {request.scopes.includes("scans:all-users")&&<div className="space-y-2"><label className="flex gap-2 items-start"><input type="checkbox" name="allUsers" disabled={!admin||!adminMode}/><span>Administrator: allow reviewing open batches for all users.</span></label>
         {!adminMode&&<p className="text-sm">All-user access requires an administrator with Admin Mode enabled. Leave it unchecked to connect only your own batches.</p>}</div>}
