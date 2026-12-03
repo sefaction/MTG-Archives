@@ -1,5 +1,6 @@
 "use client";
 
+import { CardDetailDrawer } from "./CardDetailDrawer";
 import { useState, type ReactNode } from "react";
 import { cn, filterButtonClass } from "@/components/filterStyles";
 
@@ -159,14 +160,7 @@ export function TradeCardPreview({
       )}
 
       {open ? (
-        <div
-          className="fixed inset-0 z-50 bg-black/55"
-          onClick={() => setOpen(false)}
-        >
-          <aside
-            className="absolute right-0 top-0 h-full w-full max-w-2xl overflow-y-auto border-l border-zinc-800 bg-zinc-950 p-4 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
+        <CardDetailDrawer label={card.name} onClose={() => setOpen(false)}>
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-xl font-bold text-sky-100">{card.name}</h2>
@@ -242,8 +236,7 @@ export function TradeCardPreview({
                 </section>
               </div>
             </div>
-          </aside>
-        </div>
+        </CardDetailDrawer>
       ) : null}
     </>
   );

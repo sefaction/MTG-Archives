@@ -79,7 +79,7 @@ test("account navigation preference persists across sessions, isolates users and
     // Unsaved choices must not mutate account preferences or the current shell.
     await expect(shell).toHaveAttribute("data-navigation-layout", "sidebar");
     await page
-      .getByRole("button", { name: "Save settings", exact: true })
+      .getByRole("button", { name: "Save appearance", exact: true })
       .click();
     await expect(shell).toHaveAttribute("data-navigation-layout", "topbar");
     const saved = database<{ navigationLayout: string }>(
@@ -143,14 +143,7 @@ test("account navigation preference persists across sessions, isolates users and
       await expect(shell.locator(".archive-utilities").getByRole("link", { name: "Settings", exact: true })).toBeVisible();
     }
     await page.setViewportSize({ width: 1366, height: 768 });
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "izzet",
-      "rakdos",
-      "lotus",
-      "selesnya",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate((theme) => {
         document.documentElement.dataset.theme = theme;
       }, theme);
@@ -282,7 +275,7 @@ test("account navigation preference persists across sessions, isolates users and
     await page.goto("/settings");
     await page.getByRole("radio", { name: "Sidebar", exact: true }).check();
     await page
-      .getByRole("button", { name: "Save settings", exact: true })
+      .getByRole("button", { name: "Save appearance", exact: true })
       .click();
     await expect(shell).toHaveAttribute("data-navigation-layout", "sidebar");
     await page.goto("/change-password");

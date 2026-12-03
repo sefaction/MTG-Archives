@@ -14,13 +14,13 @@ import {
 } from "@/lib/scryfall";
 
 const panelClass =
-  "rounded-lg border border-[#2a332d] bg-[#101614] shadow-sm shadow-black/20";
-const panelHeaderClass = "border-b border-[#2a332d] bg-[#121915] px-4 py-3";
+  "rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] shadow-sm shadow-black/20";
+const panelHeaderClass = "border-b border-[var(--app-border)] bg-[var(--app-surface)] px-4 py-3";
 const inputClass =
-  "min-w-0 rounded-md border border-[#364139] bg-[#0d1210] px-3 py-2 text-sm text-stone-100 outline-none placeholder:text-stone-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/25";
+  "min-w-0 rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-sm text-stone-100 outline-none placeholder:text-stone-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/25";
 const selectClass = `${inputClass} pr-8`;
 const buttonClass =
-  "rounded-md border border-[#364139] bg-[#111715] px-3 py-2 text-sm text-stone-100 transition-colors hover:border-[#4a584d] hover:bg-[#17201b] focus:outline-none focus:ring-2 focus:ring-cyan-500/25";
+  "rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-sm text-stone-100 transition-colors hover:border-[var(--app-border)] hover:bg-[var(--app-surface)] focus:outline-none focus:ring-2 focus:ring-cyan-500/25";
 const primaryButtonClass =
   "rounded-md border border-cyan-700 bg-cyan-950/40 px-3 py-2 text-sm font-medium text-cyan-100 transition-colors hover:border-cyan-500 hover:bg-cyan-900/40 focus:outline-none focus:ring-2 focus:ring-cyan-500/35";
 
@@ -102,7 +102,7 @@ export default async function Page({
       ].some((value) => value?.toLowerCase().includes(query.toLowerCase())),
   );
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <AdminNav active={view} />
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -119,7 +119,7 @@ export default async function Page({
 
       {view === "overview" ? (
         <>
-          <AcquisitionRerunControl scope="ALL" />
+          <details className="app-panel p-4"><summary className="cursor-pointer font-semibold">Recognition tools for all accounts</summary><AcquisitionRerunControl scope="ALL" /></details>
           <section className="grid gap-3 md:grid-cols-4">
             {[
               ["Users", users.length, "Local accounts"],
@@ -199,7 +199,7 @@ export default async function Page({
                 ].map(([label, value]) => (
                   <div
                     key={String(label)}
-                    className="rounded-md border border-[#2a332d] bg-[#0d1210] p-3"
+                    className="rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] p-3"
                   >
                     <dt className="text-xs uppercase tracking-wide text-stone-500">
                       {label}
@@ -336,7 +336,7 @@ export default async function Page({
                   placeholder="Confirm password"
                   className={inputClass}
                 />
-                <label className="flex items-center gap-2 rounded-md border border-[#2a332d] bg-[#0d1210] px-3 py-2 text-sm text-stone-300">
+                <label className="flex items-center gap-2 rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-sm text-stone-300">
                   <input
                     type="checkbox"
                     name="forcePasswordChange"
@@ -344,7 +344,7 @@ export default async function Page({
                   />{" "}
                   force password change
                 </label>
-                <label className="flex items-center gap-2 rounded-md border border-[#2a332d] bg-[#0d1210] px-3 py-2 text-sm text-stone-300">
+                <label className="flex items-center gap-2 rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-sm text-stone-300">
                   <input type="checkbox" name="isActive" defaultChecked />{" "}
                   active
                 </label>
@@ -367,7 +367,7 @@ export default async function Page({
             </div>
             <form
               method="get"
-              className="flex flex-wrap items-end gap-3 border-b border-[#2a332d] p-4"
+              className="flex flex-wrap items-end gap-3 border-b border-[var(--app-border)] p-4"
             >
               <input type="hidden" name="view" value="users" />
               <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
@@ -405,7 +405,7 @@ export default async function Page({
                           <h3 className="text-base font-semibold text-stone-100">
                             {u.displayName}
                           </h3>
-                          <span className="rounded-full border border-[#364139] px-2 py-0.5 text-xs text-stone-300">
+                          <span className="rounded-full border border-[var(--app-border)] px-2 py-0.5 text-xs text-stone-300">
                             @{u.username}
                           </span>
                           <span className="rounded-full border border-cyan-900 bg-cyan-950/25 px-2 py-0.5 text-xs text-cyan-100">
@@ -535,7 +535,7 @@ export default async function Page({
                           <option value="PLAYER">User</option>
                           <option value="ADMIN">Admin</option>
                         </select>
-                        <div className="flex gap-3 rounded-md border border-[#2a332d] bg-[#0d1210] px-3 py-2 text-sm text-stone-300">
+                        <div className="flex gap-3 rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-sm text-stone-300">
                           <label className="flex items-center gap-1">
                             <input
                               type="checkbox"
@@ -553,7 +553,7 @@ export default async function Page({
                             force
                           </label>
                         </div>
-                        <div className="rounded-md border border-[#2a332d] bg-[#0d1210] px-3 py-2 text-xs text-stone-500">
+                        <div className="rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-xs text-stone-500">
                           Owner:{" "}
                           {u.player?.displayName ?? "will be created on save"}
                         </div>
@@ -616,7 +616,7 @@ export default async function Page({
                           placeholder="Confirm password"
                           className={inputClass}
                         />
-                        <label className="flex items-center gap-1 rounded-md border border-[#2a332d] bg-[#0d1210] px-3 py-2 text-stone-300">
+                        <label className="flex items-center gap-1 rounded-md border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-stone-300">
                           <input
                             type="checkbox"
                             name="forcePasswordChange"

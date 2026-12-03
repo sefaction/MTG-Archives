@@ -78,7 +78,7 @@ test("paired Windows helper reports real sources in website; revocation blocks i
     await expect(panel.getByRole("link", { name: "Update Windows scanner helper" })).toBeVisible();
     await expect(panel.getByText(`Version ${installerInfo.version}`, { exact: true })).toBeVisible();
     const batch = page.getByRole("region", { name: "New scan batch" });
-    await expect(batch.getByRole("heading", { name: "Set up a new scan batch" })).toBeVisible();
+    await expect(batch.getByRole("heading", { name: "Choose a scan destination" })).toBeVisible();
     await expect(batch.getByLabel("Scan from a connected scanner")).toBeChecked();
     const start = batch.getByRole("button", { name: "Start scanner batch" });
     await expect(start).toBeDisabled();

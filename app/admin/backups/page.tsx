@@ -76,7 +76,7 @@ export default async function AdminBackupsPage({
   const backupDir = getApplicationBackupDir();
 
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <AdminNav active="backups" />
 
@@ -169,7 +169,7 @@ export default async function AdminBackupsPage({
                       {backup.manifest ? (
                         <details>
                           <summary className="cursor-pointer text-red-200">
-                            Restore options
+                            Review restore
                           </summary>
                           <form
                             action={restoreBackupAction}
@@ -181,15 +181,17 @@ export default async function AdminBackupsPage({
                               value={backup.filename}
                             />
                             <p className="text-xs text-red-200">
-                              Destructive. Type RESTORE and this exact filename.
+                              Restoring replaces current data with the selected backup. To continue, type RESTORE and the filename shown. Close this panel to cancel.
                             </p>
                             <input
+                              aria-label="Type RESTORE"
                               name="confirmation"
                               placeholder="RESTORE"
                               required
                               className="w-full rounded border border-red-800 bg-zinc-950 p-2 text-sm"
                             />
                             <input
+                              aria-label="Confirm backup filename"
                               name="confirmFilename"
                               placeholder={backup.filename}
                               required
@@ -229,12 +231,14 @@ export default async function AdminBackupsPage({
                               this exact filename.
                             </p>
                             <input
+                              aria-label="Type DELETE"
                               name="confirmation"
                               placeholder="DELETE"
                               required
                               className="w-full rounded border border-red-800 bg-zinc-950 p-2 text-sm"
                             />
                             <input
+                              aria-label="Confirm backup filename"
                               name="confirmFilename"
                               placeholder={backup.filename}
                               required

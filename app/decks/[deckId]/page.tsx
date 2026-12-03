@@ -509,14 +509,14 @@ export default async function DeckDetailPage({
   const heroSize = `auto ${deck.bannerZoom}%`;
 
   return (
-    <main className="deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
+    <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
       <Nav />
       {reservedForTrade ? <p role="status" className="rounded border border-amber-700 p-3 text-sm text-amber-200">This whole deck is reserved in an active trade. Its list and committed copies are locked until the offer is completed, declined or cancelled. <Link href="/trades?view=active" className="underline">Open Active Trades</Link></p> : null}
       <section className="app-panel overflow-hidden">
         <header className="space-y-2 p-3">
           <Link
             href={
-              leagueDeck ? `/league/${leagueDeck.leagueId}/decks` : "/decks"
+              leagueDeck ? `/league/${leagueDeck.leagueId}/decks?round=${encodeURIComponent(leagueDeck.roundId)}` : "/decks"
             }
             className="text-sm"
           >

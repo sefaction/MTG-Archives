@@ -30,7 +30,7 @@ async function login(page: any, f: any) {
 }
 async function hunt(page: any, f: any) {
   await page.goto("/card-hunt?deckId=" + f.reviewDeck.id);
-  await page.getByRole("button", { name: "Build hunt", exact: true }).click();
+  await page.getByRole("button", { name: "Find cards", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Hunt results" }),
   ).toContainText("7 to pull");

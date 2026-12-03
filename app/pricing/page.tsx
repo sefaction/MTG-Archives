@@ -707,6 +707,7 @@ function MoversTable({
   provider,
   finish,
   priceType,
+  marketFilters,
 }: {
   title: string;
   rows: PricingDashboardMover[];
@@ -714,6 +715,7 @@ function MoversTable({
   provider: string;
   finish: string;
   priceType: string;
+  marketFilters: string;
 }) {
   return (
     <section className="min-w-0 rounded border border-zinc-800 bg-zinc-950/60">
@@ -747,7 +749,7 @@ function MoversTable({
                     {row.cardId ? (
                       <a
                         className="text-sky-200 underline underline-offset-2"
-                        href={`/pricing/card/${encodeURIComponent(row.cardId)}?${new URLSearchParams({ provider, finish, priceType, currency, range: "90" })}`}
+                        href={`/pricing/card/${encodeURIComponent(row.cardId)}?${new URLSearchParams({ provider, finish, priceType, currency, range: "90", marketFilters })}`}
                       >
                         {cardLabel(row)}
                       </a>
@@ -867,6 +869,10 @@ export default async function PricingPage({
 }) {
   const user = await requireLogin();
   const params = await searchParams;
+  const marketFilters = new URLSearchParams();
+  for (const key of ["provider", "finish", "priceType", "currency", "range", "set", "cardName", "minPercent", "minAbsolute", "minPrior", "direction"]) {
+    if (params[key]) marketFilters.set(key, params[key]);
+  }
   const activeView = cleanView(params.view);
   const collectionValue =
     activeView === "market"
@@ -915,7 +921,7 @@ export default async function PricingPage({
       : [[], [], []];
 
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
       <section className="space-y-3 rounded border border-zinc-800 bg-zinc-950/60 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1096,6 +1102,7 @@ export default async function PricingPage({
           </section>
           <div className="grid min-w-0 gap-4 xl:grid-cols-2">
             <MoversTable
+              marketFilters={marketFilters.toString()}
               title="Top gainers"
               rows={topGainers}
               currency={dashboard.currency}
@@ -1104,6 +1111,7 @@ export default async function PricingPage({
               priceType={dashboard.priceType}
             />
             <MoversTable
+              marketFilters={marketFilters.toString()}
               title="Top losers"
               rows={topLosers}
               currency={dashboard.currency}
@@ -1113,6 +1121,7 @@ export default async function PricingPage({
             />
           </div>
           <MoversTable
+            marketFilters={marketFilters.toString()}
             title="Largest percentage moves"
             rows={topPercentMoves}
             currency={dashboard.currency}

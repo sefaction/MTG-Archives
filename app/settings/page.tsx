@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Nav } from "@/components/Nav";
@@ -20,13 +21,13 @@ import {
 import { getAccessScope, getCurrentUser, requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
-  DEFAULT_PLAYER_COLOR,
   normalizePlayerColor,
 } from "@/lib/player-colors";
 import {
   getLocalNotificationPreferences,
   setLocalNotificationPreferences,
 } from "@/lib/notification-preferences";
+import { cardViewLabels, cardViews, parseCardView } from "@/lib/card-view";
 import { APP_THEMES, normalizeAppTheme } from "@/lib/themes";
 import { normalizeNavigationLayout } from "@/lib/navigation-layout";
 import { defaultVisibilityLabel } from "@/lib/visibility";
@@ -62,7 +63,7 @@ export default async function SettingsPage({
   const user = await getCurrentUser();
   if (!user) {
     return (
-      <main className="p-8 space-y-4">
+      <main className="task-workspace p-8 space-y-4">
         <Nav />
         <p className="rounded border border-zinc-800 p-3">
           Log in to manage collection visibility.
@@ -106,158 +107,104 @@ export default async function SettingsPage({
     user.id,
   );
 
-  async function updateVisibilitySettings(fd: FormData) {
+  async function savePreferences(section: string, fd: FormData) {
     "use server";
     const actor = await requireLogin();
-    const before = await prisma.user.findUnique({
-      where: { id: actor.id },
-      include: { player: true },
-    });
-    if (!before) throw new Error("User not found.");
-    const beforeNotificationPreferences = await getLocalNotificationPreferences(
-      actor.id,
-    );
-
-    const tradeNotifications = fd.get("tradeNotifications") === "on";
-    const wishlistDigestNotifications =
-      fd.get("wishlistDigestNotifications") === "on";
-    const theme = normalizeAppTheme(fd.get("theme"));
-    const navigationLayout = normalizeNavigationLayout(
-      fd.get("navigationLayout"),
-    );
-    const publicDisplayName =
-      String(fd.get("publicDisplayName") || "").trim() || null;
-    const playerColor = normalizePlayerColor(fd.get("playerColor"));
-    const preferredPriceProvider = normalizePriceProvider(
-      fd.get("preferredPriceProvider"),
-    );
-    const updated = await prisma.$transaction(async (tx) => {
-      await assertDeckDefaultVisibilityWritable(tx, actor.id, parseDefaultVisibility(fd.get("deckDefaultVisibility")));
-      const savedUser = await tx.user.update({
-        where: { id: actor.id },
-        data: {
-          inventoryDefaultVisibility: parseDefaultVisibility(
-            fd.get("inventoryDefaultVisibility"),
-          ),
-          deckDefaultVisibility: parseDefaultVisibility(
-            fd.get("deckDefaultVisibility"),
-          ),
-          theme,
-          navigationLayout,
-          preferredPriceProvider,
-          publicDisplayName,
-        },
-      });
-      if (actor.playerId) {
-        await tx.player.update({
-          where: { id: actor.playerId },
-          data: { color: playerColor },
-        });
+    await prisma.$transaction(async tx => {
+      const user = await tx.user.findUniqueOrThrow({ where: { id: actor.id }, include: { player: true } });
+      let before: Record<string, string | boolean | null>;
+      let after: Record<string, string | boolean | null>;
+      switch (section) {
+        case "defaults": {
+          const defaultCardView = parseCardView(fd.get("defaultCardView"));
+          if (!defaultCardView) throw new Error("Choose a card view.");
+          before = { defaultCardView: user.defaultCardView, scanOnlyWithSpace: user.scanOnlyWithSpace, moveOnlyWithSpace: user.moveOnlyWithSpace };
+          const data = { defaultCardView, scanOnlyWithSpace: fd.get("scanOnlyWithSpace") === "on", moveOnlyWithSpace: fd.get("moveOnlyWithSpace") === "on" };
+          await tx.user.update({ where: { id: actor.id }, data });
+          after = data;
+          break;
+        }
+        case "appearance": {
+          before = { theme: user.theme, navigationLayout: user.navigationLayout };
+          const data = { theme: normalizeAppTheme(fd.get("theme")), navigationLayout: normalizeNavigationLayout(fd.get("navigationLayout")) };
+          await tx.user.update({ where: { id: actor.id }, data });
+          after = data;
+          break;
+        }
+        case "identity": {
+          if (!user.player) throw new Error("A linked player is required to save a player color.");
+          before = { playerColor: user.player.color };
+          const color = normalizePlayerColor(fd.get("playerColor"));
+          await tx.player.update({ where: { id: user.player.id }, data: { color } });
+          after = { playerColor: color };
+          break;
+        }
+        case "pricing": {
+          before = { preferredPriceProvider: user.preferredPriceProvider };
+          const data = { preferredPriceProvider: normalizePriceProvider(fd.get("preferredPriceProvider")) };
+          await tx.user.update({ where: { id: actor.id }, data });
+          after = data;
+          break;
+        }
+        case "notifications": {
+          before = await getLocalNotificationPreferences(actor.id, tx);
+          const preferences = { trades: fd.get("tradeNotifications") === "on", wishlistDigest: fd.get("wishlistDigestNotifications") === "on" };
+          await setLocalNotificationPreferences(actor.id, preferences, tx);
+          after = preferences;
+          break;
+        }
+        case "collection": {
+          const data = {
+            publicDisplayName: String(fd.get("publicDisplayName") ?? "").trim() || null,
+            inventoryDefaultVisibility: parseDefaultVisibility(fd.get("inventoryDefaultVisibility")),
+            deckDefaultVisibility: parseDefaultVisibility(fd.get("deckDefaultVisibility")),
+          };
+          await assertDeckDefaultVisibilityWritable(tx, actor.id, data.deckDefaultVisibility);
+          before = { publicDisplayName: user.publicDisplayName, inventoryDefaultVisibility: user.inventoryDefaultVisibility, deckDefaultVisibility: user.deckDefaultVisibility };
+          await tx.user.update({ where: { id: actor.id }, data });
+          after = data;
+          break;
+        }
+        default: throw new Error("Unknown settings section.");
       }
-      await setLocalNotificationPreferences(
-        actor.id,
-        {
-          trades: tradeNotifications,
-          wishlistDigest: wishlistDigestNotifications,
-        },
-        tx,
-      );
-      return savedUser;
+      await tx.inventoryAuditLog.create({ data: {
+        changedByUserId: actor.id,
+        changeType: section === "collection" ? "collection_visibility_settings_updated" : `account_${section}_updated`,
+        beforeJson: before, afterJson: after,
+      } });
     }).catch(error => {
-      if (error instanceof DeckTradeWriteError) redirect(`/settings?error=${encodeURIComponent(error.message)}`);
+      if (error instanceof DeckTradeWriteError) redirect(`/settings?error=${encodeURIComponent(error.message)}#collection`);
       throw error;
     });
-
-    await prisma.inventoryAuditLog.create({
-      data: {
-        changedByUserId: actor.id,
-        changeType: "collection_visibility_settings_updated",
-        beforeJson: {
-          inventoryDefaultVisibility: before.inventoryDefaultVisibility,
-          deckDefaultVisibility: before.deckDefaultVisibility,
-          publicDisplayName: before.publicDisplayName,
-          theme: before.theme,
-          navigationLayout: before.navigationLayout,
-          preferredPriceProvider: before.preferredPriceProvider,
-          playerColor: before.player?.color ?? DEFAULT_PLAYER_COLOR,
-          tradeNotifications: beforeNotificationPreferences.trades,
-          wishlistDigestNotifications:
-            beforeNotificationPreferences.wishlistDigest,
-        },
-        afterJson: {
-          inventoryDefaultVisibility: updated.inventoryDefaultVisibility,
-          deckDefaultVisibility: updated.deckDefaultVisibility,
-          publicDisplayName: updated.publicDisplayName,
-          theme: updated.theme,
-          navigationLayout: updated.navigationLayout,
-          preferredPriceProvider: updated.preferredPriceProvider,
-          playerColor,
-          tradeNotifications,
-          wishlistDigestNotifications,
-        },
-        reason: "Collection visibility settings updated.",
-      },
-    });
-
-    revalidatePath("/settings");
     revalidatePath("/", "layout");
-    revalidatePath("/locations");
-    revalidatePath("/inventory");
-    revalidatePath("/public/inventory");
-    revalidatePath("/public/decks");
+    redirect(`/settings?saved=${section}#${section}`);
   }
 
   return (
-    <main className="p-8 space-y-6">
+    <main className="task-workspace min-w-0 space-y-6 p-4 sm:p-8">
       <Nav />
       {params.error ? <p role="status" className="rounded border border-amber-800 p-3 text-sm text-amber-200">{params.error}</p> : null}
-      {params.saved ? (
-        <p className="rounded border border-emerald-800 bg-emerald-950/30 p-3 text-sm text-emerald-200">
-          Settings saved.
-        </p>
-      ) : null}
+
       <section className="app-panel flex flex-wrap items-start justify-between gap-4 p-4">
         <div className="space-y-1">
           <p className="app-muted text-xs font-medium uppercase tracking-wider">
             Account
           </p>
-          <h1 className="text-2xl font-bold">Settings</h1>
-          <a href="/settings/connections" className="underline text-sm">Connections · ChatGPT scan review</a>
-          <p className="app-muted text-sm">
-            Personalize the workspace, notifications, and public collection.
-          </p>
+          <h1 className="collection-heading">Settings</h1>
         </div>
-        <nav
-          aria-label="Account and settings"
-          className="flex w-full flex-wrap gap-2 border-t border-[var(--app-border)] pt-3 text-sm"
-        >
-          <span className="app-muted mr-1 self-center text-xs font-medium uppercase tracking-wider">
-            Account options
-          </span>
-          <a href="/settings" className={filterPrimaryButtonClass}>
-            Settings home
-          </a>
-          <a href="/change-password" className={filterButtonClass}>
-            Password
-          </a>
-          <a href="/settings/email" className={filterButtonClass}>
-            Email delivery
-          </a>
-          <a href="/settings/webhooks" className={filterButtonClass}>
-            Webhooks
-          </a>
-        </nav>
+        <AccountSettingsNav current="/settings" />
         <nav
           aria-label="Settings sections"
           className="flex flex-wrap gap-2 text-sm"
         >
           {[
             ["appearance", "Appearance"],
+            ["defaults", "My defaults"],
             ["identity", "Identity"],
             ["pricing", "Pricing"],
             ["notifications", "Notifications"],
             ["collection", "Collection"],
-            ["public-inventory-sharing", "Inventory sharing"],
+            ...(user.playerId ? [["bulk-cleanup", "Bulk cleanup"], ["public-inventory-sharing", "Inventory sharing"]] : []),
             ["public-wishlist-sharing", "Wishlist sharing"],
           ].map(([id, label]) => (
             <a key={id} href={`#${id}`} className={filterButtonClass}>
@@ -273,11 +220,8 @@ export default async function SettingsPage({
         ) : null}
       </section>
 
-      {user.playerId && <BulkCleanupSettings enabled={user.bulkCleanupEnabled} maxCopies={user.bulkCleanupMaxCopies}
-        includeDecks={user.bulkCleanupIncludeDecks} revision={user.bulkCleanupRevision} />}
-      <form action={updateVisibilitySettings} className="space-y-4">
-        <div className="grid items-start gap-4 xl:grid-cols-2">
-          <section
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+          <form action={savePreferences.bind(null, "appearance")}
             id="appearance"
             className={cn(filterPanelClass, "space-y-3 xl:col-span-2")}
           >
@@ -317,7 +261,8 @@ export default async function SettingsPage({
                 ))}
               </div>
             </fieldset>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <fieldset className="grid gap-3 sm:grid-cols-2">
+              <legend className="mb-2 font-medium">Color mode</legend>
               {APP_THEMES.map((theme) => (
                 <label
                   key={theme.id}
@@ -331,22 +276,36 @@ export default async function SettingsPage({
                     className="mt-0.5"
                   />
                   <span className="space-y-1">
-                    <span className="flex items-center gap-2 font-medium">
-                      {theme.label}
-                      <span className="app-muted rounded border border-[var(--app-border)] px-1.5 py-0.5 text-[0.6rem] uppercase tracking-wide">
-                        {theme.mode}
-                      </span>
-                    </span>
-                    <span className="app-muted block text-xs">
-                      {theme.description}
-                    </span>
+                    <strong className="block">{theme.label}</strong>
+                    <span className="app-muted block text-sm">{theme.description}</span>
                   </span>
+                  <span aria-hidden="true" data-theme={theme.id} className="appearance-swatch"><i /><i /><i /></span>
                 </label>
               ))}
+            </fieldset>
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton pendingLabel="Saving..." className={filterPrimaryButtonClass}>Save appearance</SubmitButton>
+              {params.saved === "appearance" && <span role="status">Saved.</span>}
             </div>
-          </section>
+          </form>
 
-          <section id="identity" className={cn(filterPanelClass, "space-y-4")}>
+          <form id="defaults" action={savePreferences.bind(null, "defaults")} className={cn(filterPanelClass, "space-y-4")}>
+            <h2 className="text-xl font-semibold">My defaults</h2>
+            <label className="block space-y-1">
+              <span className="block font-medium">Default card view</span>
+              <select className={filterSelectClass} name="defaultCardView" defaultValue={parseCardView(user.defaultCardView) ?? "table"}>
+                {cardViews.map(view => <option key={view} value={view}>{cardViewLabels[view]}</option>)}
+              </select>
+            </label>
+            <fieldset className="space-y-2">
+              <legend className="font-medium">Only show destinations with free space</legend>
+              <label className="flex items-center gap-2"><input type="checkbox" name="scanOnlyWithSpace" defaultChecked={user.scanOnlyWithSpace} />When scanning cards</label>
+              <label className="flex items-center gap-2"><input type="checkbox" name="moveOnlyWithSpace" defaultChecked={user.moveOnlyWithSpace} />When moving cards</label>
+            </fieldset>
+            <SubmitButton pendingLabel="Saving..." className={filterPrimaryButtonClass}>Save defaults</SubmitButton>
+            {params.saved === "defaults" && <span role="status" className="ml-2">Saved.</span>}
+          </form>
+          <form action={savePreferences.bind(null, "identity")} id="identity" className={cn(filterPanelClass, "space-y-4")}>
             <div>
               <p className="app-muted text-xs font-medium uppercase tracking-wider">
                 Shared views
@@ -387,9 +346,13 @@ export default async function SettingsPage({
                 </span>
               </span>
             </label>
-          </section>
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton pendingLabel="Saving..." className={filterPrimaryButtonClass} disabled={!user.playerId}>Save identity</SubmitButton>
+              {params.saved === "identity" && <span role="status">Saved.</span>}
+            </div>
+          </form>
 
-          <section id="pricing" className={cn(filterPanelClass, "space-y-4")}>
+          <form action={savePreferences.bind(null, "pricing")} id="pricing" className={cn(filterPanelClass, "space-y-4")}>
             <div>
               <p className="app-muted text-xs font-medium uppercase tracking-wider">
                 Valuation
@@ -424,9 +387,13 @@ export default async function SettingsPage({
             <a href="/settings/pricing-alerts" className={filterButtonClass}>
               Configure Pricing movement digest
             </a>
-          </section>
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton pendingLabel="Saving..." className={filterPrimaryButtonClass}>Save price preference</SubmitButton>
+              {params.saved === "pricing" && <span role="status">Saved.</span>}
+            </div>
+          </form>
 
-          <section
+          <form action={savePreferences.bind(null, "notifications")}
             id="notifications"
             className={cn(filterPanelClass, "space-y-4")}
           >
@@ -481,9 +448,13 @@ export default async function SettingsPage({
                 </span>
               </label>
             </div>
-          </section>
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton pendingLabel="Saving..." className={filterPrimaryButtonClass}>Save notifications</SubmitButton>
+              {params.saved === "notifications" && <span role="status">Saved.</span>}
+            </div>
+          </form>
 
-          <section
+          <form action={savePreferences.bind(null, "collection")}
             id="collection"
             className={cn(filterPanelClass, "space-y-4")}
           >
@@ -562,21 +533,15 @@ export default async function SettingsPage({
                 </span>
               </label>
             </div>
-          </section>
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton pendingLabel="Saving..." className={filterPrimaryButtonClass}>Save collection visibility</SubmitButton>
+              {params.saved === "collection" && <span role="status">Saved.</span>}
+            </div>
+          </form>
         </div>
 
-        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--app-border-strong)] bg-[color-mix(in_srgb,var(--app-surface)_94%,transparent)] px-4 py-3 shadow-xl shadow-[var(--app-shadow)] backdrop-blur">
-          <p className="app-muted text-sm">
-            Changes apply only after you save.
-          </p>
-          <SubmitButton
-            pendingLabel="Saving settings..."
-            className={filterPrimaryButtonClass}
-          >
-            Save settings
-          </SubmitButton>
-        </div>
-      </form>
+      {user.playerId && <BulkCleanupSettings enabled={user.bulkCleanupEnabled} maxCopies={user.bulkCleanupMaxCopies}
+        includeDecks={user.bulkCleanupIncludeDecks} revision={user.bulkCleanupRevision} />}
       {user.playerId ? <section id="public-inventory-sharing" aria-labelledby="public-inventory-sharing-heading" className="space-y-3 rounded border border-[var(--app-border)] p-4">
         <h2 id="public-inventory-sharing-heading" className="text-xl font-semibold">Public Inventory sharing</h2>
         <p className="text-sm app-muted">Your personalized link stays on your collection. Share it directly or use it as the destination for your store’s QR code.</p>

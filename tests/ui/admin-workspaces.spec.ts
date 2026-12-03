@@ -299,14 +299,7 @@ test("Administration retains maintenance capabilities with task navigation, boun
     }
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto("/admin?view=users&q=" + tag);
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "rakdos",
-      "lotus",
-      "selesnya",
-      "izzet",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);

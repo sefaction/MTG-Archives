@@ -166,14 +166,7 @@ test("Dashboard, Pricing and Public expose focused tasks without leaking private
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Cards", exact: true }).click();
     await expect(decks).toContainText(tag + " PUBLIC");
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "rakdos",
-      "lotus",
-      "selesnya",
-      "izzet",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);

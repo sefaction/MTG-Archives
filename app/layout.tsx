@@ -1,6 +1,8 @@
 import "keyrune/css/keyrune.css";
 import "mana-font/css/mana.css";
 import "./globals.css";
+import { WorkflowDefaultsProvider } from "@/components/WorkflowDefaults";
+import { parseCardView } from "@/lib/card-view";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { getRenderUser } from "@/lib/render-context";
@@ -29,7 +31,13 @@ export default async function RootLayout({
 
   return (
     <html lang="en" data-theme={theme}>
-      <body>{children}</body>
+      <body>
+        <WorkflowDefaultsProvider value={{
+          cardView: parseCardView(user?.defaultCardView),
+          scanOnlyWithSpace: user?.scanOnlyWithSpace ?? false,
+          moveOnlyWithSpace: user?.moveOnlyWithSpace ?? false,
+        }}>{children}</WorkflowDefaultsProvider>
+      </body>
     </html>
   );
 }

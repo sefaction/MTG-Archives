@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { TradeValueSummary } from "@/components/TradeValueSummary";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/trade-proposal";
 import {
   cn,
+  filterButtonClass,
   filterFieldClass,
   filterInputClass,
   filterPrimaryButtonClass,
@@ -425,6 +426,9 @@ export function TradeBuilder({
   initialOfferedReviewDeckId,
   allowWholeDecks = true,
 }: TradeBuilderProps) {
+  const review = useRef<HTMLDialogElement>(null);
+  const give = allowWholeDecks ? "You give" : `${proposerName} gives`;
+  const receive = allowWholeDecks ? "You receive" : `${proposerName} receives`;
   const [message, setMessage] = useState("");
   const [proposalState, submitProposal] = useActionState(
     async (previousState: TradeProposalActionState, formData: FormData) => {
@@ -498,6 +502,14 @@ export function TradeBuilder({
     <form
       id="trade-builder"
       action={submitProposal}
+      onSubmit={(event) => {
+        if (review.current?.open) {
+          review.current.close();
+        } else {
+          event.preventDefault();
+          if (canSubmit) review.current?.showModal();
+        }
+      }}
       className="scroll-mt-3 space-y-3 rounded-xl border border-sky-900/70 bg-zinc-950/70 p-3 shadow-xl shadow-black/20"
     >
       <input type="hidden" name="receiverPlayerId" value={receiverPlayerId} />
@@ -553,7 +565,7 @@ export function TradeBuilder({
         </div>
         <div className="space-y-2">
           <TradeSlot
-            title={`${proposerName} offers`}
+            title={give}
             emptyLabel="Search your inventory and add one or more cards."
             lines={offered}
             side="offered"
@@ -563,13 +575,18 @@ export function TradeBuilder({
               changeQuantity(setOffered, id, quantity)
             }
           />
-          <div className="flex items-center justify-center">
-            <span className="rounded-full border border-zinc-700 bg-zinc-950 px-3 py-1 text-xs text-zinc-400">
-              for
-            </span>
-          </div>
+          <TradeInventorySearch
+          title="Add cards to give"
+          subtitle={proposerName}
+          ownerId={proposerOwnerId}
+          counterTradeId={counterTradeId}
+          state={offerSearch}
+          setState={setOfferSearch}
+          selectedIds={offered.map((line) => line.item.id)}
+          onSelect={(item) => addTradeLine(setOffered, item)}
+        />
           <TradeSlot
-            title={`${receiverName} gives`}
+            title={receive}
             emptyLabel="Nothing requested. Leave this side empty to give a gift."
             lines={requested}
             side="requested"
@@ -579,6 +596,16 @@ export function TradeBuilder({
               changeQuantity(setRequested, id, quantity)
             }
           />
+          <TradeInventorySearch
+          title="Add cards to receive"
+          subtitle={receiverName}
+          ownerId={receiverPlayerId}
+          counterTradeId={counterTradeId}
+          state={requestSearch}
+          setState={setRequestSearch}
+          selectedIds={requested.map((line) => line.item.id)}
+          onSelect={(item) => addTradeLine(setRequested, item)}
+        />
           {allowWholeDecks ? <div className="grid min-w-0 gap-2">
             <TradeDeckPicker ownerId={proposerOwnerId} side="offered" counterTradeId={counterTradeId} initialDeckId={initialOfferedReviewDeckId} selected={offeredDecks} onChange={setOfferedDecks} />
             <TradeDeckPicker ownerId={receiverPlayerId} side="requested" counterTradeId={counterTradeId} selected={requestedDecks} onChange={setRequestedDecks} />
@@ -600,28 +627,7 @@ export function TradeBuilder({
         }))}
       />
 
-      <div className="grid gap-2">
-        <TradeInventorySearch
-          title={`Search ${proposerName}'s inventory`}
-          subtitle="Add a card to the offer."
-          ownerId={proposerOwnerId}
-          counterTradeId={counterTradeId}
-          state={offerSearch}
-          setState={setOfferSearch}
-          selectedIds={offered.map((line) => line.item.id)}
-          onSelect={(item) => addTradeLine(setOffered, item)}
-        />
-        <TradeInventorySearch
-          title={`Search ${receiverName}'s inventory`}
-          subtitle="Add a card to the request."
-          ownerId={receiverPlayerId}
-          counterTradeId={counterTradeId}
-          state={requestSearch}
-          setState={setRequestSearch}
-          selectedIds={requested.map((line) => line.item.id)}
-          onSelect={(item) => addTradeLine(setRequested, item)}
-        />
-      </div>
+
 
       <details className="rounded-lg border border-zinc-800">
         <summary className="cursor-pointer list-none px-3 py-2 text-sm text-zinc-300">
@@ -647,13 +653,26 @@ export function TradeBuilder({
           {requested.reduce((sum, line) => sum + line.quantity, 0)} requested
           {offeredDecks.length || requestedDecks.length ? ` · ${offeredDecks.length} whole decks offered / ${requestedDecks.length} requested` : ""}
         </p>
-        <SubmitButton
-          pendingLabel="Proposing trade..."
-          className={filterPrimaryButtonClass}
-          disabled={!canSubmit}
-        >
-          Submit Proposal
-        </SubmitButton>
+        <button type="button" disabled={!canSubmit} className={filterPrimaryButtonClass}
+          onClick={() => review.current?.showModal()}>Review proposal</button>
+        <dialog ref={review} aria-labelledby="trade-review-title" className="action-review-dialog space-y-4">
+          <h2 id="trade-review-title" className="text-xl font-semibold">Review proposal with {receiverName}</h2>
+          {[{ label: give, lines: offered, decks: offeredDecks }, { label: receive, lines: requested, decks: requestedDecks }].map(group => (
+            <section key={group.label}>
+              <h3 className="font-semibold">{group.label}</h3>
+              <ul>{group.lines.map(({ item, quantity }) => <li key={item.id}>{quantity} &times; {item.cardName} ({item.setCode.toUpperCase()} #{item.collectorNumber}) &middot; {item.foilStatus} &middot; {item.condition}</li>)}
+                {group.decks.map(deck => <li key={deck.deckId}>{deck.name} &middot; whole deck, {deck.committedCopies} committed copies</li>)}
+              </ul>
+              {!group.lines.length && !group.decks.length && <p>Nothing &middot; one-sided gift</p>}
+            </section>
+          ))}
+          {message && <p>{message}</p>}
+          {counterTradeId && <p>Sending this counter replaces the original proposal.</p>}
+          <div className="flex flex-wrap gap-3">
+            <button autoFocus type="button" className={filterButtonClass} onClick={() => review.current?.close()}>Back to draft</button>
+            <SubmitButton pendingLabel="Sending..." className={filterPrimaryButtonClass} disabled={!canSubmit}>Send proposal</SubmitButton>
+          </div>
+        </dialog>
       </div>
       {proposalState.status !== "idle" ? (
         <p

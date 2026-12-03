@@ -126,8 +126,8 @@ for (const sourceType of ["MANUAL", "ACQUISITION"] as const) {
         .getByLabel(/actions for Hanweir Battlements/i)
         .first()
         .click();
-      page.once("dialog", (dialog) => dialog.accept());
       await page.getByRole("button", { name: "Delete inventory" }).click();
+      await page.getByRole("button", { name: "Confirm deletion" }).click();
       await expect(
         page.getByText(/deleted .*inventory/i).first(),
       ).toBeVisible();

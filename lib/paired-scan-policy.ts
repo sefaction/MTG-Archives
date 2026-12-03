@@ -34,23 +34,41 @@ export const pairedFaceChoiceSchema = z
     face: z.union([z.literal(0), z.literal(1)]),
   })
   .strict();
-export const pairedDecisionSchema = z.discriminatedUnion("profile", [
-  z
-    .object({
-      profile: z.literal("TOKEN"),
-      front: pairedFaceChoiceSchema,
-      back: pairedFaceChoiceSchema,
-    })
-    .strict(),
-  z
-    .object({
-      profile: z.literal("ART"),
-      cardId: z.string().min(1).max(200),
-      artworkSide: scanSideSchema,
-      stamp: artStampSchema,
-    })
-    .strict(),
-]);
+export const pairedDecisionSchema = z
+  .discriminatedUnion("profile", [
+    z
+      .object({
+        profile: z.literal("TOKEN"),
+        front: pairedFaceChoiceSchema.nullable(),
+        back: pairedFaceChoiceSchema.nullable(),
+        reverse: z
+          .enum(["MARKETING", "CARD_BACK", "OTHER_NON_TOKEN"])
+          .optional(),
+      })
+      .strict(),
+    z
+      .object({
+        profile: z.literal("ART"),
+        cardId: z.string().min(1).max(200),
+        artworkSide: scanSideSchema,
+        stamp: artStampSchema,
+      })
+      .strict(),
+  ])
+  .superRefine((decision, ctx) => {
+    if (decision.profile !== "TOKEN") return;
+    const count = Number(!!decision.front) + Number(!!decision.back);
+    if (
+      count === 0 ||
+      (count === 1 && !decision.reverse) ||
+      (count === 2 && decision.reverse)
+    )
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Identify both token faces, or one token face and its non-token reverse.",
+      });
+  });
 export type PairedDecision = z.infer<typeof pairedDecisionSchema>;
 export type SourceFaceCard = {
   id: string;
@@ -106,12 +124,25 @@ function catalogFace(card: SourceFaceCard, index: 0 | 1): IdentityFace {
   const face = (faces[index] ?? {
     name: card.name,
     type_line: card.typeLine,
-    image_uris: card.imageUris && typeof card.imageUris === "object" ? card.imageUris : card.imageUri ? { normal: card.imageUri } : undefined,
-    ...Object.fromEntries(Object.entries({
-      colors: card.colors, color_identity: card.colorIdentity, color_indicator: card.colorIndicator,
-      mana_cost: card.manaCost, oracle_text: card.oracleText, power: card.power, toughness: card.toughness,
-      artist: card.artist, illustration_id: card.illustrationId,
-    }).filter(([,value]) => value != null)),
+    image_uris:
+      card.imageUris && typeof card.imageUris === "object"
+        ? card.imageUris
+        : card.imageUri
+          ? { normal: card.imageUri }
+          : undefined,
+    ...Object.fromEntries(
+      Object.entries({
+        colors: card.colors,
+        color_identity: card.colorIdentity,
+        color_indicator: card.colorIndicator,
+        mana_cost: card.manaCost,
+        oracle_text: card.oracleText,
+        power: card.power,
+        toughness: card.toughness,
+        artist: card.artist,
+        illustration_id: card.illustrationId,
+      }).filter(([, value]) => value != null),
+    ),
   }) as FaceData;
   if (
     !face ||
@@ -158,6 +189,14 @@ export function tokenPairIdentity(a: IdentityFace, b: IdentityFace) {
     kind: "TOKEN_PAIR",
     name: faces.map((f) => f.name).join(" // "),
     faces,
+  };
+}
+export function singleTokenIdentity(face: IdentityFace) {
+  return {
+    key: "token-single-v1:" + hash(face.key),
+    kind: "TOKEN_SINGLE",
+    name: face.name,
+    faces: [face],
   };
 }
 export function artCardIdentity(card: SourceFaceCard, stamp: unknown) {

@@ -4,7 +4,7 @@ import { Nav } from "@/components/Nav";
 
 export async function PublicNav({
   active,
-}: { active?: "home" | "inventory" | "decks" } = {}) {
+}: { active?: "home" | "inventory" | "member-inventory" | "decks" } = {}) {
   const user = await getRenderUser();
   const appName = process.env.NEXT_PUBLIC_APP_NAME || "MTG Inventory";
   const publicSections = (
@@ -25,7 +25,7 @@ export async function PublicNav({
         <Link
           href="/public/inventory"
           className="app-nav-link"
-          aria-current={active === "inventory" ? "page" : undefined}
+          aria-current={active === "inventory" ? "page" : active === "member-inventory" ? "location" : undefined}
         >
           Public inventory
         </Link>

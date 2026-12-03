@@ -38,7 +38,7 @@ export default async function ScanPage({
   const initialBatch = params.batch ?? "";
   const pairedBatch = initialBatch ? await prisma.acquisitionSession.findFirst({where:{id:initialBatch,...owner,trashedAt:null,deletedAt:null,scanProfile:{in:["TOKEN","ART"]}},select:{id:true}}) : null;
   const destinations = await getStorageLocations(prisma, locations);
-  const storage = !initialBatch && !photoInput ? await scannerCapacityDestinations(prisma, destinations) : destinations;
+  const storage = await scannerCapacityDestinations(prisma, destinations);
   let initialSetup: ScannerContinuation | null = null, setupMessage = "";
   if (!initialBatch && !photoInput && params.continue) {
     try {
@@ -50,21 +50,18 @@ export default async function ScanPage({
     <main className="min-w-0 p-3 sm:p-6 space-y-4">
       <Nav />
       <div>
-        <a className="underline text-sm" href="/imports">
-          Back to Add &amp; export
-        </a>
-        <h1 className="text-3xl font-bold">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
+        <h1 className="collection-heading">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
       </div>
       <ImportTaskNav selected={photoInput ?? "scan"} />
       <a className="underline text-sm inline-block" href="/imports/corrections">Correction photos</a>
-      {!photoInput && <details open={!initialBatch} className="min-w-0">
+      {!photoInput && <details open={!initialBatch && !recent.length} className="min-w-0">
         <summary className="cursor-pointer text-sm font-medium">Scanner connection &amp; setup</summary>
         <div className="space-y-3 mt-3">
           <p role="note" className="text-sm">Ordinary scanning uses the Cards profile with Pre-Pick Off. Token and art-card duplex profiles require helper 0.5.0 or later.</p>
           <ScannerConnections newBatchHref="/imports/scan?input=scanner#new-scan-batch" />
         </div>
       </details>}
-      {pairedBatch ? <PairedScanReview batchId={pairedBatch.id} userId={user.id} locations={destinations} openerChoices={openerChoices}/> : <AcquisitionCapture
+      {pairedBatch ? <PairedScanReview batchId={pairedBatch.id} userId={user.id} locations={storage} openerChoices={openerChoices} bulkCleanupEnabled={user.bulkCleanupEnabled}/> : <AcquisitionCapture
         key={initialBatch || initialSetup?.continueFrom || photoInput || "new"}
         userId={user.id}
         bulkCleanupEnabled={user.bulkCleanupEnabled}

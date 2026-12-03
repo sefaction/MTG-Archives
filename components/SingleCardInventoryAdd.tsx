@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { StorageDestinationFields } from "./StorageDestinationPicker";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import type { StorageLocation } from "@/lib/storage-sections";
+import { z } from "zod";
+import { captureUuid } from "@/lib/acquisition-browser-queue";
 import { FoilStatus } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SetSymbol } from "@/components/mtg/CardSymbols";
@@ -10,7 +12,7 @@ import { ManaCost } from "@/components/mtg/ManaCost";
 import { addSingleCardToInventory } from "@/app/imports/actions";
 import type {
   DeckCardSearchResponse,
-  DeckCardSearchResult,
+
 } from "@/lib/deck-search";
 import {
   cn,
@@ -23,28 +25,69 @@ import {
 
 export type ManualAddLocation = { id: string; name: string };
 
-export function SingleCardInventoryAdd({
-  locations,
-  storageLocations = [],
-  defaultLocationId,
-  added,
-  embedded = false,
-  sectionSuggestions = [],
-}: {
+const draftSchema = z.object({
+  requestId: z.string().uuid().optional(),
+  query: z.string(), quantity: z.number(), includeScryfall: z.boolean(),
+  selected: z.object({ cardId: z.string(), name: z.string(), setCode: z.string(), collectorNumber: z.string().nullable() }).nullable(),
+  foilStatus: z.nativeEnum(FoilStatus), condition: z.string(), language: z.string(),
+  locationId: z.string(), section: z.string(), notes: z.string(),
+});
+type Draft = z.infer<typeof draftSchema>;
+
+type ManualAddProps = {
   locations: ManualAddLocation[];
+  userId: string;
+  receipt?: string;
   storageLocations?: StorageLocation[];
   defaultLocationId?: string;
   added?: boolean;
   embedded?: boolean;
   sectionSuggestions?: string[];
-}) {
-  const [query, setQuery] = useState("");
-  const [quantity, setQuantity] = useState(1);
-  const [includeScryfall, setIncludeScryfall] = useState(false);
+};
+
+const subscribeHydration = () => () => {};
+
+export function SingleCardInventoryAdd(props: ManualAddProps) {
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
+  if (!hydrated) return <p role="status">Loading card entry...</p>;
+  return <ManualAddForm key={JSON.stringify([props.userId, props.receipt, props.defaultLocationId])} {...props} />;
+}
+
+function ManualAddForm({
+  locations,
+  userId,
+  receipt,
+  storageLocations = [],
+  defaultLocationId,
+  added,
+  embedded = false,
+  sectionSuggestions = [],
+}: ManualAddProps) {
+  const storageKey = `manual-add:${userId}`;
+  const [draft, setDraft] = useState<Draft>(() => {
+    let restored: Draft = {
+      query: "", quantity: 1, includeScryfall: false, selected: null, foilStatus: FoilStatus.NONFOIL,
+      condition: "NM", language: "EN", locationId: defaultLocationId ?? "", section: "", notes: "",
+    };
+    try {
+      if (!receipt || sessionStorage.getItem(storageKey + ":receipt") === receipt) {
+        const parsed = draftSchema.safeParse(JSON.parse(sessionStorage.getItem(storageKey) ?? "null"));
+        if (parsed.success) restored = parsed.data;
+      }
+    } catch { /* An unavailable or outdated draft should still allow a new entry. */ }
+    return { ...restored, requestId: restored.requestId ?? captureUuid() };
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(draft));
+      if (receipt) sessionStorage.setItem(storageKey + ":receipt", receipt);
+    } catch { /* Storage may be unavailable. */ }
+  }, [draft, storageKey, receipt]);
+  const update = (changes: Partial<Draft>) => setDraft(previous => ({ ...previous, ...changes }));
+  const { query, quantity, includeScryfall, selected } = draft;
   const [response, setResponse] = useState<DeckCardSearchResponse | null>(null);
-  const [selected, setSelected] = useState<DeckCardSearchResult | null>(null);
   const [status, setStatus] = useState(
-    "Search local printings or use Scryfall syntax such as command tower set:c20.",
+    "",
   );
   const [loading, setLoading] = useState(false);
 
@@ -56,7 +99,7 @@ export function SingleCardInventoryAdd({
     }
     setLoading(true);
     setStatus("Searching printings…");
-    setSelected(null);
+    update({selected:null});
     try {
       const params = new URLSearchParams({ q: clean });
       if (includeScryfall) params.set("scryfall", "1");
@@ -91,7 +134,7 @@ export function SingleCardInventoryAdd({
       {!embedded || added ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!embedded ? (
-            <h2 className="text-xl font-semibold">Add single card</h2>
+            <h2 className="text-xl font-semibold">Add one card</h2>
           ) : null}
           {added ? (
             <span className="rounded border border-emerald-700 px-2 py-1 text-sm text-emerald-100">
@@ -100,34 +143,33 @@ export function SingleCardInventoryAdd({
           ) : null}
         </div>
       ) : null}
-      <div className="grid gap-2 md:grid-cols-[1fr_auto]">
+      <form onSubmit={(event) => { event.preventDefault(); void search(); }} className="grid gap-2 md:grid-cols-[1fr_auto]">
         <label className={filterFieldClass}>
           Search by card name or printing
           <input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => update({query:event.target.value})}
             className={cn(filterInputClass, "mt-1 w-full")}
             placeholder="Card name or Scryfall query, e.g. command tower set:c20"
           />
         </label>
         <button
-          type="button"
-          onClick={search}
+          type="submit"
           disabled={loading}
           className={cn(filterPrimaryButtonClass, "self-end")}
         >
           {loading ? "Searching…" : "Search"}
         </button>
-      </div>
-      <label className="flex items-center gap-2 text-sm text-zinc-300">
+      </form>
+      <label className="flex items-center gap-2 text-sm text-[var(--app-text)]">
         <input
           type="checkbox"
           checked={includeScryfall}
-          onChange={(event) => setIncludeScryfall(event.target.checked)}
+          onChange={(event) => update({includeScryfall:event.target.checked})}
         />
         Include Scryfall fallback for plain-name searches
       </label>
-      <p className="text-sm text-zinc-400" aria-live="polite">
+      <p className="text-sm app-muted" aria-live="polite">
         {status}
       </p>
       <div className="max-h-80 space-y-2 overflow-auto">
@@ -135,8 +177,9 @@ export function SingleCardInventoryAdd({
           <button
             key={result.cardId}
             type="button"
-            onClick={() => setSelected(result)}
-            className={`grid w-full gap-3 rounded border p-2 text-left md:grid-cols-[56px_1fr] ${selected?.cardId === result.cardId ? "border-sky-500 bg-sky-950/30" : "border-zinc-800 bg-zinc-950"}`}
+            aria-pressed={selected?.cardId === result.cardId}
+            onClick={() => update({ selected: { cardId: result.cardId, name: result.name, setCode: result.setCode, collectorNumber: result.collectorNumber } })}
+            className={`grid w-full gap-3 rounded border p-2 text-left md:grid-cols-[56px_1fr] ${selected?.cardId === result.cardId ? "border-[var(--app-accent)] bg-[var(--app-accent-soft)]" : "border-[var(--app-border)] bg-[var(--app-surface)]"}`}
           >
             {result.imageUri ? (
               <img
@@ -157,10 +200,10 @@ export function SingleCardInventoryAdd({
                   rarity={result.rarity}
                 />
               </span>
-              <span className="block text-xs text-zinc-300">
+              <span className="block text-xs text-[var(--app-text)]">
                 {result.typeLine}
               </span>
-              <span className="block text-xs text-zinc-400">
+              <span className="block text-xs app-muted">
                 {result.setName} · {result.setCode.toUpperCase()} #
                 {result.collectorNumber} · {result.rarity} · {result.priceLabel}{" "}
                 · {result.finishes.join(", ") || "finish unknown"}
@@ -178,9 +221,10 @@ export function SingleCardInventoryAdd({
             <option key={section} value={section} />
           ))}
         </datalist>
+        <input type="hidden" name="requestId" value={draft.requestId ?? ""} />
         <input type="hidden" name="cardId" value={selected?.cardId ?? ""} />
-        <p className="text-sm text-zinc-300 md:col-span-3">
-          Selected: <span className="text-sky-100">{selectedLabel}</span>
+        <p className="text-sm text-[var(--app-text)] md:col-span-3">
+          Selected: <span className="text-[var(--app-text)]">{selectedLabel}</span>
         </p>
         <label className={filterFieldClass}>
           Quantity
@@ -189,7 +233,7 @@ export function SingleCardInventoryAdd({
             type="number"
             min={1}
             value={quantity}
-            onChange={(event) => setQuantity(Number(event.target.value))}
+            onChange={(event) => update({quantity:Number(event.target.value)})}
             className={cn(filterInputClass, "mt-1 w-full")}
           />
         </label>
@@ -197,7 +241,8 @@ export function SingleCardInventoryAdd({
           Finish
           <select
             name="foilStatus"
-            defaultValue={FoilStatus.NONFOIL}
+            value={draft.foilStatus}
+            onChange={event => update({foilStatus:event.target.value as FoilStatus})}
             className={cn(filterSelectClass, "mt-1 w-full")}
           >
             <option value={FoilStatus.NONFOIL}>Nonfoil</option>
@@ -209,7 +254,8 @@ export function SingleCardInventoryAdd({
           Condition
           <input
             name="condition"
-            defaultValue="NM"
+            value={draft.condition}
+            onChange={event => update({condition:event.target.value})}
             className={cn(filterInputClass, "mt-1 w-full")}
           />
         </label>
@@ -217,18 +263,22 @@ export function SingleCardInventoryAdd({
           Language
           <input
             name="language"
-            defaultValue="EN"
+            value={draft.language}
+            onChange={event => update({language:event.target.value})}
             className={cn(filterInputClass, "mt-1 w-full")}
           />
         </label>
         <div className="md:col-span-3">
-          <StorageDestinationFields
+          <StorageDestinationPicker
             locations={
               storageLocations.length
                 ? storageLocations
                 : locations.map((l) => ({ ...l, sections: [] }))
             }
-            defaultLocationId={defaultLocationId}
+            locationId={draft.locationId}
+            onLocationChange={locationId => update({locationId})}
+            section={draft.section}
+            onSectionChange={section => update({section})}
             incomingQuantity={quantity}
             locationField="locationId"
             sectionField="locationSection"
@@ -239,6 +289,8 @@ export function SingleCardInventoryAdd({
           <textarea
             name="notes"
             rows={2}
+            value={draft.notes}
+            onChange={event => update({notes:event.target.value})}
             className={cn(filterTextareaClass, "mt-1 w-full")}
           />
         </label>

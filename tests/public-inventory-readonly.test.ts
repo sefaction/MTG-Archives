@@ -68,7 +68,7 @@ test("shared inventory browser defines public read-only capabilities", () => {
 });
 
 test("public entry points point at the global public inventory", () => {
-  assert.match(loginPage, /Browse public inventory/);
+  assert.match(loginPage, /Browse public cards/);
   assert.match(loginPage, /\/public\/inventory/);
   assert.match(nav, /<Link href="\/" className="app-nav-brand">/);
   assert.match(nav, /<Link href="\/public\/inventory" className="app-nav-link">Public<\/Link>/);
@@ -193,8 +193,7 @@ test("public inventory search keeps browsing filters and removes private/admin f
 });
 
 test("public inventory browser keeps read-only browse controls and hides write/admin controls", () => {
-  assert.match(inventoryBrowser, /Table View/);
-  assert.match(inventoryBrowser, /Binder View/);
+  assert.match(inventoryBrowser, /<CardViewSwitch/);
   assert.match(inventoryBrowser, /Display:/);
   assert.match(inventoryBrowser, /Page size:/);
   assert.match(inventoryBrowser, /Browsing mode:/);

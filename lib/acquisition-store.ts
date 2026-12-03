@@ -31,7 +31,7 @@ import { PRINTING_STAGE } from "./acquisition-printing";
 import { acquisitionRecognitionJobs } from "./acquisition-recognition-jobs";
 import {acquisitionReviewProblems} from "./acquisition-review-problems";
 import {readAcquisitionProblemJobs} from "./acquisition-review-problem-store";
-import {acquisitionAnalysisForPhoto} from "./acquisition-analysis-scope";
+import {acquisitionAnalysisForPhoto, withAcquisitionPhotoAnalysis} from "./acquisition-analysis-scope";
 import { CATALOG_RECONCILIATION_STAGE } from "./acquisition-catalog-status";
 import { acquisitionReviewEvidence } from "./acquisition-review-evidence";
 import { acquisitionManualAnalysisSchema, sameAcquisitionManualRegion, validateAcquisitionManualRegionFrame } from "./acquisition-manual-region";
@@ -1353,10 +1353,7 @@ export async function getAcquisitionCardReview(
     });
     const row = await read(tx, actor, sessionId, { photoId, slotId: scopePhoto?.slotId });
     const { photo, candidate } = await reviewPhoto(tx, row, photoId, true);
-    const analysis = acquisitionManualAnalysisSchema.safeParse(candidate.manualAnalysis);
-    const currentAnalysis = analysis.success && analysis.data.photoId === photo.id &&
-      analysis.data.digest === photo.digest && analysis.data.generation === photo.generation
-      ? analysis.data : null;
+    const currentAnalysis = acquisitionAnalysisForPhoto(candidate, photo);
     const jobs = await tx.acquisitionProcessingJob.findMany({
       where: {
         runId: row.run!.id,
@@ -1463,7 +1460,7 @@ export async function saveAcquisitionReview(
     const source = photoId ? await tx.acquisitionPhoto.findUnique({where: {id: photoId}, select: {slotId: true}}) : null;
     const row = await read(tx, actor, sessionId, source ? {slotId: source.slotId, photoId} : {});
     requireVisibleAcquisitionBatch(row);
-    if (isPairedProfile(row.scanProfile) && input.action !== "defaults") throw new Error("Use the paired review to confirm or change both sides of this item.");
+    if (isPairedProfile(row.scanProfile) && !["defaults", "region", "scanner-layout"].includes(input.action)) throw new Error("Use the paired review to confirm or change both sides of this item.");
     if (input.action === "defaults") {
       if (row.defaultsRevision !== input.revision)
         throw new Error(
@@ -1543,9 +1540,7 @@ export async function saveAcquisitionReview(
       let profile:string|null=null;
       if(!input.reset){
         if(photo.inputKind!=='CARD_SCAN')throw new Error('Choose a scanner image for its layout');
-        const currentAnalysis=acquisitionManualAnalysisSchema.safeParse(candidate.manualAnalysis);
-        const current=currentAnalysis.success&&currentAnalysis.data.photoId===photo.id&&currentAnalysis.data.digest===photo.digest
-          &&currentAnalysis.data.generation===photo.generation?currentAnalysis.data:null;
+        const current=acquisitionAnalysisForPhoto(candidate,photo);
         const jobs=await tx.acquisitionProcessingJob.findMany({where:{runId:row.run!.id,stage:'photo-recognition-v1',status:'COMPLETE',
           candidateId:candidate.id,candidateRevision:candidate.revision,artifact:{sourceId:photo.id},
           ...(current?{input:{path:['manualAnalysis'],equals:current}}:{})},orderBy:[{createdAt:'desc'},{id:'desc'}],take:1});
@@ -1599,7 +1594,7 @@ export async function saveAcquisitionReview(
       });
       const changed = await tx.acquisitionCandidate.updateMany({
         where: {id: candidate.id, revision: input.revision, receipt: null, excluded: false},
-        data: {revision: {increment: 1}, manualAnalysis: intent},
+        data: {revision: {increment: 1}, manualAnalysis: withAcquisitionPhotoAnalysis(candidate.manualAnalysis, intent, isPairedProfile(row.scanProfile))},
       });
       if (changed.count !== 1) throw new Error("Capture card changed; reopen its review");
       // Advance the batch once so other views observe this explicit repair,

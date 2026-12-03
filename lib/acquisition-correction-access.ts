@@ -36,11 +36,19 @@ export async function getCorrectionLibrary(db: PrismaClient, actor: AcquisitionA
     const examples = await tx.correctionExample.findMany({ where: { ownerPlayerId, deletedAt: null,
       ...(after ? { OR: [{ createdAt: { lt: after.createdAt } }, { createdAt: after.createdAt, id: { lt: after.id } }] } : {}) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51, select: {
-        id: true, createdAt: true, label: true, labelState: true, normalControl: true,
+        id: true, createdAt: true, label: true, labelState: true, normalControl: true, sourceSessionId: true,
         blob: { select: { bytes: true, state: true, preservedAt: true,
           _count: { select: { examples: { where: { deletedAt: null } } } } } },
       } });
-    return { usage: await correctionUsage(tx, ownerPlayerId), examples: examples.slice(0, 50),
+    const page = examples.slice(0, 50);
+    const batches = await tx.acquisitionSession.findMany({
+      where: { id: { in: [...new Set(page.map(example => example.sourceSessionId))] }, ownerPlayerId, deletedAt: null, trashedAt: null },
+      select: { id: true, batchNumber: true },
+    });
+    const byId = new Map(batches.map(batch => [batch.id, batch]));
+    return { usage: await correctionUsage(tx, ownerPlayerId), examples: page.map(({ sourceSessionId, ...example }) => ({
+      ...example, batch: byId.get(sourceSessionId) ?? null,
+    })),
       nextCursor: examples.length > 50 ? examples[49].id : null };
   });
 }

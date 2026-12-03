@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Nav } from "@/components/Nav";
@@ -88,12 +89,10 @@ export default async function EmailSettingsPage({
     queue: "The test could not be queued. Check configuration and try again.",
   };
   return (
-    <main className="min-w-0 space-y-5 p-4 md:p-8">
+    <main className="task-workspace min-w-0 space-y-5 p-4 md:p-8">
       <Nav />
       <section className="app-panel space-y-3 p-4">
-        <a href="/settings" className="text-sm text-[var(--app-link)]">
-          Back to settings
-        </a>
+        <AccountSettingsNav current="/settings/email" />
         <h1 className="text-2xl font-bold">Email notifications</h1>
         <p className="app-muted text-sm">
           Email is optional and delivered by the background worker. No browser
@@ -173,13 +172,13 @@ export default async function EmailSettingsPage({
           </SubmitButton>
         </form>
       </section>
-      <section
+      <details
         className="app-panel space-y-3 p-4"
-        aria-label="Email delivery history"
+        id="delivery-history" open={params.history === "1"}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Recent email deliveries</h2>
-          <a href="/settings/email" className={filterButtonClass}>
+        <summary className="cursor-pointer font-semibold">Recent email deliveries</summary>
+        <div>
+          <a href="/settings/email?history=1#delivery-history" className={filterButtonClass}>
             Refresh delivery history
           </a>
         </div>
@@ -220,7 +219,7 @@ export default async function EmailSettingsPage({
             ))}
           </article>
         ))}
-      </section>
+      </details>
     </main>
   );
 }

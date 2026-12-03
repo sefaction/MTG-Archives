@@ -6,7 +6,10 @@ const page = readFileSync("app/inventory/page.tsx", "utf8");
 const browser = readFileSync("components/InventoryBrowser.tsx", "utf8");
 
 test("bulk moves return and apply fresh source and destination occupancy", () => {
-  assert.match(page, /const refreshedLocations = await getStorageLocations\(/);
+  const refresh = page.slice(page.indexOf("const refreshedLocations ="), page.indexOf("...result,", page.indexOf("const refreshedLocations =")));
+  assert.match(refresh, /scannerCapacityDestinations\(prisma, await getStorageLocations\(/);
+  assert.match(refresh, /location\.id === destinationLocationId/);
+  assert.match(refresh, /location\.id === sourceLocationIdRaw/);
   assert.match(page, /refreshedLocations,/);
   assert.match(browser, /refreshedLocations\?: StorageLocation\[\]/);
   assert.match(browser, /setLiveStorageLocations\(\(current\) =>/);

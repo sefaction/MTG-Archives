@@ -5,7 +5,7 @@ import { InventoryBrowser } from "@/components/InventoryBrowser";
 import { InventoryWorkspace } from "@/components/InventoryWorkspace";
 import { InventoryQuickCardNameSearch } from "@/components/InventoryQuickCardNameSearch";
 import { PublicWishlistCategoryFilter } from "@/components/PublicWishlistCategoryFilter";
-import { PublicCollectionNav } from "@/components/PublicCollectionNav";
+import { PublicNav } from "@/components/PublicNav";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { publicWishlistPageUsername, publicWishlistLink } from "@/lib/public-inventory-link";
@@ -27,11 +27,10 @@ export default async function PublicWishlistPage({ params, searchParams }: {
   const query = new URLSearchParams(browseParams); query.delete("page");
   const clear = new URLSearchParams(query); clear.delete("cardName"); clear.delete("category");
   const clearHref = `${actionPath}?${clear}`;
-  return <main className="min-w-0 space-y-4 p-4 sm:p-8">
-    <PublicCollectionNav />
-    <header className="space-y-2">
-      <h1 className="break-words text-3xl font-bold">{wishlist.username}&apos;s public Wishlist</h1>
-      <p className="text-zinc-400">Shared wishes by reason. Each reason keeps its own wanted quantity.</p>
+  return <main className="inventory-pilot min-w-0 space-y-4 p-4 sm:p-8">
+    <PublicNav />
+    <header className="inventory-page-heading">
+      <h1 className="break-words">{wishlist.username}&apos;s public Wishlist</h1>
     </header>
     {wishlist.categories.length === 0 ? <p>No Wishlist categories are shared.</p> : <InventoryWorkspace cardName={wishlist.params.cardName}>
       <InventoryQuickCardNameSearch actionPath={actionPath} suggestionsEndpoint={`${apiBase}/filter-suggestions`} params={browseParams} />
@@ -39,11 +38,11 @@ export default async function PublicWishlistPage({ params, searchParams }: {
         categories={publicWishlistCategories.filter(category => wishlist.categories.includes(category.value))
           .map(category => ({ value: category.value, label: category.label, count: wishlist.categoryCounts[category.value] ?? 0 }))} />
       <div className="inventory-results">
-        <p className="inventory-result-summary">{wishlist.totalMatchingCount.toLocaleString()} wishes · {wishlist.totalMatchingCards.toLocaleString()} requested copies</p>
+        <p className="inventory-result-summary">{wishlist.totalMatchingCount.toLocaleString()} {wishlist.totalMatchingCount === 1 ? "wish" : "wishes"} · {wishlist.totalMatchingCards.toLocaleString()} requested {wishlist.totalMatchingCards === 1 ? "copy" : "copies"}</p>
         {!wishlist.rows.length ? <div className="rounded border border-zinc-800 p-4 text-zinc-400">
           <p>No wishes in this category.</p><Link href={clearHref} className="mt-2 inline-block underline">Clear filters</Link>
         </div> : null}
-        <InventoryBrowser rows={wishlist.rows} players={[]} locations={[]} cardLabels={{}} isAdmin={false}
+        <InventoryBrowser collectionPilot rows={wishlist.rows} players={[]} locations={[]} cardLabels={{}} isAdmin={false}
           uiMode="public-readonly" collectionKind="wishlist" displayMode="exact" showPricing={wishlist.showPricing}
           totalMatchingCount={wishlist.totalMatchingCount} totalMatchingCards={wishlist.totalMatchingCards}
           currentPage={wishlist.page} totalPages={wishlist.totalPages} hasNextPage={wishlist.hasNextPage} hasPreviousPage={wishlist.page > 1}

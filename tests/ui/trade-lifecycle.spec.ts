@@ -146,7 +146,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
         `/trades?receiverId=${f.people[1].playerId}&offeredInventoryItemId=${f.items[0].id}&requestedInventoryItemId=${f.items[1].id}`,
       );
       await expect(
-        alice.getByRole("button", { name: "Submit Proposal", exact: true }),
+        alice.getByRole("button", { name: "Review proposal", exact: true }),
       ).toBeVisible();
       expect(
         await alice.evaluate(
@@ -155,7 +155,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
         `Trades builder overflow at ${width}px`,
       ).toBe(true);
       const submit = alice.getByRole("button", {
-        name: "Submit Proposal",
+        name: "Review proposal",
         exact: true,
       });
       await submit.scrollIntoViewIfNeeded();
@@ -173,8 +173,9 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       await alice.getByText("Add message or notes", { exact: true }).click();
       await alice.getByLabel("Message / notes").fill(message);
       await alice
-        .getByRole("button", { name: "Submit Proposal", exact: true })
+        .getByRole("button", { name: "Review proposal", exact: true })
         .click();
+      await alice.getByRole("button", { name: "Send proposal", exact: true }).click();
       await expect(
         alice.getByText("Trade proposal sent.", { exact: true }),
       ).toBeVisible();
@@ -196,8 +197,9 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     expect(await available(alice, 0, 0)).toBe(3);
     await alice.getByLabel("Qty", { exact: true }).nth(0).fill("4");
     await alice
-      .getByRole("button", { name: "Submit Proposal", exact: true })
+      .getByRole("button", { name: "Review proposal", exact: true })
       .click();
+      await alice.getByRole("button", { name: "Send proposal", exact: true }).click();
     await expect(
       alice
         .locator('form:has(input[name="offeredLinesJson"])')
@@ -249,7 +251,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       .locator("details")
       .filter({
         has: bob.getByRole("heading", {
-          name: `Search ${f.people[0].displayName}'s inventory`,
+          name: "Add cards to receive",
           exact: true,
         }),
       })
@@ -260,8 +262,9 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       .fill(f.cards[2].name);
     await search.getByRole("button", { name: new RegExp("Cedar") }).click();
     await bob
-      .getByRole("button", { name: "Submit Proposal", exact: true })
+      .getByRole("button", { name: "Review proposal", exact: true })
       .click();
+      await bob.getByRole("button", { name: "Send proposal", exact: true }).click();
     await expect(
       bob.getByText("Trade proposal sent.", { exact: true }),
     ).toBeVisible();
@@ -481,14 +484,15 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       const recipientIndex = 1 - proposerIndex;
       await proposer.setViewportSize({ width: requestOnly ? 320 : 1366, height: 844 });
       await proposer.goto(`/trades?receiverId=${f.people[recipientIndex].playerId}`);
-      await expect(proposer.getByRole('button', { name: 'Submit Proposal', exact: true })).toBeDisabled();
+      await expect(proposer.getByRole('button', { name: 'Review proposal', exact: true })).toBeDisabled();
       await proposer.goto(`/trades?receiverId=${f.people[recipientIndex].playerId}&${requestOnly ? 'requested' : 'offered'}InventoryItemId=${f.items[0].id}`);
-      await expect(proposer.getByRole('button', { name: 'Submit Proposal', exact: true })).toBeEnabled();
+      await expect(proposer.getByRole('button', { name: 'Review proposal', exact: true })).toBeEnabled();
       expect(await proposer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       const message = requestOnly ? 'Request-only gift fixture' : 'Offer-only gift fixture';
       await proposer.getByText('Add message or notes', { exact: true }).click();
       await proposer.getByLabel('Message / notes').fill(message);
-      await proposer.getByRole('button', { name: 'Submit Proposal', exact: true }).click();
+      await proposer.getByRole('button', { name: 'Review proposal', exact: true }).click();
+      await proposer.getByRole("button", { name: "Send proposal", exact: true }).click();
       await expect(proposer.getByText('Trade proposal sent.', { exact: true })).toBeVisible();
       const gift = database<string>(`return (await p.trade.findFirstOrThrow({where:{createdByUserId:${quote(f.people[proposerIndex].id)},message:${quote(message)}}})).id;`);
       const giftPanel = await openTrade(recipient, gift);

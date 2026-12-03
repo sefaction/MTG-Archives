@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import { randomUUID } from "node:crypto";
 import { NotificationDeliveryStatus, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -382,7 +383,7 @@ export default async function WebhookSettingsPage({
   );
 
   return (
-    <main className="space-y-6 p-8">
+    <main className="task-workspace space-y-6 p-8">
       <Nav />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -396,9 +397,7 @@ export default async function WebhookSettingsPage({
             signing secrets.
           </p>
         </div>
-        <a href="/settings" className={filterButtonClass}>
-          Back to settings
-        </a>
+        <AccountSettingsNav current="/settings/webhooks" />
       </header>
 
       {params.created || params.saved || params.preferences ? (
@@ -790,8 +789,8 @@ export default async function WebhookSettingsPage({
         )}
       </section>
 
-      <section className={`${panelClass} p-4 text-sm`}>
-        <h2 className="font-semibold">Destination security</h2>
+      <details className={`${panelClass} p-4 text-sm`}>
+        <summary className="cursor-pointer font-semibold">Destination security</summary>
         <p className="app-muted mt-1">
           Generic JSON receivers compute HMAC-SHA256 over{" "}
           <code className="text-stone-200">
@@ -809,7 +808,7 @@ export default async function WebhookSettingsPage({
           encrypted Discord webhook URL contains Discord&apos;s token, and
           messages disable all allowed mentions.
         </p>
-      </section>
+      </details>
     </main>
   );
 }

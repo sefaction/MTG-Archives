@@ -1,5 +1,7 @@
 "use server";
 
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
 import { FoilStatus } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -23,8 +25,16 @@ export async function addSingleCardToInventory(fd: FormData) {
   if (!cardId) throw new Error("Select a printing before adding inventory.");
   if (!locationId) throw new Error("Choose a destination location.");
   const quantity = normalizeManualInventoryQuantity(fd.get("quantity"));
-  await prisma.$transaction(async (tx) => {
-    await addInventoryCardToLocation(tx, {
+  const requestId = z.string().uuid().parse(fd.get("requestId") || randomUUID());
+  const receiptId = "manual-" + createHash("sha256").update(user.id + ":" + requestId).digest("hex");
+  const receipt = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${receiptId}, 0))`;
+    const previous = await tx.inventoryAuditLog.findUnique({
+      where: { id: receiptId }, select: { inventoryItemId: true },
+    });
+    if (previous) return { itemId: previous.inventoryItemId, replay: true };
+    const added = await addInventoryCardToLocation(tx, {
+      auditId: receiptId,
       ownerPlayerId: user.playerId!,
       cardId,
       locationId,
@@ -37,9 +47,13 @@ export async function addSingleCardToInventory(fd: FormData) {
       actingUserId: user.id,
       reason: "Manual single-card inventory add.",
     });
+    return { itemId: added.inventory.id, replay: false };
   });
   revalidatePath("/imports");
   revalidatePath("/inventory");
   revalidatePath("/locations");
-  redirect("/imports?singleCardAdded=1");
+  const query = new URLSearchParams({ singleCardAdded: "1", receipt: requestId });
+  if (receipt.itemId) query.set("addedItem", receipt.itemId);
+  if (receipt.replay) query.set("alreadyAdded", "1");
+  redirect(`/imports?${query}`);
 }

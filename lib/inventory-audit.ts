@@ -30,6 +30,7 @@ type InventoryAuditDelegate = Pick<
 >;
 
 export type RecordInventoryAuditInput = {
+  auditId?: string;
   tx: InventoryAuditDelegate;
   action: InventoryAuditAction;
   actingUserId?: string | null;
@@ -50,6 +51,7 @@ export type InventoryAuditCreateManyEntry = Omit<
 };
 
 export async function recordInventoryAudit({
+  auditId,
   tx,
   action,
   actingUserId,
@@ -64,6 +66,7 @@ export async function recordInventoryAudit({
   const afterJson = mergeAuditMetadata(after, metadata);
   return tx.inventoryAuditLog.create({
     data: {
+      ...(auditId ? { id: auditId } : {}),
       inventoryItemId: inventoryItemId ?? null,
       changedByUserId: actingUserId ?? null,
       tradeId: tradeId ?? null,

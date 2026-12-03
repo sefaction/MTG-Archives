@@ -95,6 +95,10 @@ export default async function CommanderLeagueDashboard({
     (query.view === "record" && isAdmin)
       ? query.view
       : "standings";
+  const today = new Date();
+  const currentRound = league.rounds.find(round => round.startDate <= today && today <= round.endDate);
+  const myDeck = currentRound && league.members.find(member => member.userId === user.id)
+    ?.decks.find(deck => deck.roundId === currentRound.id);
   const selectedRound = league.rounds.find((round) => round.id === query.round);
   const historyGames = selectedRound
     ? league.games.filter((game) => game.roundId === selectedRound.id)
@@ -182,7 +186,7 @@ export default async function CommanderLeagueDashboard({
   }));
 
   return (
-    <main className="mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
       <LeagueNav leagueId={league.id} active="season" />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -203,6 +207,12 @@ export default async function CommanderLeagueDashboard({
           <p className="app-muted">Tiebreak: cumulative elimination finish</p>
         </div>
       </header>
+      {currentRound && <section className="app-panel flex flex-wrap items-center justify-between gap-3 p-4" aria-label="Current round">
+        <h2 className="font-semibold">Current round &middot; {currentRound.name}</h2>
+        <Link className="underline" href={myDeck ? `/decks/${myDeck.archiveDeckId}` : `/league/${league.id}/decks?round=${currentRound.id}`}>
+          {myDeck ? `My deck: ${myDeck.archiveDeck.name}` : "Choose a round deck"}
+        </Link>
+      </section>}
       {query.error ? (
         <p className="rounded border border-red-800 bg-red-950/40 p-3 text-red-100">
           {query.error}

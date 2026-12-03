@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Nav } from "@/components/Nav";
@@ -149,17 +150,13 @@ export default async function PricingAlertsPage({
     }
   }
   return (
-    <main className="min-w-0 space-y-4 p-4 sm:p-8">
+    <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
-      <a href="/settings" className="text-sm text-sky-200 underline">
-        Back to Settings
-      </a>
+      <AccountSettingsNav current="/settings/pricing-alerts" />
       <section className="space-y-2 rounded border border-zinc-800 bg-zinc-950/60 p-4">
-        <h1 className="text-2xl font-semibold">Pricing movement digest</h1>
+        <h1 className="collection-heading">Price alerts</h1>
         <p className="text-sm text-zinc-400">
-          One quiet in-app digest per UTC import day for meaningful changes in
-          your currently owned exact printings. Off until you enable it. Email
-          and webhook delivery are not part of this first release.
+          Get one in-app digest per UTC day when a printing you own crosses your price threshold.
         </p>
         {saved === "1" ? (
           <p role="status" className="text-emerald-200">
@@ -239,6 +236,10 @@ export default async function PricingAlertsPage({
             className="mt-1 block w-full rounded border border-zinc-700 bg-zinc-950 p-2"
           />
         </label>
+        <details className="app-panel p-3 sm:col-span-2 xl:col-span-4">
+          <summary className="cursor-pointer font-medium">Example price change</summary>
+          <p className="mt-2">With a USD 2 minimum change, a printing that rises from USD 5 to USD 7 qualifies. With a 25% minimum, that same 40% increase qualifies if the prior price meets your minimum.</p>
+        </details>
         <label className="text-sm">
           Threshold rule
           <select

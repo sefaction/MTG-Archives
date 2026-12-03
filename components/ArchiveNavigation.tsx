@@ -20,7 +20,7 @@ const inventoryLinks = [
   ["/inventory", "Cards"],
   ["/locations", "Locations"],
   ["/collector", "Collector"],
-  ["/imports", "Add & export"],
+  ["/imports", "Add cards"],
   ["/pricing", "Pricing"],
   ["/card-hunt", "Card Hunt"],
 ] as const;

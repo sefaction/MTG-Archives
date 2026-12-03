@@ -1,3 +1,4 @@
+import { AccountSettingsNav } from "@/components/AccountSettingsNav";
 import {revalidatePath} from "next/cache";
 import {requireLogin} from "@/lib/auth";
 import {prisma} from "@/lib/prisma";
@@ -13,7 +14,7 @@ export default async function ConnectionsPage(){
   const user=await requireLogin();let url:string|null=null;try{url=connectorResource();}catch{/* optional service disabled */}
   const grants=await loadConnections(user.id);
   async function revoke(form:FormData){"use server";const actor=await requireLogin();const id=String(form.get("grantId")??"");await prisma.scanConnectorGrant.updateMany({where:{id,userId:actor.id,revokedAt:null},data:{revokedAt:new Date()}});revalidatePath("/settings/connections");}
-  return <main className="p-6 max-w-3xl mx-auto space-y-5"><Nav/><a href="/settings" className="underline">Settings</a><h1 className="text-2xl font-semibold">Connections</h1>
+  return <main className="task-workspace p-6 max-w-3xl mx-auto space-y-5"><Nav/><AccountSettingsNav current="/settings/connections" /><h1 className="text-2xl font-semibold">Connections</h1>
     <section className="rounded border border-[var(--app-border)] p-4 space-y-3"><h2 className="text-lg font-semibold">ChatGPT scan review</h2>
       {url?<><p>In ChatGPT, add a custom MCP server using this URL and OAuth authentication.</p><label className="block text-sm">Server URL<input readOnly value={url} className="block w-full rounded border bg-[var(--app-control)] p-2"/></label><p>OAuth client ID: <code>{CONNECTOR_CLIENT_ID}</code>. This public client uses no client secret.</p>
         <p className="text-sm">Sign in with your MTG Archives account when prompted. Your connection can review your open batches. An administrator can separately grant all-user access while Admin Mode is enabled. ChatGPT may ask to reconnect when you request an additional permission.</p>

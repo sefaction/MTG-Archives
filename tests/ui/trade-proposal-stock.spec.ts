@@ -54,7 +54,7 @@ test("two real sessions propose the last copy and only the committed proposal no
     await login(pages[2], f.people[1].username, password);
     for (const [index, page] of pages.slice(0, 2).entries()) {
       await page.goto(`/trades?receiverId=${f.people[1].playerId}&offeredInventoryItemId=${f.item.id}`);
-      await expect(page.getByRole("button", { name: "Submit Proposal", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Review proposal", exact: true })).toBeEnabled();
       await page.getByText("Add message or notes", { exact: true }).click();
       await page.getByLabel("Message / notes").fill(`${tag}-${index}`);
       await page.route("**/trades*", async (route: Route) => {
@@ -70,7 +70,8 @@ test("two real sessions propose the last copy and only the committed proposal no
     }
     // Both unchanged browser requests reach the network before either is sent.
     // Backend overlap is separately established by the actual PostgreSQL gate.
-    await Promise.all(pages.slice(0, 2).map(page => page.getByRole("button", { name: "Submit Proposal", exact: true }).click()));
+    await Promise.all(pages.slice(0, 2).map(page => page.getByRole("button", { name: "Review proposal", exact: true }).click()));
+    await Promise.all(pages.slice(0, 2).map(page => page.getByRole("button", { name: "Send proposal", exact: true }).click()));
     await expect.poll(() => arrivals.size, { timeout: 5000 }).toBe(2);
     expect(gateTimedOut).toBe(false);
     await expect.poll(async () => {

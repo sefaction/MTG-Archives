@@ -5,7 +5,7 @@ import {Nav} from "@/components/Nav";
 export const dynamic="force-dynamic";
 export default async function AuthorizeConnector({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
   const raw=await searchParams;const query=new URLSearchParams();for(const[key,value]of Object.entries(raw)){if(typeof value==="string")query.set(key,value);else if(value)for(const entry of value)query.append(key,entry);}
-  let request;try{request=connectorAuthorization(query);}catch{return <main className="p-6"><Nav/><h1>Connection unavailable</h1><p>Return to ChatGPT and start a new connection request.</p></main>;}
+  let request;try{request=connectorAuthorization(query);}catch{return <main className="task-workspace p-6"><Nav/><h1>Connection unavailable</h1><p>Return to ChatGPT and start a new connection request.</p></main>;}
   const user=await getCurrentUser();if(!user)redirect("/login?next="+encodeURIComponent("/settings/connections/authorize?"+query.toString()));
   const admin=isAdminUser(user,user.player),adminMode=await isAdminModeEnabled(user);
   return <main className="mx-auto max-w-2xl p-6 space-y-5"><Nav/><h1 className="text-2xl font-semibold">Connect ChatGPT to MTG Archives</h1>

@@ -38,12 +38,15 @@ test("Imports exposes scanner, camera and file entry points on desktop and phone
         ["Camera", "camera", "Camera import"],
         ["Upload photos", "photos", "Upload card photos"],
       ]) {
+        if (input === "photos") await tasks.getByText("Change task", { exact: true }).click();
         await tasks.getByRole("link", { name: label, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`input=${input}`));
         await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+        await tasks.getByText("Change task", { exact: true }).click();
         await expect(tasks.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByLabel("Scan from a connected scanner")).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Connect this computer", exact: true })).toHaveCount(0);
+        await tasks.getByText("Change task", { exact: true }).click();
         await page.getByTestId("storage-destination").getByRole("combobox").fill(tag);
         await page.getByRole("option").first().click();
         await expect(page.getByRole("button", { name: "Start batch", exact: true })).toBeEnabled();
@@ -54,10 +57,12 @@ test("Imports exposes scanner, camera and file entry points on desktop and phone
       expect(scannerRequests).toBe(0);
       expect(await page.evaluate(tag => sessionStorage.getItem(`mtg-scanner-start-v1:${tag}`), tag)).toBe(savedStart);
       await page.evaluate(tag => sessionStorage.removeItem(`mtg-scanner-start-v1:${tag}`), tag);
+      await tasks.getByText("Change task", { exact: true }).click();
       await tasks.getByRole("link", { name: "Scan cards", exact: true }).click();
       await expect(page.getByLabel("Scan from a connected scanner")).toBeChecked();
       await expect(page.getByRole("button", { name: "Start scanner batch", exact: true })).toBeVisible();
-      await tasks.getByRole("link", { name: "Import CSV", exact: true }).click();
+      await tasks.getByText("Change task", { exact: true }).click();
+      await tasks.getByRole("link", { name: "Import a file", exact: true }).click();
       await expect(page.getByLabel("CSV file")).toBeVisible();
     }
     expect(JSON.parse(database(`console.log(JSON.stringify({sessions:await p.acquisitionSession.count({where:{ownerPlayerId:${JSON.stringify(tag)}}}),inventory:await p.inventoryItem.count({where:{currentOwnerId:${JSON.stringify(tag)}}})}));`))).toEqual({ sessions: 0, inventory: 0 });

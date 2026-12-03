@@ -541,83 +541,34 @@ main:has(.archive-shell) > .account-form {
   }
 }
 
-:root,
-[data-theme="golgari"] {
-  color-scheme: dark;
-  --app-bg: #090d0c;
-  --app-bg-pattern:
-    linear-gradient(
-      180deg,
-      rgba(18, 27, 24, 0.92),
-      rgba(9, 13, 12, 0.98) 18rem
-    ),
-    linear-gradient(
-      90deg,
-      rgba(18, 69, 72, 0.1),
-      rgba(84, 64, 27, 0.08) 55%,
-      rgba(22, 50, 33, 0.1)
-    );
-  --app-text: #f5f5f4;
-  --app-muted: #a8a29e;
-  --app-surface: #111715;
-  --app-surface-2: #101614;
-  --app-surface-3: #131a17;
-  --app-control: #0d1210;
-  --app-border: #2a332d;
-  --app-border-strong: #4a584d;
-  --app-link: #67e8f9;
-  --app-link-hover: #fde68a;
-  --app-accent: #22d3ee;
-  --app-accent-contrast: #ecfeff;
-  --app-accent-soft: rgba(8, 145, 178, 0.34);
-  --app-focus: rgba(34, 211, 238, 0.25);
-  --app-selection-bg: #fcd34d;
-  --app-selection-text: #18181b;
-  --app-table-head: #141c18;
-  --app-table-border: #252d28;
-  --app-row-hover: rgba(6, 78, 59, 0.22);
-  --app-shadow: rgba(0, 0, 0, 0.25);
-  --app-common-symbol: #f4f4f5;
-}
-
 [data-theme="azorius"] {
   color-scheme: light;
-  --app-bg: #eef5fb;
-  --app-bg-pattern:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.96),
-      rgba(238, 245, 251, 0.96) 20rem
-    ),
-    linear-gradient(
-      90deg,
-      rgba(37, 99, 235, 0.08),
-      rgba(14, 165, 233, 0.08) 52%,
-      rgba(234, 179, 8, 0.05)
-    );
-  --app-text: #172033;
-  --app-muted: #526078;
-  --app-surface: #ffffff;
-  --app-surface-2: #f8fbff;
-  --app-surface-3: #eef5ff;
-  --app-control: #ffffff;
-  --app-border: #c9d7e8;
-  --app-border-strong: #8aa7c8;
-  --app-link: #075985;
-  --app-link-hover: #92400e;
-  --app-accent: #2563eb;
-  --app-accent-contrast: #eff6ff;
-  --app-accent-soft: rgba(37, 99, 235, 0.12);
-  --app-focus: rgba(37, 99, 235, 0.22);
-  --app-selection-bg: #bfdbfe;
-  --app-selection-text: #0f172a;
-  --app-table-head: #e6eef8;
-  --app-table-border: #d7e2ef;
-  --app-row-hover: rgba(37, 99, 235, 0.08);
-  --app-shadow: rgba(15, 23, 42, 0.12);
-  --app-common-symbol: #52525b;
+  --app-bg: #bdc7cb;
+  --app-bg-pattern: none;
+  --app-text: #1b2832;
+  --app-muted: #394b56;
+  --app-surface: #cbd3d4;
+  --app-surface-2: #c4ced0;
+  --app-surface-3: #b5c1c5;
+  --app-control: #d5dcdb;
+  --app-border: #88999f;
+  --app-border-strong: #647780;
+  --app-link: #1d4661;
+  --app-link-hover: #5e391e;
+  --app-accent: #345c73;
+  --app-accent-contrast: #f0f2ed;
+  --app-accent-soft: rgba(52, 92, 115, 0.14);
+  --app-focus: #365d71;
+  --app-selection-bg: #375b6e;
+  --app-selection-text: #f0f2ed;
+  --app-table-head: #afbdc2;
+  --app-table-border: #93a3a9;
+  --app-row-hover: rgba(52, 92, 115, 0.09);
+  --app-shadow: rgba(27, 40, 50, 0.14);
+  --app-common-symbol: #394953;
 }
 
+:where(:root),
 [data-theme="izzet"] {
   color-scheme: dark;
   --app-bg: #07111f;
@@ -654,120 +605,6 @@ main:has(.archive-shell) > .account-form {
   --app-row-hover: rgba(14, 165, 233, 0.12);
   --app-shadow: rgba(0, 0, 0, 0.28);
   --app-common-symbol: #f8fafc;
-}
-
-[data-theme="selesnya"] {
-  color-scheme: light;
-  --app-bg: #f4f7ef;
-  --app-bg-pattern:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 250, 0.96),
-      rgba(244, 247, 239, 0.98) 19rem
-    ),
-    linear-gradient(
-      90deg,
-      rgba(34, 197, 94, 0.09),
-      rgba(202, 138, 4, 0.06) 55%,
-      rgba(20, 184, 166, 0.06)
-    );
-  --app-text: #1f2a21;
-  --app-muted: #5b685a;
-  --app-surface: #fffefa;
-  --app-surface-2: #f8fbf2;
-  --app-surface-3: #eef5e7;
-  --app-control: #fffefa;
-  --app-border: #cfdcc5;
-  --app-border-strong: #95ad87;
-  --app-link: #166534;
-  --app-link-hover: #854d0e;
-  --app-accent: #15803d;
-  --app-accent-contrast: #f0fdf4;
-  --app-accent-soft: rgba(21, 128, 61, 0.12);
-  --app-focus: rgba(21, 128, 61, 0.22);
-  --app-selection-bg: #bbf7d0;
-  --app-selection-text: #132016;
-  --app-table-head: #e8f0df;
-  --app-table-border: #d8e5ce;
-  --app-row-hover: rgba(21, 128, 61, 0.08);
-  --app-shadow: rgba(31, 42, 33, 0.12);
-  --app-common-symbol: #52525b;
-}
-
-[data-theme="rakdos"] {
-  color-scheme: dark;
-  --app-bg: #120b0d;
-  --app-bg-pattern:
-    linear-gradient(
-      180deg,
-      rgba(31, 15, 18, 0.96),
-      rgba(18, 11, 13, 0.98) 18rem
-    ),
-    linear-gradient(
-      90deg,
-      rgba(220, 38, 38, 0.1),
-      rgba(180, 83, 9, 0.08) 56%,
-      rgba(127, 29, 29, 0.12)
-    );
-  --app-text: #fff1f2;
-  --app-muted: #c6a7a8;
-  --app-surface: #1b1114;
-  --app-surface-2: #180f12;
-  --app-surface-3: #231417;
-  --app-control: #130b0e;
-  --app-border: #44262b;
-  --app-border-strong: #74333b;
-  --app-link: #fca5a5;
-  --app-link-hover: #fcd34d;
-  --app-accent: #ef4444;
-  --app-accent-contrast: #fff1f2;
-  --app-accent-soft: rgba(239, 68, 68, 0.2);
-  --app-focus: rgba(248, 113, 113, 0.26);
-  --app-selection-bg: #fecaca;
-  --app-selection-text: #1f1214;
-  --app-table-head: #211316;
-  --app-table-border: #351e23;
-  --app-row-hover: rgba(127, 29, 29, 0.22);
-  --app-shadow: rgba(0, 0, 0, 0.3);
-  --app-common-symbol: #fafafa;
-}
-
-[data-theme="lotus"] {
-  color-scheme: light;
-  --app-bg: #f7f4fb;
-  --app-bg-pattern:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.96),
-      rgba(247, 244, 251, 0.98) 18rem
-    ),
-    linear-gradient(
-      90deg,
-      rgba(124, 58, 237, 0.08),
-      rgba(20, 184, 166, 0.08) 52%,
-      rgba(219, 39, 119, 0.05)
-    );
-  --app-text: #261f34;
-  --app-muted: #625873;
-  --app-surface: #ffffff;
-  --app-surface-2: #fbf9ff;
-  --app-surface-3: #f1ebfb;
-  --app-control: #ffffff;
-  --app-border: #d9cdec;
-  --app-border-strong: #a88dd2;
-  --app-link: #6d28d9;
-  --app-link-hover: #0f766e;
-  --app-accent: #7c3aed;
-  --app-accent-contrast: #faf5ff;
-  --app-accent-soft: rgba(124, 58, 237, 0.12);
-  --app-focus: rgba(124, 58, 237, 0.22);
-  --app-selection-bg: #ddd6fe;
-  --app-selection-text: #241637;
-  --app-table-head: #efe8fa;
-  --app-table-border: #e3d8f1;
-  --app-row-hover: rgba(124, 58, 237, 0.08);
-  --app-shadow: rgba(38, 31, 52, 0.12);
-  --app-common-symbol: #52525b;
 }
 
 body {
@@ -811,7 +648,7 @@ a:hover {
     background: var(--app-accent-soft);
   }
 
-  .app-nav-link[aria-current="page"] {
+  .app-nav-link:is([aria-current="page"], [aria-current="location"]) {
     color: var(--app-text);
     background: var(--app-accent-soft);
     box-shadow: inset 0 -2px var(--app-accent);
@@ -1217,4 +1054,112 @@ a:hover {
   .locations-heading {
     gap: 0.6rem;
   }
+}
+
+/* Paired appearance samples use the same palette as the saved page. */
+.appearance-swatch { display: flex; align-self: center; gap: 3px; margin-left: auto; padding: 8px; border-radius: 6px; background: var(--app-bg); border: 1px solid var(--app-border-strong); }
+.appearance-swatch i { width: 12px; height: 16px; border-radius: 2px; background: var(--app-accent); }
+.appearance-swatch i:nth-child(2) { background: var(--app-link); }
+.appearance-swatch i:last-child { background: var(--app-muted); }
+.inventory-pilot .inventory-page-heading { align-items: center; margin-block: 24px; }
+.collection-heading, .inventory-pilot h1 { font: normal clamp(2rem, 4vw, 3rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
+.inventory-add-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border-radius: 6px; background: var(--app-accent); color: var(--app-accent-contrast); font-weight: 650; }
+[data-theme="izzet"] .inventory-add-action { color: #07111f; }
+.inventory-pilot .inventory-card-title { display: inline-flex; gap: 9px; align-items: center; text-align: left; color: var(--app-link); font-weight: 600; }
+.inventory-pilot .inventory-card-title:hover { text-decoration: underline; }
+.inventory-card-title small { display: block; font-size: .8rem; color: var(--app-muted); font-weight: 400; }
+.inventory-printing-thumb { width: 30px; height: 42px; object-fit: contain; border-radius: 3px; }
+.inventory-pilot tbody td { font-variant-numeric: tabular-nums; }
+.inventory-pilot :is(.inventory-card-title,.inventory-add-action):focus-visible { outline: 3px solid var(--app-link); outline-offset: 2px; }
+@media (max-width: 899px) {
+  main.inventory-pilot { padding: 16px; }
+  .inventory-pilot .inventory-card-title { min-height: 44px; }
+}
+
+@media (min-width: 900px) {
+  .inventory-pilot .inventory-workspace:not(:has(.inventory-filter-panel[open])) { grid-template-columns: minmax(0, 46rem) minmax(8rem, 1fr); }
+  .inventory-pilot .inventory-workspace:not(:has(.inventory-filter-panel[open])) .inventory-quick-search { grid-column: 1; }
+  .inventory-pilot .inventory-workspace:not(:has(.inventory-filter-panel[open])) .inventory-filter-trigger { grid-column: 2; }
+}
+.inventory-pilot .inventory-card-location { display: none; }
+@media (max-width: 899px) {
+  .inventory-pilot .inventory-card-location { display: block; }
+}
+.inventory-card-detail {
+  --drawer-error: light-dark(#751b2d, #fecaca);
+  --drawer-success: light-dark(#205139, #a7f3d0);
+}
+.inventory-card-detail .text-red-300 { color: var(--drawer-error); }
+.inventory-card-detail button.text-red-100 {
+  color: var(--drawer-error);
+  background-color: var(--app-surface);
+}
+.inventory-card-detail button.text-red-100:hover { background-color: var(--app-surface-3); }
+
+.add-method {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--app-border-strong);
+  border-radius: .5rem;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.add-method:hover, .add-method:focus-visible { background: var(--app-surface-3); border-color: var(--app-link); }
+.add-method span { color: var(--app-link); }
+
+.account-error { border-inline-start: 3px solid currentColor; padding: .75rem 1rem; background: var(--app-surface); color: light-dark(#7b2337, #fecaca); }
+
+.action-review-dialog { margin: auto; width: min(32rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: 1.25rem; border: 1px solid var(--app-border-strong); border-radius: .75rem; background: var(--app-surface); color: var(--app-text); }
+.action-review-dialog::backdrop { background: rgb(0 0 0 / .65); }
+
+/* Paired surfaces for task pages that share the collection palette. Artwork
+   keeps its own overlay and typography. */
+.task-workspace h1 { font: normal clamp(2rem, 4vw, 3rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
+.task-workspace :where(a, button, summary, input, textarea, select):focus-visible {
+  outline: 2px solid var(--app-link);
+  outline-offset: 2px;
+}
+.task-workspace :is(.text-zinc-50, .text-zinc-100, .text-zinc-200, .text-zinc-300, .text-stone-50, .text-stone-100, .text-stone-200, .text-stone-300):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-text); }
+.task-workspace :is(.text-zinc-400, .text-zinc-500, .text-zinc-600, .text-stone-400, .text-stone-500, .text-stone-600):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-muted); }
+.task-workspace :is(.border-zinc-600, .border-zinc-700, .border-zinc-800, .border-zinc-900, .border-stone-600, .border-stone-700, .border-stone-800, .border-stone-900):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { border-color: var(--app-border); }
+.task-workspace :is(.bg-zinc-950, .bg-stone-950, [class^="bg-zinc-950/"], [class*=" bg-zinc-950/"], [class^="bg-stone-950/"], [class*=" bg-stone-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-surface); }
+.task-workspace :is(.bg-zinc-800, .bg-zinc-900, .bg-stone-900, [class^="bg-zinc-900/"], [class*=" bg-zinc-900/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-surface-2); }
+.task-workspace :is(.text-sky-50, .text-cyan-50, .text-sky-100, .text-sky-200, .text-sky-300, .text-sky-400, .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: var(--app-link); }
+.task-workspace :is(.bg-sky-950, [class^="bg-sky-950/"], [class*=" bg-sky-950/"], .bg-cyan-950, [class^="bg-cyan-950/"], [class*=" bg-cyan-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: var(--app-accent-soft); }
+.task-workspace :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: light-dark(#634016, #fcd99b); }
+.task-workspace :is(.bg-amber-950, [class^="bg-amber-950/"], [class*=" bg-amber-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: light-dark(#d3c9b6, #352a1e); }
+.task-workspace :is(.text-red-100, .text-red-200, .text-red-300, .text-red-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: light-dark(#762539, #fecaca); }
+.task-workspace :is(.bg-red-950, [class^="bg-red-950/"], [class*=" bg-red-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: light-dark(#d7c4c5, #361e2a); }
+.task-workspace :is(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { color: light-dark(#1f503c, #b3efca); }
+.task-workspace :is(.bg-emerald-950, [class^="bg-emerald-950/"], [class*=" bg-emerald-950/"]):not(:where(.deck-art, .deck-art *, .mtg-mana-symbol, .mtg-set-symbol)) { background-color: light-dark(#c1cfc5, #122d29); }
+
+.task-workspace :is(.hover\:bg-zinc-900, .hover\:bg-zinc-800):hover { background-color: var(--app-surface-3); }
+.task-workspace :is(input, select, textarea):where(.bg-zinc-900, .bg-zinc-950) { background-color: var(--app-control); }
+
+.card-detail-drawer {
+  inset: 0 0 0 auto;
+  width: min(44rem, 100%);
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  overflow-y: auto;
+  padding: 1rem;
+  border-inline-start: 1px solid var(--app-border-strong);
+  background: var(--app-surface);
+  color: var(--app-text);
+}
+.card-detail-drawer::backdrop { background: rgb(0 0 0 / .55); }
+
+/* Keep text at its normal size while fitting more rows on a desktop. */
+table[data-card-view="compact"] :is(th, td) { padding-block: .2rem; }
+table[data-card-view="compact"] .inventory-card-title small { display: inline; margin-inline-start: .5rem; }
+@media (max-width: 899px) {
+  table[data-card-view="compact"] .inventory-card-title .inventory-card-location { display: block; margin-inline-start: 0; }
 }

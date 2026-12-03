@@ -27,7 +27,7 @@ export default async function DeckSampleHandsPage({
   if (!deck) notFound();
 
   return (
-    <main className="deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
+    <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
       <Nav />
       <section className="app-panel p-3">
         <Link
@@ -58,7 +58,15 @@ export default async function DeckSampleHandsPage({
       </section>
 
       <DeckToolsNav deckId={deck.id} active="hands" canHunt={deck.canHunt} />
-      <SampleHands cards={deck.cards} initialSeed={randomUUID()} />
+      {deck.cards.some(card => card.section === "MAINBOARD" && card.quantity > 0) ? (
+        <SampleHands cards={deck.cards} initialSeed={randomUUID()} />
+      ) : (
+        <section className="app-panel space-y-2 p-4">
+          <h2 className="font-semibold">No cards to draw</h2>
+          <p>Add cards to the mainboard to try an opening hand.</p>
+          <Link className="underline" href={`/decks/${deck.id}`}>Open deck</Link>
+        </section>
+      )}
     </main>
   );
 }

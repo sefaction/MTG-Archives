@@ -14,6 +14,7 @@ import { CardHandoffDialog } from "./CardHandoffDialog";
 import { INVENTORY_SORT_FIELDS } from "@/lib/inventory-sort";
 import { PUBLIC_WISHLIST_SORT_FIELDS } from "@/lib/public-wishlist-sort";
 import { inventorySortHref } from "./inventorySortNavigation";
+import { CardViewSwitch, useCardView, useWorkflowDefaults } from "./WorkflowDefaults";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import { InventoryMoveDialog } from "./InventoryMoveDialog";
 import {
@@ -346,10 +347,25 @@ const defaults: VisibilityState = {
   locationSummary: true,
 };
 
+const collectionDefaults: VisibilityState = {
+  ...defaults,
+  setCode: false,
+  rarity: false,
+  manaCost: false,
+  typeLine: false,
+  colorIdentity: false,
+  foilStatus: false,
+};
+
+const phoneCollectionDefaults = { ...collectionDefaults, locationSummary: false, preferredPriceLabel: false };
+const phonePublicDefaults = { ...phoneCollectionDefaults, currentOwner: false, printingCount: false, locationCount: false };
+const wishlistDefaults = { ...collectionDefaults, wishCategory: true, printingPreference: false };
+const phoneWishlistDefaults = { ...wishlistDefaults, preferredPriceLabel: false };
+
 const INVENTORY_SCROLL_STORAGE_KEY = "mtg-inventory-scroll-y";
-const detailBlockClass = "rounded border border-zinc-800 bg-zinc-950/70";
+const detailBlockClass = "rounded border border-[var(--app-border)] bg-[var(--app-surface)]";
 const detailHeaderClass =
-  "border-b border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold uppercase tracking-normal text-zinc-200";
+  "border-b border-[var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2 text-xs font-semibold uppercase tracking-normal text-[var(--app-text)]";
 const detailBodyClass = "space-y-3 p-3";
 
 type CardPriceHistoryResponse = {
@@ -397,7 +413,6 @@ function ownerColorStyles(hexColor?: string) {
   const color = getPlayerColor(hexColor);
   return {
     color,
-    subtle: withOpacity(color, 0.12),
     fill: withOpacity(color, 0.22),
     strong: withOpacity(color, 0.42),
   };
@@ -584,19 +599,19 @@ function FaceStats({
     powerToughness || [power, toughness].filter(Boolean).join("/");
   if (!displayPowerToughness && !loyalty && !defense) return null;
   return (
-    <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-2">
+    <div className="flex flex-wrap gap-2 border-t border-[var(--app-border)] pt-2">
       {displayPowerToughness ? (
-        <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-semibold">
+        <span className="rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] px-2 py-1 font-semibold">
           {displayPowerToughness}
         </span>
       ) : null}
       {loyalty ? (
-        <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1">
+        <span className="rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] px-2 py-1">
           Loyalty {loyalty}
         </span>
       ) : null}
       {defense ? (
-        <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1">
+        <span className="rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] px-2 py-1">
           Defense {defense}
         </span>
       ) : null}
@@ -613,11 +628,11 @@ function CardFaceMechanics({
 }) {
   const paragraphs = oracleParagraphs(face.oracleText);
   return (
-    <div className={cn(index > 0 && "border-t border-zinc-800 pt-3")}>
+    <div className={cn(index > 0 && "border-t border-[var(--app-border)] pt-3")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           {face.name ? <div className="font-semibold">{face.name}</div> : null}
-          <div className="mt-1 font-medium text-zinc-200">
+          <div className="mt-1 font-medium text-[var(--app-text)]">
             {face.typeLine || "-"}
           </div>
         </div>
@@ -628,7 +643,7 @@ function CardFaceMechanics({
         ) : null}
       </div>
       {paragraphs.length ? (
-        <div className="mt-3 space-y-2 leading-relaxed text-zinc-100">
+        <div className="mt-3 space-y-2 leading-relaxed text-[var(--app-text)]">
           {paragraphs.map((paragraph, paragraphIndex) => (
             <p key={`${paragraphIndex}-${paragraph.slice(0, 16)}`}>
               <OracleText text={paragraph} />
@@ -653,7 +668,7 @@ function CardImageFlipper({ row }: { row: InventoryRow }) {
   const currentLabel = showBack ? "Show front face" : "Show back face";
 
   return (
-    <div className="rounded border border-zinc-800 bg-zinc-900 p-2">
+    <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
       {front ? (
         <>
           <div className="[perspective:1000px]">
@@ -703,7 +718,7 @@ function CardImageFlipper({ row }: { row: InventoryRow }) {
           ) : null}
         </>
       ) : (
-        <div className="aspect-[63/88] flex items-center justify-center text-sm text-zinc-400">
+        <div className="aspect-[63/88] flex items-center justify-center text-sm app-muted">
           No image
         </div>
       )}
@@ -742,11 +757,11 @@ function MeldPartnerLink({ row }: { row: InventoryRow }) {
   if (!partner) return null;
 
   return (
-    <div className="rounded border border-zinc-800 bg-zinc-900 p-2 text-xs text-zinc-300">
-      <div className="font-semibold text-zinc-100">Meld partner</div>
+    <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2 text-xs text-[var(--app-text)]">
+      <div className="font-semibold text-[var(--app-text)]">Meld partner</div>
       <div className="mt-1">{partner.name}</div>
       {partner.typeLine ? (
-        <div className="mt-1 text-zinc-500">{partner.typeLine}</div>
+        <div className="mt-1 app-muted">{partner.typeLine}</div>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-2">
         <a
@@ -788,11 +803,11 @@ function InventoryDetailPanel({
     <section className={detailBlockClass}>
       <div className={detailHeaderClass}>Wishlist</div>
       <div className={detailBodyClass}>
-        <p><span className="text-zinc-400">Wanted:</span> {row.quantity}</p>
+        <p><span className="app-muted">Wanted:</span> {row.quantity}</p>
         <p>{row.wishlist.categoryLabel}</p>
         <p>{row.wishlist.printing}</p>
         <p>{row.wishlist.finish}</p>
-        {showPricing ? <p><span className="text-zinc-400">Catalog unit price:</span> {priceLabel}</p> : null}
+        {showPricing ? <p><span className="app-muted">Catalog unit price:</span> {priceLabel}</p> : null}
       </div>
     </section>
   );
@@ -802,54 +817,54 @@ function InventoryDetailPanel({
       <div className={detailBodyClass}>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <div className="text-xs uppercase text-zinc-500">Quantity</div>
+            <div className="text-xs uppercase app-muted">Quantity</div>
             {row.quantity}
           </div>
           {showPricing ? <div>
-            <div className="text-xs uppercase text-zinc-500">Price</div>
+            <div className="text-xs uppercase app-muted">Price</div>
             {priceLabel}
           </div> : null}
           {!row.rollupPrinting ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Condition</div>
+              <div className="text-xs uppercase app-muted">Condition</div>
               {row.condition || "-"}
             </div>
           ) : null}
           {capabilities.canViewVisibility ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Visibility</div>
+              <div className="text-xs uppercase app-muted">Visibility</div>
               {friendlyVisibility(row.effectiveVisibility)}
             </div>
           ) : null}
           {capabilities.canViewOwnerAdminFields ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Owner</div>
+              <div className="text-xs uppercase app-muted">Owner</div>
               {row.currentOwner}
             </div>
           ) : null}
           {capabilities.canViewPrivateSourceInfo && !row.rollupPrinting ? (
             <div>
-              <div className="text-xs uppercase text-zinc-500">Source</div>
+              <div className="text-xs uppercase app-muted">Source</div>
               {friendlySource(row.sourceType)}
             </div>
           ) : null}
         </div>
         {visibleLocationBreakdown.length ? (
-          <div className="border-t border-zinc-800 pt-3">
-            <div className="mb-2 text-xs font-semibold uppercase text-zinc-500">
+          <div className="border-t border-[var(--app-border)] pt-3">
+            <div className="mb-2 text-xs font-semibold uppercase app-muted">
               Copies by location
             </div>
             <div className="space-y-1">
               {visibleLocationBreakdown.map((location, index) => (
                 <div
                   key={location.inventoryItemId ?? `${location.locationId ?? location.name}-${index}`}
-                  className="flex items-center justify-between rounded bg-zinc-900 px-2 py-1"
+                  className="flex items-center justify-between rounded bg-[var(--app-surface-2)] px-2 py-1"
                 >
                   <span className="min-w-0">
                     {location.name}
                     {location.section ? ` / ${location.section}` : ""}
                     {row.rollupPrinting ? (
-                      <span className="block text-xs text-zinc-400">
+                      <span className="block text-xs app-muted">
                         {[
                           location.foilStatus,
                           location.condition,
@@ -871,8 +886,8 @@ function InventoryDetailPanel({
           </div>
         ) : null}
         {capabilities.canViewPrivateSourceInfo && !row.rollupPrinting && row.notes ? (
-          <div className="border-t border-zinc-800 pt-3">
-            <div className="text-xs uppercase text-zinc-500">Notes</div>
+          <div className="border-t border-[var(--app-border)] pt-3">
+            <div className="text-xs uppercase app-muted">Notes</div>
             <div>{row.notes}</div>
           </div>
         ) : null}
@@ -991,34 +1006,34 @@ function CardPriceHistoryPanel({
           <span>Price history</span>
           {showFinish ? ` · ${finish}` : null}
         </span>
-        <span className="text-zinc-500">{open ? "Hide" : "Show"}</span>
+        <span className="app-muted">{open ? "Hide" : "Show"}</span>
       </button>
       {open ? (
         <div className={detailBodyClass}>
           {loading ? (
-            <div className="flex items-center gap-2 text-zinc-400">
+            <div className="flex items-center gap-2 app-muted">
               <LoadingSpinner className="h-3 w-3" />
               Loading price history...
             </div>
           ) : error ? (
-            <p className="text-red-200">{error}</p>
+            <p className="text-[var(--drawer-error)]">{error}</p>
           ) : history && !history.available ? (
-            <p className="text-zinc-400">
+            <p className="app-muted">
               Pricing history is unavailable right now.
             </p>
           ) : history && !history.card?.mtgjsonUuid ? (
-            <p className="text-zinc-400">
+            <p className="app-muted">
               This printing has not been mapped to MTGJSON yet.
             </p>
           ) : history && !points.length ? (
-            <p className="text-zinc-400">
+            <p className="app-muted">
               No 90-day TCGplayer history has been imported for this printing.
             </p>
           ) : history ? (
             <>
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded border border-zinc-800 bg-zinc-900/70 p-2">
-                  <div className="text-xs uppercase text-zinc-500">Current</div>
+                <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
+                  <div className="text-xs uppercase app-muted">Current</div>
                   <div className="font-semibold">
                     {formatHistoryMoney(
                       history.change.current,
@@ -1026,26 +1041,26 @@ function CardPriceHistoryPanel({
                     )}
                   </div>
                 </div>
-                <div className="rounded border border-zinc-800 bg-zinc-900/70 p-2">
-                  <div className="text-xs uppercase text-zinc-500">Start</div>
+                <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
+                  <div className="text-xs uppercase app-muted">Start</div>
                   <div className="font-semibold">
                     {formatHistoryMoney(history.change.start, history.currency)}
                   </div>
                 </div>
-                <div className="rounded border border-zinc-800 bg-zinc-900/70 p-2">
-                  <div className="text-xs uppercase text-zinc-500">Change</div>
+                <div className="rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] p-2">
+                  <div className="text-xs uppercase app-muted">Change</div>
                   <div className="font-semibold">
                     {formatHistoryChange(history.change, history.currency)}
                   </div>
                 </div>
               </div>
-              <div className="overflow-hidden rounded border border-zinc-800">
+              <div className="overflow-hidden rounded border border-[var(--app-border)]">
                 {latestPoints.map((point) => (
                   <div
                     key={point.observedDate}
-                    className="flex justify-between border-t border-zinc-800 px-2 py-1 first:border-t-0"
+                    className="flex justify-between border-t border-[var(--app-border)] px-2 py-1 first:border-t-0"
                   >
-                    <span className="text-zinc-400">{point.observedDate}</span>
+                    <span className="app-muted">{point.observedDate}</span>
                     <span className="font-medium">
                       {formatHistoryMoney(point.price, history.currency)}
                     </span>
@@ -1111,9 +1126,9 @@ function InventoryAddToDeckControl({
       </summary>
       <form
         action={onAddToDeck}
-        className="mt-2 space-y-2 rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-left shadow-xl"
+        className="mt-2 space-y-2 rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-3 text-left shadow-xl"
       >
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs app-muted">
           Adds this printing to the deck list. Inventory stays where it is.
         </p>
         <label className={filterLabelClass}>
@@ -1325,7 +1340,7 @@ function CardDetail({
         )
           closeView();
       }}
-      className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-2xl overflow-y-auto border-0 border-l border-zinc-800 bg-zinc-950 p-4 text-zinc-100 backdrop:bg-black/50"
+      className="inventory-card-detail fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-2xl overflow-y-auto border-0 border-l border-[var(--app-border)] bg-[var(--app-bg)] p-4 text-[var(--app-text)] backdrop:bg-black/50"
     >
       {huntOpen && (
         <div className="space-y-4">
@@ -1365,16 +1380,16 @@ function CardDetail({
           {onAddTradeWishlist && tradeWishlistTargets.length === 1 ? (
             <form
               action={saveTradeWishlist}
-              className="flex items-center gap-2 rounded border border-zinc-700 bg-zinc-900/80 p-1"
+              className="flex items-center gap-2 rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-1"
             >
               <input
                 type="hidden"
                 name="inventoryItemId"
                 value={tradeWishlistTargets[0].inventoryItemId}
               />
-              <label className="flex items-center gap-1 text-xs text-zinc-400">
+              <label className="flex items-center gap-1 text-xs app-muted">
                 {tradeWishlistTargets[0].wishlistedQuantity ? (
-                  <span className="whitespace-nowrap text-emerald-300">
+                  <span className="whitespace-nowrap text-[var(--drawer-success)]">
                     Wishlisted ×{tradeWishlistTargets[0].wishlistedQuantity}
                   </span>
                 ) : (
@@ -1410,15 +1425,15 @@ function CardDetail({
               >
                 Choose trade target
               </summary>
-              <div className="mt-2 space-y-2 rounded-lg border border-zinc-700 bg-zinc-900 p-2 shadow-xl">
-                <p className="px-1 text-xs text-zinc-400">
+              <div className="mt-2 space-y-2 rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-2 shadow-xl">
+                <p className="px-1 text-xs app-muted">
                   Choose an owner and exact printing.
                 </p>
                 {tradeWishlistTargets.map((target) => (
                   <form
                     key={`${target.inventoryItemId}-${target.ownerName}`}
                     action={saveTradeWishlist}
-                    className="flex items-center justify-between gap-3 rounded border border-zinc-700 bg-zinc-950/70 p-2"
+                    className="flex items-center justify-between gap-3 rounded border border-[var(--app-border-strong)] bg-[var(--app-surface)] p-2"
                   >
                     <input
                       type="hidden"
@@ -1434,11 +1449,11 @@ function CardDetail({
                           }}
                         />
                         <span className="truncate">{target.ownerName}</span>
-                        <span className="text-xs text-zinc-500">
+                        <span className="text-xs app-muted">
                           ×{target.availableQuantity}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-xs text-zinc-400">
+                      <div className="mt-0.5 text-xs app-muted">
                         {[
                           `${target.setCode.toUpperCase()} #${target.collectorNumber}`,
                           target.foilStatus,
@@ -1449,7 +1464,7 @@ function CardDetail({
                           .join(" · ")}
                       </div>
                       {target.wishlistedQuantity ? (
-                        <div className="mt-1 text-xs font-medium text-emerald-300">
+                        <div className="mt-1 text-xs font-medium text-[var(--drawer-success)]">
                           Already wishlisted ×{target.wishlistedQuantity}
                         </div>
                       ) : null}
@@ -1517,7 +1532,7 @@ function CardDetail({
         </div>
       </div>
       {wishlistError ? (
-        <p role="alert" className="mb-4 rounded border border-red-800 p-3 text-sm text-red-200">
+        <p role="alert" className="mb-4 rounded border border-red-800 p-3 text-sm text-[var(--drawer-error)]">
           {wishlistError}
         </p>
       ) : null}
@@ -1546,7 +1561,7 @@ function CardDetail({
         </aside>
         <div className="space-y-3 text-sm">
           <section className={detailBlockClass}>
-            <div className="flex items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900 px-3 py-2">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--app-border)] bg-[var(--app-surface-2)] px-3 py-2">
               <h3 className="font-semibold">{row.cardName}</h3>
               <div className="shrink-0">
                 <CardManaCost card={row} showFaceNames={!cardFaces.length} />
@@ -1563,11 +1578,11 @@ function CardDetail({
                 ))
               ) : (
                 <>
-                  <div className="border-b border-zinc-800 pb-2 font-medium">
+                  <div className="border-b border-[var(--app-border)] pb-2 font-medium">
                     {row.typeLine || "-"}
                   </div>
                   {topLevelOracleParagraphs.length ? (
-                    <div className="space-y-2 leading-relaxed text-zinc-100">
+                    <div className="space-y-2 leading-relaxed text-[var(--app-text)]">
                       {topLevelOracleParagraphs.map((paragraph, index) => (
                         <p key={`${index}-${paragraph.slice(0, 16)}`}>
                           <OracleText text={paragraph} />
@@ -1593,7 +1608,7 @@ function CardDetail({
             <div className={detailHeaderClass}>Printing</div>
             <div className="grid grid-cols-2 gap-3 p-3">
               <div>
-                <div className="text-xs uppercase text-zinc-500">Set</div>
+                <div className="text-xs uppercase app-muted">Set</div>
                 <SetLabel
                   setCode={row.setCode}
                   setName={row.setName}
@@ -1602,25 +1617,25 @@ function CardDetail({
                 />
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">
+                <div className="text-xs uppercase app-muted">
                   Collector #
                 </div>
                 {row.collectorNumber || "-"}
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">Released</div>
+                <div className="text-xs uppercase app-muted">Released</div>
                 {formatReleaseDate(row.releasedAt)}
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">Rarity</div>
+                <div className="text-xs uppercase app-muted">Rarity</div>
                 {row.rarity || "-"}
               </div>
               <div>
-                <div className="text-xs uppercase text-zinc-500">Treatment</div>
+                <div className="text-xs uppercase app-muted">Treatment</div>
                 {treatment}
               </div>
               <div className="col-span-2">
-                <div className="text-xs uppercase text-zinc-500">Artist</div>
+                <div className="text-xs uppercase app-muted">Artist</div>
                 {row.artist || "-"}
               </div>
             </div>
@@ -1634,17 +1649,17 @@ function CardDetail({
                 return (
                   <div
                     key={format}
-                    className="grid min-h-8 grid-cols-[minmax(0,1fr)_4.75rem] items-center gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-2"
+                    className="grid min-h-8 grid-cols-[minmax(0,1fr)_4.75rem] items-center gap-2 rounded border border-[var(--app-border)] bg-[var(--app-surface-2)] px-2"
                   >
-                    <span className="truncate text-xs font-medium text-zinc-200">
+                    <span className="truncate text-xs font-medium text-[var(--app-text)]">
                       {format}
                     </span>
                     <span
                       className={cn(
                         "inline-flex h-5 w-full items-center justify-center rounded px-1.5 text-[10px] font-semibold uppercase",
                         legal
-                          ? "bg-emerald-900/70 text-emerald-100"
-                          : "bg-zinc-700 text-zinc-200",
+                          ? "bg-emerald-900 text-emerald-100"
+                          : "bg-[var(--app-surface-3)] text-[var(--app-text)]",
                       )}
                     >
                       {String(status).replace("_", " ")}
@@ -1689,6 +1704,7 @@ export function InventoryBrowser({
   locations,
   cardLabels,
   isAdmin,
+  collectionPilot = false,
   uiMode = isAdmin ? "admin-editable" : "owner-editable",
   capabilities: capabilityOverrides,
   displayMode,
@@ -1729,6 +1745,7 @@ export function InventoryBrowser({
   locations: PickRef[];
   cardLabels: Record<string, string>;
   isAdmin: boolean;
+  collectionPilot?: boolean;
   uiMode?: InventoryUiMode;
   capabilities?: Partial<InventoryCapabilities>;
   displayMode: "exact" | "grouped";
@@ -1819,21 +1836,32 @@ export function InventoryBrowser({
   const [auditError, setAuditError] = useState("");
   // The server and first client render must agree. Restore browser preferences
   // after hydration so a saved binder/column layout cannot rebuild the page.
-  const [viewMode, setViewMode] = useState<"table" | "binder">("table");
+  const [viewMode, setViewMode] = useCardView("inventoryViewMode");
+  const { moveOnlyWithSpace } = useWorkflowDefaults();
   const [cardSize, setCardSize] = useState<CollectionCardSize>("medium");
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() =>
-    wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : defaults,
-  );
+  const initialColumns = wishlistMode ? wishlistDefaults : collectionPilot ? collectionDefaults : defaults;
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(initialColumns);
   useEffect(() => {
-    const initial = wishlistMode ? { ...defaults, wishCategory: true, printingPreference: true } : defaults;
     try {
-      setViewMode(localStorage.getItem("inventoryViewMode") === "binder" ? "binder" : "table");
       setCardSize(normalizeCollectionCardSize(localStorage.getItem("inventoryCardSize")));
-      setColumnVisibility({ ...initial, ...JSON.parse(localStorage.getItem("inventoryColumns") || "null") });
+      const narrow = window.matchMedia("(max-width: 899px)");
+      const phoneDefaults = wishlistMode ? phoneWishlistDefaults : uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults;
+      const restoreColumns = () => {
+        try {
+          const saved = localStorage.getItem("inventoryColumns");
+          setColumnVisibility(saved ? { ...defaults, ...JSON.parse(saved) }
+            : collectionPilot && narrow.matches ? phoneDefaults : initialColumns);
+        } catch {
+          setColumnVisibility(initialColumns);
+        }
+      };
+      restoreColumns();
+      narrow.addEventListener("change", restoreColumns);
+      return () => narrow.removeEventListener("change", restoreColumns);
     } catch {
-      setColumnVisibility(initial);
+      setColumnVisibility(initialColumns);
     }
-  }, [wishlistMode]);
+  }, [wishlistMode, initialColumns, collectionPilot, uiMode]);
   const [message, setMessage] = useState<string>("");
   const [editingStackId, setEditingStackId] = useState("");
   const [splittingStackId, setSplittingStackId] = useState("");
@@ -1849,6 +1877,26 @@ export function InventoryBrowser({
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveError, setMoveError] = useState("");
   const selectionAnchor = useRef<string | null>(null);
+  const [deleteReview, setDeleteReview] = useState<{ subject: string; typed: boolean } | null>(null);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const deleteDecision = useRef<((confirmed: boolean) => void) | null>(null);
+  const deleteDialog = useInventoryModal(Boolean(deleteReview));
+  useEffect(() => () => deleteDecision.current?.(false), []);
+  const confirmRemoval = useCallback((subject: string, typed = false) => {
+    if (deleteDecision.current) return Promise.resolve(false);
+    return new Promise<boolean>(resolve => {
+      deleteDecision.current = resolve;
+      setDeletePhrase("");
+      setDeleteReview({ subject, typed });
+    });
+  }, []);
+  function finishRemovalReview(confirmed: boolean) {
+    const resolve = deleteDecision.current;
+    deleteDecision.current = null;
+    setDeleteReview(null);
+    resolve?.(confirmed);
+  }
+
   const [deletingBulk, setDeletingBulk] = useState(false);
   const [bulkDestinationLocationId, setBulkDestinationLocationId] =
     useState("");
@@ -2181,17 +2229,7 @@ export function InventoryBrowser({
         : selectionMode === "all"
           ? `${entriesCount} matching inventory entries containing ${cardsCount} total cards`
           : `${entriesCount} selected inventory entries containing ${cardsCount} total cards`;
-      if (entriesCount >= 100 || selectionMode === "all") {
-        const typed = window.prompt(
-          `Delete ${subject}? This cannot be undone. Type DELETE to confirm.`,
-        );
-        if (typed !== "DELETE") {
-          setMessage(
-            "Deletion cancelled. Type DELETE to confirm large deletes.",
-          );
-          return;
-        }
-      } else if (!window.confirm(`Delete ${subject}? This cannot be undone.`)) {
+      if (!(await confirmRemoval(subject, entriesCount >= 100 || selectionMode === "all"))) {
         setMessage("Deletion cancelled.");
         return;
       }
@@ -2234,6 +2272,7 @@ export function InventoryBrowser({
       }
     },
     [
+      confirmRemoval,
       allMatchingSelected,
       clearSelection,
       currentLocationId,
@@ -2411,7 +2450,8 @@ export function InventoryBrowser({
         header: "Card Name",
         cell: ({ row }) => (
           <button
-            className="underline text-left"
+            className={collectionPilot ? "inventory-card-title" : "underline text-left"}
+            aria-label={collectionPilot ? row.original.cardName : undefined}
             onClick={(event) => {
               if (
                 selectionAvailable &&
@@ -2421,7 +2461,21 @@ export function InventoryBrowser({
               else setSelected(row.original);
             }}
           >
-            {row.original.cardName}
+            {collectionPilot ? (
+              <>
+                {viewMode !== "compact" && row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={30} height={42} loading="lazy" className="inventory-printing-thumb" />}
+                <span>{row.original.cardName}
+                  {row.original.wishlist ? (
+                    <small>{row.original.wishlist.printing} · {row.original.wishlist.finish}</small>
+                  ) : (
+                    <>
+                      <small>{row.original.displayMode === "grouped" ? `${row.original.printingCount} printings` : [row.original.setCode, row.original.collectorNumber && `#${row.original.collectorNumber}`, row.original.foilStatus !== "NONFOIL" && row.original.foilStatus].filter(Boolean).join(" · ")}</small>
+                      <small className="inventory-card-location">{row.original.locationSummary}</small>
+                    </>
+                  )}
+                </span>
+              </>
+            ) : row.original.cardName}
           </button>
         ),
       },
@@ -2605,6 +2659,8 @@ export function InventoryBrowser({
       capabilities.canViewPrivateSourceInfo,
       capabilities.canViewVisibility,
       canShowPublicOwnerIdentity,
+      collectionPilot,
+      viewMode,
       wishlistMode,
       showPricing,
       displayMode,
@@ -2660,7 +2716,7 @@ export function InventoryBrowser({
                 checked={c.getIsVisible()}
                 onChange={c.getToggleVisibilityHandler()}
               />{" "}
-              {c.columnDef.header as string}
+              {typeof c.columnDef.header === "string" ? c.columnDef.header : "Preferred Price"}
             </label>
           ))}
       </div>
@@ -2669,6 +2725,22 @@ export function InventoryBrowser({
 
   return (
     <div className="space-y-3">
+      {deleteReview && (
+        <dialog ref={deleteDialog} aria-label="Review inventory deletion" className="action-review-dialog space-y-4"
+          onCancel={event => { event.preventDefault(); finishRemovalReview(false); }}>
+          <h2 className="text-xl font-semibold">Delete inventory?</h2>
+          <p>This permanently removes {deleteReview.subject}.</p>
+          {deleteReview.typed && <label className="block">Type DELETE to confirm
+            <input className={cn(filterInputClass, "mt-1 block w-full")} value={deletePhrase} autoComplete="off"
+              onChange={event => setDeletePhrase(event.target.value)} />
+          </label>}
+          <div className="flex flex-wrap gap-3">
+            <button autoFocus type="button" className={filterButtonClass} onClick={() => finishRemovalReview(false)}>Cancel</button>
+            <button type="button" className={filterButtonClass} disabled={deleteReview.typed && deletePhrase !== "DELETE"}
+              onClick={() => finishRemovalReview(true)}>Confirm deletion</button>
+          </div>
+        </dialog>
+      )}
       <datalist id="inventory-location-sections">
         {locationSectionSuggestions.map((section) => (
           <option key={section} value={section} />
@@ -2712,34 +2784,7 @@ export function InventoryBrowser({
       ) : null}
       <div className="inventory-view-toolbar flex flex-wrap gap-2 items-center">
         <span className={filterLabelClass}>View:</span>
-        <button
-          className={cn(
-            filterButtonClass,
-            "px-2 py-1",
-            viewMode === "table" && "!bg-[var(--app-accent-soft)]",
-          )}
-          onClick={() => {
-            setViewMode("table");
-            localStorage.setItem("inventoryViewMode", "table");
-          }}
-          aria-pressed={viewMode === "table"}
-        >
-          Table View
-        </button>
-        <button
-          className={cn(
-            filterButtonClass,
-            "px-2 py-1",
-            viewMode === "binder" && "!bg-[var(--app-accent-soft)]",
-          )}
-          onClick={() => {
-            setViewMode("binder");
-            localStorage.setItem("inventoryViewMode", "binder");
-          }}
-          aria-pressed={viewMode === "binder"}
-        >
-          Binder View
-        </button>
+        <CardViewSwitch value={viewMode} onChange={setViewMode} />
         {viewMode === "binder" ? <>
           <label className={cn(filterLabelClass, "ml-2")}>Sort by
             <select aria-label="Sort cards by" value={initialSortField}
@@ -2849,7 +2894,7 @@ export function InventoryBrowser({
             <option value="paginated">Paginated</option>
             <option value="infinite">Infinite scroll</option>
           </select>
-          {workspace && viewMode === "table" ? columnControls : null}
+          {workspace && viewMode !== "binder" ? columnControls : null}
         </InventoryViewOptions>
       </div>
 
@@ -3104,6 +3149,8 @@ export function InventoryBrowser({
                   <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
                     <StorageDestinationPicker
                       locations={liveStorageLocations}
+                      scanCapacityFilter
+                      defaultOnlyWithRoom={moveOnlyWithSpace}
                       locationId={bulkDestinationLocationId}
                       onLocationChange={(id) => {
                         setBulkDestinationLocationId(id);
@@ -3308,11 +3355,11 @@ export function InventoryBrowser({
         </div>
       ) : null}
 
-      {viewMode === "table" ? (
+      {viewMode !== "binder" ? (
         <>
           {!workspace ? columnControls : null}
           <div className="overflow-x-auto border border-zinc-800">
-            <table className="w-full text-sm">
+            <table data-card-view={viewMode} className="w-full text-sm">
               <thead>
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
@@ -3392,7 +3439,7 @@ export function InventoryBrowser({
                         shouldShowOwnerColor
                           ? {
                               borderLeft: `8px solid ${ownerStyles.color}`,
-                              background: `linear-gradient(90deg, ${ownerStyles.fill} 0%, ${ownerStyles.subtle} 18%, rgba(24,24,27,0.96) 72%)`,
+                              background: `linear-gradient(90deg, ${ownerStyles.fill}, transparent 72%), var(--app-surface)`,
                               boxShadow: `inset 0 1px 0 ${ownerStyles.strong}`,
                             }
                           : undefined
@@ -3466,7 +3513,7 @@ export function InventoryBrowser({
                     shouldShowOwnerColor
                       ? {
                           borderColor: ownerStyles.color,
-                          background: `linear-gradient(180deg, ${ownerStyles.fill} 0%, rgba(24,24,27,0.98) 42%, rgba(24,24,27,0.95) 100%)`,
+                          background: `linear-gradient(180deg, ${ownerStyles.fill}, transparent 42%), var(--app-surface)`,
                           boxShadow: `0 0 0 1px ${ownerStyles.strong}, 0 0 24px ${ownerStyles.strong}`,
                         }
                       : undefined
@@ -3571,7 +3618,7 @@ export function InventoryBrowser({
             Previous page
           </button>
           <span>
-            {totalMatchingCount} matching {wishlistMode ? "wishes" : "cards"} · Page {currentPage} of{" "}
+            {totalMatchingCount} matching {wishlistMode ? (totalMatchingCount === 1 ? "wish" : "wishes") : (totalMatchingCount === 1 ? "card" : "cards")} · Page {currentPage} of{" "}
             {totalPages || 1}
           </span>
           <button
@@ -3672,12 +3719,12 @@ export function InventoryBrowser({
               closeAuditTrail();
           }}
           style={{ marginTop: 0 }}
-          className="fixed inset-y-0 left-auto right-0 m-0 h-full max-h-full w-full max-w-3xl overflow-y-auto border-0 border-l border-zinc-800 bg-zinc-950 p-4 text-zinc-100 backdrop:bg-black/60"
+          className="inventory-card-detail fixed inset-y-0 left-auto right-0 m-0 h-full max-h-full w-full max-w-3xl overflow-y-auto border-0 border-l border-[var(--app-border)] bg-[var(--app-bg)] p-4 text-[var(--app-text)] backdrop:bg-black/60"
         >
             <div className="flex items-start justify-between mb-4">
               <div>
                 <h2 className="text-xl font-bold">Audit Trail</h2>
-                <p className="text-sm text-zinc-400">{auditRow.cardName}</p>
+                <p className="text-sm app-muted">{auditRow.cardName}</p>
               </div>
               <button
                 onClick={closeAuditTrail}
@@ -3687,11 +3734,11 @@ export function InventoryBrowser({
               </button>
             </div>
             {auditLoading ? (
-              <div className="rounded border border-zinc-800 p-4 text-sm text-zinc-400">
+              <div className="rounded border border-[var(--app-border)] p-4 text-sm app-muted">
                 Loading audit trail…
               </div>
             ) : auditError ? (
-              <div className="rounded border border-red-800 bg-red-950/30 p-4 text-sm text-red-200">
+              <div className="rounded border border-red-800 bg-[var(--app-surface)] p-4 text-sm text-[var(--drawer-error)]">
                 {auditError}
               </div>
             ) : null}
@@ -4509,12 +4556,7 @@ export function InventoryBrowser({
                   <form
                     action={async (fd) => {
                       try {
-                        if (
-                          !window.confirm(
-                            "Delete this inventory item? This cannot be undone from this dialog.",
-                          )
-                        )
-                          return;
+                        if (!(await confirmRemoval(`${editing.cardName} from inventory`))) return;
                         await onDeleteInventoryItem(fd);
                         setMessage("Inventory item deleted.");
                         setEditing(null);

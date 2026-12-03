@@ -13,6 +13,7 @@ import {
 import { Nav } from "@/components/Nav";
 import { InventoryWorkspace } from "@/components/InventoryWorkspace";
 import { prisma } from "@/lib/prisma";
+import { scannerCapacityDestinations } from "@/lib/scanner-capacity";
 import { getStorageLocations } from "@/lib/storage-summary";
 import { moveInventoryStorageBatch } from "@/lib/inventory-storage-move";
 import { InventoryBrowser } from "@/components/InventoryBrowser";
@@ -292,10 +293,7 @@ export default async function InventoryPage({
       !location.systemManaged,
   );
   const locationTypes = await getActiveLocationTypes(prisma);
-  const storageLocations = await getStorageLocations(
-    prisma,
-    normalDestinationLocations,
-  );
+  const storageLocations = await scannerCapacityDestinations(prisma, await getStorageLocations(prisma, normalDestinationLocations));
   const setOptions: Array<{ setCode: string; setName: string | null }> = [];
   const cardNameOptions: string[] = [];
 
@@ -641,14 +639,14 @@ export default async function InventoryPage({
       });
       revalidatePath("/inventory");
       revalidatePath("/locations");
-      const refreshedLocations = await getStorageLocations(
+      const refreshedLocations = await scannerCapacityDestinations(prisma, await getStorageLocations(
         prisma,
         normalDestinationLocations.filter(
           (location) =>
             location.id === destinationLocationId ||
             location.id === sourceLocationIdRaw,
         ),
-      );
+      ));
       return {
         success: true as const,
         ...result,
@@ -1074,7 +1072,7 @@ export default async function InventoryPage({
   const importExportHref = `/imports?${importExportParams.toString()}`;
 
   return (
-    <main className="p-8 space-y-4">
+    <main className="inventory-pilot p-8 space-y-4">
       <Nav />
       <div className="inventory-page-heading">
         <div>
@@ -1083,7 +1081,7 @@ export default async function InventoryPage({
             {adminModeActive ? "All owners · Admin mode" : "Your collection"}
           </p>
         </div>
-        <a className="shrink-0 text-sm text-sky-300 underline" href="/imports">Add cards</a>
+        <a className="inventory-add-action" href="/imports">Add cards</a>
       </div>
       {adminModeActive ? (
         <details className="border border-zinc-800 rounded p-3 space-y-2">
@@ -1186,6 +1184,7 @@ export default async function InventoryPage({
             </div>
           ) : null}
           <InventoryBrowser
+            collectionPilot
             storageLocations={storageLocations}
             rows={rows}
             players={visiblePlayers.map((p) => ({

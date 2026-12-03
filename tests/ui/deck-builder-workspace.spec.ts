@@ -218,14 +218,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       await noOverflow(page);
       await page.keyboard.press("Escape");
     }
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "rakdos",
-      "lotus",
-      "selesnya",
-      "izzet",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.evaluate(
         (value) => (document.documentElement.dataset.theme = value),
         theme,

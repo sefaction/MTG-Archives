@@ -26,6 +26,7 @@ export function StorageDestinationPicker({
   capacityHint = "Capacity is a guide, not a limit.",
   showCapacitySummary = true,
   scanCapacityFilter = false,
+  defaultOnlyWithRoom = false,
   onCapacityFilterChange,
 }: {
   locations: StorageLocation[];
@@ -42,12 +43,13 @@ export function StorageDestinationPicker({
   capacityHint?: string;
   showCapacitySummary?: boolean;
   scanCapacityFilter?: boolean;
+  defaultOnlyWithRoom?: boolean;
   onCapacityFilterChange?: (enabled: boolean) => void;
 }) {
   const [search, setSearch] = useState("");
   const [choosing, setChoosing] = useState(!locationId);
   const [active, setActive] = useState(0);
-  const [onlyWithRoom, setOnlyWithRoom] = useState(false);
+  const [onlyWithRoom, setOnlyWithRoom] = useState(defaultOnlyWithRoom);
   const [customSection, setCustomSection] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);

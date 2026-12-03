@@ -53,6 +53,6 @@ test("decks page exposes bracket list and create controls", async ({
     page.getByRole("columnheader", { name: "Bracket" }),
   ).toBeVisible();
 
-  await page.getByText("+ New deck").click();
+  await page.getByText("New deck").click();
   await expect(page.locator('select[name="bracket"]').first()).toBeVisible();
 });

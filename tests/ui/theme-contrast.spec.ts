@@ -56,7 +56,7 @@ async function navigationContrast(element: Locator) {
   return contrast(color(rendered.text), background);
 }
 
-test("navigation labels and route states remain legible on desktop and phone in six themes", async ({
+test("navigation labels and route states remain legible on desktop and phone in both modes", async ({
   page,
 }) => {
   await logIn(page);
@@ -72,8 +72,7 @@ test("navigation labels and route states remain legible on desktop and phone in 
     const current = rail.getByRole("link", { name: "Inventory", exact: true });
     const ordinary = rail.getByRole("link", { name: "Decks", exact: true });
     await expect(current).toHaveAttribute("aria-current", "page");
-    for (const theme of ["golgari", "azorius", "izzet", "selesnya",
-      "rakdos", "lotus"]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.locator("html").evaluate((node, value) => {
         node.setAttribute("data-theme", value);
       }, theme);
@@ -95,7 +94,7 @@ test("navigation labels and route states remain legible on desktop and phone in 
   console.log("Navigation minimum contrast:", Object.fromEntries(minimum));
 });
 
-test("navigation brand hover text remains legible in all six themes", async ({
+test("navigation brand hover text remains legible in both modes", async ({
   page,
 }) => {
   await page.goto("/public");
@@ -103,14 +102,7 @@ test("navigation brand hover text remains legible in all six themes", async ({
   const brand = page.locator(".app-nav-brand").first();
   await brand.hover();
 
-  for (const theme of [
-    "golgari",
-    "azorius",
-    "izzet",
-    "selesnya",
-    "rakdos",
-    "lotus",
-  ]) {
+  for (const theme of ["izzet", "azorius"]) {
     await page.locator("html").evaluate((element, name) => {
       element.setAttribute("data-theme", name);
     }, theme);
@@ -146,16 +138,9 @@ test("primary actions remain legible across themes and hover states", async ({
   await logIn(page);
   await page.goto("/settings");
   await page.addStyleTag({ content: "* { transition: none !important; }" });
-  const action = page.getByRole("button", { name: "Save settings" });
+  const action = page.getByRole("button", { name: "Save appearance" });
 
-  for (const theme of [
-    "golgari",
-    "azorius",
-    "izzet",
-    "selesnya",
-    "rakdos",
-    "lotus",
-  ]) {
+  for (const theme of ["izzet", "azorius"]) {
     await page.locator("html").evaluate((element, name) => {
       element.setAttribute("data-theme", name);
     }, theme);
@@ -199,14 +184,7 @@ test("admin mode toggle keeps its label legible in both states", async ({
     const name = active ? "Exit Admin Mode" : "Enter Admin Mode";
     await openAccountOptions(page);
     const action = page.getByRole("button", { name, exact: true });
-    for (const theme of [
-      "golgari",
-      "azorius",
-      "izzet",
-      "selesnya",
-      "rakdos",
-      "lotus",
-    ]) {
+    for (const theme of ["izzet", "azorius"]) {
       await page.locator("html").evaluate((element, value) => {
         element.setAttribute("data-theme", value);
       }, theme);

@@ -26,7 +26,7 @@ async function renderedContrast(locator: Locator) {
   });
 }
 
-for (const width of [1366, 390, 320]) test(`300-card review, six themes and competing editor at ${width}px`, async ({ page, baseURL }) => {
+for (const width of [1366, 390, 320]) test(`300-card review, both modes and competing editor at ${width}px`, async ({ page, baseURL }) => {
   test.setTimeout(180_000); page.setDefaultTimeout(15_000);
   await page.setViewportSize({ width, height: width === 1366 ? 768 : 844 });
   const tag = `ui-review-acceptance-${randomUUID()}`, before = reviewFingerprint();

@@ -29,7 +29,7 @@ export default async function DeckPlaytestPage({
   if (!deck) notFound();
 
   return (
-    <main className="deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
+    <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
       <Nav />
       <section className="app-panel p-3">
         <Link

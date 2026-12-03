@@ -54,6 +54,8 @@ test("trade wishlist stays separate from the normal wishlist", async ({
   );
 
   await page.goto("/trades");
+  await page.getByLabel("Trade partner", { exact: true }).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Open draft" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Trades" }),
   ).toBeVisible();
@@ -73,13 +75,13 @@ test("trade wishlist stays separate from the normal wishlist", async ({
     );
   }
   await expect(
-    page.getByText(/Build a multi-card exchange with/),
+    page.getByText(/Build a multi-card exchange or trade whole decks with/),
   ).toBeVisible();
   await expect(page.getByText("0 cards offered")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Submit Proposal" }),
+    page.getByRole("button", { name: "Review proposal" }),
   ).toBeDisabled();
-  await expect(page.getByText(/Search .*'s inventory/).first()).toBeVisible();
+  await expect(page.getByText(/Add cards to give/).first()).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Trade value comparison" }),
   ).toBeVisible();
