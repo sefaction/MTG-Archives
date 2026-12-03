@@ -81,6 +81,7 @@ test("horizontal sections share one preview row while vertical and phone navigat
     await expect(wishlist).toBeFocused();
     await expect(row.getByRole("navigation", { name: "Inventory sections" })).toBeVisible();
     await page.keyboard.press("ArrowDown");
+    await expect(row.getByRole("link", { name: "Combined", exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(row.getByRole("link", { name: "Deck needs", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -219,7 +220,7 @@ test("compact account options preserve Settings, explicit Admin Mode and logout"
     await page.screenshot({ path: test.info().outputPath("navigation-account-phone.png") });
     await page.getByRole("button", { name: "Log out", exact: true }).click();
     await expect(page.locator(".archive-account")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Log in", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Log in", exact: true })).toBeVisible();
   } finally {
     database(`await p.user.deleteMany({where:{username:${JSON.stringify(username)}}});`);
   }
