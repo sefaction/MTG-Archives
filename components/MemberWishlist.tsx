@@ -1,3 +1,5 @@
+import { TradeWishlistOwnership } from "./TradeWishlistOwnership";
+import { readWishlistOwnership } from "@/lib/trade-wishlist-ownership";
 import { TradeWishlistStatus } from "@prisma/client";
 import Link from "next/link";
 import { filterButtonClass } from "@/components/filterStyles";
@@ -7,10 +9,12 @@ const membersHref = "/wishlist?reason=members";
 
 export async function MemberWishlist({
   ownerUserId,
+  viewerPlayerId,
   page,
   preview = false,
 }: {
   ownerUserId: string;
+  viewerPlayerId: string | null;
   page?: string;
   preview?: boolean;
 }) {
@@ -30,10 +34,11 @@ export async function MemberWishlist({
     select: {
       id: true,
       quantity: true,
-      card: { select: { name: true, setCode: true, collectorNumber: true } },
+      card: { select: { id: true, name: true, setCode: true, collectorNumber: true } },
       targetOwnerPlayer: { select: { displayName: true } },
     },
   });
+  const ownership = await readWishlistOwnership(prisma, viewerPlayerId, wishes.map(wish => wish.card.id));
   return (
     <section aria-labelledby="member-wishlist-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -61,6 +66,7 @@ export async function MemberWishlist({
                 <p className="text-sm text-zinc-400">
                   {card.setCode.toUpperCase()} #{card.collectorNumber} · {targetOwnerPlayer.displayName}
                 </p>
+                <TradeWishlistOwnership warning={ownership.get(card.id)} />
               </div>
               <p className="shrink-0 text-sm text-zinc-200">Wanted {quantity}</p>
             </li>

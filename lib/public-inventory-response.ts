@@ -1,3 +1,4 @@
+import { readPublicWishlistState } from "@/lib/trade-wishlist-ownership";
 import {
   publicLocationSummary as locationSummary,
   aggregatePublicLocationBreakdown,
@@ -121,6 +122,7 @@ function toInventoryBrowserRows({
   preferredPriceProvider,
   viewerPlayerId,
   openTradeWishlist,
+  ownership,
   allPublicExactRowsByKey,
 }: {
   displayItems: any[];
@@ -128,6 +130,7 @@ function toInventoryBrowserRows({
   relatedCardsByScryfallId: Map<string, any>;
   preferredPriceProvider?: string | null;
   viewerPlayerId?: string | null;
+  ownership: ReadonlyMap<string, string>;
   openTradeWishlist?: Array<{
     id: string;
     targetOwnerPlayerId: string;
@@ -195,6 +198,7 @@ function toInventoryBrowserRows({
         ownerBreakdown,
         viewerPlayerId,
         openTradeWishlist,
+        ownership,
       ),
       cardName: i.card.name,
       quantity: entry.quantity ?? i.quantity,
@@ -329,32 +333,7 @@ export async function publicInventoryResponse(request: Request, member?: PublicI
   const tradeWishlistSources = exactRows.flatMap(
     (row: any) => row.ownerBreakdown || [],
   );
-  const openTradeWishlist = viewer
-    ? await prisma.tradeWishlistItem.findMany({
-        where: {
-          ownerUserId: viewer.id,
-          status: "OPEN",
-          targetOwnerPlayerId: {
-            in: Array.from(
-              new Set(
-                tradeWishlistSources.map((source: any) => source.ownerPlayerId),
-              ),
-            ),
-          },
-          cardId: {
-            in: Array.from(
-              new Set(tradeWishlistSources.map((source: any) => source.cardId)),
-            ),
-          },
-        },
-        select: {
-          id: true,
-          targetOwnerPlayerId: true,
-          cardId: true,
-          quantity: true,
-        },
-      })
-    : [];
+  const { ownership, openTradeWishlist } = await readPublicWishlistState(prisma, viewer, tradeWishlistSources);
   const groupedRows = getInventoryGroupedByCard(exactRows as any);
   const displayItems = displayMode === "grouped" ? groupedRows : exactRows;
   const relatedCardsByScryfallId =
@@ -366,6 +345,7 @@ export async function publicInventoryResponse(request: Request, member?: PublicI
       preferredPriceProvider: viewer?.preferredPriceProvider,
       viewerPlayerId: viewer?.playerId,
       openTradeWishlist,
+      ownership,
       allPublicExactRowsByKey,
     });
   return NextResponse.json({

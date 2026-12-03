@@ -348,6 +348,15 @@ export async function verifyMemberConnector(db: PrismaClient) {
       recipient: { type: "ARCHIVE", playerId: ids[1] },
     };
     await apply(owner, { kind: "give_cards", handoff });
+    const ownedWarning = "You already own 1 copy of this printing.";
+    const wishPreview = await other.call("preview_member_change", {
+      change: { kind: "wish_from_member", inventoryItemId: added.inventoryItemId, quantity: 2 },
+    });
+    assert.equal(wishPreview.summary.ownershipWarning, ownedWarning);
+    await other.call("confirm_member_change", { confirmationToken: wishPreview.confirmationToken });
+    const wishContext = await other.call("get_trade_wishlist_context", { cardName: tag });
+    assert.equal(wishContext.rows[0].ownershipWarning, ownedWarning);
+
     assert.equal((await other.call("search_inventory")).totalCopies, 1);
     const exchange = {
       kind: "confirm_physical_exchange",

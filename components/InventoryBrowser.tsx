@@ -1,5 +1,7 @@
 "use client";
 
+import { TradeWishlistOwnership } from "./TradeWishlistOwnership";
+
 import {
   useCallback,
   useEffect,
@@ -244,6 +246,7 @@ export type InventoryRow = {
     availableQuantity: number;
     wishlistItemId?: string;
     wishlistedQuantity?: number;
+    ownershipWarning?: string;
   }>;
   printingCount?: number;
   locationCount?: number;
@@ -1378,42 +1381,45 @@ function CardDetail({
             />
           ) : null}
           {onAddTradeWishlist && tradeWishlistTargets.length === 1 ? (
-            <form
-              action={saveTradeWishlist}
-              className="flex items-center gap-2 rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-1"
-            >
-              <input
-                type="hidden"
-                name="inventoryItemId"
-                value={tradeWishlistTargets[0].inventoryItemId}
-              />
-              <label className="flex items-center gap-1 text-xs app-muted">
-                {tradeWishlistTargets[0].wishlistedQuantity ? (
-                  <span className="whitespace-nowrap text-[var(--drawer-success)]">
-                    Wishlisted ×{tradeWishlistTargets[0].wishlistedQuantity}
-                  </span>
-                ) : (
-                  <span>Qty</span>
-                )}
-                <input
-                  type="number"
-                  name="quantity"
-                  min={1}
-                  max={999}
-                  defaultValue={tradeWishlistTargets[0].wishlistedQuantity ?? 1}
-                  aria-label={`Wishlist quantity from ${tradeWishlistTargets[0].ownerName}`}
-                  className={cn(filterInputClass, "w-14 px-1 py-0.5 text-xs")}
-                />
-              </label>
-              <SubmitButton
-                pendingLabel="Saving..."
-                className={cn(filterPrimaryButtonClass, "px-2 py-1")}
+            <div className="space-y-1">
+              <TradeWishlistOwnership warning={tradeWishlistTargets[0].ownershipWarning} />
+              <form
+                action={saveTradeWishlist}
+                className="flex items-center gap-2 rounded border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-1"
               >
-                {tradeWishlistTargets[0].wishlistedQuantity
-                  ? "Update"
-                  : `Wishlist from ${tradeWishlistTargets[0].ownerName}`}
-              </SubmitButton>
-            </form>
+                <input
+                  type="hidden"
+                  name="inventoryItemId"
+                  value={tradeWishlistTargets[0].inventoryItemId}
+                />
+                <label className="flex items-center gap-1 text-xs app-muted">
+                  {tradeWishlistTargets[0].wishlistedQuantity ? (
+                    <span className="whitespace-nowrap text-[var(--drawer-success)]">
+                      Wishlisted ×{tradeWishlistTargets[0].wishlistedQuantity}
+                    </span>
+                  ) : (
+                    <span>Qty</span>
+                  )}
+                  <input
+                    type="number"
+                    name="quantity"
+                    min={1}
+                    max={999}
+                    defaultValue={tradeWishlistTargets[0].wishlistedQuantity ?? 1}
+                    aria-label={`Wishlist quantity from ${tradeWishlistTargets[0].ownerName}`}
+                    className={cn(filterInputClass, "w-14 px-1 py-0.5 text-xs")}
+                  />
+                </label>
+                <SubmitButton
+                  pendingLabel="Saving..."
+                  className={cn(filterPrimaryButtonClass, "px-2 py-1")}
+                >
+                  {tradeWishlistTargets[0].wishlistedQuantity
+                    ? "Update"
+                    : `Wishlist from ${tradeWishlistTargets[0].ownerName}`}
+                </SubmitButton>
+              </form>
+            </div>
           ) : null}
           {onAddTradeWishlist && tradeWishlistTargets.length > 1 ? (
             <details className="w-72">
@@ -1463,6 +1469,7 @@ function CardDetail({
                           .filter(Boolean)
                           .join(" · ")}
                       </div>
+                      <TradeWishlistOwnership warning={target.ownershipWarning} />
                       {target.wishlistedQuantity ? (
                         <div className="mt-1 text-xs font-medium text-[var(--drawer-success)]">
                           Already wishlisted ×{target.wishlistedQuantity}

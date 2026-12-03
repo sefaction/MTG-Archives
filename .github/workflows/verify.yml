@@ -211,16 +211,17 @@ jobs:
       - name: Interrupted photo writer retention and same-identity recovery
         run: npx tsx scripts/verify-acquisition-interrupted-storage.ts --verify
 
-      - name: Verify desktop and phone member consent, live MCP and revocation
+      - name: Verify desktop and phone member consent, MCP, revocation and trade wishlist warnings
         env:
           MTG_MEMBER_CONNECTOR_UI: "1"
+          MTG_TRADE_WISHLIST_UI: "1"
           SCAN_CONNECTOR_ENABLED: "1"
           APP_BASE_URL: http://127.0.0.1:13665
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:13665
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
           npx playwright install chromium
-          npx playwright test tests/ui/member-connector.spec.ts
+          npx playwright test tests/ui/member-connector.spec.ts tests/ui/trade-wishlist-ownership.spec.ts
 
   core:
     name: Core verification
