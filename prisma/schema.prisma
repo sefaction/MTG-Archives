@@ -1096,6 +1096,7 @@ model InventoryAuditLog {
   trade           Trade?         @relation(fields: [tradeId], references: [id])
 
   @@index([createdAt, changeType])
+  @@index([inventoryItemId])
 }
 
 model ImportBatch {
@@ -1177,6 +1178,8 @@ model ImportBatchItem {
   beforeQuantity               Int?
   afterQuantity                Int?
   resolutionAttempts           ImportResolutionAttempt[]
+
+  @@index([inventoryItemId])
 }
 
 model ImportResolutionAttempt {
@@ -1234,6 +1237,8 @@ model Trade {
 
   @@index([proposerDestinationLocationId])
   @@index([receiverDestinationLocationId])
+  @@index([offeredInventoryItemId])
+  @@index([requestedInventoryItemId])
 }
 
 model TradeLine {

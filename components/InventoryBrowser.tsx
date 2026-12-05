@@ -2273,10 +2273,8 @@ export function InventoryBrowser({
         clearSelection();
         if (input?.itemIds) setSelected(null);
         router.refresh();
-      } catch (error: any) {
-        setMessage(
-          error?.message || "Delete failed. No inventory was removed.",
-        );
+      } catch {
+        setMessage("Could not verify the deletion. Refresh Inventory to check the remaining cards.");
       } finally {
         setDeletingBulk(false);
       }

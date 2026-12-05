@@ -59,6 +59,7 @@ import {
 } from "@/components/filterStyles";
 import {
   bulkDeleteInventoryItems,
+  bulkDeleteTimeoutMessage,
   buildLocationTree,
   createLocation,
   deleteUnusedLocation,
@@ -704,6 +705,7 @@ export default async function LocationsPage({
       });
       const rawMessage = String(error?.message || "");
       const safeMessages = [
+        bulkDeleteTimeoutMessage,
         "This location has no inventory to delete.",
         "Some inventory changed before deletion. Refresh and try again.",
         "Some selected inventory is reserved in active trades and cannot be deleted.",

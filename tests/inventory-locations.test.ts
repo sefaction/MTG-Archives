@@ -494,7 +494,7 @@ test("location summary remains compact for many locations", () => {
 });
 
 function makeBulkPrisma(itemsInput: any[], locationsInput: any[]) {
-  const items = itemsInput.map((item) => ({ ...item }));
+  const items = itemsInput.map((item) => ({ updatedAt: new Date(0), ...item }));
   const locations = locationsInput.map((location) => ({ ...location }));
   const audits: any[] = [];
   const counters = {
@@ -549,6 +549,8 @@ function makeBulkPrisma(itemsInput: any[], locationsInput: any[]) {
     return true;
   };
   const delegate = {
+    $executeRaw: async () => 0,
+    $queryRaw: async () => [],
     inventoryLocation: {
       findUnique: async ({ where }: any) =>
         locations.find((location) => location.id === where.id) ?? null,
@@ -664,6 +666,7 @@ function makeBulkPrisma(itemsInput: any[], locationsInput: any[]) {
       },
     },
     trade: {
+      findFirst: async () => null,
       findMany: async () => [],
     },
   };

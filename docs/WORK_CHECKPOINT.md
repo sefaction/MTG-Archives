@@ -1,3 +1,7 @@
+## Current - Location contents deletion, December 5, 2026
+
+Brian reported repeated production timeouts and requested a fix. Branch `fix/location-delete-performance` starts at `e7722b05`. Owner `location-delete-20261205 / attended-location-delete` uses an isolated local database and review app. Scope is indexed inventory-reference checks, bounded database waits, transaction rollback and visible delete results. PR evidence records same-data timings, preservation checks, browser review and CI. Production data changes, deployment and merge are separate.
+
 ## Current - Add Cards opens Scan batches - December 5, 2026
 
 Brian requested Scan batches as the Add Cards entry and visible top-level alternatives. Branch `fix/add-cards-scan-first` starts at `b8997eee`. The local owner is `add-cards-20261205 / attended-add-cards-scan-first`. Direct CSV reviews, legacy export links and manual-add receipts retain their destinations. The PR tracks browser checks, exact-head CI and the local review handoff. Individual merge approval and production rollout are pending.

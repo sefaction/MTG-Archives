@@ -6,6 +6,7 @@ import Module from "node:module";
 import path from "node:path";
 import ts from "typescript";
 import { PrismaClient, type TradeStatus } from "@prisma/client";
+import { bulkDeleteInventoryItems } from "../../lib/inventory-locations";
 import { writeInventoryReceipt } from "../../lib/inventory-receipt";
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
@@ -109,6 +110,24 @@ async function graph(f: any) {
 }
 async function main() {
   assert.equal(await db.user.count(), 0, "empty disposable database required");
+  // ON DELETE SET NULL runs once per stock row. Every referencing column
+  // needs a usable leading index even when its table grows independently of stock.
+  const unindexed = await db.$queryRaw<Array<{ constraint: string }>>`
+    SELECT fk.conname AS constraint FROM pg_constraint fk
+    WHERE fk.contype = 'f' AND fk.confrelid = '"InventoryItem"'::regclass
+      AND NOT EXISTS (
+        SELECT FROM pg_index i WHERE i.indrelid = fk.conrelid AND i.indisvalid
+          AND i.indisready AND i.indpred IS NULL AND i.indkey[0] = fk.conkey[1]
+      )`;
+  assert.deepEqual(unindexed, [], "Inventory deletion must have indexed foreign-key lookups");
+  const reserved = await fixture("PROPOSED");
+  const beforeBulkDelete = await graph(reserved);
+  await assert.rejects(bulkDeleteInventoryItems(db, {
+    actorUserId: reserved.users[0].id,
+    allowedOwnerId: reserved.players[0],
+    itemIds: [reserved.items[1].id],
+  }), /reserved in active trades/);
+  assert.deepEqual(await graph(reserved), beforeBulkDelete);
   const results = [];
   for (const status of ["PROPOSED", "ACCEPTED_PENDING_EXCHANGE", "PARTIALLY_COMMITTED"] as const) {
     for (const mode of ["owner-delete", "admin-delete", "admin-zero-cleanup"] as const) {
