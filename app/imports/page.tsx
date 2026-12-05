@@ -453,13 +453,7 @@ export default async function ImportsPage({
   const user = await requireAuth();
   const params = await searchParams;
   if (!params.view && !params.batchId && params.exportTools !== "1" && params.singleCardAdded !== "1") {
-    return (
-      <main className="imports-workspace min-w-0 space-y-5 p-4 sm:p-8">
-        <Nav />
-        <h1 className="collection-heading">Add cards</h1>
-        <ImportTaskNav selected="home" />
-      </main>
-    );
+    redirect("/imports/batches");
   }
   const userWithPlayer = await prisma.user.findUnique({
     where: { id: user.id },
@@ -1337,7 +1331,6 @@ export default async function ImportsPage({
           <a
             href={buildImportReviewUrl(selectedBatch.id)}
             aria-current="page"
-            className={filterPrimaryButtonClass}
           >
             Batch review
           </a>

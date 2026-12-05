@@ -1098,22 +1098,37 @@ a:hover {
 }
 .inventory-card-detail button.text-red-100:hover { background-color: var(--app-surface-3); }
 
-.add-method {
+.import-task-nav {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-height: 5rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--app-border-strong);
-  border-radius: .5rem;
-  background: var(--app-surface);
-  color: var(--app-text);
-  font-size: 1.125rem;
-  font-weight: 600;
+  flex-wrap: wrap;
+  gap: .375rem;
 }
-.add-method:hover, .add-method:focus-visible { background: var(--app-surface-3); border-color: var(--app-link); }
-.add-method span { color: var(--app-link); }
+.import-task-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--app-border-strong);
+  border-radius: .375rem;
+  background: var(--app-control);
+  color: var(--app-text);
+  font-size: .875rem;
+  font-weight: 500;
+  text-align: center;
+}
+.import-task-nav a:hover { background: var(--app-surface-3); border-color: var(--app-link); }
+.import-task-nav a:focus-visible { outline: 2px solid var(--app-focus); outline-offset: 2px; }
+.import-task-nav a[aria-current="page"] {
+  background: var(--app-accent-soft);
+  border-color: var(--app-accent);
+  box-shadow: inset 0 -2px var(--app-accent);
+  font-weight: 700;
+}
+@media (max-width: 639px) {
+  .import-task-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6.25rem, 100%), 1fr)); }
+  .import-task-nav a { min-height: 2.75rem; padding-inline: .375rem; }
+}
 
 .account-error { border-inline-start: 3px solid currentColor; padding: .75rem 1rem; background: var(--app-surface); color: light-dark(#7b2337, #fecaca); }
 

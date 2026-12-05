@@ -18,10 +18,10 @@ export default async function BatchDashboardPage({searchParams}: {searchParams: 
   const href = (view: string, page = 1) => `/imports/batches?${new URLSearchParams({view, q: query.q, page: String(page)})}`;
   return <main className="min-w-0 p-3 sm:p-6 space-y-4">
     <Nav />
-    <div className="flex flex-wrap justify-between items-start gap-3"><div><h1 className="text-3xl font-bold">Batch dashboard</h1>
+    <ImportTaskNav selected="batches" />
+    <div className="flex flex-wrap justify-between items-start gap-3"><div><h1 className="collection-heading">Scan batches</h1>
       <p className="text-sm text-[var(--app-muted)]">{format(data.totals.pending)} {data.totals.pending === 1 ? "batch needs" : "batches need"} closing out · {format(data.totals.batches)} saved {data.totals.batches === 1 ? "batch" : "batches"}</p></div>
       <a className={button} href="/imports/scan?input=scanner#new-scan-batch">New scanner batch</a></div>
-    <ImportTaskNav selected="batches" />
     <AcquisitionBatchRefresh />
     <details className={`${panel} p-3`}><summary className="cursor-pointer font-medium">Recognition tools for my batches</summary><AcquisitionRerunControl scope="MINE" /></details>
     <section aria-label="Card totals" className="grid grid-cols-2 lg:grid-cols-6 gap-3">
