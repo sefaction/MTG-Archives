@@ -45,15 +45,17 @@ export function LocationContentsDeleteForm({
     const formData = new FormData();
     formData.set("locationId", locationId);
     formData.set("confirmDeleteContents", confirmText);
-    startTransition(() => {
-      void (async () => {
+    startTransition(async () => {
+      try {
         const actionResult = await deleteAction(formData);
         setResult(actionResult);
         if (actionResult.success) {
           setConfirmText("");
           router.refresh();
         }
-      })();
+      } catch {
+        setResult({ success: false, message: "Could not verify the deletion. Refresh the location to check its contents." });
+      }
     });
   }
 
