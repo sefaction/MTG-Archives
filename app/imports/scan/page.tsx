@@ -49,11 +49,10 @@ export default async function ScanPage({
   return (
     <main className="min-w-0 p-3 sm:p-6 space-y-4">
       <Nav />
+      <ImportTaskNav selected={photoInput ?? "scan"} />
       <div>
         <h1 className="collection-heading">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
       </div>
-      <ImportTaskNav selected={photoInput ?? "scan"} />
-      <a className="underline text-sm inline-block" href="/imports/corrections">Correction photos</a>
       {!photoInput && <details open={!initialBatch && !recent.length} className="min-w-0">
         <summary className="cursor-pointer text-sm font-medium">Scanner connection &amp; setup</summary>
         <div className="space-y-3 mt-3">

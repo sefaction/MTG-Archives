@@ -34,19 +34,23 @@ test("Imports exposes scanner, camera and file entry points on desktop and phone
       await page.goto("/imports");
       await page.evaluate(({ tag, savedStart }) => sessionStorage.setItem(`mtg-scanner-start-v1:${tag}`, savedStart), { tag, savedStart });
       const tasks = page.getByRole("navigation", { name: "Import tasks" });
+      await expect(page).toHaveURL(/\/imports\/batches$/);
+      await expect(tasks.getByRole("link", { name: "Scan batches", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(tasks.getByRole("link")).toHaveCount(9);
+      for (const link of await tasks.getByRole("link").all()) await expect(link).toBeVisible();
+      await tasks.getByRole("link", { name: "Correction photos" }).click();
+      await expect(page.getByRole("heading", { name: "Correction photos" })).toBeVisible();
+      await expect(tasks.locator('[aria-current="page"]')).toHaveText("Correction photos");
       for (const [label, input, heading] of [
         ["Camera", "camera", "Camera import"],
         ["Upload photos", "photos", "Upload card photos"],
       ]) {
-        if (input === "photos") await tasks.getByText("Change task", { exact: true }).click();
         await tasks.getByRole("link", { name: label, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`input=${input}`));
         await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-        await tasks.getByText("Change task", { exact: true }).click();
         await expect(tasks.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByLabel("Scan from a connected scanner")).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Connect this computer", exact: true })).toHaveCount(0);
-        await tasks.getByText("Change task", { exact: true }).click();
         await page.getByTestId("storage-destination").getByRole("combobox").fill(tag);
         await page.getByRole("option").first().click();
         await expect(page.getByRole("button", { name: "Start batch", exact: true })).toBeEnabled();
@@ -57,11 +61,9 @@ test("Imports exposes scanner, camera and file entry points on desktop and phone
       expect(scannerRequests).toBe(0);
       expect(await page.evaluate(tag => sessionStorage.getItem(`mtg-scanner-start-v1:${tag}`), tag)).toBe(savedStart);
       await page.evaluate(tag => sessionStorage.removeItem(`mtg-scanner-start-v1:${tag}`), tag);
-      await tasks.getByText("Change task", { exact: true }).click();
       await tasks.getByRole("link", { name: "Scan cards", exact: true }).click();
       await expect(page.getByLabel("Scan from a connected scanner")).toBeChecked();
       await expect(page.getByRole("button", { name: "Start scanner batch", exact: true })).toBeVisible();
-      await tasks.getByText("Change task", { exact: true }).click();
       await tasks.getByRole("link", { name: "Import a file", exact: true }).click();
       await expect(page.getByLabel("CSV file")).toBeVisible();
     }

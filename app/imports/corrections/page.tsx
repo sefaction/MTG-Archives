@@ -1,3 +1,4 @@
+import { ImportTaskNav } from "@/components/ImportTaskNav";
 import { Nav } from "@/components/Nav";
 import { CorrectionLibrary } from "@/components/CorrectionLibrary";
 import { requireLogin, getAccessScope } from "@/lib/auth";
@@ -10,8 +11,8 @@ export default async function CorrectionPage() {
   const ids = [...new Set([user.playerId, ...accounts.map(a => a.ownerPlayerId)].filter((id): id is string => !!id))];
   const players = await prisma.player.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } });
   return <main className="min-w-0 p-3 sm:p-6 space-y-4"><Nav />
-    <a href="/imports/scan" className="underline text-sm">Back to Scan cards</a>
-    <h1 className="text-3xl font-bold">Correction photos</h1>
+    <ImportTaskNav selected="corrections" />
+    <h1 className="collection-heading">Correction photos</h1>
     <details className="text-sm"><summary className="cursor-pointer font-medium">How photos are selected</summary>
       <p className="mt-2">Private examples include changed matches and a 2% sample of new scans. Labels need independent verification.</p>
     </details>

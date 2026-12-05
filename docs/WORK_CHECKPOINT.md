@@ -1,3 +1,7 @@
+## Current - Add Cards opens Scan batches - December 5, 2026
+
+Brian requested Scan batches as the Add Cards entry and visible top-level alternatives. Branch `fix/add-cards-scan-first` starts at `b8997eee`. The local owner is `add-cards-20261205 / attended-add-cards-scan-first`. Direct CSV reviews, legacy export links and manual-add receipts retain their destinations. The PR tracks browser checks, exact-head CI and the local review handoff. Individual merge approval and production rollout are pending.
+
 ## Current - Token scan controls and automatic single-sided review - November30,2026
 
 Owner token-scan-controls-20261130 / attended-token-scan-controls, laptop; isolated feature/token-scan-controls from main0f571068, related to issue1056. Brian explicitly requests automatic single-sided detection for advertising reverses and selected "Restore all applicable normal scanning controls" in this conversation. Implementation/local review/one PR authorized; no merge, production or physical scanner authority. Root WIP and previous review data remain protected. Live issue/comment/open-PR reads found no conflicting claim; current claim https://github.com/sefaction/MTG-Archives/issues/1056#issuecomment-7295869333 . Connector comment creation returned403; normal authenticated GitHub CLI fallback succeeded.

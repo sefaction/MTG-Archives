@@ -25,7 +25,7 @@ test("batch dashboard keeps card totals distinct and cancels, trashes and restor
     // Real original retention and native-drain behavior have database fixtures.
     database("const s=await p.acquisitionSession.findUniqueOrThrow({where:{id:" + JSON.stringify(batch.id) + "},include:{run:true}});const card=await p.card.findFirstOrThrow({where:{digital:false}});for(let i=0;i<2;i++){const slot=await p.acquisitionCaptureSlot.create({data:{runId:s.run.id,requestKey:require('crypto').randomUUID(),position:i,generation:1}});await p.acquisitionCandidate.create({data:{runId:s.run.id,physicalId:slot.id,identityKind:'EPISODE',acquisitionOrder:i,spatialOrder:0,expectedSides:['FRONT'],provisional:false,uncertainty:[],revision:0,countConfirmed:true,...(i===0?{review:{cardId:card.id,language:'en',finish:'NONFOIL',condition:'NM',actorId:s.createdByUserId}}:{})}});}await p.acquisitionSession.update({where:{id:s.id},data:{phase:'COMPLETE'}});for(let i=0;i<26;i++){const {id,batchNumber,createdAt,updatedAt,run,...copy}=s;await p.acquisitionSession.create({data:{...copy,requestKey:require('crypto').randomUUID(),phase:'DRAFT',run:{create:{sourceRunId:require('crypto').randomUUID(),providerId:run.providerId,enforcement:run.enforcement,controls:run.controls}}}});}");
     await page.goto("/imports/batches");
-    await expect(page.getByRole("heading", {name: "Batch dashboard", exact: true})).toBeVisible();
+    await expect(page.getByRole("heading", {name: "Scan batches", exact: true})).toBeVisible();
     await expect(page.getByRole("navigation", {name: "Batch pages"})).toContainText("Page 1 of 2");
     await page.getByRole("link", {name: "Next", exact: true}).click();
     await expect(page.getByRole("navigation", {name: "Batch pages"})).toContainText("Page 2 of 2");
