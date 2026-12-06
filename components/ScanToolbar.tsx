@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { filterButtonClass, filterPanelClass } from "./filterStyles";
 
-export function ScanToolbar({ children }: { children: ReactNode }) {
+export function ScanToolbar({ children, label = "Batch progress" }: { children: ReactNode; label?: string }) {
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const element = bar.current;
@@ -25,7 +25,7 @@ export function ScanToolbar({ children }: { children: ReactNode }) {
       element.parentElement?.style.removeProperty("--scan-toolbar-offset");
     };
   }, []);
-  return <section ref={bar} className={filterPanelClass + " scan-workspace-toolbar"} aria-label="Batch progress">{children}</section>;
+  return <section ref={bar} className={filterPanelClass + " scan-workspace-toolbar"} aria-label={label}>{children}</section>;
 }
 
 export function ScanSectionButton({ target, children }: { target: string; children: ReactNode }) {

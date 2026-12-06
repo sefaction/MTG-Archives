@@ -822,8 +822,15 @@ export function AcquisitionCapture({
           {error}
         </div>
       )}
+      {!batchId && !photoInput && <ScanToolbar label="Scan setup">
+        <div className="flex flex-wrap gap-2">
+          <ScanSectionButton target="new-scan-batch">Destination</ScanSectionButton>
+          <ScanSectionButton target="scan-source-settings">Scan settings</ScanSectionButton>
+          <ScanSectionButton target="scanner-connection">Scanner connection</ScanSectionButton>
+        </div>
+      </ScanToolbar>}
       {!batchId ? (
-        <section id="new-scan-batch" className={panel + " scroll-mt-4"} aria-label="New scan batch">
+        <section id="new-scan-batch" tabIndex={-1} className={panel + " scroll-mt-4"} aria-label="New scan batch">
           <h2 className="text-xl font-semibold mb-3">
             {photoInput ? "Choose a photo destination" : "Choose a scan destination"}
           </h2>
@@ -913,7 +920,7 @@ export function AcquisitionCapture({
           <details className="text-sm mb-3"><summary className="cursor-pointer">About capacity</summary>
             <p className="mt-2">{countedScanner ? "Capacity includes stored cards, saved cards awaiting Inventory, and unfinished batch targets. It is checked again before Start and Inventory addition." : <>Capacity shown here includes stored cards. Pending batches and capacity are checked again before {photoInput ? "the batch starts" : "the scanner starts"} and before Inventory addition.</>}</p>
           </details>
-          </div><div className="min-w-0">
+          </div><div id="scan-source-settings" tabIndex={-1} className="min-w-0">
           {photoInput ? <p className="text-sm my-3">One card per photo. JPEG, PNG and WebP are supported. Review the saved cards before adding them to Inventory.</p> : <ScannerSourceFields key={pendingScanner?.requestKey ?? "setup"} initialEnabled={pendingScanner || retiredSetup ? true : initialScanner} initialChoice={pendingScanner ?? retiredSetup ?? initialSetup?.scanner} onChange={scannerChanged} disabled={busy || checkingStart || !!pendingScanner || startStorageError || refreshingCapacity} remaining={customLimit ? Math.min(quantity,remaining??quantity) : remaining} />}
           <div className="my-3"><AcquisitionLanguageSelect
             value={pendingScanner ? pendingScanner.defaults?.language??null : newLanguage}
@@ -996,6 +1003,7 @@ export function AcquisitionCapture({
             <ScanSectionButton target="scan-defaults">Batch settings</ScanSectionButton>
             <ScanSectionButton target="scan-capture">Capture controls</ScanSectionButton>
             <a className={button} href="#scan-bulk-review">Bulk review</a>
+            {!photoInput && <ScanSectionButton target="scanner-connection">Scanner connection</ScanSectionButton>}
             {!!readyPhotos && !bulkOpen && (
               <a className={button} href="#scan-review" onClick={event=>{
                 event.preventDefault();setInventoryOpen(false);

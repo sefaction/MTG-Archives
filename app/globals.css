@@ -1196,7 +1196,7 @@ table[data-card-view="compact"] .inventory-card-title small { display: inline; m
   padding-top: .5rem;
   border-top: 1px solid var(--app-border);
 }
-.scan-workspace :is(#scan-capture, #scan-defaults, #paired-inventory-addition, #paired-current-item, #scan-pair-repair) {
+.scan-workspace :is(#new-scan-batch, #scan-source-settings, #scan-capture, #scan-defaults, #paired-inventory-addition, #paired-current-item, #scan-pair-repair) {
   scroll-margin-top: var(--scan-toolbar-offset, .5rem);
 }
 

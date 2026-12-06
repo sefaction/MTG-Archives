@@ -348,6 +348,7 @@ export function PairedScanReview({
           </a>
           <ScanSectionButton target="scan-defaults">Batch settings</ScanSectionButton>
           <ScanSectionButton target="scan-capture">Capture controls</ScanSectionButton>
+          <ScanSectionButton target="scanner-connection">Scanner connection</ScanSectionButton>
           <ScanSectionButton target="scan-pair-repair">Pairing tools</ScanSectionButton>
         </div>
         <p className="text-sm font-medium">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"}</p>
@@ -401,41 +402,41 @@ export function PairedScanReview({
               </button>
             ))}
           </div>
-        <label className="flex flex-wrap gap-3 items-center text-sm">
-          Image size
-          <input
-            aria-label="Paired image size"
-            type="range"
-            min={200}
-            max={440}
-            step={20}
-            value={imageHeight}
-            onChange={(e) => {
-              const value = Number(e.target.value);
-              setImageHeight(value);
-              try {
-                localStorage.setItem(`mtg-paired-size:${userId}`, String(value));
-              } catch {
-                /* Optional view preference. */
-              }
-            }}
-          />
-          <span>{imageHeight}px</span>
-          <button
-            className={button}
-            disabled={imageHeight === 280}
-            onClick={() => {
-              setImageHeight(280);
-              try {
-                localStorage.setItem(`mtg-paired-size:${userId}`, "280");
-              } catch {
-                /* Optional preference. */
-              }
-            }}
-          >
-            Reset card size
-          </button>
-        </label>
+          <label className="flex flex-wrap gap-3 items-center text-sm">
+            Image size
+            <input
+              aria-label="Paired image size"
+              type="range"
+              min={200}
+              max={440}
+              step={20}
+              value={imageHeight}
+              onChange={(e) => {
+                const value = Number(e.target.value);
+                setImageHeight(value);
+                try {
+                  localStorage.setItem(`mtg-paired-size:${userId}`, String(value));
+                } catch {
+                  /* Optional view preference. */
+                }
+              }}
+            />
+            <span>{imageHeight}px</span>
+            <button
+              className={button}
+              disabled={imageHeight === 280}
+              onClick={() => {
+                setImageHeight(280);
+                try {
+                  localStorage.setItem(`mtg-paired-size:${userId}`, "280");
+                } catch {
+                  /* Optional preference. */
+                }
+              }}
+            >
+              Reset card size
+            </button>
+          </label>
         </div>
       </ScanToolbar>
       <div id="scan-defaults" tabIndex={-1}>
