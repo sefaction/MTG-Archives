@@ -1720,6 +1720,7 @@ function PairItem({
         </>
       )}
       {!item.committed && stamp && (
+        <div role="group" aria-label="Paired card actions">
           <div className="flex flex-wrap gap-2 mt-3">
             {!item.ignored && (
               <button
@@ -1790,6 +1791,7 @@ function PairItem({
             scan both sides in a new explicit batch; old and new halves are
             never mixed automatically.
           </p>
+        </div>
       )}
     </section>
   );

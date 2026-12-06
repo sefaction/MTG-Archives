@@ -2806,7 +2806,6 @@ export function InventoryBrowser({
             {initialSortDirection === "asc" ? "Ascending" : "Descending"}
           </button>
         </> : null}
-        <>
           {!wishlistMode ? <><span className={cn(filterLabelClass, "ml-4")}>Display:</span>
           <select
             aria-label="Inventory display"
@@ -2902,7 +2901,6 @@ export function InventoryBrowser({
             <option value="infinite">Infinite scroll</option>
           </select>
           {workspace && viewMode !== "binder" ? columnControls : null}
-        </>
       </div>
 
       {capabilities.canBulkSelect && !selectionAvailable ? (

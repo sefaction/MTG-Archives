@@ -169,8 +169,7 @@ export function AcquisitionCapture({
     captureRoot.current?.style.setProperty("--scan-navigator-height", `${height}px`);
   }, []);
   function scrollScanTarget(target: HTMLElement | null) {
-    // A state change can grow the summary before ResizeObserver's next turn.
-    // Read its current layout immediately before a programmatic jump.
+    // The card navigator may have resized since the observer last ran.
     measureScrollOffset();
     target?.scrollIntoView({ block: "start" });
   }
