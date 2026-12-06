@@ -48,7 +48,8 @@ test("Ignore, Undo and Restore preserve saved choices and scans across desktop/p
   await first.getByRole('button',{name:'Ignore scan',exact:true}).click();await expect(first).toBeHidden();
   await page.reload();await expect(page.getByTestId('scan-review-summary')).toContainText('1 ignored');
   await second.getByRole('button',{name:'Focus card 2',exact:true}).click();
-  await second.getByRole('button',{name:'Ignore and next',exact:true}).click();await expect(second).toBeHidden();
+  await expect(second.getByRole('button',{name:'Ignore and next',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Ignore card 2',exact:true}).click();await expect(second).toBeHidden();
   await expect(page.getByTestId('capture-card-3')).toBeVisible();
   await expect(page.getByTestId('scan-review-summary')).toContainText('2 ignored');
   await page.getByRole('combobox',{name:'Show cards',exact:true}).selectOption('ignored');await expect(first).toBeVisible();

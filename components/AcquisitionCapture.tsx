@@ -62,6 +62,11 @@ import {
   type PendingPhoto,
 } from "@/lib/acquisition-browser-queue";
 type Progress = ReturnType<typeof acquisitionProgressDto>;
+type ReviewSlot = Progress["slots"][number];
+
+function currentReviewPhoto(slot: ReviewSlot) {
+  return slot.photos.find(photo => photo.ready && photo.generation === slot.generation);
+}
 type Upload = PendingPhoto & {
   status: "queued" | "uploading" | "failed";
   error?: string;
@@ -350,8 +355,8 @@ export function AcquisitionCapture({
   const [undoIgnored, setUndoIgnored] = useState<{photoId: string; revision: number; position: number} | null>(null);
   useEffect(() => { setUndoIgnored(null); pendingIgnore.current = null; }, [batchId]);
   async function changeIgnored(slot: Progress["slots"][number], action: "ignore" | "restore", revision = slot.reviewRevision) {
-    const photo = slot.photos.find(photo => photo.ready && !photo.purgedAt && photo.generation === slot.generation);
-    if (!photo || ignoreBusy || busyReviews.size || action === "ignore" && !canUsePhotos([photo.id])) return;
+    const photo = currentReviewPhoto(slot);
+    if (!photo || photo.purgedAt || slot.committed || ignoreBusy || busyReviews.size || action === "ignore" && !canUsePhotos([photo.id])) return;
     if (pendingIgnore.current && (pendingIgnore.current.photoId !== photo.id || pendingIgnore.current.action !== action)) {
       setError("Retry the previous Ignore or Restore action before changing another scan."); return;
     }
@@ -377,6 +382,17 @@ export function AcquisitionCapture({
       setError((error as Error).message);
     }
     finally { setIgnoreBusy(false); }
+  }
+  function ignoreControl(slot: ReviewSlot, label: string) {
+    const photo = currentReviewPhoto(slot);
+    if (!photo || photo.purgedAt || slot.committed) return null;
+    const blockedByDraft = !slot.ignored && hasDraft(slot);
+    return <button type="button" className={button}
+      disabled={ignoreBusy || busyReviews.size > 0 || !cachedDrafts.ready || blockedByDraft}
+      title={blockedByDraft ? "Save or cancel this correction before ignoring." : undefined}
+      onClick={() => void changeIgnored(slot, slot.ignored ? "restore" : "ignore")}>
+      {label}
+    </button>;
   }
   const [bulkOpen, setBulkOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -1381,6 +1397,8 @@ export function AcquisitionCapture({
                   <span className="text-sm" role="status">{focusedSlot ? `Card ${focusedSlot.position + 1} · ${filteredSlots.length} matching on this page` : "No matching cards on this page"}</span>
                   <button type="button" className={button} disabled={busyReviews.size > 0 || !filteredSlots.length || focusedIndex + 1 >= filteredSlots.length}
                     onClick={() => revealCard(filteredSlots[focusedIndex + 1].position)}>Next card</button>
+                  {focusedSlot && ignoreControl(focusedSlot,
+                    `${focusedSlot.ignored ? "Restore" : "Ignore"} card ${focusedSlot.position + 1}`)}
                   <label className="text-sm min-w-0 max-w-full flex items-center gap-2 whitespace-nowrap">Jump to card
                     <select className={input + " w-full max-w-full"} value={focusedId ?? ""}
                       disabled={busyReviews.size > 0 || !filteredSlots.length}
@@ -1395,7 +1413,7 @@ export function AcquisitionCapture({
               </div>}
               <div className={reviewLayout === "list" && reviewMode === "simple" ? "grid lg:grid-cols-2 items-start gap-5" : "space-y-6"}>
                 {renderedSlots.map((slot) => {
-                  const photo = slot.photos.find((p) => p.ready),
+                  const photo = currentReviewPhoto(slot),
                     pending = uploads.some((p) => p.slotId === slot.id);
                   const photoWork = progress.photoPreparation.find(
                     (p) => p.photoId === photo?.id,
@@ -1418,14 +1436,10 @@ export function AcquisitionCapture({
                           Focus card {slot.position + 1}
                         </button>}
                       </p>
-                      {photo && !photo.purgedAt && !slot.committed && <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <button type="button" className={button}
-                          disabled={ignoreBusy || busyReviews.size > 0 || !cachedDrafts.ready || !slot.ignored && hasDraft(slot)}
-                          onClick={() => void changeIgnored(slot, slot.ignored ? "restore" : "ignore")}>
-                          {slot.ignored ? "Restore scan" : reviewLayout === "focus" ? "Ignore and next" : "Ignore scan"}
-                        </button>
-                        {hasDraft(slot) && <span>{slot.ignored ? "Restore to return to your unsaved correction." : "Save or cancel this correction before ignoring."}</span>}
-                      </div>}
+                      {slot.ignored && ignoreControl(slot, "Restore scan")}
+                      {!slot.committed && hasDraft(slot) && <p className="text-sm">
+                        {slot.ignored ? "Restore to return to your unsaved correction." : "Save or cancel this correction before ignoring."}
+                      </p>}
                       {photoMatches.has(slot.id) && (
                         <p role="status" className="text-sm break-words rounded border border-amber-500/50 bg-amber-500/10 p-2">
                           This photo file appears {photoMatches.get(slot.id)} times in this batch.
@@ -1455,6 +1469,7 @@ export function AcquisitionCapture({
                           focused={reviewLayout === "focus"}
                           onDirtyChange={markPhotoDirty}
                           onBusyChange={markReviewBusy}
+                          ignoreAction={!slot.ignored && ignoreControl(slot, reviewLayout === "focus" ? "Ignore and next" : "Ignore scan")}
                           onNextAwaiting={() => nextAwaitingReview(slot.position)}
                         />
                         </div>
