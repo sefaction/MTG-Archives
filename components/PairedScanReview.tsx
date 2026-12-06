@@ -8,6 +8,7 @@ import type { PairedDecision } from "@/lib/paired-scan-policy";
 import type { acquisitionProgressDto } from "@/lib/acquisition-api";
 import type { StorageLocation } from "@/lib/storage-sections";
 import type { AcquisitionOpenerChoice } from "@/lib/acquisition-review";
+import { ScanToolbar, ScanSectionButton } from "./ScanToolbar";
 import { AcquisitionCommitControls } from "./AcquisitionCommitControls";
 import { useVisiblePolling } from "./useVisiblePolling";
 import { AcquisitionBatchDefaults } from "./AcquisitionReviewControls";
@@ -294,12 +295,12 @@ export function PairedScanReview({
     feeding = scanner && ["QUEUED", "STARTED"].includes(scanner.status);
   return (
     <div
-      className="space-y-4 min-w-0"
+      className="scan-workspace space-y-4 min-w-0"
       style={
         { "--paired-image-height": `${imageHeight}px` } as React.CSSProperties
       }
     >
-      <section className={panel + " space-y-3"}>
+      <ScanToolbar>
         <div className="flex flex-wrap items-center gap-3 justify-between">
           <div>
             <h2 className="text-xl font-semibold">
@@ -345,34 +346,99 @@ export function PairedScanReview({
           >
             Manage batch
           </a>
-          <button
-            className={button}
-            onClick={() => {
-              const settings = document.getElementById(
-                "scan-defaults",
-              ) as HTMLDetailsElement;
-              settings.open = true;
-              settings.scrollIntoView({ block: "start" });
-            }}
-          >
-            Batch settings
-          </button>
-          <button
-            className={button}
-            onClick={() => {
-              const capture = document.getElementById(
-                "scan-capture",
-              ) as HTMLDetailsElement;
-              capture.open = true;
-              capture.scrollIntoView({ block: "start" });
-            }}
-          >
-            Capture controls
-          </button>
+          <ScanSectionButton target="scan-defaults">Batch settings</ScanSectionButton>
+          <ScanSectionButton target="scan-capture">Capture controls</ScanSectionButton>
+          <ScanSectionButton target="scan-pair-repair">Pairing tools</ScanSectionButton>
         </div>
-      </section>
-      <details id="scan-defaults" className="min-w-0">
-        <summary className="cursor-pointer">Batch defaults · Change</summary>
+        <p className="text-sm font-medium">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"}</p>
+        <div className="scan-toolbar-options">
+          <div
+            role="group"
+            aria-label="Review layout"
+            className="flex flex-wrap gap-2"
+          >
+            {(["focus", "list"] as const).map((value) => (
+              <button
+                key={value}
+                className={layout === value ? primary : button}
+                aria-pressed={layout === value}
+                disabled={busy}
+                onClick={() => {
+                  setLayout(value);
+                  try {
+                    localStorage.setItem(
+                      `mtg-acquisition-review-layout:${userId}`,
+                      value,
+                    );
+                  } catch {
+                    /* Optional preference. */
+                  }
+                }}
+              >
+                {value === "focus" ? "Focused review" : "Two-column list"}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Review mode" className="flex gap-2">
+            {(["simple", "advanced"] as const).map((value) => (
+              <button
+                key={value}
+                className={mode === value ? primary : button}
+                aria-pressed={mode === value}
+                onClick={() => {
+                  setMode(value);
+                  try {
+                    localStorage.setItem(
+                      `mtg-acquisition-review-mode:${userId}`,
+                      value,
+                    );
+                  } catch {
+                    /* Optional preference. */
+                  }
+                }}
+              >
+                {value === "simple" ? "Simple" : "Advanced"}
+              </button>
+            ))}
+          </div>
+        <label className="flex flex-wrap gap-3 items-center text-sm">
+          Image size
+          <input
+            aria-label="Paired image size"
+            type="range"
+            min={200}
+            max={440}
+            step={20}
+            value={imageHeight}
+            onChange={(e) => {
+              const value = Number(e.target.value);
+              setImageHeight(value);
+              try {
+                localStorage.setItem(`mtg-paired-size:${userId}`, String(value));
+              } catch {
+                /* Optional view preference. */
+              }
+            }}
+          />
+          <span>{imageHeight}px</span>
+          <button
+            className={button}
+            disabled={imageHeight === 280}
+            onClick={() => {
+              setImageHeight(280);
+              try {
+                localStorage.setItem(`mtg-paired-size:${userId}`, "280");
+              } catch {
+                /* Optional preference. */
+              }
+            }}
+          >
+            Reset card size
+          </button>
+        </label>
+        </div>
+      </ScanToolbar>
+      <div id="scan-defaults" tabIndex={-1}>
         <AcquisitionBatchDefaults
           key={batchId}
           batchId={batchId}
@@ -381,11 +447,9 @@ export function PairedScanReview({
           openerChoices={openerChoices}
           refresh={() => void refresh()}
         />
-      </details>
-      <details id="scan-capture" className={panel}>
-        <summary className="cursor-pointer font-semibold">
-          Capture controls
-        </summary>
+      </div>
+      <section id="scan-capture" tabIndex={-1} className={panel} aria-label="Capture controls">
+        <h3 className="font-semibold">Capture controls</h3>
         <p className="text-sm my-2">
           {state.total} physical review entries · {state.repairSources.length}{" "}
           available source images. Each duplex item retains both scans.
@@ -436,7 +500,7 @@ export function PairedScanReview({
             New scanner batch
           </a>
         )}
-      </details>
+      </section>
       {pending && (
         <div className={panel + " space-y-2"}>
           <p role="alert">
@@ -467,92 +531,6 @@ export function PairedScanReview({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div
-          role="group"
-          aria-label="Review layout"
-          className="flex flex-wrap gap-2"
-        >
-          {(["focus", "list"] as const).map((value) => (
-            <button
-              key={value}
-              className={layout === value ? primary : button}
-              aria-pressed={layout === value}
-              disabled={busy}
-              onClick={() => {
-                setLayout(value);
-                try {
-                  localStorage.setItem(
-                    `mtg-acquisition-review-layout:${userId}`,
-                    value,
-                  );
-                } catch {
-                  /* Optional preference. */
-                }
-              }}
-            >
-              {value === "focus" ? "Focused review" : "Two-column list"}
-            </button>
-          ))}
-        </div>
-        <div role="group" aria-label="Review mode" className="flex gap-2">
-          {(["simple", "advanced"] as const).map((value) => (
-            <button
-              key={value}
-              className={mode === value ? primary : button}
-              aria-pressed={mode === value}
-              onClick={() => {
-                setMode(value);
-                try {
-                  localStorage.setItem(
-                    `mtg-acquisition-review-mode:${userId}`,
-                    value,
-                  );
-                } catch {
-                  /* Optional preference. */
-                }
-              }}
-            >
-              {value === "simple" ? "Simple" : "Advanced"}
-            </button>
-          ))}
-        </div>
-      </div>
-      <label className="flex flex-wrap gap-3 items-center text-sm">
-        Image size
-        <input
-          aria-label="Paired image size"
-          type="range"
-          min={200}
-          max={440}
-          step={20}
-          value={imageHeight}
-          onChange={(e) => {
-            const value = Number(e.target.value);
-            setImageHeight(value);
-            try {
-              localStorage.setItem(`mtg-paired-size:${userId}`, String(value));
-            } catch {
-              /* Optional view preference. */
-            }
-          }}
-        />
-        <span>{imageHeight}px</span>
-        <button
-          className={button}
-          disabled={imageHeight === 280}
-          onClick={() => {
-            setImageHeight(280);
-            try {
-              localStorage.setItem(`mtg-paired-size:${userId}`, "280");
-            } catch {
-              /* Optional preference. */
-            }
-          }}
-        >
-          Reset card size
-        </button>
-      </label>
       <nav
         className="flex flex-wrap gap-3 items-center"
         aria-label="Paired item navigation"
@@ -728,10 +706,8 @@ export function PairedScanReview({
           }
         }}
       />
-      <details className={panel}>
-        <summary className="cursor-pointer font-semibold">
-          Repair pairing
-        </summary>
+      <section className={panel} id="scan-pair-repair" tabIndex={-1}>
+        <h3 className="font-semibold">Repair pairing</h3>
         <p className="text-sm my-3">
           Use the physical cards to verify the images. Unpair an incorrect pair
           first, then choose the two images that belong to one item. This never
@@ -743,7 +719,7 @@ export function PairedScanReview({
           disabled={busy || !!pending || !settled}
           onAction={act}
         />
-      </details>
+      </section>
       <section id="paired-inventory-addition" hidden={!inventoryOpen}>
         <button className={button} onClick={() => setInventoryOpen(false)}>
           Close Inventory preview
@@ -1743,8 +1719,6 @@ function PairItem({
         </>
       )}
       {!item.committed && stamp && (
-        <details>
-          <summary className="cursor-pointer">More</summary>
           <div className="flex flex-wrap gap-2 mt-3">
             {!item.ignored && (
               <button
@@ -1815,7 +1789,6 @@ function PairItem({
             scan both sides in a new explicit batch; old and new halves are
             never mixed automatically.
           </p>
-        </details>
       )}
     </section>
   );

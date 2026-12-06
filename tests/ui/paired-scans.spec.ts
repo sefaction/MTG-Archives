@@ -148,7 +148,6 @@ test("single-sided detection, side-specific boundary repairs and normal review c
       fullPage: true,
     });
   }
-  await item.getByText("More", { exact: true }).click();
   await item
     .getByRole("button", { name: "Recheck both sides", exact: true })
     .click();
@@ -400,7 +399,6 @@ test("pair repair is explicit and never consumes a third image", async ({
   const original = (
     await (await page.request.get(endpoint)).json()
   ).item.photos.map((p: { id: string }) => p.id);
-  await page.getByText("More", { exact: true }).click();
   await page
     .getByRole("button", { name: "Unpair these images", exact: true })
     .click();
@@ -411,7 +409,7 @@ test("pair repair is explicit and never consumes a third image", async ({
     )
     .toBe(3);
   const state = await (await page.request.get(endpoint)).json();
-  await page.getByText("Repair pairing", { exact: true }).click();
+  await page.getByRole("button", { name: "Pairing tools", exact: true }).click();
   const sources = original.map((id: string) =>
     state.repairSources.find((p: { photoId: string }) => p.photoId === id),
   );

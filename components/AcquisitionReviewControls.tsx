@@ -128,11 +128,8 @@ export function AcquisitionBatchDefaults({
     <section className={panel} aria-label="Batch review defaults">
       <h3 className="font-semibold">Batch defaults</h3>
       <p className="text-sm">
-        Set finish, language, condition and original opener once for unreviewed cards. You can change them per
-        card; already confirmed cards keep their saved values.
-      </p>
-      <p className="text-sm">Choosing a language confirms it for this batch. Strong matches may use it when
-        language is unreadable. Readable conflicts need individual review; choose the correct printing to override the batch language for a card.</p>
+        Defaults apply to unreviewed cards. Confirmed cards keep their saved values.
+        If a printing’s language conflicts with the batch, review that card individually.</p>
       <form
         className="mt-3 flex flex-wrap items-end gap-3"
         onSubmit={async (event) => {

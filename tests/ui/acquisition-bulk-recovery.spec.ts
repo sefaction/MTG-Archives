@@ -111,11 +111,11 @@ for (const { width, mode } of cases) test(`bulk lost-response recovery ${mode} a
       await bulk.getByRole("button", { name: "Back to card list", exact: true }).click();
       await expect(retry).toBeVisible();
       if (mode === "twice") {
-        await page.locator("summary").filter({ hasText: "Batch defaults:" }).click();
+        await page.getByRole('button', { name: 'Batch settings', exact: true }).click();
         const defaults = page.getByRole("region", { name: "Batch review defaults", exact: true });
         await defaults.getByLabel("Batch condition").selectOption("LP");
         await defaults.getByRole("button", { name: "Save batch defaults", exact: true }).click();
-        await expect(page.locator("summary").filter({ hasText: "Batch defaults:" })).toContainText("LP");
+        await expect(page.getByTestId("saved-batch-defaults")).toContainText("LP");
       } else {
         await retry.click(); // The new draft still prevents a write.
         await expect(bulk.getByRole("status").filter({ hasText: "uncertain" })).toBeVisible();

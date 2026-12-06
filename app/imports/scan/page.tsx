@@ -53,7 +53,7 @@ export default async function ScanPage({
       <div>
         <h1 className="collection-heading">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
       </div>
-      {!photoInput && <details open={!initialBatch && !recent.length} className="min-w-0">
+      {!photoInput && <details open={!initialBatch} className="min-w-0">
         <summary className="cursor-pointer text-sm font-medium">Scanner connection &amp; setup</summary>
         <div className="space-y-3 mt-3">
           <p role="note" className="text-sm">Ordinary scanning uses the Cards profile with Pre-Pick Off. Token and art-card duplex profiles require helper 0.5.0 or later.</p>

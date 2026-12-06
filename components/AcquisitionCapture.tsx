@@ -1,5 +1,6 @@
 "use client";
 import type {CSSProperties} from "react";
+import { ScanToolbar, ScanSectionButton } from "./ScanToolbar";
 import reviewStyles from "./AcquisitionReview.module.css";
 import {AcquisitionLanguageSelect} from "./AcquisitionLanguageSelect";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -161,25 +162,12 @@ export function AcquisitionCapture({
   const [progress, setProgress] = useState<Progress | null>(null);
   const photoMatches = useMemo(() => new Map(progress?.photoMatches?.map(match => [match.slotId, match.count]) ?? []), [progress?.photoMatches]);
   const captureRoot = useRef<HTMLDivElement>(null);
-  const progressPanel = useRef<HTMLElement>(null);
   const cardNavigator = useRef<HTMLDivElement>(null);
   const hasProgress = Boolean(progress);
   const measureScrollOffset = useCallback(() => {
-    const summary = progressPanel.current;
-    if (summary) {
-      const height = Math.ceil(summary.getBoundingClientRect().height);
-      captureRoot.current?.style.setProperty("--scan-toolbar-offset", `${height + 8}px`);
-      captureRoot.current?.style.setProperty("--scan-scroll-offset", `${height + (cardNavigator.current?.getBoundingClientRect().height ?? 0) + 24}px`);
-    }
+    const height = cardNavigator.current?.getBoundingClientRect().height ?? 0;
+    captureRoot.current?.style.setProperty("--scan-navigator-height", `${height}px`);
   }, []);
-  useLayoutEffect(() => {
-    const summary = progressPanel.current;
-    if (!summary) return;
-    measureScrollOffset();
-    const observer = new ResizeObserver(measureScrollOffset);
-    observer.observe(summary);
-    return () => observer.disconnect();
-  }, [batchId, hasProgress, measureScrollOffset]);
   function scrollScanTarget(target: HTMLElement | null) {
     // A state change can grow the summary before ResizeObserver's next turn.
     // Read its current layout immediately before a programmatic jump.
@@ -304,7 +292,8 @@ export function AcquisitionCapture({
       const row = document.getElementById(`capture-card-${position + 1}`);
       measureScrollOffset();
       const top = row?.getBoundingClientRect().top;
-      const clearTop = (cardNavigator.current?.getBoundingClientRect().bottom ?? progressPanel.current?.getBoundingClientRect().bottom ?? 0) + 8;
+      const viewportTop = captureRoot.current?.style.getPropertyValue("--scan-toolbar-offset");
+      const clearTop = (cardNavigator.current?.getBoundingClientRect().bottom ?? (parseFloat(viewportTop || "0") || 0)) + 8;
       // Moving between equally sized cards should keep the user's viewport still.
       // Only reveal a target that is actually outside the usable viewport.
       if (alignToStart || (top !== undefined && (top < clearTop - 1 || top > window.innerHeight - 80))) scrollScanTarget(row);
@@ -816,7 +805,7 @@ export function AcquisitionCapture({
     (progress.availableSlots === null || progress.availableSlots > 0) &&
     uploads.length < pendingPhotoLimit;
   return (
-    <div ref={captureRoot} className="space-y-4 min-w-0" style={{"--scan-review-scale": reviewScale / 100} as CSSProperties}>
+    <div ref={captureRoot} className="scan-workspace space-y-4 min-w-0" style={{"--scan-review-scale": reviewScale / 100} as CSSProperties}>
       {progress?.correctionLibrary && progress.correctionLibrary.pendingCount > 0 && (
         <div role="status" className={panel}>
           <p className="font-medium">Correction photos waiting to be preserved: {progress.correctionLibrary.pendingCount}</p>
@@ -984,12 +973,7 @@ export function AcquisitionCapture({
         <p role="status">Loading batch...</p>
       ) : (
         <>
-          <section
-            ref={progressPanel}
-            className={panel + " sticky top-0 z-10"}
-            style={{ background: "var(--app-surface)" }}
-            aria-label="Batch progress"
-          >
+          <ScanToolbar>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="text-base font-semibold">Batch {progress.batchNumber} <span className="text-xs font-normal">{progress.reservedSlots} saved</span></h2>
@@ -1006,18 +990,14 @@ export function AcquisitionCapture({
               {reviewCounts.ready} ready to preview ·{" "}
                {reviewCounts.awaiting} pending review or reconciliation · {reviewCounts.added} added · {reviewCounts.ignored} ignored
             </p>
+            <p className="text-sm font-medium" data-testid="saved-batch-defaults">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"} · {progress.defaults.language?.toUpperCase()??"language from printing evidence"} · Original opener: {acquisitionOpenerName(progress.defaults.openerPlayerId, openerChoices)}</p>
             <div className="flex flex-wrap items-center gap-2 mt-1" aria-label="Batch actions">
-            <a className={button + " !px-2 !py-1 text-xs"} href={`/imports/batches?q=${progress.batchNumber}&view=all`}>Manage batch</a>
-            <button type="button" className={button + " !px-2 !py-1 text-xs"} onClick={() => {
-              const settings = document.getElementById("scan-defaults") as HTMLDetailsElement | null;
-              if (settings) { settings.open = true; scrollScanTarget(settings); }
-            }}>Batch settings</button>
-            <button type="button" className={button + " !px-2 !py-1 text-xs"} onClick={() => {
-              const capture = document.getElementById("scan-capture") as HTMLDetailsElement | null;
-              if (capture) { capture.open = true; scrollScanTarget(capture); }
-            }}>Capture controls</button>
+            <a className={button} href={`/imports/batches?q=${progress.batchNumber}&view=all`}>Manage batch</a>
+            <ScanSectionButton target="scan-defaults">Batch settings</ScanSectionButton>
+            <ScanSectionButton target="scan-capture">Capture controls</ScanSectionButton>
+            <a className={button} href="#scan-bulk-review">Bulk review</a>
             {!!readyPhotos && !bulkOpen && (
-              <a className={button + " inline-flex !px-2 !py-1 text-xs"} href="#scan-review" onClick={event=>{
+              <a className={button} href="#scan-review" onClick={event=>{
                 event.preventDefault();setInventoryOpen(false);
                 requestAnimationFrame(() => {
                   if (reviewLayout === "focus" && focusedSlot) revealCard(focusedSlot.position, true);
@@ -1027,13 +1007,48 @@ export function AcquisitionCapture({
                 Review saved cards
               </a>
             )}
+            </div>
+            <div className="scan-toolbar-options">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Review layout">
+                {(["focus", "list"] as const).map(layout => <button key={layout} type="button"
+                  className={reviewLayout === layout ? primary : button} aria-pressed={reviewLayout === layout}
+                  disabled={busyReviews.size > 0} onClick={() => {
+                    chooseReviewLayout(layout);
+                  }}>{layout === "focus" ? "Focused review" : "Two-column list"}</button>)}
+              </div>
+              <div
+                className="flex flex-wrap gap-1"
+                role="group"
+                aria-label="Review mode"
+              >
+                {(["simple", "advanced"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    className={reviewMode === mode ? primary : button}
+                    aria-pressed={reviewMode === mode}
+                    onClick={() => {
+                      setReviewMode(mode);
+                      try {
+                        localStorage.setItem(
+                          `mtg-acquisition-review-mode:${userId}`,
+                          mode,
+                        );
+                      } catch {
+                        /* Mode switching does not require storage. */
+                      }
+                    }}
+                  >
+                    {mode === "simple" ? "Simple" : "Advanced"}
+                  </button>
+                ))}
+              </div>
             {reviewMode === "simple" && <div className="flex max-w-full items-center gap-2 ml-auto" role="group" aria-label="Review size">
               <label htmlFor="scan-review-size" className="text-xs whitespace-nowrap">Card size</label>
               <input id="scan-review-size" type="range" min={75} max={200} step={5}
                 value={reviewScale} aria-valuetext={`${reviewScale}%`} className="w-24 sm:w-32 min-w-0"
                 disabled={busyReviews.size > 0} onChange={event => chooseReviewScale(Number(event.target.value))} />
               <output htmlFor="scan-review-size" className="text-xs tabular-nums w-9">{reviewScale}%</output>
-              <button type="button" className={button + " !px-2 !py-1 text-xs"} disabled={busyReviews.size > 0 || reviewScale === 100}
+              <button type="button" className={button} disabled={busyReviews.size > 0 || reviewScale === 100}
                 onClick={() => chooseReviewScale(100)} aria-label="Reset card size">Reset</button>
             </div>}
             </div>
@@ -1047,7 +1062,7 @@ export function AcquisitionCapture({
                 {error}
               </p>
             )}
-          </section>
+          </ScanToolbar>
           <details className="text-xs">
             <summary className="cursor-pointer">Batch activity and capacity</summary>
             <div className="mt-2 space-y-1">
@@ -1070,9 +1085,7 @@ export function AcquisitionCapture({
               batch destination before taking more.
             </p>
           )}
-          <details id="scan-capture" className="scroll-mt-[var(--scan-scroll-offset,14rem)]"
-            open={["CAPTURING", "STOPPING"].includes(progress.phase)}>
-          <summary className="cursor-pointer text-sm font-medium">Capture controls · {progress.phase.toLowerCase()}</summary>
+          <section id="scan-capture" tabIndex={-1} aria-label="Capture controls">
           <div className="mt-3">
           {progress.providerId === SCANNER_CAPTURE_PROVIDER ? <ScannerRunControls runId={progress.runId} savedImages={readyPhotos} refresh={refresh} /> : <section className={panel} aria-label="Card camera">
             <p className="mb-2">
@@ -1203,7 +1216,7 @@ export function AcquisitionCapture({
             )}
           </section>}
           </div>
-          </details>
+          </section>
           {!!uploads.length && (
             <section className={panel} aria-label="Pending uploads">
               <h3 className="font-semibold">Uploads</h3>
@@ -1237,8 +1250,7 @@ export function AcquisitionCapture({
               </ul>
             </section>
           )}
-          <details id="scan-defaults" className="min-w-0 scroll-mt-[var(--scan-scroll-offset,14rem)]" open={reviewMode === "advanced"}>
-          <summary className="cursor-pointer text-sm">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"} · {progress.defaults.language?.toUpperCase()??"language from printing evidence"} · Original opener: {acquisitionOpenerName(progress.defaults.openerPlayerId, openerChoices)} · Change</summary>
+          <div id="scan-defaults" tabIndex={-1}>
           <AcquisitionBatchDefaults
             key={`defaults:${batchId}`}
             batchId={batchId}
@@ -1247,7 +1259,7 @@ export function AcquisitionCapture({
             revision={progress.defaultsRevision}
             refresh={() => void refresh()}
           />
-          </details>
+          </div>
           <AcquisitionBulkReview key={`bulk:${batchId}`} batchId={batchId} slots={progress.slots} defaults={progress.defaults} openerChoices={openerChoices} refresh={refresh}
             blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
             onOpenChange={setBulkOpen} onConfirmed={ids => { setSelectedPhotos(previous => [...new Set([...previous, ...ids])]);
@@ -1271,13 +1283,6 @@ export function AcquisitionCapture({
             >
               <div className="inline-flex flex-wrap items-center justify-between gap-3 mr-3 mb-2 align-middle">
                 <h3 className="text-base font-semibold">Saved cards</h3>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Review layout">
-                  {(["focus", "list"] as const).map(layout => <button key={layout} type="button"
-                    className={reviewLayout === layout ? primary : button} aria-pressed={reviewLayout === layout}
-                    disabled={busyReviews.size > 0} onClick={() => {
-                      chooseReviewLayout(layout);
-                    }}>{layout === "focus" ? "Focused review" : "Two-column list"}</button>)}
-                </div>
               </div>
               {progress.pagination.pages > 1 && <nav className="flex flex-wrap items-center gap-2 my-3" aria-label="Saved-card pages">
                 <button className={button} disabled={busy || !cachedDrafts.ready || dirtyPhotos.size > 0 || progress.pagination.page === 0}
@@ -1297,32 +1302,7 @@ export function AcquisitionCapture({
                 <p className="text-sm w-full">Filters, counts, bulk review and Inventory selection apply to this page. Scanning continues while you browse older cards.</p>
               </nav>}
               <div className="inline-flex flex-wrap items-center gap-3 mb-2 align-middle">
-                <div
-                  className="flex flex-wrap gap-1"
-                  role="group"
-                  aria-label="Review mode"
-                >
-                  {(["simple", "advanced"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      className={reviewMode === mode ? primary : button}
-                      aria-pressed={reviewMode === mode}
-                      onClick={() => {
-                        setReviewMode(mode);
-                        try {
-                          localStorage.setItem(
-                            `mtg-acquisition-review-mode:${userId}`,
-                            mode,
-                          );
-                        } catch {
-                          /* Mode switching does not require storage. */
-                        }
-                      }}
-                    >
-                      {mode === "simple" ? "Simple" : "Advanced"}
-                    </button>
-                  ))}
-                </div>
+
                 <label className="text-sm flex min-w-0 max-w-full items-center gap-2">
                   Show cards
                   <select

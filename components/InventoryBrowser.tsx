@@ -20,7 +20,6 @@ import { CardViewSwitch, useCardView, useWorkflowDefaults } from "./WorkflowDefa
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import { InventoryMoveDialog } from "./InventoryMoveDialog";
 import {
-  InventoryViewOptions,
   useInventoryWorkspace,
 } from "./InventoryWorkspace";
 import { selectInventoryRows } from "@/lib/inventory-selection";
@@ -2471,7 +2470,7 @@ export function InventoryBrowser({
           >
             {collectionPilot ? (
               <>
-                {viewMode !== "compact" && row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={30} height={42} loading="lazy" className="inventory-printing-thumb" />}
+                {viewMode !== "compact" && row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={64} height={90} loading="lazy" className="inventory-printing-thumb" />}
                 <span>{row.original.cardName}
                   {row.original.wishlist ? (
                     <small>{row.original.wishlist.printing} · {row.original.wishlist.finish}</small>
@@ -2807,7 +2806,7 @@ export function InventoryBrowser({
             {initialSortDirection === "asc" ? "Ascending" : "Descending"}
           </button>
         </> : null}
-        <InventoryViewOptions>
+        <>
           {!wishlistMode ? <><span className={cn(filterLabelClass, "ml-4")}>Display:</span>
           <select
             aria-label="Inventory display"
@@ -2903,7 +2902,7 @@ export function InventoryBrowser({
             <option value="infinite">Infinite scroll</option>
           </select>
           {workspace && viewMode !== "binder" ? columnControls : null}
-        </InventoryViewOptions>
+        </>
       </div>
 
       {capabilities.canBulkSelect && !selectionAvailable ? (

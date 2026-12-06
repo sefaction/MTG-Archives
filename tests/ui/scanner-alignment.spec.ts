@@ -34,11 +34,9 @@ test("card position defaults to Center and explicit choices survive queued reque
     await page.getByRole("option").first().click();
     const setup = page.getByRole("region", { name: "New scan batch" });
     const position = setup.getByRole("combobox", { name: "Card position", exact: true });
-    await setup.getByText(/Scan settings · 600 DPI/).click();
     await expect(position).toHaveValue("Center");
     for (const alignment of ["Center", "Start", "End"]) {
       await pulse();
-      if (!(await position.isVisible())) await setup.getByText(/Scan settings · 600 DPI/).click();
       await position.selectOption(alignment);
       for (const width of [1366, 320]) {
         await page.setViewportSize({ width, height: 900 }); await position.scrollIntoViewIfNeeded();
@@ -59,7 +57,6 @@ test("card position defaults to Center and explicit choices survive queued reque
       await scanner.getByRole("button", { name: "Cancel waiting scan" }).click();
       await expect(scanner).toContainText("The helper was not authorized to feed cards.");
       await scanner.getByRole("link", { name: "New scanner batch" }).click();
-      await setup.getByText(/Scan settings · 600 DPI/).click();
       await expect(position).toHaveValue(alignment);
       await expect(setup.getByRole("button", { name: "Start scanner batch", exact: true })).toBeEnabled();
     }
