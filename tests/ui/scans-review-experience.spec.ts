@@ -89,7 +89,11 @@ for (const width of [1366, 390, 320]) test(`focused comparison and two-column ov
     await expect(page.getByText("No other cards awaiting review on this page. Check the other saved-card pages.",{exact:true})).toBeVisible();
     await expect(page.getByTestId("capture-card-14")).toBeVisible();
   }
-  await page.getByRole("button",{name:"Batch settings",exact:true}).click();
+  const toolbar = page.getByRole("region", { name: "Batch progress" });
+  await expect(toolbar.getByRole("group", { name: "Review layout" })).toBeVisible();
+  await expect(toolbar.getByRole("group", { name: "Review mode" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Batch finish", exact: true })).toBeVisible();
+  await toolbar.getByRole("button",{name:"Batch settings",exact:true}).click();
   await expect(page.getByRole("button",{name:"Save batch defaults",exact:true})).toBeVisible();
   await page.getByRole("link",{name:"Review saved cards",exact:true}).click();
   await page.getByRole("combobox",{name:"Jump to card",exact:true}).selectOption(f.slots[12]);
