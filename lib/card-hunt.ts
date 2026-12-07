@@ -3,6 +3,16 @@ import { pullExcluded } from "./pull-scope";
 export type HuntFinish = "ANY" | "NONFOIL" | "FOIL" | "ETCHED";
 export type HuntMode = "preferences" | "boxes";
 
+export type DeckHuntCopy = {
+  id: string;
+  stamp: string;
+  cardId: string;
+  setCode: string;
+  collectorNumber: string;
+  finish: string;
+  quantity: number;
+};
+export type HuntReplacement = { outgoing: DeckHuntCopy; returnTo: "SOURCE" | "UNASSIGNED" };
 export type HuntRequest = {
   id: string;
   name: string;
@@ -13,6 +23,8 @@ export type HuntRequest = {
   collectorNumber?: string | null;
   finish?: HuntFinish;
   alreadyInDeck?: number;
+  deckCopies?: DeckHuntCopy[];
+  replacement?: HuntReplacement;
   sourceId?: string;
   sourceLabel?: string;
   deckId?: string;
@@ -83,6 +95,8 @@ export type HuntPick = {
   language: string;
   condition: string;
   section: string | null;
+  replacement?: HuntReplacement;
+  sourceLocationName?: string;
   alternatePrinting: boolean;
   finishCompromise: boolean;
 };
@@ -104,6 +118,8 @@ export type HuntPlan = {
       available: number;
     }>;
     alternativeCount: number;
+    decklistAlternate?: boolean;
+    swappableCopies?: DeckHuntCopy[];
     printingOptions?: Array<{
       cardId: string;
       setCode: string;
@@ -265,9 +281,16 @@ export function planCardHunt(input: {
       0,
       request.quantity - (request.alreadyInDeck ?? 0) - completed,
     );
+    const { deckCopies, ...publicRequest } = request;
+    const ownedPrintings = [...options.values()];
     return {
-      request,
-      candidates: choice
+      request: publicRequest,
+      swappableCopies: deckCopies?.filter(copy => ownedPrintings.some(option =>
+        option.cardId !== copy.cardId || option.finish !== copy.finish)),
+      decklistAlternate: !!request.deckId && !request.replacement && needed > 0 &&
+        ownedPrintings.some(option => option.cardId !== request.cardId || option.finish !== "NONFOIL"),
+      candidates: request.replacement ? candidates.filter(item =>
+        item.cardId === request.cardId && item.finish === request.finish) : choice
         ? candidates.filter(
             (item) =>
               item.cardId === choice.cardId && item.finish === choice.finish,
@@ -298,6 +321,7 @@ export function planCardHunt(input: {
       !line ||
       !item ||
       !huntMatches(line.request, item) ||
+      (line.request.replacement && (item.cardId !== line.request.cardId || item.finish !== line.request.finish)) ||
       item.stamp !== held.stamp ||
       held.quantity > (remaining.get(item.id) ?? 0) ||
       held.quantity > line.shortage
@@ -328,6 +352,8 @@ export function planCardHunt(input: {
       sourceLabel: line.request.sourceLabel,
       deckId: line.request.deckId,
       deckCardId: line.request.deckCardId,
+      replacement: line.request.replacement,
+      sourceLocationName: item.location?.name ?? "Unassigned",
       targetStamp: line.request.targetStamp,
       stamp: item.stamp,
       cardId: item.cardId,
@@ -399,6 +425,7 @@ export function planCardHunt(input: {
       // Constrained lines first; a shared stack can never satisfy two lines twice.
       for (const { line, items } of [...eligible].sort(
         (a, b) =>
+          Number(!!b.line.request.replacement) - Number(!!a.line.request.replacement) ||
           a.items.length - b.items.length ||
           compare(a.line.request.id, b.line.request.id),
       )) {
@@ -461,6 +488,8 @@ export function planCardHunt(input: {
           sourceLabel: line.request.sourceLabel,
           deckId: line.request.deckId,
           deckCardId: line.request.deckCardId,
+          replacement: line.request.replacement,
+          sourceLocationName: item.location?.name ?? "Unassigned",
           targetStamp: line.request.targetStamp,
           stamp: item.stamp,
           requestId: line.request.id,
@@ -496,7 +525,7 @@ export function planCardHunt(input: {
     requested: lines.reduce((sum, line) => sum + line.request.quantity, 0),
     alreadyInDeck: lines.reduce(
       (sum, line) =>
-        sum + Math.min(line.request.quantity, line.request.alreadyInDeck ?? 0),
+        sum + (line.request.replacement ? 1 : Math.min(line.request.quantity, line.request.alreadyInDeck ?? 0)),
       0,
     ),
     planned: lines.reduce((sum, line) => sum + line.planned, 0),

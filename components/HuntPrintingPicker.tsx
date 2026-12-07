@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { replacementRequestId } from "@/lib/hunt-replacements";
 import type { CardHuntInput, buildCardHunt } from "@/lib/card-hunt-service";
 import { filterButtonClass, filterInputClass } from "./filterStyles";
 type Option = NonNullable<
@@ -9,13 +10,15 @@ export function HuntPrintingPicker({
   input,
   requestId,
   name,
+  current,
   onChoose,
   onClose,
 }: {
   input: CardHuntInput;
   requestId: string;
   name: string;
-  onChoose: (option: Option | null) => void;
+  current?: { id?: string; cardId?: string | null; finish?: string };
+  onChoose: (option: Option | null, returnTo?: "SOURCE" | "UNASSIGNED") => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -23,6 +26,10 @@ export function HuntPrintingPicker({
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
+  const previousSwap = input.adjustments?.replacements?.find(choice =>
+    choice.outgoingId === current?.id && (choice.requestId === requestId ||
+      replacementRequestId(choice.requestId, choice.outgoingId) === requestId));
+  const [returnTo, setReturnTo] = useState<"SOURCE" | "UNASSIGNED">(previousSwap?.returnTo ?? "SOURCE");
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -91,15 +98,24 @@ export function HuntPrintingPicker({
       </label>
       {loading && <p role="status">Checking owned printings…</p>}
       {error && <p role="alert">{error}</p>}
-      <button
+      {!current && <button
         type="button"
         className={filterButtonClass}
         onClick={() => onChoose(null)}
       >
         Use hunt preferences instead
-      </button>
+      </button>}
+      {current?.finish && <label className="my-3 flex items-center gap-2">
+        Return old copy to
+        <select className={filterInputClass} value={returnTo}
+          onChange={event => setReturnTo(event.target.value === "SOURCE" ? "SOURCE" : "UNASSIGNED")}>
+          <option value="SOURCE">Replacement’s box and section</option>
+          <option value="UNASSIGNED">Unassigned inventory</option>
+        </select>
+      </label>}
       <ul className="divide-y divide-[var(--app-border)]">
         {options
+          .filter(option => !current || option.cardId !== current.cardId || option.finish !== (current.finish ?? "NONFOIL"))
           .filter((option) =>
             `${option.setCode} ${option.collectorNumber} ${option.finish}`
               .toLowerCase()
@@ -128,7 +144,7 @@ export function HuntPrintingPicker({
               <button
                 type="button"
                 className={filterButtonClass}
-                onClick={() => onChoose(option)}
+                onClick={() => onChoose(option, returnTo)}
               >
                 Use this printing
               </button>
