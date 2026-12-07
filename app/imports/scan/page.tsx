@@ -46,6 +46,12 @@ export default async function ScanPage({
       initialSetup = current.setup; setupMessage = current.message;
     } catch { setupMessage = "Previous batch settings could not be reused. Choose a destination and scanner below."; }
   }
+  const connection = !photoInput && (
+    <section id="scanner-connection" tabIndex={-1} aria-label="Scanner connection and setup">
+          <p role="note" className="text-sm">Ordinary scanning uses the Cards profile with Pre-Pick Off. Token and art-card duplex profiles require helper 0.5.0 or later.</p>
+          <ScannerConnections newBatchHref="/imports/scan?input=scanner#new-scan-batch" sourceHref={initialBatch ? "/imports/scan?input=scanner#scanner-source" : "#scanner-source"} />
+      </section>
+  );
   return (
     <main className="min-w-0 p-3 sm:p-6 space-y-4">
       <Nav />
@@ -53,14 +59,8 @@ export default async function ScanPage({
       <div>
         <h1 className="collection-heading">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
       </div>
-      {!photoInput && <details open={!initialBatch && !recent.length} className="min-w-0">
-        <summary className="cursor-pointer text-sm font-medium">Scanner connection &amp; setup</summary>
-        <div className="space-y-3 mt-3">
-          <p role="note" className="text-sm">Ordinary scanning uses the Cards profile with Pre-Pick Off. Token and art-card duplex profiles require helper 0.5.0 or later.</p>
-          <ScannerConnections newBatchHref="/imports/scan?input=scanner#new-scan-batch" />
-        </div>
-      </details>}
-      {pairedBatch ? <PairedScanReview batchId={pairedBatch.id} userId={user.id} locations={storage} openerChoices={openerChoices} bulkCleanupEnabled={user.bulkCleanupEnabled}/> : <AcquisitionCapture
+      {pairedBatch ? <PairedScanReview connection={connection} batchId={pairedBatch.id} userId={user.id} locations={storage} openerChoices={openerChoices} bulkCleanupEnabled={user.bulkCleanupEnabled}/> : <AcquisitionCapture
+        connection={connection}
         key={initialBatch || initialSetup?.continueFrom || photoInput || "new"}
         userId={user.id}
         bulkCleanupEnabled={user.bulkCleanupEnabled}
@@ -73,6 +73,7 @@ export default async function ScanPage({
         photoInput={photoInput}
         recent={recent}
       />}
+
     </main>
   );
 }

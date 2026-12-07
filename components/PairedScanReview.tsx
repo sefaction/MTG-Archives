@@ -8,6 +8,7 @@ import type { PairedDecision } from "@/lib/paired-scan-policy";
 import type { acquisitionProgressDto } from "@/lib/acquisition-api";
 import type { StorageLocation } from "@/lib/storage-sections";
 import type { AcquisitionOpenerChoice } from "@/lib/acquisition-review";
+import { ScanToolbar, ScanGroup, ScanCardWorkspace } from "./ScanToolbar";
 import { AcquisitionCommitControls } from "./AcquisitionCommitControls";
 import { useVisiblePolling } from "./useVisiblePolling";
 import { AcquisitionBatchDefaults } from "./AcquisitionReviewControls";
@@ -92,12 +93,14 @@ export function PairedScanReview({
   locations,
   openerChoices,
   bulkCleanupEnabled,
+  connection,
 }: {
   batchId: string;
   userId: string;
   locations: StorageLocation[];
   openerChoices: AcquisitionOpenerChoice[];
   bulkCleanupEnabled: boolean;
+  connection?: React.ReactNode;
 }) {
   const prefix = `mtg-paired:${userId}:${batchId}:`,
     pendingKey = prefix + "request";
@@ -114,7 +117,26 @@ export function PairedScanReview({
     [preview, setPreview] = useState<{ id: number; all: boolean }>(),
     [clearNonce, setClearNonce] = useState(0);
   const [imageHeight, setImageHeight] = useState(280);
-  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [tools, setTools] = useState<string | null>(null);
+  const [toolbarCard, setToolbarCard] = useState<string | null>(null);
+  const [editorHost, setEditorHost] = useState<HTMLDivElement | null>(null);
+  const pendingEntry = useRef<number | null>(null);
+  const revealEntry = useCallback((loadedPage?: number) => {
+    if (pendingEntry.current === null || pendingEntry.current !== loadedPage) return;
+    const card = document.getElementById("paired-card-" + loadedPage);
+    if (card) {
+      card.scrollIntoView({ block: "start" });
+      card.focus({ preventScroll: true });
+    }
+    pendingEntry.current = null;
+  }, []);
+  function goToEntry(target: number) {
+    pendingEntry.current = target;
+    setTools(null);
+    setPage(target);
+    if (state?.page === target) requestAnimationFrame(() => revealEntry(target));
+  }
+  useEffect(() => revealEntry(state?.page), [state, revealEntry]);
   const [layout, setLayout] = useState<"focus" | "list">("focus");
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [filter, setFilter] = useState("all");
@@ -223,7 +245,7 @@ export function PairedScanReview({
   const nextEntry = matchingEntries.find(
     (entry) => entry.page > (state?.page ?? page),
   );
-  async function act(body: object, draftKey?: string, next = false) {
+  async function act(body: object, draftKey?: string, nextPage?: number) {
     if (inFlight.current || busy || (pending && body !== pending)) return false;
     inFlight.current = true;
     setBusy(true);
@@ -233,7 +255,7 @@ export function PairedScanReview({
       const frozen = pending ?? {
         ...body,
         ...(draftKey ? { clientDraftKey: draftKey } : {}),
-        ...(next && nextEntry ? { clientNextPage: nextEntry.page } : {}),
+        ...(nextPage !== undefined ? { clientNextPage: nextPage } : {}),
       };
       localStorage.setItem(pendingKey, JSON.stringify(frozen));
       setPending(frozen);
@@ -272,7 +294,7 @@ export function PairedScanReview({
       scanDrafts();
       await refresh();
       setClearNonce((n) => n + 1);
-      if (typeof clientNextPage === "number") setPage(clientNextPage);
+      if (typeof clientNextPage === "number") goToEntry(clientNextPage);
       return true;
     } catch (e) {
       setError((e as Error).message);
@@ -294,12 +316,11 @@ export function PairedScanReview({
     feeding = scanner && ["QUEUED", "STARTED"].includes(scanner.status);
   return (
     <div
-      className="space-y-4 min-w-0"
+      className="scan-workspace space-y-4 min-w-0"
       style={
         { "--paired-image-height": `${imageHeight}px` } as React.CSSProperties
       }
     >
-      <section className={panel + " space-y-3"}>
         <div className="flex flex-wrap items-center gap-3 justify-between">
           <div>
             <h2 className="text-xl font-semibold">
@@ -313,23 +334,6 @@ export function PairedScanReview({
               </strong>
             </p>
           </div>
-          <button
-            className={primary}
-            disabled={
-              !storageReady || busy || !!pending || !settled || !state.confirmed
-            }
-            onClick={() => {
-              setInventoryOpen(true);
-              setPreview({ id: Date.now(), all: true });
-              requestAnimationFrame(() =>
-                document
-                  .getElementById("paired-inventory-addition")
-                  ?.scrollIntoView({ block: "start" }),
-              );
-            }}
-          >
-            Add {state.confirmed} confirmed to Inventory
-          </button>
         </div>
         <p className="text-sm">
           {state.confirmed} confirmed · {state.committed} saved to Inventory
@@ -338,106 +342,8 @@ export function PairedScanReview({
             : ""}
           . Each confirmed pair counts as one physical copy.
         </p>
-        <div className="flex flex-wrap gap-2" aria-label="Batch actions">
-          <a
-            className={button}
-            href={`/imports/batches?q=${state.batchNumber}&view=all`}
-          >
-            Manage batch
-          </a>
-          <button
-            className={button}
-            onClick={() => {
-              const settings = document.getElementById(
-                "scan-defaults",
-              ) as HTMLDetailsElement;
-              settings.open = true;
-              settings.scrollIntoView({ block: "start" });
-            }}
-          >
-            Batch settings
-          </button>
-          <button
-            className={button}
-            onClick={() => {
-              const capture = document.getElementById(
-                "scan-capture",
-              ) as HTMLDetailsElement;
-              capture.open = true;
-              capture.scrollIntoView({ block: "start" });
-            }}
-          >
-            Capture controls
-          </button>
-        </div>
-      </section>
-      <details id="scan-defaults" className="min-w-0">
-        <summary className="cursor-pointer">Batch defaults · Change</summary>
-        <AcquisitionBatchDefaults
-          key={batchId}
-          batchId={batchId}
-          defaults={progress.defaults}
-          revision={progress.defaultsRevision}
-          openerChoices={openerChoices}
-          refresh={() => void refresh()}
-        />
-      </details>
-      <details id="scan-capture" className={panel}>
-        <summary className="cursor-pointer font-semibold">
-          Capture controls
-        </summary>
-        <p className="text-sm my-2">
-          {state.total} physical review entries · {state.repairSources.length}{" "}
-          available source images. Each duplex item retains both scans.
-        </p>
-        {feeding && (
-          <>
-            <p role="status">
-              Scanner {scanner.status.toLowerCase()}. Review waits until capture
-              finishes.
-            </p>
-            <button
-              className={button}
-              disabled={busy}
-              onClick={async () => {
-                try {
-                  await call("/api/scanners/runs", {
-                    action: "stop",
-                    runId: scanner.id,
-                  });
-                  await refresh();
-                } catch (e) {
-                  setError((e as Error).message);
-                }
-              }}
-            >
-              Stop scanner batch
-            </button>
-          </>
-        )}
-        {!feeding && !settled && (
-          <TransportClear
-            busy={busy || !!pending}
-            onConfirm={(reason) =>
-              void act({
-                action: "settle",
-                requestKey: crypto.randomUUID(),
-                reason,
-                transportAndHopperClear: true,
-              })
-            }
-          />
-        )}
-        {settled && (
-          <a
-            className={button}
-            href={`/imports/scan?input=scanner&continue=${scanner!.id}#new-scan-batch`}
-          >
-            New scanner batch
-          </a>
-        )}
-      </details>
-      {pending && (
+        <p className="text-sm font-medium">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"}</p>
+      <ScanToolbar active={tools} onChange={setTools} footer={pending && (
         <div className={panel + " space-y-2"}>
           <p role="alert">
             A saved request is awaiting acknowledgement. Retry it before making
@@ -465,186 +371,249 @@ export function PairedScanReview({
             </button>
           )}
         </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div
-          role="group"
-          aria-label="Review layout"
-          className="flex flex-wrap gap-2"
-        >
-          {(["focus", "list"] as const).map((value) => (
-            <button
-              key={value}
-              className={layout === value ? primary : button}
-              aria-pressed={layout === value}
-              disabled={busy}
-              onClick={() => {
-                setLayout(value);
-                try {
-                  localStorage.setItem(
-                    `mtg-acquisition-review-layout:${userId}`,
-                    value,
-                  );
-                } catch {
-                  /* Optional preference. */
+      )}>
+        <ScanGroup label="Capture">
+          <section id="scan-capture" tabIndex={-1} className={panel} aria-label="Capture controls">
+            <h3 className="font-semibold">Capture controls</h3>
+            <p className="text-sm my-2">
+              {state.total} physical review entries · {state.repairSources.length}{" "}
+              available source images. Each duplex item retains both scans.
+            </p>
+            {feeding && (
+              <>
+                <p role="status">
+                  Scanner {scanner.status.toLowerCase()}. Review waits until capture
+                  finishes.
+                </p>
+                <button
+                  className={button}
+                  disabled={busy}
+                  onClick={async () => {
+                    try {
+                      await call("/api/scanners/runs", {
+                        action: "stop",
+                        runId: scanner.id,
+                      });
+                      await refresh();
+                    } catch (e) {
+                      setError((e as Error).message);
+                    }
+                  }}
+                >
+                  Stop scanner batch
+                </button>
+              </>
+            )}
+            {!feeding && !settled && (
+              <TransportClear
+                busy={busy || !!pending}
+                onConfirm={(reason) =>
+                  void act({
+                    action: "settle",
+                    requestKey: crypto.randomUUID(),
+                    reason,
+                    transportAndHopperClear: true,
+                  })
                 }
+              />
+            )}
+            {settled && (
+              <a
+                className={button}
+                href={`/imports/scan?input=scanner&continue=${scanner!.id}#new-scan-batch`}
+              >
+                New scanner batch
+              </a>
+            )}
+          </section>
+          {connection}
+        </ScanGroup>
+        <ScanGroup label="Batch">
+          <a
+            className={button}
+            href={`/imports/batches?q=${state.batchNumber}&view=all`}
+          >
+            Manage batch
+          </a>
+          <div id="scan-defaults" tabIndex={-1}>
+            <AcquisitionBatchDefaults
+              key={batchId}
+              batchId={batchId}
+              defaults={progress.defaults}
+              revision={progress.defaultsRevision}
+              openerChoices={openerChoices}
+              refresh={() => void refresh()}
+            />
+          </div>
+        </ScanGroup>
+        <ScanGroup label="Review">
+          <nav
+            className="flex flex-wrap gap-3 items-center"
+            aria-label="Paired item navigation"
+          >
+            <button
+              className={button}
+              disabled={!previousEntry || busy}
+              onClick={() => previousEntry && goToEntry(previousEntry.page)}
+            >
+              Previous
+            </button>
+            <form className="flex items-center gap-2" onSubmit={event => {
+              event.preventDefault();
+              const target = Number(new FormData(event.currentTarget).get("item")) - 1;
+              if (Number.isInteger(target) && target >= 0 && target < state.total) goToEntry(target);
+            }}>
+              <label>Item <input key={state.page} name="item" aria-label="Item number"
+                className={input + " w-24"} type="number" min={1} max={Math.max(1, state.total)}
+                defaultValue={state.total ? state.page + 1 : ""} required disabled={busy || !state.total} /></label>
+              <button type="submit" className={button} disabled={busy || !state.total}>Go to card</button>
+            </form>
+            <span>of {state.total} review entries</span>
+            <button
+              className={button}
+              disabled={!nextEntry || busy}
+              onClick={() => nextEntry && goToEntry(nextEntry.page)}
+            >
+              Next
+            </button>
+          </nav>
+          <label className="flex flex-wrap items-center gap-2">
+            Show cards
+            <select
+              className={input}
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                const first = state.entries.find((entry) =>
+                  matchesEntry(entry, e.target.value),
+                );
+                if (first) setPage(first.page);
               }}
             >
-              {value === "focus" ? "Focused review" : "Two-column list"}
-            </button>
-          ))}
-        </div>
-        <div role="group" aria-label="Review mode" className="flex gap-2">
-          {(["simple", "advanced"] as const).map((value) => (
-            <button
-              key={value}
-              className={mode === value ? primary : button}
-              aria-pressed={mode === value}
-              onClick={() => {
-                setMode(value);
-                try {
-                  localStorage.setItem(
-                    `mtg-acquisition-review-mode:${userId}`,
-                    value,
-                  );
-                } catch {
-                  /* Optional preference. */
-                }
-              }}
-            >
-              {value === "simple" ? "Simple" : "Advanced"}
-            </button>
-          ))}
-        </div>
-      </div>
-      <label className="flex flex-wrap gap-3 items-center text-sm">
-        Image size
-        <input
-          aria-label="Paired image size"
-          type="range"
-          min={200}
-          max={440}
-          step={20}
-          value={imageHeight}
-          onChange={(e) => {
-            const value = Number(e.target.value);
-            setImageHeight(value);
-            try {
-              localStorage.setItem(`mtg-paired-size:${userId}`, String(value));
-            } catch {
-              /* Optional view preference. */
-            }
-          }}
-        />
-        <span>{imageHeight}px</span>
-        <button
-          className={button}
-          disabled={imageHeight === 280}
-          onClick={() => {
-            setImageHeight(280);
-            try {
-              localStorage.setItem(`mtg-paired-size:${userId}`, "280");
-            } catch {
-              /* Optional preference. */
-            }
-          }}
-        >
-          Reset card size
-        </button>
-      </label>
-      <nav
-        className="flex flex-wrap gap-3 items-center"
-        aria-label="Paired item navigation"
-      >
-        <button
-          className={button}
-          disabled={!previousEntry || busy}
-          onClick={() => previousEntry && setPage(previousEntry.page)}
-        >
-          Previous
-        </button>
-        <label>
-          Item{" "}
-          <input
-            aria-label="Item number"
-            className={input + " w-24"}
-            type="number"
-            min={1}
-            max={Math.max(1, state.total)}
-            value={state.total ? state.page + 1 : 0}
-            onChange={(e) =>
-              setPage(
-                Math.max(
-                  0,
-                  Math.min(state.total - 1, Number(e.target.value) - 1),
-                ),
-              )
-            }
-          />
-        </label>
-        <span>of {state.total} review entries</span>
-        <button
-          className={button}
-          disabled={!nextEntry || busy}
-          onClick={() => nextEntry && setPage(nextEntry.page)}
-        >
-          Next
-        </button>
-      </nav>
-      <label className="flex flex-wrap items-center gap-2">
-        Show cards
-        <select
-          className={input}
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
-            const first = state.entries.find((entry) =>
-              matchesEntry(entry, e.target.value),
-            );
-            if (first) setPage(first.page);
-          }}
-        >
-          <option value="all">Active cards</option>
-          <option value="pending">Pending</option>
-          <option value="confirmed">Ready to preview</option>
-          <option value="added">Added to Inventory</option>
-          <option value="ignored">Ignored</option>
-        </select>
-      </label>
-      <p className="text-sm">
-        Cards {state.entries[0] ? state.entries[0].page + 1 : 0}–
-        {(state.entries.at(-1)?.page ?? -1) + 1} of {state.total}. Filters cover
-        these 12 entries. Open a card to review or correct both sides.
-      </p>
-      <nav className="flex flex-wrap gap-2" aria-label="Saved-card pages">
-        <button
-          className={button}
-          disabled={busy || page < 12}
-          onClick={() => setPage(Math.max(0, Math.floor(page / 12) * 12 - 12))}
-        >
-          Previous cards
-        </button>
-        <button
-          className={button}
-          disabled={busy || Math.floor(page / 12) * 12 + 12 >= state.total}
-          onClick={() => setPage(Math.floor(page / 12) * 12 + 12)}
-        >
-          Next cards
-        </button>
-      </nav>
-      {layout === "focus" &&
-        state.item &&
-        !matchingEntries.some(
-          (entry) => entry.slotId === state.item!.slotId,
-        ) && (
-          <p role="status" className="text-sm">
-            This item is outside the current filter. Its review stays visible;
-            choose another card or change Show cards.
+              <option value="all">Active cards</option>
+              <option value="pending">Pending</option>
+              <option value="confirmed">Ready to preview</option>
+              <option value="added">Added to Inventory</option>
+              <option value="ignored">Ignored</option>
+            </select>
+          </label>
+          <p className="text-sm">
+            Cards {state.entries[0] ? state.entries[0].page + 1 : 0}–
+            {(state.entries.at(-1)?.page ?? -1) + 1} of {state.total}. Filters cover
+            these 12 entries. Open a card to review or correct both sides.
           </p>
-        )}
-      {layout === "list" && (
-        <section aria-label="Saved cards" className={panel + " space-y-3"}>
+          <nav className="flex flex-wrap gap-2" aria-label="Saved-card pages">
+            <button
+              className={button}
+              disabled={busy || page < 12}
+              onClick={() => goToEntry(Math.max(0, Math.floor(page / 12) * 12 - 12))}
+            >
+              Previous cards
+            </button>
+            <button
+              className={button}
+              disabled={busy || Math.floor(page / 12) * 12 + 12 >= state.total}
+              onClick={() => goToEntry(Math.floor(page / 12) * 12 + 12)}
+            >
+              Next cards
+            </button>
+          </nav>
+          {state.item && matchingEntries.some(entry => entry.slotId === state.item?.slotId) && <button
+            type="button" className={button} aria-expanded={toolbarCard === state.item.slotId}
+            onClick={() => setToolbarCard(toolbarCard === state.item!.slotId ? null : state.item!.slotId)}>
+            {toolbarCard === state.item.slotId ? "Close" : "Open"} card {state.page + 1} controls
+          </button>}
+          <div ref={setEditorHost} tabIndex={-1} />
+        </ScanGroup>
+        <ScanGroup label="View">
+          <div className="scan-toolbar-options">
+            <div
+              role="group"
+              aria-label="Review layout"
+              className="flex flex-wrap gap-2"
+            >
+              {(["focus", "list"] as const).map((value) => (
+                <button
+                  key={value}
+                  className={layout === value ? primary : button}
+                  aria-pressed={layout === value}
+                  disabled={busy}
+                  onClick={() => {
+                    setLayout(value);
+                    try {
+                      localStorage.setItem(
+                        `mtg-acquisition-review-layout:${userId}`,
+                        value,
+                      );
+                    } catch {
+                      /* Optional preference. */
+                    }
+                  }}
+                >
+                  {value === "focus" ? "1 column" : "2 columns"}
+                </button>
+              ))}
+            </div>
+            <div role="group" aria-label="Review mode" className="flex gap-2">
+              {(["simple", "advanced"] as const).map((value) => (
+                <button
+                  key={value}
+                  className={mode === value ? primary : button}
+                  aria-pressed={mode === value}
+                  onClick={() => {
+                    setMode(value);
+                    try {
+                      localStorage.setItem(
+                        `mtg-acquisition-review-mode:${userId}`,
+                        value,
+                      );
+                    } catch {
+                      /* Optional preference. */
+                    }
+                  }}
+                >
+                  {value === "simple" ? "Simple" : "Advanced"}
+                </button>
+              ))}
+            </div>
+            <label className="flex flex-wrap gap-3 items-center text-sm">
+              Image size
+              <input
+                aria-label="Paired image size"
+                type="range"
+                min={200}
+                max={440}
+                step={20}
+                value={imageHeight}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  setImageHeight(value);
+                  try {
+                    localStorage.setItem(`mtg-paired-size:${userId}`, String(value));
+                  } catch {
+                    /* Optional view preference. */
+                  }
+                }}
+              />
+              <span>{imageHeight}px</span>
+              <button
+                className={button}
+                disabled={imageHeight === 280}
+                onClick={() => {
+                  setImageHeight(280);
+                  try {
+                    localStorage.setItem(`mtg-paired-size:${userId}`, "280");
+                  } catch {
+                    /* Optional preference. */
+                  }
+                }}
+              >
+                Reset card size
+              </button>
+            </label>
+          </div>
+        </ScanGroup>
+        <ScanGroup label="Bulk actions">
           <button
             className={primary}
             disabled={
@@ -672,102 +641,105 @@ export function PairedScanReview({
             Check both scans and the printing for each item. This saves the
             checked reviews; add confirmed items to Inventory when ready.
           </p>
-          <div className="grid lg:grid-cols-2 gap-4">
+          <BulkCleanup
+            actorId={userId}
+            enabled={bulkCleanupEnabled}
+            batchId={batchId}
+            revision={progress.revision}
+            refresh={refresh}
+            blockedPhotos={blocked}
+            draftsReady={storageReady && !pending && settled}
+            canUsePhotos={(ids) =>
+              storageReady && !pending && !ids.some((id) => blocked.has(id))
+            }
+            onInspect={(position) => {
+              const index = state.positions.indexOf(position - 1);
+              if (index >= 0) {
+                setFilter("all");
+                goToEntry(index);
+              }
+            }}
+          />
+        </ScanGroup>
+        <ScanGroup label="Pairing">
+          <section className={panel} id="scan-pair-repair" tabIndex={-1}>
+            <h3 className="font-semibold">Repair pairing</h3>
+            <p className="text-sm my-3">
+              Use the physical cards to verify the images. Unpair an incorrect pair
+              first, then choose the two images that belong to one item. This never
+              guesses from scan order.
+            </p>
+            <PairRepair
+              state={state}
+              batchId={batchId}
+              disabled={busy || !!pending || !settled}
+              onAction={act}
+            />
+          </section>
+        </ScanGroup>
+        <ScanGroup label="Inventory">
+          <button
+            className={primary}
+            disabled={
+              !storageReady || busy || !!pending || !settled || !state.confirmed
+            }
+            onClick={() => {
+              setPreview({ id: Date.now(), all: true });
+            }}
+          >
+            Add {state.confirmed} confirmed to Inventory
+          </button>
+          <section id="paired-inventory-addition">
+            <AcquisitionCommitControls
+              progress={progress}
+              locations={locations}
+              selected={selection}
+              onSelect={setSelection}
+              refresh={refresh}
+              blockedPhotos={blocked}
+              draftsReady={storageReady && !pending && settled}
+              canUsePhotos={(ids) =>
+                storageReady && !pending && !ids.some((id) => blocked.has(id))
+              }
+              previewRequest={preview}
+            />
+          </section>
+        </ScanGroup>
+      </ScanToolbar>
+      {error && <p role="alert">{error}</p>}
+        <section aria-label="Saved cards" className={panel + " space-y-3"}>
+          {!matchingEntries.length && <p>No cards in this view.</p>}
+          <div className="scan-card-grid" data-columns={layout === "list" ? 2 : 1}>
             {matchingEntries.map((entry) => (
-              <PairListEntry
-                key={`${entry.slotId}:${clearNonce}`}
-                batchId={batchId}
-                page={entry.page}
-                draftKey={prefix + "draft:" + entry.slotId}
-                openerChoices={openerChoices}
-                disabled={busy || !!pending || !settled || !storageReady}
-                advanced={mode === "advanced"}
-                onDraft={scanDrafts}
-                onAction={act}
-                onReady={registerReview}
-                defaults={progress.defaults}
-              />
+              <ScanCardWorkspace destination={tools === "Review" && state.item?.slotId === entry.slotId && toolbarCard === entry.slotId ? editorHost : null}
+                key={`${entry.slotId}:${clearNonce}`}>
+                <PairListEntry
+                  batchId={batchId}
+                  page={entry.page}
+                  compact={layout === "list"}
+                  canNext={matchingEntries.some(candidate => candidate.page > entry.page)}
+                  draftKey={prefix + "draft:" + entry.slotId}
+                  openerChoices={openerChoices}
+                  disabled={busy || !!pending || !settled || !storageReady}
+                  advanced={mode === "advanced"}
+                  onDraft={scanDrafts}
+                  onAction={(body, key, next) => act(body, key,
+                    next ? matchingEntries.find(candidate => candidate.page > entry.page)?.page : undefined)}
+                  onReady={registerReview}
+                  defaults={progress.defaults}
+                />
+              </ScanCardWorkspace>
             ))}
           </div>
         </section>
-      )}
-      <div id="paired-current-item" hidden={layout === "list"}>
-        {layout === "focus" && state.item ? (
-          <PairItem
-            key={`${state.item.slotId}:${clearNonce}`}
-            state={state}
-            batchId={batchId}
-            draftKey={prefix + "draft:" + state.item.slotId}
-            disabled={busy || !!pending || !settled || !storageReady}
-            openerChoices={openerChoices}
-            onDraft={scanDrafts}
-            onAction={act}
-            advanced={mode === "advanced"}
-            canNext={!!nextEntry}
-          />
-        ) : layout === "focus" ? (
-          <p>No saved images yet.</p>
-        ) : null}
-      </div>
-      <BulkCleanup
-        actorId={userId}
-        enabled={bulkCleanupEnabled}
-        batchId={batchId}
-        revision={progress.revision}
-        refresh={refresh}
-        blockedPhotos={blocked}
-        draftsReady={storageReady && !pending && settled}
-        canUsePhotos={(ids) =>
-          storageReady && !pending && !ids.some((id) => blocked.has(id))
-        }
-        onInspect={(position) => {
-          const index = state.positions.indexOf(position - 1);
-          if (index >= 0) {
-            setLayout("focus");
-            setPage(index);
-          }
-        }}
-      />
-      <details className={panel}>
-        <summary className="cursor-pointer font-semibold">
-          Repair pairing
-        </summary>
-        <p className="text-sm my-3">
-          Use the physical cards to verify the images. Unpair an incorrect pair
-          first, then choose the two images that belong to one item. This never
-          guesses from scan order.
-        </p>
-        <PairRepair
-          state={state}
-          batchId={batchId}
-          disabled={busy || !!pending || !settled}
-          onAction={act}
-        />
-      </details>
-      <section id="paired-inventory-addition" hidden={!inventoryOpen}>
-        <button className={button} onClick={() => setInventoryOpen(false)}>
-          Close Inventory preview
-        </button>
-        <AcquisitionCommitControls
-          progress={progress}
-          locations={locations}
-          selected={selection}
-          onSelect={setSelection}
-          refresh={refresh}
-          blockedPhotos={blocked}
-          draftsReady={storageReady && !pending && settled}
-          canUsePhotos={(ids) =>
-            storageReady && !pending && !ids.some((id) => blocked.has(id))
-          }
-          previewRequest={preview}
-        />
-      </section>
     </div>
   );
 }
 function PairListEntry({
   batchId,
   page,
+  compact,
+  canNext,
   draftKey,
   openerChoices,
   disabled,
@@ -779,6 +751,8 @@ function PairListEntry({
 }: {
   batchId: string;
   page: number;
+  compact: boolean;
+  canNext: boolean;
   draftKey: string;
   openerChoices: AcquisitionOpenerChoice[];
   disabled: boolean;
@@ -843,7 +817,7 @@ function PairListEntry({
     };
   }, [visible, batchId, page]);
   return (
-    <div ref={target} className="min-w-0 min-h-40">
+    <div ref={target} id={"paired-card-" + page} tabIndex={-1} className="min-w-0 min-h-40 scroll-mt-[var(--scan-toolbar-offset)]">
       <h4 className="font-semibold my-2">Card {page + 1}</h4>
       {state?.item ? (
         <PairItem
@@ -853,11 +827,11 @@ function PairListEntry({
           openerChoices={openerChoices}
           disabled={disabled}
           advanced={advanced}
-          canNext={false}
+          canNext={canNext}
           onDraft={onDraft}
           onAction={onAction}
           onReady={onReady}
-          compact
+          compact={compact}
         />
       ) : (
         <p role="status">{error || "Loading saved card…"}</p>
@@ -1743,8 +1717,7 @@ function PairItem({
         </>
       )}
       {!item.committed && stamp && (
-        <details>
-          <summary className="cursor-pointer">More</summary>
+        <div role="group" aria-label="Paired card actions">
           <div className="flex flex-wrap gap-2 mt-3">
             {!item.ignored && (
               <button
@@ -1815,7 +1788,7 @@ function PairItem({
             scan both sides in a new explicit batch; old and new halves are
             never mixed automatically.
           </p>
-        </details>
+        </div>
       )}
     </section>
   );
