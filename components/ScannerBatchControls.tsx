@@ -95,7 +95,8 @@ export function ScannerSourceFields({ initialEnabled, initialChoice, onChange, r
         </select>
       </label>}
       {!countedResolutionReady && <p role="alert">Reconnect with the updated Windows helper to scan at 300 DPI, or choose 600 DPI.</p>}
-      <details hidden={counted}><summary className="cursor-pointer text-sm">Scan settings · {dpi} DPI · {placement === "Center" ? "Center" : placement === "Start" ? "Start edge" : "End edge"}</summary>
+      <div hidden={counted}>
+        <h3 className="font-semibold">Scan settings</h3>
         <label className="block mt-2">Resolution<select className={input+" block mt-1"} value={dpi} onChange={e=>setDpi(Number(e.target.value) as 300|600)}>
           <option value={600}>600 DPI (default)</option><option value={300}>300 DPI</option></select></label>
         <label className="block mt-2">Card position<select className={input+" block w-full max-w-full mt-1"} value={placement}
@@ -103,7 +104,7 @@ export function ScannerSourceFields({ initialEnabled, initialChoice, onChange, r
           <option value="Center">Center</option><option value="Start">Start edge</option><option value="End">End edge</option></select></label>
         <p className="text-sm mt-2">Match the position of the cards in the feeder. Use Center when the guides hold cards in the middle.</p>
         <p className="text-sm mt-2">Simplex color, fixed {frame?.widthInches ?? 2.6} × {frame?.heightInches ?? 3.6} inch frame; crop, deskew and blank removal off.</p>
-      </details>
+      </div>
       <p className="text-sm">{paired ? "Load the token or art cards once, check both sides are available, and clear the transport before Start. Counts refer to physical items, not images. Each batch is started explicitly." : counted ? `${countedDpi} DPI card fronts with the Cards profile and Pre-Pick Off. Clean runs count saved fronts automatically. If the hopper empties early, refill and resume the same batch. Clear the transport before Start. Stop waits for the current scan.` : "Load card fronts and clear the transport. Start scans everything in the feeder; it does not stop at a chosen count. Keep the loaded cards within the destination's remaining capacity. Stop requests drain the feeder."}</p>
       {error && <p role="alert">{error}</p>}
     </>}

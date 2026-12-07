@@ -20,7 +20,6 @@ import { CardViewSwitch, useCardView, useWorkflowDefaults } from "./WorkflowDefa
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import { InventoryMoveDialog } from "./InventoryMoveDialog";
 import {
-  InventoryViewOptions,
   useInventoryWorkspace,
 } from "./InventoryWorkspace";
 import { selectInventoryRows } from "@/lib/inventory-selection";
@@ -2471,7 +2470,7 @@ export function InventoryBrowser({
           >
             {collectionPilot ? (
               <>
-                {viewMode !== "compact" && row.original.imageSmall && <img src={row.original.imageSmall} alt="" width={30} height={42} loading="lazy" className="inventory-printing-thumb" />}
+                {viewMode !== "compact" && getCardImage(row.original) && <img src={row.original.imageSmall || row.original.imageUri} alt="" width={64} height={90} loading="lazy" className="inventory-printing-thumb" />}
                 <span>{row.original.cardName}
                   {row.original.wishlist ? (
                     <small>{row.original.wishlist.printing} · {row.original.wishlist.finish}</small>
@@ -2807,25 +2806,26 @@ export function InventoryBrowser({
             {initialSortDirection === "asc" ? "Ascending" : "Descending"}
           </button>
         </> : null}
-        <InventoryViewOptions>
-          {!wishlistMode ? <><span className={cn(filterLabelClass, "ml-4")}>Display:</span>
-          <select
-            aria-label="Inventory display"
-            value={displayMode}
-            onChange={(event) => {
-              const next = event.target.value as "exact" | "grouped";
-              setLoadedRows(rows);
-              setPagination((current) => ({ ...current, pageIndex: 0 }));
-              updateBrowseQuery({ displayMode: next });
-            }}
-            className={filterSelectClass}
-          >
-            <option value="exact">Exact printings</option>
-            <option value="grouped">Grouped by card</option>
-          </select></> : null}
+          {!wishlistMode ? <label className="inline-flex max-w-full items-center gap-2">
+            <span className={filterLabelClass}>Display:</span>
+            <select
+              aria-label="Inventory display"
+              value={displayMode}
+              onChange={(event) => {
+                const next = event.target.value as "exact" | "grouped";
+                setLoadedRows(rows);
+                setPagination((current) => ({ ...current, pageIndex: 0 }));
+                updateBrowseQuery({ displayMode: next });
+              }}
+              className={filterSelectClass}
+            >
+              <option value="exact">Exact printings</option>
+              <option value="grouped">Grouped by card</option>
+            </select>
+          </label> : null}
           {viewMode === "binder" ? (
-            <>
-              <span className={cn(filterLabelClass, "ml-4")}>Card Size:</span>
+            <div role="group" aria-label="Card size" className="flex flex-wrap items-center gap-2">
+              <span className={filterLabelClass}>Card size:</span>
               <button
                 className={cn(
                   filterButtonClass,
@@ -2865,45 +2865,48 @@ export function InventoryBrowser({
               >
                 Large
               </button>
-            </>
+            </div>
           ) : null}
-          <span className={cn(filterLabelClass, "ml-4")}>Page size:</span>
-          <select
-            aria-label={wishlistMode ? "Wishlist page size" : "Inventory page size"}
-            value={pageSize}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              setPageSize(next);
-              setPagination({ pageIndex: 0, pageSize: next });
-              setLoadedRows(rows);
-              updateBrowseQuery({ pageSize: next });
-            }}
-            className={filterSelectClass}
-          >
-            {[10, 25, 50, 100, 250].map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-          <span className={cn(filterLabelClass, "ml-4")}>Browsing mode:</span>
-          <select
-            aria-label={wishlistMode ? "Wishlist browsing mode" : "Inventory browsing mode"}
-            value={browsingMode}
-            onChange={(event) => {
-              const next = event.target.value as "paginated" | "infinite";
-              setBrowsingMode(next);
-              setLoadedRows(rows);
-              setPagination((current) => ({ ...current, pageIndex: 0 }));
-              updateBrowseQuery({ browse: next });
-            }}
-            className={filterSelectClass}
-          >
-            <option value="paginated">Paginated</option>
-            <option value="infinite">Infinite scroll</option>
-          </select>
+          <label className="inline-flex max-w-full items-center gap-2">
+            <span className={filterLabelClass}>Page size:</span>
+            <select
+              aria-label={wishlistMode ? "Wishlist page size" : "Inventory page size"}
+              value={pageSize}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setPageSize(next);
+                setPagination({ pageIndex: 0, pageSize: next });
+                setLoadedRows(rows);
+                updateBrowseQuery({ pageSize: next });
+              }}
+              className={filterSelectClass}
+            >
+              {[10, 25, 50, 100, 250].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-flex max-w-full items-center gap-2">
+            <span className={filterLabelClass}>Browsing mode:</span>
+            <select
+              aria-label={wishlistMode ? "Wishlist browsing mode" : "Inventory browsing mode"}
+              value={browsingMode}
+              onChange={(event) => {
+                const next = event.target.value as "paginated" | "infinite";
+                setBrowsingMode(next);
+                setLoadedRows(rows);
+                setPagination((current) => ({ ...current, pageIndex: 0 }));
+                updateBrowseQuery({ browse: next });
+              }}
+              className={filterSelectClass}
+            >
+              <option value="paginated">Paginated</option>
+              <option value="infinite">Infinite scroll</option>
+            </select>
+          </label>
           {workspace && viewMode !== "binder" ? columnControls : null}
-        </InventoryViewOptions>
       </div>
 
       {capabilities.canBulkSelect && !selectionAvailable ? (

@@ -1,3 +1,4 @@
+import { openScanTools } from "./scan-tools";
 import { cleanupOwnedScannerStartFiles } from "./owned-fixture-files";
 import { cancelAndCleanCorrectionFixture } from "./correction-fixture";
 import { expect, test } from "@playwright/test";
@@ -34,6 +35,7 @@ test("queued scanner errors explain recovery and clear after authorized start; c
     await page.goto("/imports/scan?input=scanner");
     await page.getByTestId("storage-destination").getByRole("combobox").fill(tag);
     await page.getByRole("option").first().click();
+    await page.getByRole("button", {name: "Scan settings", exact: true}).click();
     const selection = page.getByRole("combobox", { name: "Scanner source", exact: true });
     await expect(selection.locator("option")).toHaveCount(2);
     await expect(selection).toHaveValue(`${agentId}/${source.id}`);
@@ -53,7 +55,7 @@ test("queued scanner errors explain recovery and clear after authorized start; c
       await page.screenshot({ path: `test-results/scanner-preflight-${width}.png` });
     }
     await report("SCANNER_BUSY"); await expect(scanner).toContainText("Finish the other scan");
-    await page.reload(); await expect(scanner).toContainText("Finish the other scan");
+    await page.reload(); await openScanTools(page, "Capture"); await expect(scanner).toContainText("Finish the other scan");
     await report("LOW_DISK_SPACE"); await expect(scanner).toContainText("Free some disk space");
     await report("DRIVER_ERROR"); await expect(scanner).toContainText("install or repair the manufacturer's driver");
     const state = JSON.parse(database(`const run=await p.scannerRun.findUniqueOrThrow({where:{id:${JSON.stringify(run.runId)}}});console.log(JSON.stringify({status:run.status,executionId:run.executionId,outcome:run.outcome,photos:await p.acquisitionPhoto.count({where:{runId:run.acquisitionRunId}})}));`));
@@ -75,6 +77,7 @@ test("queued scanner errors explain recovery and clear after authorized start; c
     const nextPoll = await page.request.post("/api/scanner-agent/runs", { headers, data: { action: "poll", version: 1 } });
     expect(nextPoll.ok()).toBe(true); const next = (await nextPoll.json()).run;
     await page.goto(`/imports/scan?batch=${next.sessionId}`);
+    await openScanTools(page, "Capture");
     await scanner.getByRole("button", { name: "Cancel waiting scan" }).click();
     await expect(scanner).toContainText("The helper was not authorized to feed cards.");
     await expect(scanner.getByLabel("Cards physically emitted")).toHaveCount(0);
@@ -83,16 +86,18 @@ test("queued scanner errors explain recovery and clear after authorized start; c
     expect((await page.request.post("/api/scanner-agent/runs", { headers, data: { action: "preflight", version: 1, runId: next.runId, epoch, code: "SCANNER_BUSY" } })).ok()).toBe(false);
     const ended = await page.request.get(`/api/scanners/runs?run=${next.runId}`);
     expect(ended.ok()).toBe(true); expect((await ended.json()).reconciliation.mode).toBe("CANCELLED_WITHOUT_START");
-    await page.reload(); await expect(scanner).toContainText("No physical count is needed.");
+    await page.reload(); await openScanTools(page, "Capture"); await expect(scanner).toContainText("No physical count is needed.");
     database(`await p.acquisitionSession.update({where:{id:${JSON.stringify(next.sessionId)}},data:{reviewDefaults:{finish:'FOIL',condition:'LP'}}});await p.inventoryLocation.update({where:{id:${JSON.stringify(tag)}},data:{storageLayout:{capacity:5,sections:[]}}});`);
     await scanner.getByRole("link", { name: "New scanner batch" }).click();
     const start = page.getByRole("button", { name: "Start scanner batch", exact: true });
     await expect(start).toBeEnabled();
     await expect(page.locator('input[name="destinationLocationId"]')).toHaveValue(tag);
+    await page.getByRole("button", {name: "Scan settings", exact: true}).click();
     await expect(page.getByRole("combobox", { name: "Scanner source", exact: true })).toHaveValue(`${agentId}/${source.id}`);
+    await page.getByRole("button", {name: "Destination", exact: true}).click();
     const setup = page.getByRole("region", { name: "New scan batch" });
     await expect(setup).toContainText("5 spaces remain.");
-    await expect(setup).toContainText("Batch defaults: foil · LP");
+    await expect(page.getByRole("region", {name: "Scan setup", exact: true})).toContainText("Batch defaults: non-foil · LP");
     for (const width of [1366, 320]) {
       await page.setViewportSize({ width, height: width === 1366 ? 768 : 900 });
       await setup.evaluate(element => element.scrollIntoView({ block: "start" }));
@@ -114,7 +119,7 @@ test("queued scanner errors explain recovery and clear after authorized start; c
     await pulse(); await start.click();
     await expect(scanner).toContainText("Waiting for the Windows helper to start.");
     const continued = JSON.parse(database(`const r=await p.acquisitionSession.findFirstOrThrow({where:{createdByUserId:${JSON.stringify(tag)},phase:'CAPTURING'},orderBy:{createdAt:'desc'}});console.log(JSON.stringify({id:r.id,defaults:r.reviewDefaults,target:r.target,photos:await p.acquisitionPhoto.count({where:{run:{sessionId:r.id}}})}));`));
-    expect(continued.id).not.toBe(next.sessionId); expect(continued.defaults).toEqual({ finish: "FOIL", condition: "LP" });
+    expect(continued.id).not.toBe(next.sessionId); expect(continued.defaults).toEqual({ finish: "NONFOIL", condition: "LP" });
     expect(continued.target).toBe(1); expect(continued.photos).toBe(0);
     await scanner.getByRole("button", { name: "Cancel waiting scan" }).click();
     await expect(scanner).toContainText("No physical count is needed.");

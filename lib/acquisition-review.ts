@@ -26,6 +26,9 @@ export const emptyAcquisitionDefaults: AcquisitionDefaults = {
   finish: "NONFOIL",
   condition: "NM",
 };
+export function newScanBatchDefaults(previous: AcquisitionDefaults = emptyAcquisitionDefaults): AcquisitionDefaults {
+  return { ...previous, finish: "NONFOIL" };
+}
 export const acquisitionReviewDecisionSchema = z
   .object({
     cardId: z.string().min(1).max(200),

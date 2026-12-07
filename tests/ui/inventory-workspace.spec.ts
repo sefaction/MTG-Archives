@@ -109,7 +109,6 @@ test("real Inventory workspace composes search, preserves context and reflows wi
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.reload();
     await expect(table).toBeVisible();
-    await page.locator(".inventory-view-options > summary").click();
     await expect(
       page.getByLabel("Inventory page size", { exact: true }),
     ).toHaveValue("10");
@@ -119,7 +118,6 @@ test("real Inventory workspace composes search, preserves context and reflows wi
     await expect(
       page.getByLabel("Inventory browsing mode", { exact: true }),
     ).toHaveValue("paginated");
-    await page.locator(".inventory-view-options > summary").click();
     await page
       .getByRole("button", { name: "Binder View", exact: true })
       .click();

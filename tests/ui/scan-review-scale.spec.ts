@@ -1,3 +1,4 @@
+import { openScanTools } from "./scan-tools";
 ﻿import {test,expect,type Page} from "@playwright/test";
 import {execFileSync} from "node:child_process";
 import {resetDesktopReviewInventory} from "./scan-review-fixture";
@@ -13,7 +14,7 @@ function database(body:string){
 }
 function fixture(){return database("return JSON.parse(require('fs').readFileSync('/tmp/scans-experience-fixture.json','utf8'));");}
 async function setSize(page:Page,value:number){
-  const slider=page.getByRole("slider",{name:"Card size",exact:true});
+  const slider=(await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true});
   await slider.press("Home");for(let step=75;step<value;step+=5)await slider.press("ArrowRight");
   await expect(slider).toHaveValue(String(value));await expect(slider).toHaveAttribute("aria-valuetext",`${value}%`);
 }
@@ -34,36 +35,36 @@ test.beforeEach(async({page,baseURL})=>{
 
 test("equal live scaling, keyboard limits, reload/batch persistence and reset",async({page},testInfo)=>{
   test.setTimeout(120000);const f=fixture();await page.goto(`/imports/scan?batch=${f.batch}`);
-  await page.getByRole("link",{name:"Review saved cards",exact:true}).click();
+  await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards",exact:true}).click();
   const normal=await frames(page);await setSize(page,125);const medium=await frames(page);expect(medium.w).toBeGreaterThan(normal.w*1.2);
   await setSize(page,200);const large=await frames(page);expect(large.w).toBeGreaterThan(medium.w*1.5);
-  await page.getByRole("button",{name:"Two-column list",exact:true}).click();await page.getByRole("link",{name:"Review saved cards",exact:true}).click();
+  await (await openScanTools(page, "View")).getByRole("button", {name: "2 columns",exact:true}).click();await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards",exact:true}).click();
   const listLarge=await frames(page);await setSize(page,75);const listSmall=await frames(page);expect(listLarge.w).toBeGreaterThan(listSmall.w*2);
-  await setSize(page,150);await page.reload();await expect(page.getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");await frames(page);
+  await setSize(page,150);await page.reload();await expect((await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");await frames(page);
   const other=database("return JSON.parse(require('fs').readFileSync('/tmp/scan-actions-large-fixture.json','utf8'));");
-  await page.goto(`/imports/scan?batch=${other.batch}`);await expect(page.getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");
-  await page.getByRole("link",{name:"Review saved cards",exact:true}).click();await frames(page);
+  await page.goto(`/imports/scan?batch=${other.batch}`);await expect((await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");
+  await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards",exact:true}).click();await frames(page);
   await page.screenshot({path:testInfo.outputPath("larger-overview.png")});
-  await page.getByRole("button",{name:"Reset card size",exact:true}).click();await expect(page.getByRole("slider",{name:"Card size",exact:true})).toHaveValue("100");
-  await page.reload();await expect(page.getByRole("slider",{name:"Card size",exact:true})).toHaveValue("100");
+  await (await openScanTools(page, "View")).getByRole("button",{name:"Reset card size",exact:true}).click();await expect((await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true})).toHaveValue("100");
+  await page.reload();await expect((await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true})).toHaveValue("100");
 });
 
 test("resizing preserves a correction and the chosen size through a real save",async({page})=>{
   test.setTimeout(120000);const f=fixture();
   const before=database(`return {photos:await p.acquisitionPhoto.findMany({where:{runId:${JSON.stringify(f.runId)}},orderBy:{id:'asc'},select:{id:true,digest:true,bytes:true}}),stock:await p.inventoryItem.findMany({where:{currentOwnerId:${JSON.stringify(f.user)}},orderBy:{id:'asc'}})};`);
-  await page.goto(`/imports/scan?batch=${f.batch}`);await page.getByRole("link",{name:"Review saved cards",exact:true}).click();const first=page.getByTestId("capture-card-1");
+  await page.goto(`/imports/scan?batch=${f.batch}`);await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards",exact:true}).click();const first=page.getByTestId("capture-card-1");
   await first.getByRole("button",{name:"Correct",exact:true}).click();await first.getByRole("combobox",{name:"Card condition",exact:true}).selectOption("LP");
   await setSize(page,150);await expect(first.getByRole("combobox",{name:"Card condition",exact:true})).toHaveValue("LP");
-  await page.reload();await expect(page.getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");await expect(first.getByRole("combobox",{name:"Card condition",exact:true})).toHaveValue("LP");
-  await first.getByRole("button",{name:"Save and next",exact:true}).click();await expect(page.getByTestId("capture-card-2")).toBeVisible();await expect(page.getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");
+  await page.reload();await expect((await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");await expect(first.getByRole("combobox",{name:"Card condition",exact:true})).toHaveValue("LP");
+  await first.getByRole("button",{name:"Save and next",exact:true}).click();await expect(page.getByTestId("capture-card-2")).toBeVisible();await expect((await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true})).toHaveValue("150");
   expect(database(`return {photos:await p.acquisitionPhoto.findMany({where:{runId:${JSON.stringify(f.runId)}},orderBy:{id:'asc'},select:{id:true,digest:true,bytes:true}}),stock:await p.inventoryItem.findMany({where:{currentOwnerId:${JSON.stringify(f.user)}},orderBy:{id:'asc'}})};`)).toEqual(before);
 });
 
 test("invalid or unavailable storage stays usable and large images fit a narrow window",async({page},testInfo)=>{
   test.setTimeout(90000);const f=fixture(),key=`mtg-acquisition-review-scale:${f.user}`;
   await page.addInitScript(({key})=>{localStorage.setItem(key,"999");localStorage.setItem("mtg-acquisition-review-scale:other-user","175");},{key});
-  await page.goto(`/imports/scan?batch=${f.batch}`);await expect(page.getByRole("slider",{name:"Card size",exact:true})).toHaveValue("100");
+  await page.goto(`/imports/scan?batch=${f.batch}`);await expect((await openScanTools(page, "View")).getByRole("slider",{name:"Card size",exact:true})).toHaveValue("100");
   await page.evaluate(key=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException("Controlled blocked preference","QuotaExceededError");return original.call(this,k,v);};},key);
-  await setSize(page,200);await page.setViewportSize({width:390,height:844});await page.getByRole("link",{name:"Review saved cards",exact:true}).click();await frames(page);
+  await setSize(page,200);await page.setViewportSize({width:390,height:844});await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards",exact:true}).click();await frames(page);
   await page.screenshot({path:testInfo.outputPath("large-narrow-window.png")});
 });

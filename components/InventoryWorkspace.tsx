@@ -20,18 +20,6 @@ const WorkspaceContext = createContext<{
 
 export const useInventoryWorkspace = () => useContext(WorkspaceContext);
 
-export function InventoryViewOptions({ children }: { children: ReactNode }) {
-  const workspace = useInventoryWorkspace();
-  return workspace ? (
-    <details className="inventory-view-options">
-      <summary className={filterButtonClass}>View options</summary>
-      <div className="flex flex-wrap items-center gap-2 pt-2">{children}</div>
-    </details>
-  ) : (
-    <div className="contents">{children}</div>
-  );
-}
-
 export function InventoryWorkspace({
   cardName,
   children,
