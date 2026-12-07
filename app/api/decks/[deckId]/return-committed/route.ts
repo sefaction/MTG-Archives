@@ -1,3 +1,4 @@
+import { selectedDeckStock } from "@/lib/deck-committed-printings";
 import { lockWritableDeck, DeckTradeWriteError } from "@/lib/deck-write-fence";
 import { NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -43,58 +44,28 @@ export async function POST(
   const rowIds = Array.isArray(body.rowIds)
     ? body.rowIds.filter((id: unknown): id is string => typeof id === "string")
     : [];
+  if (body.rowIds !== undefined && (!rowIds.length || rowIds.length !== body.rowIds.length))
+    return Response.json({ error: "Select valid deck entries to return." }, { status: 400 });
   const quantity = Number(body.quantity);
-  let cardIds: string[] | undefined;
+  if (body.quantity != null && (!Number.isSafeInteger(quantity) || quantity < 1))
+    return Response.json({ error: "Choose a positive whole quantity." }, { status: 400 });
+  const cardIds = typeof body.cardId === "string" && body.cardId ? [body.cardId] : undefined;
   let skippedRows = 0;
-  if (rowIds.length) {
-    const rows = await prisma.deckCard.findMany({
-      where: { deckId, id: { in: rowIds } },
-      select: { id: true, cardId: true },
-    });
-    const committed = await prisma.inventoryItem.groupBy({
-      by: ["cardId"],
-      where: {
-        currentOwnerId: ownerPlayerId,
-        quantity: { gt: 0 },
-        location: { deckId, kind: "DECK" },
-      },
-      _sum: { quantity: true },
-    });
-    const committedCardIds = new Set(
-      committed
-        .filter((entry) => (entry._sum.quantity ?? 0) > 0)
-        .map((entry) => entry.cardId),
-    );
-    const rowsWithCommittedCopies = rows.filter(
-      (row) => row.cardId && committedCardIds.has(row.cardId),
-    );
-    skippedRows = Math.max(0, rowIds.length - rowsWithCommittedCopies.length);
-    cardIds = [
-      ...new Set(
-        rowsWithCommittedCopies
-          .map((row) => row.cardId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ];
-    if (!cardIds.length) {
-      return Response.json(
-        { error: "Selected rows do not have committed inventory to return." },
-        { status: 400 },
-      );
-    }
-  } else if (typeof body.cardId === "string" && body.cardId) {
-    cardIds = [body.cardId];
-  }
   try {
     const result = await prisma.$transaction(async (tx) => {
       await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      const selected = rowIds.length ? await selectedDeckStock(tx, deckId, ownerPlayerId, rowIds) : undefined;
+      if (selected && !selected.quantities.size) throw new Error("Selected rows have no committed copies to return.");
+      skippedRows = selected?.skippedRows ?? 0;
       return returnCommittedInventoryFromDeckTx(tx, {
         actorUserId: user.id,
         ownerPlayerId,
         deckId,
         deckName: deck.name,
         destinationLocationId,
+        destinationLocationSection: body.destinationLocationSection,
         mode: rowIds.length ? "bulk_returned_from_deck" : "returned_from_deck",
+        quantities: selected?.quantities,
         cardIds,
         maxQuantity:
           Number.isFinite(quantity) && quantity > 0 ? quantity : undefined,

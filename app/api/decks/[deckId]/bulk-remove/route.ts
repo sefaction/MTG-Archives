@@ -1,3 +1,4 @@
+import { selectedDeckStock } from "@/lib/deck-committed-printings";
 import { lockWritableDeck, DeckTradeWriteError } from "@/lib/deck-write-fence";
 import { NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -5,7 +6,6 @@ import { getAccessScope, requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getDeckManagementPolicy } from "@/lib/deck-management-policy";
 import {
-  getDeckCommittedSummary,
   returnCommittedInventoryFromDeckTx,
 } from "@/lib/deck-inventory";
 
@@ -56,16 +56,8 @@ export async function POST(
       });
       const ownerPlayerId = deck.ownerUser.playerId;
       if (ownerPlayerId) {
-        const committed = await getDeckCommittedSummary(tx, {
-          deckId,
-          ownerPlayerId,
-        });
-        const committedCardIds = rows
-          .map((row) => row.cardId)
-          .filter((cardId): cardId is string =>
-            Boolean(cardId && committed.byCardId[cardId]),
-          );
-        if (committedCardIds.length) {
+        const { quantities } = await selectedDeckStock(tx, deckId, ownerPlayerId, rows.map(row => row.id));
+        if (quantities.size) {
           if (!destinationLocationId) {
             throw new Error(
               "Selected rows have committed physical cards. Choose a destination location to return them before removing deck-list rows.",
@@ -77,8 +69,9 @@ export async function POST(
             deckId,
             deckName: deck.name,
             destinationLocationId,
+            destinationLocationSection: body.destinationLocationSection,
             mode: "returned_from_deck_for_remove",
-            cardIds: committedCardIds,
+            quantities,
           });
         }
       }

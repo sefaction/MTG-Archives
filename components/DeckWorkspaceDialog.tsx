@@ -9,12 +9,14 @@ export function DeckWorkspaceDialog({
   children,
   dismissible = true,
   closeOnBackdrop = false,
+  workspace = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   dismissible?: boolean;
   closeOnBackdrop?: boolean;
+  workspace?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -87,7 +89,9 @@ export function DeckWorkspaceDialog({
           first?.focus();
         }
       }}
-      className="deck-task-dialog m-0 ml-auto h-dvh max-h-dvh w-full max-w-2xl overflow-y-auto border-l border-[var(--app-border)] bg-[var(--app-surface)] p-4 text-[var(--app-text)] backdrop:bg-black/60"
+      className={`deck-task-dialog overflow-y-auto border border-[var(--app-border)] bg-[var(--app-surface)] p-4 text-[var(--app-text)] backdrop:bg-black/60 ${workspace
+        ? "m-auto max-h-[94dvh] w-[min(56rem,96vw)] max-w-none rounded-lg sm:p-6"
+        : "m-0 ml-auto h-dvh max-h-dvh w-full max-w-2xl"}`}
     >
       <header className="mb-4 flex items-start justify-between gap-3">
         <h2 id={titleId} className="min-w-0 break-words text-lg font-semibold">

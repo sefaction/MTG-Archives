@@ -1,7 +1,9 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { LocationSearchSelect } from "@/components/LocationSearchSelect";
+import { DeckStorageDestination } from "@/components/DeckStorageDestination";
+import { getStorageLocations } from "@/lib/storage-summary";
+import { scannerCapacityDestinations } from "@/lib/scanner-capacity";
 import { notFound } from "next/navigation";
 import {
   DeckFormat,
@@ -38,7 +40,8 @@ import {
   isDeckLocation,
   matchesDeckCardPrinting,
 } from "@/lib/deck-commitments";
-import { planCommittedDeckPrintings } from "@/lib/deck-committed-printings";
+import { bulkReservations } from "@/lib/bulk-cleanup-service";
+import { deckRowStock } from "@/lib/deck-committed-printings";
 import { cardPriceNumber } from "@/lib/deck-view";
 import {
   ensureDefaultLocation,
@@ -327,10 +330,9 @@ export default async function DeckDetailPage({
       genericNameKeys: genericDeckNames.length,
     });
   }
-  const normalReturnLocations: DeckReturnLocation[] = deck.ownerUser.playerId
-    ? (await getLocationsForOwner(prisma, deck.ownerUser.playerId))
-        .filter(isNormalInventoryLocation)
-        .map((location) => ({ id: location.id, name: location.path }))
+  const normalReturnLocations: DeckReturnLocation[] = canEdit && inventoryCommitmentEnabled && deck.ownerUser.playerId
+    ? await scannerCapacityDestinations(prisma, await getStorageLocations(prisma,
+        (await getLocationsForOwner(prisma, deck.ownerUser.playerId)).filter(isNormalInventoryLocation)))
     : [];
   const committedSummary = deck.ownerUser.playerId
     ? await getDeckCommittedSummary(prisma, {
@@ -376,10 +378,10 @@ export default async function DeckDetailPage({
         oracleId: entry.oracleId,
       })))
     : null;
-  const committedPrintingPlans = new Map(planCommittedDeckPrintings(
-    [...deck.cards].sort((a,b) => a.section.localeCompare(b.section) || a.id.localeCompare(b.id)),
-    inventoryItems.filter(item => item.location?.deckId === deck.id),
-  ).map(plan => [plan.rowId, plan]));
+  const storagePaths = new Map(normalReturnLocations.map(location => [location.id, location.name]));
+  const held = canEdit && inventoryCommitmentEnabled ? await bulkReservations(prisma, inventoryItems.map(item => item.id)) : new Map<string, number>();
+  const { plans, lots } = deckRowStock(deck.cards, inventoryItems.filter(item => item.location?.deckId === deck.id));
+  const committedPrintingPlans = new Map(plans.map(plan => [plan.rowId, plan]));
   const mismatchedPrintings = [...committedPrintingPlans.values()].filter(plan => plan.changed).length;
   const editorRows = deck.cards.map((deckCard) => {
     const rowInventoryItems = candidatesForDeckCard(deckCard, inventoryMaps);
@@ -404,24 +406,25 @@ export default async function DeckDetailPage({
           entry.matchType !== null,
       );
     const commitOptions = matchingItems
-      .filter(({ item }) => !isDeckLocation(item.location))
+      .filter(({ item }) => !isDeckLocation(item.location) && (!item.locationId || storagePaths.has(item.locationId)) && item.quantity > (held.get(item.id) ?? 0))
       .map(({ item, matchType }) => ({
         inventoryItemId: item.id,
-        locationName: item.location?.name ?? "Unassigned",
+        locationName: storagePaths.get(item.locationId ?? "") ?? "Unassigned",
         locationSection: item.locationSection,
         foilStatus: item.foilStatus,
-        quantity: item.quantity,
+        quantity: item.quantity - (held.get(item.id) ?? 0),
         cardName: item.card.name,
         setCode: item.card.setCode,
         collectorNumber: item.card.collectorNumber,
         matchType,
       }));
     const returnOptions = matchingItems
-      .filter(({ item }) => item.location?.deckId === deck.id)
+      .filter(({ item }) => lots.get(deckCard.id)?.has(item.id) && item.quantity > (held.get(item.id) ?? 0))
       .map(({ item }) => ({
         inventoryItemId: item.id,
         locationName: item.location?.name ?? "Deck",
-        quantity: item.quantity,
+        foilStatus: item.foilStatus,
+        quantity: Math.min(lots.get(deckCard.id)!.get(item.id)!, item.quantity - (held.get(item.id) ?? 0)),
         cardName: item.card.name,
         setCode: item.card.setCode,
         collectorNumber: item.card.collectorNumber,
@@ -786,13 +789,7 @@ export default async function DeckDetailPage({
                     {committedSummary.committedEntries} inventory entries.
                   </p>
                   <input type="hidden" name="deckId" value={deck.id} />
-                  <LocationSearchSelect
-                    label="Destination normal inventory location"
-                    name="destinationLocationId"
-                    locations={normalReturnLocations}
-                    emptyLabel="Choose a destination…"
-                    required
-                  />
+                  <DeckStorageDestination locations={normalReturnLocations} incomingQuantity={committedSummary.committedQuantity} />
                   <SubmitButton
                     pendingLabel="Returning…"
                     disabled={
@@ -940,21 +937,7 @@ export default async function DeckDetailPage({
                   </p>
                   {committedSummary.committedQuantity > 0 ? (
                     <>
-                      <label className={cn(filterFieldClass, "block")}>
-                        Destination normal inventory location
-                        <select
-                          name="destinationLocationId"
-                          required
-                          className={cn(filterSelectClass, "mt-1 w-full")}
-                        >
-                          <option value="">Choose a location…</option>
-                          {normalReturnLocations.map((location) => (
-                            <option key={location.id} value={location.id}>
-                              {location.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <DeckStorageDestination locations={normalReturnLocations} incomingQuantity={committedSummary.committedQuantity} />
                       <label className={cn(filterFieldClass, "block")}>
                         Type DELETE to confirm
                         <input
