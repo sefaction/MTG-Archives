@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { PrismaClient, type DeckCard } from "@prisma/client";
-import { buildCardHunt, type CardHuntInput } from "../lib/card-hunt-service";
+import { buildCardHunt, huntTargetStamp, type CardHuntInput } from "../lib/card-hunt-service";
 import {
   performHuntAction,
   getHuntActionContext,
@@ -870,6 +870,78 @@ async function main() {
     });
     assert.deepEqual(await fingerprint(db), beforeBasicChecks);
     console.log("Hunt actions SQL PASS: Masters of Evil basic-land capacity uses all deck rows, each exact copy once, matching loose printings remain eligible and read checks conserve every business table");
+
+    const swapDeck = await db.deck.create({data: {name: "Alternate prints fixture", ownerUserId: f.owner}});
+    const deckLocation = await db.$transaction(tx => ensureDeckLocation(tx, {...swapDeck, ownerUser: {playerId: f.owner}}));
+    const swapRow = await db.deckCard.create({data: {deckId: swapDeck.id, cardId: f.preferred.id,
+      oracleId: f.preferred.oracleId, cardName: f.preferred.name, quantity: 2}});
+    const original = await db.inventoryItem.create({data: {currentOwnerId: f.owner, originalOpenerId: f.other,
+      cardId: f.preferred.id, quantity: 1, locationId: deckLocation.id, condition: "LP", notes: "Original deck copy"}});
+    const foil = await db.inventoryItem.create({data: {currentOwnerId: f.owner, originalOpenerId: f.recipient,
+      cardId: f.alternate.id, quantity: 1, foilStatus: "FOIL", foil: true, locationId: f.box.id,
+      locationSection: "D", condition: "NM", notes: "Replacement copy"}});
+    const hunt: CardHuntInput = {deckId: swapDeck.id, mode: "preferences", finish: "ANY", ignoreBasicLands: false, includeMaybeboard: false};
+    const initialSwapPlan = await build(hunt);
+    const line = initialSwapPlan.lines.find(line => line.request.id === swapRow.id)!;
+    assert.equal(line.decklistAlternate, true);
+    assert.equal(line.swappableCopies?.[0].id, original.id);
+    const choice = {requestId: swapRow.id, outgoingId: original.id, outgoingStamp: handoffStamp(original),
+      cardId: foil.cardId, finish: "FOIL" as const, returnTo: "SOURCE" as const};
+    const swapping = {...hunt, adjustments: {replacements: [choice]}};
+    const beforeSwap = await fingerprint(db);
+    const planned = await build(swapping);
+    const replacement = planned.boxes.flatMap(box => box.picks).find(pick => pick.replacement)!;
+    assert.equal(replacement.inventoryItemId, foil.id);
+    assert.equal(replacement.section, "D");
+    assert.equal(planned.requested, 2);
+    assert.deepEqual(await fingerprint(db), beforeSwap);
+    const action: HuntActionInput = {hunt: swapping, action: "COMMIT", requestId: randomUUID(), selected: selected([replacement])};
+    assert.equal((await performHuntAction(db, f.owner, {...action, requestId: randomUUID(), action:"GIVE",kind:"GIFT",recipient:{type:"EXTERNAL",name:"Reject"}})).status, "REJECTED");
+    const held = await db.tradeLine.create({data:{tradeId:f.trade.id, inventoryItemId:original.id, quantity:1, side:"PROPOSER",snapshotJson:{fixture:true}}});
+    assert.equal((await performHuntAction(db, f.owner, {...action, requestId:randomUUID()})).status, "REJECTED");
+    await db.tradeLine.delete({where:{id:held.id}});
+    const swapTotal = await totals();
+    const results = await Promise.all([performHuntAction(db,f.owner,action),performHuntAction(db,f.owner,action)]);
+    assert(results.every(result => result.status === "APPLIED"), JSON.stringify(results));
+    assert.equal(results.filter(result => result.replay).length,1);
+    assert.deepEqual(await totals(),swapTotal);
+    assert.equal((await fresh(original.id)).quantity,0);
+    assert.equal((await fresh(foil.id)).quantity,0);
+    assert.equal(await db.inventoryItem.count({where:{currentOwnerId:f.owner, cardId:original.cardId, locationId:f.box.id,
+      locationSection:"D",quantity:1,condition:"LP",originalOpenerId:f.other,notes:"Original deck copy"}}),1);
+    assert.equal(await db.inventoryItem.count({where:{currentOwnerId:f.owner,cardId:foil.cardId,locationId:deckLocation.id,
+      quantity:1,foilStatus:"FOIL",notes:"Replacement copy",originalOpenerId:f.recipient}}),1);
+    const updatedRows = await db.deckCard.findMany({where:{deckId:swapDeck.id}});
+    assert.equal(updatedRows.reduce((sum,row)=>sum+row.quantity,0),2);
+    assert.equal(updatedRows.find(row=>row.cardId===foil.cardId)?.quantity,1);
+    const committedFoil = await db.inventoryItem.findFirstOrThrow({where: {locationId: deckLocation.id,
+      cardId: foil.cardId, foilStatus: "FOIL", quantity: 1}});
+    const plain = await db.inventoryItem.create({data: {currentOwnerId: f.owner, cardId: foil.cardId,
+      quantity: 1, locationId: f.box.id, locationSection: "D", condition: "NM"}});
+    const foilRow = updatedRows.find(row => row.cardId === foil.cardId)!;
+    const finishOnlyHunt = {...hunt, adjustments: {replacements: [{requestId: foilRow.id,
+      outgoingId: committedFoil.id, outgoingStamp: handoffStamp(committedFoil), cardId: plain.cardId,
+      finish: "NONFOIL" as const, returnTo: "UNASSIGNED" as const}]}};
+    const finishOnly = (await build(finishOnlyHunt)).boxes.flatMap(box => box.picks).find(pick => pick.replacement)!;
+    assert.equal(finishOnly.cardId, foil.cardId);
+    assert.equal(finishOnly.finish, "NONFOIL");
+    const preferredFinish = {...hunt, adjustments: {printings: [{requestId: swapRow.id,
+      cardId: plain.cardId, finish: "FOIL" as const}]}};
+    const wrongFinish = await performHuntAction(db, f.owner, {hunt: preferredFinish, action: "COMMIT",
+      requestId: randomUUID(), selected: [{requestId: swapRow.id, inventoryItemId: plain.id,
+        stamp: handoffStamp(plain), quantity: 1, targetStamp: huntTargetStamp(updatedRows.find(row => row.id === swapRow.id)!)}]});
+    assert.equal(wrongFinish.status, "REJECTED");
+    assert.match(wrongFinish.message, /chosen printing or finish/);
+    const beforeFinishSwap = await totals();
+    const changedFinish = await performHuntAction(db, f.owner, {hunt: finishOnlyHunt, action: "COMMIT",
+      requestId: randomUUID(), selected: selected([finishOnly])});
+    assert.equal(changedFinish.status, "APPLIED", JSON.stringify(changedFinish));
+    assert.deepEqual(await totals(), beforeFinishSwap);
+    assert.equal(await db.inventoryItem.count({where: {locationId: null, locationSection: null, currentOwnerId: f.owner,
+      cardId: foil.cardId, foilStatus: "FOIL", quantity: 1, notes: "Replacement copy", originalOpenerId: f.recipient}}), 1);
+    assert.equal(await db.inventoryItem.count({where: {locationId: deckLocation.id, cardId: foil.cardId,
+      foilStatus: "NONFOIL", quantity: 1}}), 1);
+    console.log("Hunt alternate prints SQL PASS: same printing finish change, Unassigned return, decklist and committed candidates, selected source section, stale reservations, exact replay, lot provenance and deck size");
   } finally {
     await db.$executeRawUnsafe(
       `DROP TRIGGER IF EXISTS hunt_actions_fail_audit ON "InventoryAuditLog"`,

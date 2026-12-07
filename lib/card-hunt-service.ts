@@ -1,4 +1,5 @@
 import { Prisma, TradeStatus, type PrismaClient } from "@prisma/client";
+import { applyHuntReplacements } from "./hunt-replacements";
 import { z } from "zod";
 import { huntAdjustmentsInput, locationIsBulk } from "./pull-scope";
 import { buildLocationPathMap } from "./inventory-locations";
@@ -9,6 +10,7 @@ import { planCommittedDeckPrintings } from "./deck-committed-printings";
 import { isSystemDeckLocation } from "./deck-inventory";
 import { buildReservedInventoryQuantities } from "./trade-lines";
 import {
+  huntMatches,
   isPullableHuntStock,
   planCardHunt,
   type HuntRequest,
@@ -156,6 +158,8 @@ export async function buildCardHunt(
   let title = "Pasted card list";
   let requests: HuntRequest[] = [];
   const warnings: string[] = [];
+  const allocationRows = new Map<string, Array<{id: string; cardName: string; cardId: string | null; oracleId: string | null; quantity: number}>>();
+  const reservedDecks = new Set<string>();
   const basicLandIds = new Set<string>();
   const card = input.card
     ? await db.card.findUnique({
@@ -200,10 +204,10 @@ export async function buildCardHunt(
         select: {
           name: true,
           commanderLeagueDeck: { select: { id: true } },
+          tradeBundles: { where: { trade: { status: { in: [TradeStatus.PROPOSED, TradeStatus.ACCEPTED_PENDING_EXCHANGE,
+            TradeStatus.PARTIALLY_COMMITTED] } } }, take: 1, select: { id: true } },
           cards: {
-            where: input.includeMaybeboard
-              ? {}
-              : { section: { not: "MAYBEBOARD" } },
+
             orderBy: [{ section: "asc" }, { id: "asc" }],
             select: {
               id: true,
@@ -232,6 +236,7 @@ export async function buildCardHunt(
         throw new CardHuntError(
           "Card Hunt uses personal storage. League decks use their League pool.",
         );
+      if (deck.tradeBundles.length) reservedDecks.add(source.deckId);
       sourceTitles.push({
         id: source.id,
         label: deck.name,
@@ -239,12 +244,14 @@ export async function buildCardHunt(
       });
       const requestId = (id: string) =>
         input.deckId ? id : JSON.stringify([source.id, id]);
+      allocationRows.set(source.deckId, deck.cards.map(row => ({...row, id: requestId(row.id), oracleId: row.oracleId ?? row.card?.oracleId ?? null})));
+      const included = deck.cards.filter(row => input.includeMaybeboard || row.section !== "MAYBEBOARD");
       if (input.ignoreBasicLands)
-        for (const entry of deck.cards)
+        for (const entry of included)
           if (isBasicLandCard(entry.card))
             basicLandIds.add(requestId(entry.id));
       requests.push(
-        ...deck.cards.map((row) => ({
+        ...included.map((row) => ({
           id: requestId(row.id),
           name: row.cardName,
           quantity: row.quantity,
@@ -546,17 +553,47 @@ export async function buildCardHunt(
     const deckRequests = requests.filter(
       (request) => request.deckId === source.deckId,
     );
+    const byRow = new Map(deckRequests.map(row => [row.id, row]));
+    const free = new Map<string, number>();
     const allocated = planCommittedDeckPrintings(
-      deckRequests.map((request) => ({ ...request, cardName: request.name })),
+      allocationRows.get(source.deckId) ?? [],
       items.filter(
         (item) =>
           item.currentOwnerId === user.playerId &&
           item.location?.ownerPlayerId === user.playerId &&
           item.location.deckId === source.deckId,
       ),
+      (row, item, count) => {
+        if (reservedDecks.has(source.deckId)) return;
+        const left = free.get(item.id) ?? Math.max(0, item.quantity - (reserved.get(item.id) ?? 0));
+        const quantity = Math.min(left, count);
+        free.set(item.id, left - quantity);
+        const target = byRow.get(row.id);
+        if (quantity && target) (target.deckCopies ??= []).push({
+          id: item.id, stamp: handoffStamp(item), cardId: item.cardId, finish: item.foilStatus,
+          setCode: item.card.setCode, collectorNumber: item.card.collectorNumber, quantity,
+        });
+      },
     );
-    for (const [index, request] of deckRequests.entries())
-      request.alreadyInDeck = allocated[index].committed;
+    for (const plan of allocated) {
+      const request = byRow.get(plan.rowId);
+      if (request) request.alreadyInDeck = plan.committed;
+    }
+  }
+  try {
+    const originals = new Map(requests.map(row => [row.id, row]));
+    const chosenEditions = new Map<string, Pick<HuntStock, "setCode" | "collectorNumber">>();
+    for (const choice of input.adjustments?.replacements ?? []) {
+      const row = originals.get(choice.requestId);
+      const edition = row && stock.find(item => item.cardId === choice.cardId && item.finish === choice.finish &&
+        isPullableHuntStock(item, user.playerId!) && item.quantity > item.reserved && huntMatches(row, item));
+      if (!edition) throw Error("The chosen alternate is no longer available for this card. Refresh the hunt.");
+      chosenEditions.set(choice.cardId, { setCode: edition.setCode, collectorNumber: edition.collectorNumber });
+    }
+    requests = applyHuntReplacements(requests, input.adjustments?.replacements).map(row =>
+      row.replacement && row.cardId ? { ...row, ...chosenEditions.get(row.cardId) } : row);
+  } catch (error) {
+    throw new CardHuntError(error instanceof Error ? error.message : "Invalid replacement.", 409);
   }
   return result(stock);
 }

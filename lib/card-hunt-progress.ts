@@ -41,11 +41,13 @@ export function advanceHunt<T extends HuntPlan>(
   const targets = new Map(
     result.targetUpdates?.map((item) => [item.requestId, item.stamp]) ?? [],
   );
+  const swapped = plan.lines.reduce((sum, line) =>
+    sum + (line.request.replacement ? perRequest.get(line.request.id) ?? 0 : 0), 0);
   return {
     ...plan,
     planned: Math.max(0, plan.planned - result.quantity),
     alreadyInDeck:
-      plan.alreadyInDeck + (result.action === "COMMIT" ? result.quantity : 0),
+      plan.alreadyInDeck + (result.action === "COMMIT" ? result.quantity - swapped : 0),
     boxes: plan.boxes
       .map((box) => ({
         ...box,

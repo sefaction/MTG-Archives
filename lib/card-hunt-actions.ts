@@ -1,6 +1,7 @@
-import { Prisma, type PrismaClient } from "@prisma/client";
+import { Prisma, type InventoryItem, type PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { buildCardHunt, CardHuntError, huntTargetStamp } from "./card-hunt-service";
+import { replacementRequestId } from "./hunt-replacements";
 import { huntMatches } from "./card-hunt";
 import { handoffStamp } from "./card-handoff-policy";
 import { giveInventoryCardInTransaction, HandoffError } from "./card-handoffs";
@@ -112,6 +113,19 @@ async function reserved(tx: Tx, ids: string[]) {
   ]);
   return buildReservedInventoryQuantities(lines, legacy);
 }
+async function moveHuntLot(tx: Tx, userId: string, item: InventoryItem, quantity: number,
+  locationId: string | null, locationSection: string | null, action: string, metadata: Prisma.InputJsonObject, reason: string) {
+  const after = await tx.inventoryItem.update({ where: { id: item.id }, data: { quantity: { decrement: quantity } } });
+  const audit = { action, actingUserId: userId, metadata, reason };
+  await recordInventoryAudit({ tx, ...audit, inventoryItemId: item.id,
+    before: json(item) as Prisma.InputJsonObject, after: json(after) as Prisma.InputJsonObject });
+  const { currentOwnerId, originalOpenerId, cardId, foilStatus, sourceType, condition, language,
+    acquiredFromPullId, roundId, notes } = item;
+  await writeInventoryReceipt(tx, { lot: { currentOwnerId, originalOpenerId, cardId, foilStatus,
+    sourceType, condition, language, acquiredFromPullId, roundId, notes, quantity, locationId, locationSection },
+    merge: null, audit });
+}
+
 async function apply(
   tx: Tx,
   userId: string,
@@ -184,9 +198,11 @@ async function apply(
   if (input.action === "COMMIT")
     for (const deck of decks) await assertDeckUnreserved(tx, deck.id);
 
-  const ids = [
-    ...new Set(input.selected.map((move) => move.inventoryItemId)),
-  ].sort();
+  const selectedRequests = new Set(input.selected.map(move => move.requestId));
+  const outgoingIds = (input.hunt.adjustments?.replacements ?? [])
+    .filter(choice => selectedRequests.has(replacementRequestId(choice.requestId, choice.outgoingId)))
+    .map(choice => choice.outgoingId);
+  const ids = [...new Set([...input.selected.map(move => move.inventoryItemId), ...outgoingIds])].sort();
   await tx.$queryRaw(
     Prisma.sql`SELECT id FROM "InventoryItem" WHERE id IN (${Prisma.join(ids)}) AND "currentOwnerId"=${actor.playerId} ORDER BY id FOR UPDATE`,
   );
@@ -275,6 +291,22 @@ async function apply(
         "A selected printing no longer matches its requested card. Refresh the hunt.",
         409,
       );
+    const printing = input.hunt.adjustments?.printings?.find(choice => choice.requestId === move.requestId);
+    if (printing && (printing.cardId !== item.cardId || printing.finish !== item.foilStatus)) {
+      // A copy already marked as pulled keeps its printing when the remaining copies are replanned.
+      const pin = input.hunt.adjustments?.held?.find(held =>
+        held.requestId === move.requestId && held.id === item.id && held.stamp === move.stamp);
+      if (!pin || move.quantity > pin.quantity)
+        throw new CardHuntError("The selected copy differs from your chosen printing or finish. Refresh the hunt.", 409);
+    }
+    const swap = line.request.replacement;
+    if (swap) {
+      const old = byId.get(swap.outgoing.id);
+      if (input.action !== "COMMIT" || !old?.location || old.location.deckId !== line.request.deckId ||
+          old.location.ownerPlayerId !== actor.playerId || handoffStamp(old) !== swap.outgoing.stamp ||
+          line.request.cardId !== item.cardId || line.request.finish !== item.foilStatus)
+        throw new CardHuntError("The selected swap changed. Refresh the hunt before confirming.", 409);
+    }
     if (
       line.request.deckId &&
       (line.request.targetStamp !== move.targetStamp ||
@@ -345,67 +377,20 @@ async function apply(
       const item = await tx.inventoryItem.findUniqueOrThrow({
         where: { id: move.inventoryItemId },
       });
-      const after = await tx.inventoryItem.update({
-        where: { id: item.id },
-        data: { quantity: { decrement: move.quantity } },
-      });
       const metadata = {
-        huntRequestId: input.requestId,
-        deckId: deck.id,
-        deckName: deck.name,
-        deckCardId: request.deckCardId!,
-        sourceInventoryItemId: item.id,
-        sourceLocationId: item.locationId,
-        sourceSection: item.locationSection,
-        quantityMoved: move.quantity,
+        huntRequestId: input.requestId, deckId: deck.id, deckName: deck.name,
+        deckCardId: request.deckCardId!, sourceInventoryItemId: item.id,
+        sourceLocationId: item.locationId, sourceSection: item.locationSection, quantityMoved: move.quantity,
       };
-      const reason = `Committed ${move.quantity} ${byId.get(item.id)!.card.name} to ${deck.name} from Card Hunt.`;
-      await recordInventoryAudit({
-        tx,
-        action: "bulk_committed_to_deck",
-        actingUserId: userId,
-        inventoryItemId: item.id,
-        before: json(item) as Prisma.InputJsonObject,
-        after: json(after) as Prisma.InputJsonObject,
-        metadata,
-        reason,
-      });
-      const {
-        currentOwnerId,
-        originalOpenerId,
-        cardId,
-        foilStatus,
-        sourceType,
-        condition,
-        language,
-        acquiredFromPullId,
-        roundId,
-        notes,
-      } = item;
-      await writeInventoryReceipt(tx, {
-        lot: {
-          currentOwnerId,
-          originalOpenerId,
-          cardId,
-          foilStatus,
-          sourceType,
-          condition,
-          language,
-          acquiredFromPullId,
-          roundId,
-          notes,
-          quantity: move.quantity,
-          locationId: locations.get(deck.id)!,
-          locationSection: null,
-        },
-        merge: null,
-        audit: {
-          action: "bulk_committed_to_deck",
-          actingUserId: userId,
-          metadata,
-          reason,
-        },
-      });
+      await moveHuntLot(tx, userId, item, move.quantity, locations.get(deck.id)!, null,
+        "bulk_committed_to_deck", metadata, `Committed ${move.quantity} ${request.name} to ${deck.name} from Card Hunt.`);
+      if (request.replacement) {
+        const returned = await tx.inventoryItem.findUniqueOrThrow({ where: { id: request.replacement.outgoing.id } });
+        const sameBox = request.replacement.returnTo === "SOURCE";
+        await moveHuntLot(tx, userId, returned, move.quantity, sameBox ? item.locationId : null,
+          sameBox ? item.locationSection : null, "returned_from_deck", metadata,
+          `Returned ${request.name} from ${deck.name} after a Card Hunt swap.`);
+      }
       const destination = destinations.get(deck.id) ?? {
         name: deck.name,
         deckId: deck.id,

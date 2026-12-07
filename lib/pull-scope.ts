@@ -84,6 +84,14 @@ export type BulkScope = z.infer<typeof bulkScopeInput>;
 export const huntAdjustmentsInput = pullScopeInput
   .extend({
     includeBulk: z.boolean().optional(),
+    replacements: z.array(z.object({
+      requestId: z.string().min(1).max(500),
+      outgoingId: id,
+      outgoingStamp: z.string().regex(/^[a-f0-9]{64}$/),
+      cardId: id,
+      finish: z.enum(["NONFOIL", "FOIL", "ETCHED"]),
+      returnTo: z.enum(["SOURCE", "UNASSIGNED"]),
+    }).strict()).max(500).optional(),
     printings: z
       .array(
         z

@@ -7,7 +7,7 @@ type Stock = { cardId: string; quantity: number; card: { id: string; name: strin
 /** Allocate each physical copy once, giving every row its exact printing first.
  * Unfilled copies retain their requested printing. The original row keeps that
  * printing when possible, so a partial hunt can continue against the same ID. */
-export function planCommittedDeckPrintings(rows: Row[], stock: Stock[]) {
+export function planCommittedDeckPrintings<T extends Stock>(rows: Row[], stock: T[], onAllocate?: (row: Row, item: T, quantity: number) => void) {
   const remaining = stock.map(item => Math.max(0, item.quantity));
   const plans = rows.map(row => ({ row, committed: 0, parts: new Map<string | null, number>() }));
   for (const exact of [true, false]) {
@@ -17,6 +17,7 @@ export function planCommittedDeckPrintings(rows: Row[], stock: Stock[]) {
         const match = matchesDeckCardPrinting(plan.row, item);
         if (!remaining[index] || !match || (match === "exact") !== exact) continue;
         const quantity = Math.min(remaining[index], plan.row.quantity - plan.committed);
+        onAllocate?.(plan.row, item, quantity);
         remaining[index] -= quantity;
         plan.committed += quantity;
         plan.parts.set(item.cardId, (plan.parts.get(item.cardId) ?? 0) + quantity);
