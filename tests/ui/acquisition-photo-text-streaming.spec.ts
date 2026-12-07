@@ -58,7 +58,7 @@ test("whole-photo hints support streaming review while other photos are queued",
     await page.getByRole('button',{name:/^A\s/}).click();
     await page.getByRole('button',{name:'Start batch',exact:true}).click();
     if(!await page.getByRole('combobox',{name:'Batch finish',exact:true}).isVisible())
-      await page.locator('summary').filter({hasText:/^Batch defaults:/}).click();
+      await page.getByRole('button', { name: 'Batch settings', exact: true }).click();
     await expect(page.getByRole('combobox',{name:'Batch finish',exact:true})).toBeVisible();
     await page.getByRole('combobox',{name:'Batch finish',exact:true}).selectOption('NONFOIL');
     await page.getByRole('combobox',{name:'Batch condition',exact:true}).selectOption('NM');

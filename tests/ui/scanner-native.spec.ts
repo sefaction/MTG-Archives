@@ -43,7 +43,7 @@ test("website START through actual Windows fixture helper reaches ordinary recog
     const source=page.getByRole('combobox',{name:'Scanner source',exact:true});
     await expect(source.locator('option')).toHaveCount(2);
     await expect(source).toHaveValue(/.+/);
-    await expect(page.getByText('Scan settings · 600 DPI')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Scan settings', exact: true })).toBeVisible();
     await page.getByRole('button',{name:'Start scanner batch',exact:true}).click();
     const scanner=page.getByRole('region',{name:'Scanner batch'});
     await expect(scanner).toContainText('Scanner run ended.',{timeout:90000});

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { currentScannerContinuation, type ScannerContinuation } from "../lib/scanner-continuation";
+import { newScanBatchDefaults, type AcquisitionDefaults } from "../lib/acquisition-review";
 import type { StorageLocation } from "../lib/storage-sections";
 
 const previous: ScannerContinuation = { locationId: "box", section: "A", defaults: { finish: "NONFOIL", condition: "NM" },
@@ -30,4 +31,13 @@ test("fixed-count preferences keep the chosen limit without copying target or re
   assert.equal(currentScannerContinuation(fixed, []).setup, null);
   const removed = currentScannerContinuation(fixed, [{...location, sections: []}]);
   assert.equal(removed.setup?.section, ""); assert.equal(removed.setup?.batchLimit, 15);
+});
+
+test("every new batch starts non-foil and preserves the other choices from the previous batch", () => {
+  for (const finish of ["FOIL", "ETCHED", "UNKNOWN", "NONFOIL"] as const) {
+    const previous: AcquisitionDefaults = { finish, condition: "LP", language: "fr", openerPlayerId: "opener" };
+    assert.deepEqual(newScanBatchDefaults(previous), { ...previous, finish: "NONFOIL" });
+    assert.equal(previous.finish, finish);
+  }
+  assert.equal(newScanBatchDefaults().finish, "NONFOIL");
 });

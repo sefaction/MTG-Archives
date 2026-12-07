@@ -5,7 +5,8 @@ import { HuntPrintingPicker } from "./HuntPrintingPicker";
 import { pullCardRow } from "@/lib/pull-card-row";
 import type { HuntAdjustments } from "@/lib/pull-scope";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { HuntFinish, HuntMode, HuntPick, HuntPlan } from "@/lib/card-hunt";
+import { replacementRequestId } from "@/lib/hunt-replacements";
+import type { DeckHuntCopy, HuntFinish, HuntMode, HuntPick, HuntPlan } from "@/lib/card-hunt";
 import type { buildCardHunt, CardHuntInput } from "@/lib/card-hunt-service";
 import type {
   HuntActionInput,
@@ -43,10 +44,12 @@ export type CardHuntContext = {
 export function CardHunt({
   decks = [],
   initialDeckId,
+  alternatePrints = false,
   card,
 }: {
   decks?: Array<{ id: string; name: string }>;
   initialDeckId?: string;
+  alternatePrints?: boolean;
   card?: CardHuntContext;
 }) {
   const planKey = card
@@ -58,6 +61,9 @@ export function CardHunt({
   const [printing, setPrinting] = useState<{
     requestId: string;
     name: string;
+    outgoing?: DeckHuntCopy;
+    originalId?: string;
+    decklist?: { cardId?: string | null };
   } | null>(null);
   const [setupOpen, setSetupOpen] = useState(true);
   const changedPlan = useRef(false);
@@ -259,11 +265,14 @@ export function CardHunt({
   }
   async function replan(next: HuntAdjustments) {
     if (!lastInput || blocked || busy) return;
+    await refreshPlan(lastInput, next);
+  }
+  async function refreshPlan(hunt: CardHuntInput, next: HuntAdjustments) {
     setBusy(true);
     setError("");
     changedPlan.current = true;
     const input = {
-      ...lastInput,
+      ...hunt,
       adjustments: next,
       printingRequestId: undefined,
     };
@@ -282,6 +291,7 @@ export function CardHunt({
       setSelection(markedHuntSelection(value));
       setNeedsRefresh(false);
     } catch (cause) {
+      setNeedsRefresh(true);
       setError(
         cause instanceof Error
           ? cause.message
@@ -290,6 +300,11 @@ export function CardHunt({
     } finally {
       setBusy(false);
     }
+  }
+  function openPrinting(requestId: string, name: string) {
+    const current = adjustments.replacements?.find(choice => replacementRequestId(choice.requestId, choice.outgoingId) === requestId);
+    const outgoing = result?.lines.find(line => line.request.id === requestId)?.request.replacement?.outgoing;
+    setPrinting({ requestId, name, outgoing, originalId: current?.requestId });
   }
   const allPicks = result?.boxes.flatMap((box) => box.picks) ?? [];
   const chosen = allPicks
@@ -355,6 +370,8 @@ export function CardHunt({
         );
     const next = {
       ...adjustments,
+      replacements: adjustments.replacements?.filter(choice => !input.selected.some(move =>
+        move.requestId === replacementRequestId(choice.requestId, choice.outgoingId))),
       held,
       completed: [...completed].map(([requestId, quantity]) => ({
         requestId,
@@ -370,6 +387,8 @@ export function CardHunt({
       ? advanceHunt(result, input.selected, value)
       : null;
     setResult(remaining);
+    if (result?.lines.some(line => line.request.replacement) ||
+        (alternatePrints && value.action === "COMMIT")) void refreshPlan(input.hunt, next);
     setSelection(remaining ? markedHuntSelection(remaining) : {});
     if (value.action === "GIVE")
       setGiven((previous) => previous + value.quantity);
@@ -481,7 +500,7 @@ export function CardHunt({
                     )}
                   </div>
                 </section>
-                <section aria-label="Pasted lists" className="space-y-3">
+                {(!alternatePrints || lists.length > 0) && <section aria-label="Pasted lists" className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-semibold">Paste a list</h2>
                     <button
@@ -569,7 +588,7 @@ export function CardHunt({
                     Quantities add across all sources. Each pasted list keeps
                     its name.
                   </p>
-                </section>
+                </section>}
               </>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
@@ -640,7 +659,7 @@ export function CardHunt({
                 ? "Finding your cards…"
                 : card
                   ? "Find copies"
-                  : "Find cards"}
+                  : alternatePrints ? "Find alternate prints" : "Find cards"}
             </button>
           </fieldset>
           <p className="mt-3 text-xs text-[var(--app-muted)]">
@@ -703,6 +722,45 @@ export function CardHunt({
               Re-evaluate remaining
             </button>
           </div>
+          {alternatePrints && <section className="app-panel space-y-3 p-4" aria-label="Alternate prints">
+            <h3 className="font-semibold">Alternate prints</h3>
+            {result.lines.some(line => line.request.deckId && line.decklistAlternate === undefined) &&
+              <button className={filterButtonClass} disabled={busy || blocked} onClick={() => void replan(adjustments)}>Load alternate prints</button>}
+            {!result.lines.some(line => line.decklistAlternate || line.swappableCopies?.length) &&
+              <p className="text-sm">{result.sources.some(source => source.deckId)
+                ? "No other available prints for this deck in the current hunt."
+                : "Choose a saved deck to look for alternate prints."}</p>}
+            {result.lines.filter(line => line.decklistAlternate || line.swappableCopies?.length).map(line =>
+              <div key={line.request.id} className="border-t border-[var(--app-border)] pt-3">
+                <p className="font-semibold">{line.request.name} <span className="text-sm font-normal">{line.request.sourceLabel}</span></p>
+                {line.swappableCopies?.map(copy => <div key={copy.id} className="my-2 flex flex-wrap items-center justify-between gap-2">
+                  <span>In deck · {copy.setCode.toUpperCase()} #{copy.collectorNumber} · {finishLabel(copy.finish)}</span>
+                  <button className={filterButtonClass} disabled={busy || blocked} onClick={() =>
+                    setPrinting({requestId: line.request.id, name: line.request.name, outgoing: copy})}>Choose replacement</button>
+                </div>)}
+                {line.decklistAlternate && <div className="my-2 flex flex-wrap items-center justify-between gap-2">
+                  <span>Decklist · {line.request.setCode?.toUpperCase()} {line.request.collectorNumber && "#" + line.request.collectorNumber} · finish unrecorded</span>
+                  <button className={filterButtonClass} disabled={busy || blocked} onClick={() =>
+                    setPrinting({requestId: line.request.id, name: line.request.name, decklist: {cardId: line.request.cardId}})}>Choose printing to pull</button>
+                </div>}
+              </div>)}
+          </section>}
+          {!!adjustments.replacements?.length && <section className="app-panel space-y-2 p-4" aria-label="Planned swaps">
+            <h3 className="font-semibold">Planned swaps</h3>
+            {adjustments.replacements.map(choice => {
+              const id = replacementRequestId(choice.requestId, choice.outgoingId);
+              const line = result.lines.find(line => line.request.id === id);
+              const pick = allPicks.find(pick => pick.requestId === id);
+              return <div key={id} className="flex flex-wrap items-center justify-between gap-2">
+                <span>{line?.request.name ?? "Card"} · {line?.request.sourceLabel}
+                  {pick && <> · Pull {pick.setCode.toUpperCase()} #{pick.collectorNumber} ({finishLabel(pick.finish)}) from {[pick.sourceLocationName, pick.section].filter(Boolean).join(" / ")}</>}
+                  {" · "}{choice.returnTo === "SOURCE" ? "Return old copy to pull location" : "Return old copy to Unassigned"}</span>
+                <button className={filterButtonClass} disabled={busy || blocked}
+                  onClick={() => void replan({...adjustments, replacements: adjustments.replacements?.filter(other => other !== choice),
+                    held: adjustments.held?.filter(pin => pin.requestId !== id)})}>Remove swap</button>
+              </div>;
+            })}
+          </section>}
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -739,10 +797,7 @@ export function CardHunt({
                         className="ml-3 underline"
                         disabled={busy || blocked}
                         onClick={() =>
-                          setPrinting({
-                            requestId: line.request.id,
-                            name: line.request.name,
-                          })
+                          openPrinting(line.request.id, line.request.name)
                         }
                       >
                         Choose printing
@@ -816,7 +871,7 @@ export function CardHunt({
               const pick = allPicks.find(
                 (pick) => huntPickKey(pick) === row.id,
               )!;
-              setPrinting({ requestId: pick.requestId, name: pick.name });
+              openPrinting(pick.requestId, pick.name);
             }}
             onPulled={(row, quantity) => {
               const pick = allPicks.find(
@@ -858,7 +913,7 @@ export function CardHunt({
               <button
                 type="button"
                 className={filterPrimaryButtonClass}
-                disabled={busy || actionDisabled}
+                disabled={busy || actionDisabled || chosen.some(pick => pick.replacement)}
                 onClick={() => setAction("GIVE")}
               >
                 Give / trade selected
@@ -878,8 +933,18 @@ export function CardHunt({
           input={lastInput}
           requestId={printing.requestId}
           name={printing.name}
+          current={printing.outgoing ?? printing.decklist}
           onClose={() => setPrinting(null)}
-          onChoose={(option) => {
+          onChoose={(option, returnTo = "SOURCE") => {
+            if (printing.outgoing && option) {
+              const copy = printing.outgoing;
+              const choice = {requestId: printing.originalId ?? printing.requestId, outgoingId: copy.id, outgoingStamp: copy.stamp,
+                cardId: option.cardId, finish: option.finish as Exclude<HuntFinish, "ANY">, returnTo};
+              setPrinting(null);
+              void replan({...adjustments, replacements: [
+                ...(adjustments.replacements ?? []).filter(old => old.requestId !== choice.requestId || old.outgoingId !== choice.outgoingId), choice]});
+              return;
+            }
             const requestId = printing.requestId;
             setPrinting(null);
             void replan({

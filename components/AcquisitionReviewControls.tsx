@@ -3,7 +3,7 @@ import reviewStyles from "./AcquisitionReview.module.css";
 import {AcquisitionLanguageSelect} from "./AcquisitionLanguageSelect";
 import { acquisitionReviewProgress } from "@/lib/acquisition-processing-status";
 import { acquisitionCatalogMessage } from "@/lib/acquisition-catalog-status";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {createVisiblePoller} from "@/lib/visible-poller";
 import {
   AcquisitionScanImage,
@@ -128,11 +128,8 @@ export function AcquisitionBatchDefaults({
     <section className={panel} aria-label="Batch review defaults">
       <h3 className="font-semibold">Batch defaults</h3>
       <p className="text-sm">
-        Set finish, language, condition and original opener once for unreviewed cards. You can change them per
-        card; already confirmed cards keep their saved values.
-      </p>
-      <p className="text-sm">Choosing a language confirms it for this batch. Strong matches may use it when
-        language is unreadable. Readable conflicts need individual review; choose the correct printing to override the batch language for a card.</p>
+        Defaults apply to unreviewed cards. Confirmed cards keep their saved values.
+        If a printing’s language conflicts with the batch, review that card individually.</p>
       <form
         className="mt-3 flex flex-wrap items-end gap-3"
         onSubmit={async (event) => {
@@ -235,6 +232,7 @@ export function AcquisitionPhotoReview({
   onBusyChange,
   focused = false,
   onNextAwaiting,
+  ignoreAction,
   openerChoices = [],
 }: {
   userId: string;
@@ -248,6 +246,7 @@ export function AcquisitionPhotoReview({
   onBusyChange?: (photoId: string, busy: boolean) => void;
   focused?: boolean;
   onNextAwaiting?: () => void;
+  ignoreAction?: ReactNode;
   openerChoices?: AcquisitionOpenerChoice[];
 }) {
   const endpoint = `/api/acquisition/${batchId}/review`;
@@ -896,6 +895,7 @@ export function AcquisitionPhotoReview({
         Readable language conflicts with the confirmed batch language. Check this card and choose its correct printing before saving.
       </p>}
       {record && !simple && <p className="text-sm mb-2 break-words">Original opener: {acquisitionOpenerName(openerPlayerId, openerChoices)}</p>}
+      {(!simple || !record) && ignoreAction}
       {!record ? (
         <p role="status">
           {active ? "Loading card review…" : "Card review loads as you scroll."}
@@ -1185,6 +1185,7 @@ export function AcquisitionPhotoReview({
                         Cancel changes
                       </button>
                     )}
+                    {ignoreAction}
                     {!showEditor && onNextAwaiting && (!focused || !record.review || draftDirty) && <button className={button} disabled={busy || regionEditing}
                       onClick={onNextAwaiting}>Next awaiting review</button>}
                     {!canConfirm && !showEditor && (

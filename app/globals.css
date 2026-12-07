@@ -414,17 +414,6 @@ main:has(.archive-shell) > .account-form {
   font-size: 12px;
   margin-bottom: 8px;
 }
-.inventory-view-options {
-  min-width: 0;
-  max-width: 100%;
-}
-.inventory-view-options > summary {
-  cursor: pointer;
-  list-style: none;
-}
-.inventory-view-options[open] {
-  flex-basis: 100%;
-}
 .inventory-workspace [class*="text-[var(--app-accent-contrast)]"] {
   color: var(--app-text);
 }
@@ -1070,7 +1059,7 @@ a:hover {
 .inventory-pilot .inventory-card-title { display: inline-flex; gap: 9px; align-items: center; text-align: left; color: var(--app-link); font-weight: 600; }
 .inventory-pilot .inventory-card-title:hover { text-decoration: underline; }
 .inventory-card-title small { display: block; font-size: .8rem; color: var(--app-muted); font-weight: 400; }
-.inventory-printing-thumb { width: 30px; height: 42px; object-fit: contain; border-radius: 3px; }
+.inventory-printing-thumb { width: 64px; height: 90px; flex: none; object-fit: contain; border-radius: 3px; }
 .inventory-pilot tbody td { font-variant-numeric: tabular-nums; }
 .inventory-pilot :is(.inventory-card-title,.inventory-add-action):focus-visible { outline: 3px solid var(--app-link); outline-offset: 2px; }
 @media (max-width: 899px) {
@@ -1078,11 +1067,7 @@ a:hover {
   .inventory-pilot .inventory-card-title { min-height: 44px; }
 }
 
-@media (min-width: 900px) {
-  .inventory-pilot .inventory-workspace:not(:has(.inventory-filter-panel[open])) { grid-template-columns: minmax(0, 46rem) minmax(8rem, 1fr); }
-  .inventory-pilot .inventory-workspace:not(:has(.inventory-filter-panel[open])) .inventory-quick-search { grid-column: 1; }
-  .inventory-pilot .inventory-workspace:not(:has(.inventory-filter-panel[open])) .inventory-filter-trigger { grid-column: 2; }
-}
+
 .inventory-pilot .inventory-card-location { display: none; }
 @media (max-width: 899px) {
   .inventory-pilot .inventory-card-location { display: block; }
@@ -1177,3 +1162,71 @@ a:hover {
 /* Keep text at its normal size while fitting more rows on a desktop. */
 table[data-card-view="compact"] :is(th, td) { padding-block: .2rem; }
 table[data-card-view="compact"] .inventory-card-title small { display: inline; margin-inline-start: .5rem; }
+
+/* Give content disclosures a visible target in both themes, including scan evidence and setup. */
+:where(main details:not(.archive-navigation, .archive-account) > summary) {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: .4rem .7rem;
+  border: 1px solid var(--app-border);
+  border-radius: .4rem;
+  background: var(--app-surface-2);
+  color: var(--app-text);
+  cursor: pointer;
+}
+:where(main details > summary):focus-visible {
+  outline: 2px solid var(--app-link);
+  outline-offset: 2px;
+}
+.scan-workspace-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  max-height: 85dvh;
+  overflow-y: auto;
+  background: var(--app-surface);
+  box-shadow: 0 3px 10px rgb(0 0 0 / .12);
+}
+.scan-tool-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.scan-tool-panel:not([hidden]) {
+  display: grid;
+  gap: .65rem;
+  margin-top: .5rem;
+  border-top: 1px solid var(--app-border);
+  padding: .6rem .2rem .2rem;
+  max-height: 52dvh;
+  overflow: auto;
+}
+.scan-tool-panel > * { min-width: 0; }
+.scan-card-grid { display: grid; gap: 1.25rem; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.scan-card-grid[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.scan-card-grid > * { min-width: 0; }
+@media (max-width: 40rem) {
+  .scan-card-grid[data-columns="2"] { gap: .5rem; overflow-wrap: anywhere; }
+  .scan-card-grid[data-columns="2"] :is(input, select, button, canvas, img) { max-width: 100%; }
+  .scan-card-grid[data-columns="2"] label { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 40rem) {
+  .scan-workspace-toolbar { padding: .45rem; }
+  .scan-tool-groups { gap: .25rem; }
+  .scan-tool-groups button { padding-inline: .5rem; }
+}
+.scan-toolbar-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-top: .5rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--app-border);
+}
+.scan-workspace :is(#new-scan-batch, #scan-source-settings, #scan-capture, #scan-defaults, #paired-inventory-addition, #paired-current-item, #scan-pair-repair) {
+  scroll-margin-top: var(--scan-toolbar-offset, .5rem);
+}
+
+.scan-workspace { --scan-scroll-offset: calc(var(--scan-toolbar-offset, 8px) + var(--scan-navigator-height, 0px) + 16px); }

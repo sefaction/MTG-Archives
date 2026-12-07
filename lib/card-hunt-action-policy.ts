@@ -1,3 +1,4 @@
+import { replacementRequestId } from "./hunt-replacements";
 import { z } from "zod";
 import { handoffInput, handoffHash } from "./card-handoff-policy";
 import { cardHuntInput } from "./card-hunt-service";
@@ -42,10 +43,12 @@ export type HuntActionInput = z.infer<typeof huntActionInput>;
 // This decodes the planner's namespace; fresh server-side row matching remains
 // the authorization check. It never grants access to a client-supplied target.
 export function selectedHuntDeckRows(input: HuntActionInput) {
+  const originals = new Map(input.hunt.adjustments?.replacements?.map(choice =>
+    [replacementRequestId(choice.requestId, choice.outgoingId), choice.requestId]));
   if (input.hunt.deckId)
     return input.selected.map((move) => ({
       deckId: input.hunt.deckId!,
-      rowId: move.requestId,
+      rowId: originals.get(move.requestId) ?? move.requestId,
     }));
   const sources = new Map(
     input.hunt.sources?.flatMap((source) =>
@@ -54,7 +57,7 @@ export function selectedHuntDeckRows(input: HuntActionInput) {
   );
   return input.selected.flatMap((move) => {
     try {
-      const pair = JSON.parse(move.requestId);
+      const pair = JSON.parse(originals.get(move.requestId) ?? move.requestId);
       const deckId =
         Array.isArray(pair) && typeof pair[0] === "string"
           ? sources.get(pair[0])

@@ -38,7 +38,7 @@ test("visible Boggart stamp survives clipped search margin through existing revi
     await page.getByRole('option').first().click();
     await page.getByRole('button',{name:/^A\s/}).click();
     await page.getByRole('button',{name:'Start batch',exact:true}).click();
-    await page.locator('summary').filter({hasText:'Batch defaults:'}).click();
+    await page.getByRole('button', { name: 'Batch settings', exact: true }).click();
     await page.getByRole('combobox',{name:'Batch finish',exact:true}).selectOption('NONFOIL');
     await page.getByRole('combobox',{name:'Batch condition',exact:true}).selectOption('NM');
     await page.getByRole('button',{name:'Save batch defaults',exact:true}).click();

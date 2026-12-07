@@ -76,7 +76,9 @@ export function CardHuntActionDialog({
     picks.map((pick) => ({
       name: pick.name,
       quantity: pick.quantity,
-      destination: pick.sourceLabel ?? "Pasted list",
+      destination: pick.replacement
+          ? `${pick.sourceLabel} · Return ${pick.replacement.outgoing.setCode.toUpperCase()} #${pick.replacement.outgoing.collectorNumber} ${pick.replacement.outgoing.finish} to ${pick.replacement.returnTo === "SOURCE" ? [pick.sourceLocationName, pick.section].filter(Boolean).join(" / ") : "Unassigned"}`
+          : pick.sourceLabel ?? "Pasted list",
       printing: `${pick.setCode.toUpperCase()} #${pick.collectorNumber} · ${pick.finish}`,
     }));
   async function confirm() {
