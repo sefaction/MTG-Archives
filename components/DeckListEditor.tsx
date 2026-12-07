@@ -71,6 +71,7 @@ export type DeckEditorRow = {
   commitmentMissing: number;
   commitOptions: Array<{
     inventoryItemId: string;
+    revision: string;
     locationName: string;
     locationSection: string | null;
     foilStatus: FoilStatus;
@@ -82,6 +83,7 @@ export type DeckEditorRow = {
   }>;
   returnOptions: Array<{
     inventoryItemId: string;
+    revision: string;
     locationName: string;
     foilStatus: FoilStatus;
     quantity: number;
@@ -2198,6 +2200,7 @@ function CommitInventoryToDeck({
         >
           <input type="hidden" name="deckId" value={deckId} />
           <input type="hidden" name="deckCardId" value={row.id} />
+          <input type="hidden" name="sourceRevision" value={selectedOption?.revision ?? ""} />
           <label className={cn(filterFieldClass, "min-w-0 sm:col-span-2")}>
             Source inventory
             <select
@@ -2404,6 +2407,7 @@ function ReturnCommittedCopies({
       >
         <input type="hidden" name="deckId" value={deckId} />
         <input type="hidden" name="deckCardId" value={row.id} />
+          <input type="hidden" name="sourceRevision" value={selectedOption?.revision ?? ""} />
         <label className={cn(filterFieldClass, "sm:col-span-2")}>
           Committed source
           <select

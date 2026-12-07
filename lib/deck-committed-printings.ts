@@ -1,3 +1,4 @@
+import { DeckSection } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { matchesDeckCardPrinting, type DeckCardCommitmentInput } from "./deck-commitments";
 
@@ -35,10 +36,11 @@ export function planCommittedDeckPrintings<T extends Stock>(rows: Row[], stock: 
 }
 
 /** A physical stack can supply several decklist sections. Keep the per-row share. */
-export function deckRowStock<T extends Stock & { id: string }>(rows: (Row & { section: string })[], stock: T[]) {
+export function deckRowStock<T extends Stock & { id: string }>(rows: (Row & { section: DeckSection })[], stock: T[]) {
+  const sections = Object.values(DeckSection);
   const lots = new Map<string, Map<string, number>>();
   const plans = planCommittedDeckPrintings(
-    [...rows].sort((a, b) => a.section.localeCompare(b.section) || a.id.localeCompare(b.id)),
+    [...rows].sort((a, b) => sections.indexOf(a.section) - sections.indexOf(b.section) || a.id.localeCompare(b.id)),
     [...stock].sort((a, b) => a.id.localeCompare(b.id)),
     (row, item, quantity) => {
       const allocated = lots.get(row.id) ?? new Map<string, number>();

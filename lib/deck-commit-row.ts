@@ -18,6 +18,7 @@ export async function commitInventoryToDeckRow(
     deckId: string;
     deckCardId: string;
     inventoryItemId: string;
+    sourceRevision?: string;
     quantity: number;
   },
 ) {
@@ -51,6 +52,8 @@ export async function commitInventoryToDeckRow(
   ]);
   if (!deckCard) throw new Error("Deck card not found.");
   if (!source) throw new Error("Available inventory copy not found.");
+  if (input.sourceRevision && input.sourceRevision !== source.updatedAt.toISOString())
+    throw new Error("The selected copy or its storage section changed. Refresh the deck and choose it again.");
   if (source.location && (!source.location.active || source.location.ownerPlayerId !== deck.ownerUser.playerId))
     throw new Error("This storage location is unavailable.");
   if (source.location?.kind === InventoryLocationKind.DECK) {

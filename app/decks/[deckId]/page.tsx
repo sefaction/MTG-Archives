@@ -81,6 +81,7 @@ type DeckPageInventoryItem = {
   cardId: string;
   quantity: number;
   locationId: string | null;
+  updatedAt: Date;
   locationSection: string | null;
   foilStatus: FoilStatus;
   card: {
@@ -277,6 +278,7 @@ export default async function DeckDetailPage({
             quantity: true,
             locationId: true,
             locationSection: true,
+            updatedAt: true,
             foilStatus: true,
             card: {
               select: {
@@ -409,6 +411,7 @@ export default async function DeckDetailPage({
       .filter(({ item }) => !isDeckLocation(item.location) && (!item.locationId || storagePaths.has(item.locationId)) && item.quantity > (held.get(item.id) ?? 0))
       .map(({ item, matchType }) => ({
         inventoryItemId: item.id,
+        revision: item.updatedAt.toISOString(),
         locationName: storagePaths.get(item.locationId ?? "") ?? "Unassigned",
         locationSection: item.locationSection,
         foilStatus: item.foilStatus,
@@ -422,6 +425,7 @@ export default async function DeckDetailPage({
       .filter(({ item }) => lots.get(deckCard.id)?.has(item.id) && item.quantity > (held.get(item.id) ?? 0))
       .map(({ item }) => ({
         inventoryItemId: item.id,
+        revision: item.updatedAt.toISOString(),
         locationName: item.location?.name ?? "Deck",
         foilStatus: item.foilStatus,
         quantity: Math.min(lots.get(deckCard.id)!.get(item.id)!, item.quantity - (held.get(item.id) ?? 0)),

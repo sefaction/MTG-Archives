@@ -947,7 +947,8 @@ export async function commitDeckCardToDeck(fd: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
-    await commitInventoryToDeckRow(tx, user.id, deck.ownerUserId, { deckId, deckCardId, inventoryItemId, quantity });
+    await commitInventoryToDeckRow(tx, user.id, deck.ownerUserId, { deckId, deckCardId, inventoryItemId, quantity,
+      sourceRevision: formString(fd, "sourceRevision") || undefined });
   });
   revalidatePath(`/decks/${deckId}`);
   revalidatePath("/inventory");
@@ -1126,6 +1127,8 @@ export async function returnDeckCardToInventory(fd: FormData) {
     ]);
     if (!deckCard) throw new Error("Deck card not found.");
     if (!source) throw new Error("Committed deck inventory not found.");
+    const revision = formString(fd, "sourceRevision");
+    if (revision && source.updatedAt.toISOString() !== revision) throw new Error("The selected copy changed. Refresh the deck and choose it again.");
     if (!destination)
       throw new Error("Choose an active normal inventory location.");
     if (
