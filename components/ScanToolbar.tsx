@@ -15,10 +15,7 @@ export function ScanCardWorkspace({ destination, children }: {
   children: ReactNode;
 }) {
   const inline = useRef<HTMLDivElement>(null);
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    setHost(document.createElement("div"));
-  }, []);
+  const [host] = useState(() => typeof document === "undefined" ? null : document.createElement("div"));
   useLayoutEffect(() => {
     const parent = destination ?? inline.current;
     if (!host || !parent) return;

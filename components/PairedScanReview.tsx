@@ -120,21 +120,23 @@ export function PairedScanReview({
   const [tools, setTools] = useState<string | null>(null);
   const [toolbarCard, setToolbarCard] = useState<string | null>(null);
   const [editorHost, setEditorHost] = useState<HTMLDivElement | null>(null);
-  const [jumpTo, setJumpTo] = useState<number | null>(null);
-  function goToEntry(target: number) {
-    setTools(null);
-    setJumpTo(target);
-    setPage(target);
-  }
-  useEffect(() => {
-    if (jumpTo === null || state?.page !== jumpTo) return;
-    const card = document.getElementById("paired-card-" + jumpTo);
+  const pendingEntry = useRef<number | null>(null);
+  const revealEntry = useCallback((loadedPage?: number) => {
+    if (pendingEntry.current === null || pendingEntry.current !== loadedPage) return;
+    const card = document.getElementById("paired-card-" + loadedPage);
     if (card) {
       card.scrollIntoView({ block: "start" });
       card.focus({ preventScroll: true });
     }
-    setJumpTo(null);
-  }, [jumpTo, state]);
+    pendingEntry.current = null;
+  }, []);
+  function goToEntry(target: number) {
+    pendingEntry.current = target;
+    setTools(null);
+    setPage(target);
+    if (state?.page === target) requestAnimationFrame(() => revealEntry(target));
+  }
+  useEffect(() => revealEntry(state?.page), [state, revealEntry]);
   const [layout, setLayout] = useState<"focus" | "list">("focus");
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [filter, setFilter] = useState("all");
