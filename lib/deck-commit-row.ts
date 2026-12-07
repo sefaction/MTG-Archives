@@ -1,6 +1,6 @@
 import { InventoryLocationKind, type Prisma } from "@prisma/client";
 import { lockWritableDeck } from "./deck-write-fence";
-import { getDeckRowCommittedQuantity } from "./deck-committed-printings";
+import { getDeckRowCommittedQuantity, syncCommittedDeckPrintings } from "./deck-committed-printings";
 import {
   matchesDeckCardPrinting,
   ensureDeckLocation,
@@ -18,6 +18,7 @@ export async function commitInventoryToDeckRow(
     deckId: string;
     deckCardId: string;
     inventoryItemId: string;
+    sourceRevision?: string;
     quantity: number;
   },
 ) {
@@ -51,6 +52,10 @@ export async function commitInventoryToDeckRow(
   ]);
   if (!deckCard) throw new Error("Deck card not found.");
   if (!source) throw new Error("Available inventory copy not found.");
+  if (input.sourceRevision && input.sourceRevision !== source.updatedAt.toISOString())
+    throw new Error("The selected copy or its storage section changed. Refresh the deck and choose it again.");
+  if (source.location && (!source.location.active || source.location.ownerPlayerId !== deck.ownerUser.playerId))
+    throw new Error("This storage location is unavailable.");
   if (source.location?.kind === InventoryLocationKind.DECK) {
     throw new Error(
       "Choose available inventory, not a card already committed to a deck.",
@@ -88,18 +93,6 @@ export async function commitInventoryToDeckRow(
     );
   }
 
-  if (matchType === "other") {
-    await tx.deckCard.update({
-      where: { id: deckCard.id },
-      data: {
-        cardId: source.card.id,
-        scryfallId: source.card.scryfallId,
-        oracleId: source.card.oracleId,
-        cardName: source.card.name,
-      },
-    });
-  }
-
   const reserved =
     (await bulkReservations(tx, [source.id])).get(source.id) ?? 0;
   if (source.quantity - reserved < quantity)
@@ -110,6 +103,7 @@ export async function commitInventoryToDeckRow(
     toLocationId: deckLocation.id,
     quantity,
   });
+  if (matchType === "other") await syncCommittedDeckPrintings(tx, deck.id, deck.ownerUser.playerId, [deckCard.id]);
   const metadata = deckMoveAuditMetadata({
     deckId: deck.id,
     deckName: deck.name,

@@ -56,6 +56,8 @@ function makeDeckInventoryTx(itemsInput: any[], locationsInput: any[]) {
   const matchesWhere = (item: any, where: any): boolean => {
     if (where.currentOwnerId && item.currentOwnerId !== where.currentOwnerId)
       return false;
+    if ("locationSection" in where && (item.locationSection ?? null) !== where.locationSection) return false;
+    if (where.id?.in && !where.id.in.includes(item.id)) return false;
     if (where.locationId && item.locationId !== where.locationId) return false;
     if (where.cardId?.in && !where.cardId.in.includes(item.cardId))
       return false;
@@ -93,6 +95,8 @@ function makeDeckInventoryTx(itemsInput: any[], locationsInput: any[]) {
   };
   return {
     tx: {
+      tradeLine: { findMany: async () => [] },
+      trade: { findMany: async () => [] },
       inventoryLocation: {
         findFirst: async ({ where }: any) =>
           locations.find((location) => matchesLocationWhere(location, where)) ??
@@ -500,4 +504,58 @@ test("delete-deck committed return merge audits destination stack instead of del
     audits.every((audit) => audit.inventoryItemId === "destination"),
     true,
   );
+});
+test("return committed inventory splits only the selected share and keeps a different destination section separate", async () => {
+  const { returnCommittedInventoryFromDeckTx } =
+    await import("../lib/deck-inventory");
+  const { tx, items, audits } = makeDeckInventoryTx(
+    [
+      deckInventoryItem({ id: "committed", quantity: 2 }),
+      deckInventoryItem({ id: "destination", locationId: "box", quantity: 3 }),
+    ],
+    [
+      {
+        id: "deck-location",
+        ownerPlayerId: "owner-1",
+        name: "Deck: Test",
+        normalizedName: "deck test",
+        type: "Deck",
+        kind: "DECK",
+        deckId: "deck-1",
+        systemManaged: true,
+        active: true,
+      },
+      {
+        id: "box",
+        ownerPlayerId: "owner-1",
+        name: "Box-0001",
+        normalizedName: "box-0001",
+        type: "Box",
+        kind: "NORMAL",
+        deckId: null,
+        systemManaged: false,
+        active: true,
+      },
+    ],
+  );
+
+  const result = await returnCommittedInventoryFromDeckTx(tx as any, {
+    actorUserId: "user-1",
+    ownerPlayerId: "owner-1",
+    deckId: "deck-1",
+    deckName: "Test",
+    destinationLocationId: "box",
+    destinationLocationSection: " B ",
+    quantities: new Map([["committed", 1]]),
+    mode: "returned_from_deck",
+    cardIds: ["card-sol-ring"],
+    maxQuantity: 1,
+  });
+
+  assert.equal(result.movedCards, 1);
+  assert.equal(result.movedEntries, 1);
+  assert.equal(items.find((item) => item.id === "committed")?.quantity, 1);
+  assert.equal(items.find((item) => item.id === "destination")?.quantity, 3);
+  assert.equal(items.find(item => item.locationSection === "B" && item.locationId === "box")?.quantity, 1);
+  assert.equal(audits.length, 2);
 });

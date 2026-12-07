@@ -1,3 +1,4 @@
+import { DeckSection } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { matchesDeckCardPrinting, type DeckCardCommitmentInput } from "./deck-commitments";
 
@@ -32,6 +33,39 @@ export function planCommittedDeckPrintings<T extends Stock>(rows: Row[], stock: 
     printings.sort((a, b) => Number(b.cardId === requested) - Number(a.cardId === requested) || (a.cardId ?? "").localeCompare(b.cardId ?? ""));
     return { rowId: row.id, committed, printings, changed: printings.length !== 1 || printings[0]?.cardId !== requested || printings[0]?.quantity !== row.quantity };
   });
+}
+
+/** A physical stack can supply several decklist sections. Keep the per-row share. */
+export function deckRowStock<T extends Stock & { id: string }>(rows: (Row & { section: DeckSection })[], stock: T[]) {
+  const sections = Object.values(DeckSection);
+  const lots = new Map<string, Map<string, number>>();
+  const plans = planCommittedDeckPrintings(
+    [...rows].sort((a, b) => sections.indexOf(a.section) - sections.indexOf(b.section) || a.id.localeCompare(b.id)),
+    [...stock].sort((a, b) => a.id.localeCompare(b.id)),
+    (row, item, quantity) => {
+      const allocated = lots.get(row.id) ?? new Map<string, number>();
+      allocated.set(item.id, quantity);
+      lots.set(row.id, allocated);
+    });
+  return { plans, lots };
+}
+
+export async function selectedDeckStock(tx: Prisma.TransactionClient, deckId: string, ownerPlayerId: string, rowIds: string[]) {
+  const rows = await tx.deckCard.findMany({ where: { deckId } });
+  const stock = await tx.inventoryItem.findMany({
+    where: { currentOwnerId: ownerPlayerId, location: { deckId }, quantity: { gt: 0 } },
+    select: { id: true, cardId: true, quantity: true, card: { select: { id: true, name: true, oracleId: true } } },
+  });
+  const { lots } = deckRowStock(rows, stock);
+  const quantities = new Map<string, number>();
+  let skippedRows = 0;
+  for (const id of new Set(rowIds)) {
+    const allocated = lots.get(id);
+    if (!allocated) skippedRows++;
+    for (const [item, quantity] of allocated ?? [])
+      quantities.set(item, (quantities.get(item) ?? 0) + quantity);
+  }
+  return { quantities, skippedRows };
 }
 
 /** A row's capacity depends on the whole deck's allocation, not the sum of all

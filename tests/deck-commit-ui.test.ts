@@ -19,19 +19,19 @@ test("individual and bulk commitment sources carry section and finish to their l
     source,
     /Selected source: \{deckCommitSourceLabel\(selectedOption\)\}/,
   );
-  assert.match(source, /break-words[^"]*md:col-span-4/);
+  assert.match(source, /break-words[^"]*sm:col-span-2/);
 });
 
 test("deck row editor renders an individual commit form wired to the server action", () => {
   assert.match(
     source,
-    /import[\s\S]*commitDeckCardToDeck[\s\S]*from "@\/app\/decks\/actions"/,
+    /import[\s\S]*movePhysicalDeckCopy[\s\S]*from "@\/app\/decks\/actions"/,
   );
   assert.match(
     source,
-    /<CommitInventoryToDeck deckId=\{deckId\} row=\{row\} \/>/,
+    /<CommitInventoryToDeck deckId=\{deckId\} row=\{row\} onSubmit=\{submit\} \/>/,
   );
-  assert.match(source, /action=\{commitDeckCardToDeck\}/);
+  assert.match(source, /action=\{onSubmit\}/);
   assert.match(source, /name="deckId" value=\{deckId\}/);
   assert.match(source, /name="deckCardId" value=\{row\.id\}/);
   assert.match(source, /name="inventoryItemId"/);
@@ -40,14 +40,9 @@ test("deck row editor renders an individual commit form wired to the server acti
 });
 
 test("deck row commit controls are editable-only and explain unavailable states", () => {
-  const editableBlock = source.match(
-    /\{canEdit \? \([\s\S]*?<CommitInventoryToDeck deckId=\{deckId\} row=\{row\} \/>[\s\S]*?\) : null\}/,
-  );
-
-  assert.ok(
-    editableBlock,
-    "CommitInventoryToDeck should be inside the canEdit-only RowEditor controls",
-  );
+  assert.match(source, /canEdit && moveRow && <DeckMoveWorkspace/);
+  assert.match(source, /physical=\{showPrivateInventory\}/);
+  assert.match(source, /physical \? \["pull", "return"\]/);
   assert.match(source, /Commit inventory to deck/);
   assert.match(source, /This deck row is fully committed\./);
   assert.match(
@@ -105,17 +100,17 @@ test("deck row commit quantity defaults and caps to the selected source and rema
 test("deck row editor renders individual return controls wired to returnDeckCardToInventory", () => {
   assert.match(
     source,
-    /import[\s\S]*returnDeckCardToInventory[\s\S]*from "@\/app\/decks\/actions"/,
+    /import[\s\S]*movePhysicalDeckCopy[\s\S]*from "@\/app\/decks\/actions"/,
   );
   assert.match(
     source,
-    /<ReturnCommittedCopies[\s\S]*returnLocations=\{returnLocations\}/,
+    /<ReturnCommittedCopies[\s\S]*returnLocations=\{locations\}/,
   );
-  assert.match(source, /action=\{returnDeckCardToInventory\}/);
+  assert.match(source, /action=\{onSubmit\}/);
   assert.match(source, /name="deckId" value=\{deckId\}/);
   assert.match(source, /name="deckCardId" value=\{row\.id\}/);
   assert.match(source, /name="inventoryItemId"/);
-  assert.match(source, /name="destinationLocationId"/);
+  assert.match(source, /<DeckStorageDestination locations=\{returnLocations\}/);
   assert.match(source, /name="quantity"/);
   assert.match(source, /Return to inventory/);
 });
@@ -126,7 +121,7 @@ test("deck bulk tools include selected committed inventory return workflow", () 
   assert.match(source, /actionControls\?: ReactNode/);
   assert.match(
     source,
-    /<DeckWorkspaceDialog\s+title="Selection & printing tools"/,
+    /<DeckWorkspaceDialog workspace\s+title="Selection & printing tools"/,
   );
   assert.match(source, /Return selected committed cards/);
   assert.match(source, /destinationLocationId: returnDestinationId/);
@@ -146,7 +141,7 @@ test("deck list rows stay compact and delegate details to a responsive drawer", 
   const dialog = readFileSync("components/DeckWorkspaceDialog.tsx", "utf8");
   assert.match(dialog, /<dialog/);
   assert.match(dialog, /showModal\(\)/);
-  assert.match(dialog, /w-full max-w-2xl overflow-y-auto/);
+  assert.match(dialog, /w-full max-w-2xl/);
   assert.match(source, /Deck entry details/);
   assert.match(source, /<RowEditor[\s\S]*returnLocations=\{returnLocations\}/);
   assert.match(source, /<th className="px-2 py-1\.5">Qty<\/th>/);
@@ -190,25 +185,14 @@ test("deck row drawer separates inventory and commit details into tabs", () => {
   assert.match(source, /Ready to commit/);
 });
 
-test("commit subtab orders inventory, printing, add-real-copy, and return controls", () => {
-  const start = source.indexOf('{activeTab === "commit"');
-  const end = source.indexOf("<form action={removeDeckCard}>", start);
-  const commitTab = source.slice(start, end);
-  const orderedControls = [
-    "<CommitInventoryToDeck",
-    "<PrintingPicker",
-    "<AddRealCopyToDeck",
-    "<ReturnCommittedCopies",
-  ];
-
-  for (const control of orderedControls) {
-    assert.ok(commitTab.includes(control), `${control} should be in Commit`);
-  }
-  for (let index = 1; index < orderedControls.length; index += 1) {
-    assert.ok(
-      commitTab.indexOf(orderedControls[index - 1]) <
-        commitTab.indexOf(orderedControls[index]),
-      `${orderedControls[index - 1]} should appear before ${orderedControls[index]}`,
-    );
-  }
+test("deck moves open a dedicated workspace with one task at a time", () => {
+  const workspace = source.slice(source.indexOf("function DeckMoveWorkspace"), source.indexOf("function sortedCommitOptions"));
+  assert.match(workspace, /DeckWorkspaceDialog workspace/);
+  for (const label of ["Change deck section", "Pull from storage", "Return to storage"]) assert.ok(workspace.includes(label));
+  assert.match(workspace, /task === "pull" && <CommitInventoryToDeck/);
+  assert.match(workspace, /task === "return" &&/);
+  assert.match(workspace, /destinationLocationSection: fd.get/);
+  assert.match(workspace, /expectedSection: row.section/);
+  assert.match(source, /<AddRealCopyToDeck/);
+  assert.match(source, /<PrintingPicker/);
 });

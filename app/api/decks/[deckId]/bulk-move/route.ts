@@ -1,3 +1,4 @@
+import { selectedDeckStock } from "@/lib/deck-committed-printings";
 import { lockWritableDeck, DeckTradeWriteError } from "@/lib/deck-write-fence";
 import { DeckSection } from "@prisma/client";
 import { NextRequest } from "next/server";
@@ -6,7 +7,6 @@ import { getAccessScope, requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getDeckManagementPolicy } from "@/lib/deck-management-policy";
 import {
-  getDeckCommittedSummary,
   returnCommittedInventoryFromDeckTx,
 } from "@/lib/deck-inventory";
 
@@ -62,18 +62,16 @@ export async function POST(
         where: { deckId, id: { in: rowIds } },
         orderBy: { cardName: "asc" },
       });
+      const quantity: number | undefined = body.quantity;
+      if (deckCards.length !== new Set(rowIds).size) throw new Error("The selected deck entries changed. Refresh the deck.");
+      if (quantity !== undefined && (deckCards.length !== 1 || !Number.isSafeInteger(quantity) ||
+          quantity < 1 || quantity > deckCards[0].quantity || body.expectedQuantity !== deckCards[0].quantity ||
+          body.expectedSection !== deckCards[0].section || deckCards[0].section === section))
+        throw new Error("The deck section or quantity changed. Refresh the deck before moving copies.");
       const ownerPlayerId = deck.ownerUser.playerId;
       if (section === DeckSection.MAYBEBOARD && ownerPlayerId) {
-        const committed = await getDeckCommittedSummary(tx, {
-          deckId,
-          ownerPlayerId,
-        });
-        const committedCardIds = deckCards
-          .map((row) => row.cardId)
-          .filter((cardId): cardId is string =>
-            Boolean(cardId && committed.byCardId[cardId]),
-          );
-        if (committedCardIds.length) {
+        const { quantities } = await selectedDeckStock(tx, deckId, ownerPlayerId, deckCards.filter(row => row.section !== section).map(row => row.id));
+        if (quantities.size) {
           if (maybeboardCommittedMode === "return") {
             await returnCommittedInventoryFromDeckTx(tx, {
               actorUserId: user.id,
@@ -81,8 +79,10 @@ export async function POST(
               deckId,
               deckName: deck.name,
               destinationLocationId,
+              destinationLocationSection: body.destinationLocationSection,
               mode: "returned_from_deck_for_maybeboard",
-              cardIds: committedCardIds,
+              quantities,
+              maxQuantity: quantity,
             });
           } else if (maybeboardCommittedMode !== "keep") {
             throw new Error(
@@ -103,24 +103,25 @@ export async function POST(
               },
             })
           : null;
+        const count = quantity ?? deckCard.quantity;
+        const partial = count < deckCard.quantity;
+        if (partial) await tx.deckCard.update({ where: { id: deckCard.id }, data: { quantity: { decrement: count } } });
         if (duplicate) {
           await tx.deckCard.update({
             where: { id: duplicate.id },
-            data: {
-              quantity: duplicate.quantity + deckCard.quantity,
-              notes: duplicate.notes || deckCard.notes,
-              isCommander:
-                duplicate.isCommander || section === DeckSection.COMMANDER,
-            },
+            data: { quantity: { increment: count }, notes: duplicate.notes || deckCard.notes,
+              isCommander: section === DeckSection.COMMANDER },
           });
-          await tx.deckCard.delete({ where: { id: deckCard.id } });
-          mergedRows += 1;
+          if (!partial) await tx.deckCard.delete({ where: { id: deckCard.id } });
+          mergedRows++;
+        } else if (partial) {
+          const { cardId, oracleId, scryfallId, cardName, notes } = deckCard;
+          await tx.deckCard.create({ data: { deckId, cardId, oracleId, scryfallId, cardName, notes,
+            section, quantity: count, isCommander: section === DeckSection.COMMANDER } });
+          movedRows++;
         } else {
-          await tx.deckCard.update({
-            where: { id: deckCard.id },
-            data: { section, isCommander: section === DeckSection.COMMANDER },
-          });
-          movedRows += 1;
+          await tx.deckCard.update({ where: { id: deckCard.id }, data: { section, isCommander: section === DeckSection.COMMANDER } });
+          movedRows++;
         }
       }
     });

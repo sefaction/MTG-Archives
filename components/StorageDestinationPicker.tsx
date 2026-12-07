@@ -20,6 +20,7 @@ export function StorageDestinationPicker({
   incomingQuantity,
   alreadyThere = 0,
   alreadyInLocation = 0,
+  required = false,
   locationField = "destinationLocationId",
   sectionField = "destinationLocationSection",
   disabled = false,
@@ -37,6 +38,7 @@ export function StorageDestinationPicker({
   incomingQuantity?: number;
   alreadyThere?: number;
   alreadyInLocation?: number;
+  required?: boolean;
   locationField?: string;
   sectionField?: string;
   disabled?: boolean;
@@ -123,7 +125,7 @@ export function StorageDestinationPicker({
               Search destinations
             </label>
             <input
-              ref={searchRef}
+              ref={node => { searchRef.current = node; node?.setCustomValidity(required && !locationId ? "Choose a destination." : ""); }}
               id={listId + "-search"}
               role="combobox"
               aria-expanded={true}

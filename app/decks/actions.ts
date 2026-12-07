@@ -1,4 +1,6 @@
 "use server";
+import { bulkReservations } from "@/lib/bulk-cleanup-service";
+import { selectedDeckStock } from "@/lib/deck-committed-printings";
 
 import { addDeckPrinting } from "@/lib/deck-add-printing";
 
@@ -6,6 +8,7 @@ import { commitInventoryToDeckRow, deckMoveAuditMetadata, rejectLeagueInventoryC
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
+  Prisma,
   DeckFormat,
   DeckSection,
   FoilStatus,
@@ -459,6 +462,7 @@ export async function deleteDeck(fd: FormData) {
         deckId,
         deckName: deck.name,
         destinationLocationId,
+        destinationLocationSection: formString(fd, "destinationLocationSection"),
         mode: "returned_from_deck_for_delete",
         reason: `Returned committed inventory before deleting deck “${deck.name}”.`,
       });
@@ -500,6 +504,7 @@ export async function returnAllCommittedDeckInventory(fd: FormData) {
       deckId,
       deckName: deck.name,
       destinationLocationId,
+      destinationLocationSection: formString(fd, "destinationLocationSection"),
       mode: "bulk_returned_from_deck",
     });
   });
@@ -711,15 +716,10 @@ export async function updateDeckCard(fd: FormData) {
     if (
       section === DeckSection.MAYBEBOARD &&
       deckCard.section !== DeckSection.MAYBEBOARD &&
-      deckCard.cardId &&
       ownerPlayerId
     ) {
-      const committed = await getDeckCommittedSummary(tx, {
-        deckId,
-        ownerPlayerId,
-      });
-      const committedForCard = committed.byCardId[deckCard.cardId] ?? 0;
-      if (committedForCard > 0) {
+      const { quantities } = await selectedDeckStock(tx, deckId, ownerPlayerId, [deckCard.id]);
+      if (quantities.size) {
         if (maybeboardCommittedMode === "return") {
           await returnCommittedInventoryFromDeckTx(tx, {
             actorUserId: user.id,
@@ -727,8 +727,9 @@ export async function updateDeckCard(fd: FormData) {
             deckId,
             deckName: deck.name,
             destinationLocationId,
+            destinationLocationSection: formString(fd, "destinationLocationSection"),
             mode: "returned_from_deck_for_maybeboard",
-            cardIds: [deckCard.cardId],
+            quantities,
             reason: `Returned committed copies before moving ${deckCard.cardName} to maybeboard.`,
           });
         } else if (maybeboardCommittedMode !== "keep") {
@@ -786,13 +787,9 @@ export async function removeDeckCard(fd: FormData) {
       where: { id: deckCardId, deckId },
     });
     if (!deckCard) return;
-    if (deckCard.cardId && ownerPlayerId) {
-      const committed = await getDeckCommittedSummary(tx, {
-        deckId,
-        ownerPlayerId,
-      });
-      const committedForCard = committed.byCardId[deckCard.cardId] ?? 0;
-      if (committedForCard > 0) {
+    if (ownerPlayerId) {
+      const { quantities } = await selectedDeckStock(tx, deckId, ownerPlayerId, [deckCard.id]);
+      if (quantities.size) {
         if (!destinationLocationId) {
           throw new Error(
             "This card has committed copies in the deck. Return them to inventory before removing it.",
@@ -804,8 +801,9 @@ export async function removeDeckCard(fd: FormData) {
           deckId,
           deckName: deck.name,
           destinationLocationId,
+          destinationLocationSection: formString(fd, "destinationLocationSection"),
           mode: "returned_from_deck_for_remove",
-          cardIds: [deckCard.cardId],
+          quantities,
           reason: `Returned committed copies before removing ${deckCard.cardName} from the deck list.`,
         });
       }
@@ -940,7 +938,8 @@ export async function commitDeckCardToDeck(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const deckCardId = formString(fd, "deckCardId");
   const inventoryItemId = formString(fd, "inventoryItemId");
-  const quantity = normalizePositiveQuantity(fd.get("quantity"));
+  const quantity = Number(fd.get("quantity"));
+  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error("Choose a positive whole quantity.");
   const { user, deck } = await requireManagedDeck(deckId);
   rejectLeagueInventoryCommitment(deck);
   if (!deck.ownerUser.playerId) {
@@ -948,7 +947,8 @@ export async function commitDeckCardToDeck(fd: FormData) {
   }
 
   await prisma.$transaction(async (tx) => {
-    await commitInventoryToDeckRow(tx, user.id, deck.ownerUserId, { deckId, deckCardId, inventoryItemId, quantity });
+    await commitInventoryToDeckRow(tx, user.id, deck.ownerUserId, { deckId, deckCardId, inventoryItemId, quantity,
+      sourceRevision: formString(fd, "sourceRevision") || undefined });
   });
   revalidatePath(`/decks/${deckId}`);
   revalidatePath("/inventory");
@@ -1077,12 +1077,25 @@ export async function bulkCommitDeckCardsToDeck(fd: FormData) {
   revalidatePath("/locations");
 }
 
+export async function movePhysicalDeckCopy(direction: "pull" | "return", fd: FormData) {
+  try {
+    if (direction === "pull") await commitDeckCardToDeck(fd);
+    else if (direction === "return") await returnDeckCardToInventory(fd);
+    else return { error: "Choose a move." };
+    return { error: null };
+  } catch (error) {
+    return { error: error instanceof Error && !(error instanceof Prisma.PrismaClientKnownRequestError)
+      ? error.message : "The move could not be saved. Refresh the deck and check the selected copies." };
+  }
+}
+
 export async function returnDeckCardToInventory(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const deckCardId = formString(fd, "deckCardId");
   const inventoryItemId = formString(fd, "inventoryItemId");
   const destinationLocationId = formString(fd, "destinationLocationId");
-  const quantity = normalizePositiveQuantity(fd.get("quantity"));
+  const quantity = Number(fd.get("quantity"));
+  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error("Choose a positive whole quantity.");
   const { user, deck } = await requireManagedDeck(deckId);
   rejectLeagueInventoryCommitment(deck);
   if (!deck.ownerUser.playerId) {
@@ -1091,6 +1104,7 @@ export async function returnDeckCardToInventory(fd: FormData) {
 
   await prisma.$transaction(async (tx) => {
     await lockWritableDeck(tx, deckId, deck.ownerUserId);
+    await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${inventoryItemId} FOR UPDATE`;
     const [deckCard, source, destination] = await Promise.all([
       tx.deckCard.findFirst({ where: { id: deckCardId, deckId } }),
       tx.inventoryItem.findFirst({
@@ -1113,6 +1127,8 @@ export async function returnDeckCardToInventory(fd: FormData) {
     ]);
     if (!deckCard) throw new Error("Deck card not found.");
     if (!source) throw new Error("Committed deck inventory not found.");
+    const revision = formString(fd, "sourceRevision");
+    if (revision && source.updatedAt.toISOString() !== revision) throw new Error("The selected copy changed. Refresh the deck and choose it again.");
     if (!destination)
       throw new Error("Choose an active normal inventory location.");
     if (
@@ -1129,10 +1145,16 @@ export async function returnDeckCardToInventory(fd: FormData) {
       );
     }
 
+    const held = await bulkReservations(tx, [source.id]);
+    if (quantity > source.quantity - (held.get(source.id) ?? 0)) throw new Error("Some copies are reserved in an active trade.");
+    const { quantities } = await selectedDeckStock(tx, deckId, deck.ownerUser.playerId!, [deckCardId]);
+    if (quantity > (quantities.get(source.id) ?? 0))
+      throw new Error("This deck entry no longer has that many copies of the selected printing.");
     const beforeSource = source;
     const move = await moveInventoryQuantityWithinTransaction(tx, {
       inventoryItemId: source.id,
       toLocationId: destination.id,
+      toLocationSection: formString(fd, "destinationLocationSection"),
       quantity,
     });
     const metadata = deckMoveAuditMetadata({
@@ -1142,7 +1164,7 @@ export async function returnDeckCardToInventory(fd: FormData) {
       sourceLocationId: source.locationId,
       sourceLocationName: source.location?.name ?? "Deck location",
       destinationLocationId: destination.id,
-      destinationLocationName: destination.name,
+      destinationLocationName: [destination.name, formString(fd, "destinationLocationSection")].filter(Boolean).join(" / "),
       quantityMoved: quantity,
       beforeSourceQuantity: beforeSource.quantity,
       afterSourceQuantity: move.sourceAfterQuantity,

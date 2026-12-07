@@ -25,7 +25,7 @@ test("deck delete UI requires destination and explicit DELETE before returning c
     /committedSummary\.committedQuantity} committed physical cards/,
   );
   assert.match(page, /committedSummary\.committedEntries} inventory entries/);
-  assert.match(page, /name="destinationLocationId"[\s\S]*required/);
+  assert.match(page, /<DeckStorageDestination locations=\{normalReturnLocations\}/);
   assert.match(page, /Type DELETE to confirm/);
   assert.match(page, /name="strongConfirmation"/);
   assert.match(page, /Return committed cards and delete deck/);

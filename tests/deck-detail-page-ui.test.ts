@@ -131,7 +131,7 @@ test("collapsed deck action panels preserve existing form submissions", () => {
   assert.match(bannerEditorSource, /name="bannerZoom"/);
   assert.match(pageSource, /action=\{deleteDeck\}/);
   assert.match(pageSource, /name="strongConfirmation"/);
-  assert.match(pageSource, /name="destinationLocationId"/);
+  assert.match(pageSource, /<DeckStorageDestination locations=\{normalReturnLocations\}/);
 });
 
 test("deck paste review renders after parsing before slower printing resolution", () => {

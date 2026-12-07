@@ -3,7 +3,8 @@ import {
   Prisma,
   type PrismaClient,
 } from "@prisma/client";
-import { normalizeLocationName } from "./inventory-locations";
+import { bulkReservations } from "./bulk-cleanup-service";
+import { normalizeLocationName, normalizeLocationSection } from "./inventory-locations";
 
 export const DECK_LOCATION_TYPE = "Deck";
 export const DECK_LOCATION_NAME_PREFIX = "Deck";
@@ -85,25 +86,10 @@ export function isNormalInventoryLocation(location: {
   return location.active !== false && !isSystemDeckLocation(location);
 }
 
-function moveKey(
-  item: Pick<
-    DeckInventoryRow,
-    | "currentOwnerId"
-    | "cardId"
-    | "foil"
-    | "foilStatus"
-    | "condition"
-    | "language"
-  >,
-) {
-  return [
-    item.currentOwnerId,
-    item.cardId,
-    String(item.foil),
-    item.foilStatus,
-    item.condition,
-    item.language,
-  ].join("\u001f");
+function moveKey(item: DeckInventoryRow) {
+  return JSON.stringify([item.currentOwnerId, item.cardId, item.foilStatus, item.foil,
+    item.condition, item.language, item.originalOpenerId, item.sourceType, item.acquiredFromPullId,
+    item.roundId, item.notes]);
 }
 
 function itemSnapshot(
@@ -226,12 +212,15 @@ export async function returnCommittedInventoryFromDeckTx(
     deckId: string;
     deckName: string;
     destinationLocationId: string;
+    destinationLocationSection?: string | null;
     mode: ReturnCommittedMode;
     cardIds?: string[];
+    quantities?: Map<string, number>;
     maxQuantity?: number;
     reason?: string;
   },
 ): Promise<ReturnCommittedResult> {
+  const section = normalizeLocationSection(input.destinationLocationSection);
   const destination = await validateDestinationLocation(tx, input);
   const source = await findSystemDeckLocation(tx, input);
   if (!source) {
@@ -242,7 +231,7 @@ export async function returnCommittedInventoryFromDeckTx(
       sourceLocationId: null,
       sourceLocationName: null,
       destinationLocationId: destination.id,
-      destinationLocationName: destination.name,
+      destinationLocationName: [destination.name, section].filter(Boolean).join(" / "),
       affectedCardIds: [],
     };
   }
@@ -264,17 +253,19 @@ export async function returnCommittedInventoryFromDeckTx(
       currentOwnerId: input.ownerPlayerId,
       locationId: source.id,
       quantity: { gt: 0 },
+      ...(input.quantities ? { id: { in: [...input.quantities.keys()] } } : {}),
       ...(distinctCardIds?.length ? { cardId: { in: distinctCardIds } } : {}),
     },
     include: { card: { select: { name: true } } },
     orderBy: { createdAt: "asc" },
   });
 
+  const held = await bulkReservations(tx, sourceRows.map(item => item.id));
   const destinationRows = await tx.inventoryItem.findMany({
     where: {
       currentOwnerId: input.ownerPlayerId,
       locationId: destination.id,
-      locationSection: null,
+      locationSection: section,
       quantity: { gt: 0 },
     },
   });
@@ -290,8 +281,10 @@ export async function returnCommittedInventoryFromDeckTx(
 
   for (const item of sourceRows) {
     if (remaining <= 0) break;
-    const quantityToMove = Math.min(item.quantity, remaining);
+    const quantityToMove = Math.min(item.quantity, remaining, input.quantities?.get(item.id) ?? Infinity);
     if (quantityToMove <= 0) continue;
+    if (quantityToMove > item.quantity - (held.get(item.id) ?? 0))
+      throw new Error("Some of the selected copies are reserved in an active trade.");
     remaining -= quantityToMove;
     movedEntries += 1;
     movedCards += quantityToMove;
@@ -303,7 +296,7 @@ export async function returnCommittedInventoryFromDeckTx(
       sourceDeckLocationId: source.id,
       sourceDeckLocationName: source.name,
       destinationLocationId: destination.id,
-      destinationLocationName: destination.name,
+      destinationLocationName: [destination.name, section].filter(Boolean).join(" / "),
       quantityMoved: quantityToMove,
       context: input.mode,
     });
@@ -347,7 +340,7 @@ export async function returnCommittedInventoryFromDeckTx(
               sourceDeckLocationId: source.id,
               sourceDeckLocationName: source.name,
               destinationLocationId: destination.id,
-              destinationLocationName: destination.name,
+              destinationLocationName: [destination.name, section].filter(Boolean).join(" / "),
               quantityMoved: quantityToMove,
               mergedSourceInventoryItemId: item.id,
               context: input.mode,
@@ -363,7 +356,7 @@ export async function returnCommittedInventoryFromDeckTx(
                 sourceDeckLocationId: source.id,
                 sourceDeckLocationName: source.name,
                 destinationLocationId: destination.id,
-                destinationLocationName: destination.name,
+                destinationLocationName: [destination.name, section].filter(Boolean).join(" / "),
                 quantityMoved: quantityToMove,
                 mergedSourceInventoryItemId: item.id,
                 context: input.mode,
@@ -376,7 +369,7 @@ export async function returnCommittedInventoryFromDeckTx(
     } else if (quantityToMove === item.quantity) {
       await tx.inventoryItem.update({
         where: { id: item.id },
-        data: { locationId: destination.id, locationSection: null },
+        data: { locationId: destination.id, locationSection: section },
       });
       await tx.inventoryAuditLog.create({
         data: {
@@ -386,11 +379,12 @@ export async function returnCommittedInventoryFromDeckTx(
           beforeJson: sourceBefore,
           afterJson: {
             ...sourceBefore,
+            locationSection: section,
             locationId: destination.id,
             sourceDeckLocationId: source.id,
             sourceDeckLocationName: source.name,
             destinationLocationId: destination.id,
-            destinationLocationName: destination.name,
+            destinationLocationName: [destination.name, section].filter(Boolean).join(" / "),
           },
           reason,
         },
@@ -398,7 +392,7 @@ export async function returnCommittedInventoryFromDeckTx(
       destinationByKey.set(moveKey(item), {
         ...item,
         locationId: destination.id,
-        locationSection: null,
+        locationSection: section,
       });
     } else {
       const created = await tx.inventoryItem.create({
@@ -412,7 +406,7 @@ export async function returnCommittedInventoryFromDeckTx(
           sourceType: item.sourceType as any,
           condition: item.condition,
           locationId: destination.id,
-          locationSection: null,
+          locationSection: section,
           language: item.language,
           acquiredFromPullId: item.acquiredFromPullId,
           roundId: item.roundId,
@@ -450,7 +444,7 @@ export async function returnCommittedInventoryFromDeckTx(
               sourceDeckLocationId: source.id,
               sourceDeckLocationName: source.name,
               destinationLocationId: destination.id,
-              destinationLocationName: destination.name,
+              destinationLocationName: [destination.name, section].filter(Boolean).join(" / "),
               quantityMoved: quantityToMove,
               context: input.mode,
             }),
@@ -469,7 +463,7 @@ export async function returnCommittedInventoryFromDeckTx(
     sourceLocationId: source.id,
     sourceLocationName: source.name,
     destinationLocationId: destination.id,
-    destinationLocationName: destination.name,
+    destinationLocationName: [destination.name, section].filter(Boolean).join(" / "),
     affectedCardIds: [...affectedCardIds],
   };
 }
