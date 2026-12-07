@@ -341,7 +341,35 @@ export function PairedScanReview({
           . Each confirmed pair counts as one physical copy.
         </p>
         <p className="text-sm font-medium">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"}</p>
-      <ScanToolbar active={tools} onChange={setTools}>
+      <ScanToolbar active={tools} onChange={setTools} footer={pending && (
+        <div className={panel + " space-y-2"}>
+          <p role="alert">
+            A saved request is awaiting acknowledgement. Retry it before making
+            another change.
+          </p>
+          <button
+            className={primary}
+            disabled={busy}
+            onClick={() => void act(pending)}
+          >
+            Retry saved request
+          </button>
+          {rejected && (
+            <button
+              className={button}
+              disabled={busy}
+              onClick={() => {
+                localStorage.removeItem(pendingKey);
+                setPending(null);
+                setRejected(false);
+                void refresh();
+              }}
+            >
+              Discard rejected request and refresh
+            </button>
+          )}
+        </div>
+      )}>
         <ScanGroup label="Capture">
           <section id="scan-capture" tabIndex={-1} className={panel} aria-label="Capture controls">
             <h3 className="font-semibold">Capture controls</h3>
@@ -428,25 +456,16 @@ export function PairedScanReview({
             >
               Previous
             </button>
-            <label>
-              Item{" "}
-              <input
-                aria-label="Item number"
-                className={input + " w-24"}
-                type="number"
-                min={1}
-                max={Math.max(1, state.total)}
-                value={state.total ? state.page + 1 : 0}
-                onChange={(e) =>
-                  goToEntry(
-                    Math.max(
-                      0,
-                      Math.min(state.total - 1, Number(e.target.value) - 1),
-                    ),
-                  )
-                }
-              />
-            </label>
+            <form className="flex items-center gap-2" onSubmit={event => {
+              event.preventDefault();
+              const target = Number(new FormData(event.currentTarget).get("item")) - 1;
+              if (Number.isInteger(target) && target >= 0 && target < state.total) goToEntry(target);
+            }}>
+              <label>Item <input key={state.page} name="item" aria-label="Item number"
+                className={input + " w-24"} type="number" min={1} max={Math.max(1, state.total)}
+                defaultValue={state.total ? state.page + 1 : ""} required disabled={busy || !state.total} /></label>
+              <button type="submit" className={button} disabled={busy || !state.total}>Go to card</button>
+            </form>
             <span>of {state.total} review entries</span>
             <button
               className={button}
@@ -685,35 +704,6 @@ export function PairedScanReview({
           </section>
         </ScanGroup>
       </ScanToolbar>
-      {pending && (
-        <div className={panel + " space-y-2"}>
-          <p role="alert">
-            A saved request is awaiting acknowledgement. Retry it before making
-            another change.
-          </p>
-          <button
-            className={primary}
-            disabled={busy}
-            onClick={() => void act(pending)}
-          >
-            Retry saved request
-          </button>
-          {rejected && (
-            <button
-              className={button}
-              disabled={busy}
-              onClick={() => {
-                localStorage.removeItem(pendingKey);
-                setPending(null);
-                setRejected(false);
-                void refresh();
-              }}
-            >
-              Discard rejected request and refresh
-            </button>
-          )}
-        </div>
-      )}
       {error && <p role="alert">{error}</p>}
         <section aria-label="Saved cards" className={panel + " space-y-3"}>
           {!matchingEntries.length && <p>No cards in this view.</p>}

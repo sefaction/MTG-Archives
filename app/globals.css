@@ -1183,6 +1183,8 @@ table[data-card-view="compact"] .inventory-card-title small { display: inline; m
   position: sticky;
   top: 0;
   z-index: 20;
+  max-height: 85dvh;
+  overflow-y: auto;
   background: var(--app-surface);
   box-shadow: 0 3px 10px rgb(0 0 0 / .12);
 }

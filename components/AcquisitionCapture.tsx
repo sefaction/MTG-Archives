@@ -991,7 +991,19 @@ export function AcquisitionCapture({
                {reviewCounts.awaiting} pending review or reconciliation · {reviewCounts.added} added · {reviewCounts.ignored} ignored
             </p>
             <p className="text-sm font-medium" data-testid="saved-batch-defaults">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"} · {progress.defaults.language?.toUpperCase()??"language from printing evidence"} · Original opener: {acquisitionOpenerName(progress.defaults.openerPlayerId, openerChoices)}</p>
-          <ScanToolbar active={tools} onChange={setTools}>
+          <ScanToolbar active={tools} onChange={setTools} footer={<>
+              {pendingIgnore.current && !ignoreBusy && <button type="button" className={button} onClick={() => {
+                const pending = pendingIgnore.current;
+                const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === pending?.photoId));
+                if (pending && slot) void changeIgnored(slot, pending.action, pending.revision);
+              }}>Retry {pendingIgnore.current.action === "ignore" ? "Ignore" : "Restore"}</button>}
+              {undoIgnored && <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+                Card {undoIgnored.position + 1} ignored.
+                <button type="button" className={button} disabled={ignoreBusy || busyReviews.size > 0}
+                  onClick={() => { const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === undoIgnored.photoId));
+                    if (slot) void changeIgnored(slot, "restore", undoIgnored.revision); }}>Undo</button>
+              </div>}
+            </>}>
             <ScanGroup label="Capture">
               <section id="scan-capture" tabIndex={-1} aria-label="Capture controls">
               <div className="mt-3">
@@ -1161,6 +1173,8 @@ export function AcquisitionCapture({
               {!photoInput && connection}
             </ScanGroup>
             <ScanGroup label="Batch">
+              {progress.correctionLibrary && progress.correctionLibrary.pendingCount > 0 &&
+                <a className={button} href="/imports/corrections">Manage correction photos</a>}
               <a className={button} href={`/imports/batches?q=${progress.batchNumber}&view=all`}>Manage batch</a>
               <div id="scan-defaults" tabIndex={-1}>
               <AcquisitionBatchDefaults
@@ -1190,6 +1204,8 @@ export function AcquisitionCapture({
               </div>
             </ScanGroup>
             <ScanGroup label="Review">
+              {visibleCount < filteredSlots.length && <button className={button}
+                onClick={() => setVisibleCount(count => count + 12)}>Show next 12 cards</button>}
               {progress.pagination.pages > 1 && <nav className="flex flex-wrap items-center gap-2 my-3" aria-label="Saved-card pages">
                 <button className={button} disabled={busy || !cachedDrafts.ready || dirtyPhotos.size > 0 || progress.pagination.page === 0}
                   onClick={() => showReviewPage(progress.pagination.page - 1)}>Previous cards</button>
@@ -1385,18 +1401,6 @@ export function AcquisitionCapture({
                 </p>
               )}
               <p role="status" className="text-xs min-h-5">{reviewNavigation}</p>
-              {pendingIgnore.current && !ignoreBusy && <button type="button" className={button} onClick={() => {
-                const pending = pendingIgnore.current;
-                const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === pending?.photoId));
-                if (pending && slot) void changeIgnored(slot, pending.action, pending.revision);
-              }}>Retry {pendingIgnore.current.action === "ignore" ? "Ignore" : "Restore"}</button>}
-              {undoIgnored && <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
-                Card {undoIgnored.position + 1} ignored. Scan and saved review kept.
-                <button type="button" className={button} disabled={ignoreBusy || busyReviews.size > 0}
-                  onClick={() => { const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === undoIgnored.photoId));
-                    if (slot) void changeIgnored(slot, "restore", undoIgnored.revision); }}>Undo</button>
-                <span>Find saved scans under Show cards → Ignored.</span>
-              </div>}
               <div className="scan-card-grid" data-columns={reviewLayout === "list" ? 2 : 1}>
                 {renderedSlots.map((slot) => {
                   const photo = currentReviewPhoto(slot),
