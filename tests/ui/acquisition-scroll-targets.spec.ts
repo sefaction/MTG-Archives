@@ -1,3 +1,4 @@
+import { openScanTools } from "./scan-tools";
 import { cleanupOwnedPhotoFixtureFiles } from "./owned-fixture-files";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -74,9 +75,10 @@ for (const width of [1366, 320]) test(`scan jumps clear changing sticky progress
       } catch (error) { if (!closing && epoch === navigation && !cancelled.has(request)) throw error; }
     });
     await page.goto(`/imports/scan?batch=${batch}`);
-    await page.getByRole("button", {name: "Two-column list", exact: true}).click();
+    await (await openScanTools(page, "View")).getByRole("button", {name: "2 columns", exact: true}).click();
     await page.evaluate(() => document.fonts.ready);
     const summary = page.getByRole("region", { name: "Batch progress", exact: true });
+    await openScanTools(page, "Bulk actions");
     const bulk = page.getByRole("region", { name: "Bulk match review", exact: true });
     await bulk.getByRole("button", { name: "Bulk Confirm Match", exact: true }).click();
     await expect(bulk.getByRole("button", { name: "Confirm 3 selected matches", exact: true })).toBeEnabled();
@@ -90,7 +92,7 @@ for (const width of [1366, 320]) test(`scan jumps clear changing sticky progress
     await clearTarget(page, inventory, "bulk-inventory");
     await inventory.getByRole("button", { name: "Back to matches", exact: true }).click();
     await clearTarget(page, review, "back-matches");
-    await summary.getByRole("link", { name: "Review saved cards", exact: true }).click();
+    await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards", exact: true }).click();
     await clearTarget(page, review, "review-link");
     const card = page.getByTestId("capture-card-1"), pending = page.getByTestId("capture-card-4");
     await card.getByRole("button", { name: "Next awaiting review", exact: true }).click();
@@ -114,11 +116,11 @@ for (const width of [1366, 320]) test(`scan jumps clear changing sticky progress
     }, acquisitionDraftKey({ userId: tag, batchId: batch, photoId: photos[0] }));
     await expect(summary.getByRole("alert")).toContainText("Save or cancel this correction");
     expect(await summary.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThan(beforeHeight);
-    await summary.getByRole("link", { name: "Review saved cards", exact: true }).click();
+    await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards", exact: true }).click();
     await clearTarget(page, review, "draft-alert-summary");
     await handoff.focus(); await page.keyboard.press("Enter");
     await clearTarget(page, inventory, "grown-summary");
-    await page.reload(); await summary.getByRole("link", { name: "Review saved cards", exact: true }).click();
+    await page.reload(); await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards", exact: true }).click();
     await card.getByRole("button", { name: "Continue to Inventory", exact: true }).click();
     await clearTarget(page, inventory, "reload-inventory");
     expect(savedCounts()).toEqual({ inventory: 0, commits: 0, reviews: 3 }); expect(errors).toEqual([]);

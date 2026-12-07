@@ -1,3 +1,4 @@
+import { openScanTools } from "./scan-tools";
 import { cleanupOwnedPhotoFixtureFiles } from "./owned-fixture-files";
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -54,10 +55,10 @@ for (const {width,count} of cases) test(`filtered ${count}-card review reaches a
       await route.fulfill({json: {...record, suggestions: [{printing, reasons: ["Controlled UI fixture"]}]}});
     });
     await page.goto(`/imports/scan?batch=${batch}`);
-    await page.getByRole("button", {name: "Two-column list", exact: true}).click();
+    await (await openScanTools(page, "View")).getByRole("button", {name: "2 columns", exact: true}).click();
     const first = page.getByTestId("capture-card-1"), target = page.getByTestId(`capture-card-${count}`);
-    const filter = page.getByRole("combobox", {name: "Show cards", exact: true});
-    await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
+    const filter = (await openScanTools(page, "Review")).getByRole("combobox", {name: "Show cards", exact: true});
+    await openScanTools(page, "Review"); await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
     await expect(target).toHaveCount(0);
     if (count > 14) {
       const scan=first.getByRole('img',{name:'Original scan 1',exact:true});
@@ -83,8 +84,9 @@ for (const {width,count} of cases) test(`filtered ${count}-card review reaches a
     await page.screenshot({path: `test-results/review-navigation-target-${count}-${width}.png`});
     // A manual filter change still returns to bounded paging. Inspecting a bulk
     // proposal must independently reveal the same off-page physical card.
-    await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
+    await openScanTools(page, "Review"); await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
     await expect(target).toHaveCount(0);
+    await openScanTools(page, "Bulk actions");
     const bulk = page.getByRole("region", {name: "Bulk match review", exact: true});
     await bulk.getByRole("button", {name: "Bulk Confirm Match", exact: true}).click();
     await bulk.getByRole("link", {name: "Inspect or correct", exact: true}).click();
@@ -105,7 +107,7 @@ for (const {width,count} of cases) test(`filtered ${count}-card review reaches a
     await expect(first.getByRole("combobox",{name:"Card condition",exact:true})).toHaveValue("LP");
     await first.getByRole("button",{name:"Back to suggestions",exact:true}).click();
     await expect(first).toContainText("No other suggestions. Your current printing is kept; search to choose a different one.");
-    await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
+    await openScanTools(page, "Review"); await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
     await first.getByRole("button", {name: "Next awaiting review", exact: true}).click();
     await expect(target).toBeFocused(); await expect(first.getByRole("combobox", {name: "Card condition", exact: true})).toHaveValue("LP");
     await page.reload(); await first.scrollIntoViewIfNeeded();

@@ -1,9 +1,9 @@
 "use client";
 import type {CSSProperties} from "react";
-import { ScanToolbar, ScanSectionButton } from "./ScanToolbar";
+import { ScanToolbar, ScanGroup, ScanCardWorkspace } from "./ScanToolbar";
 import reviewStyles from "./AcquisitionReview.module.css";
 import {AcquisitionLanguageSelect} from "./AcquisitionLanguageSelect";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {useVisiblePolling} from "./useVisiblePolling";
 import {createVisiblePoller} from "@/lib/visible-poller";
@@ -24,7 +24,7 @@ import {
   AcquisitionPhotoReview,
   AcquisitionOpenerSelect,
 } from "./AcquisitionReviewControls";
-import {emptyAcquisitionDefaults, acquisitionOpenerName, type AcquisitionOpenerChoice} from "@/lib/acquisition-review";
+import {newScanBatchDefaults, acquisitionOpenerName, type AcquisitionOpenerChoice} from "@/lib/acquisition-review";
 import {
   filterButtonClass as button,
   filterPrimaryButtonClass as primary,
@@ -104,6 +104,7 @@ export function AcquisitionCapture({
   initialBatch,
   initialScanner,
   photoInput,
+  connection,
   recent,
   initialSetup = null,
   setupMessage = "",
@@ -114,6 +115,7 @@ export function AcquisitionCapture({
   locations: StorageLocation[];
   initialBatch: string;
   initialScanner: boolean;
+  connection?: React.ReactNode;
   photoInput?: "camera" | "photos";
   recent: { id: string; batchNumber: number; phase: string }[];
   initialSetup?: ScannerContinuation | null;
@@ -140,7 +142,11 @@ export function AcquisitionCapture({
   const [pendingScanner, setPendingScanner] = useState<PendingScannerStart | null>(null);
   const [retiredSetup, setRetiredSetup] = useState<PendingScannerStart | null>(null);
   const [setupNotice, setSetupNotice] = useState("");
-  const setupDefaults = retiredSetup?.defaults ?? initialSetup?.defaults;
+  const setupDefaults = pendingScanner?.defaults ?? newScanBatchDefaults(retiredSetup?.defaults ?? initialSetup?.defaults);
+  const [setupGroup, setSetupGroup] = useState<string | null>("Destination");
+  const [tools, setTools] = useState<string | null>(null);
+  const [toolbarCard, setToolbarCard] = useState<string | null>(null);
+  const [editorHost, setEditorHost] = useState<HTMLDivElement | null>(null);
   const [newLanguage,setNewLanguage]=useState<string|null>(initialSetup?.defaults?.language??null);
   const [newOpenerPlayerId, setNewOpenerPlayerId] = useState(initialSetup?.defaults?.openerPlayerId ?? null);
   useEffect(() => {
@@ -167,15 +173,7 @@ export function AcquisitionCapture({
   const [progress, setProgress] = useState<Progress | null>(null);
   const photoMatches = useMemo(() => new Map(progress?.photoMatches?.map(match => [match.slotId, match.count]) ?? []), [progress?.photoMatches]);
   const captureRoot = useRef<HTMLDivElement>(null);
-  const cardNavigator = useRef<HTMLDivElement>(null);
-  const hasProgress = Boolean(progress);
-  const measureScrollOffset = useCallback(() => {
-    const height = cardNavigator.current?.getBoundingClientRect().height ?? 0;
-    captureRoot.current?.style.setProperty("--scan-navigator-height", `${height}px`);
-  }, []);
   function scrollScanTarget(target: HTMLElement | null) {
-    // The card navigator may have resized since the observer last ran.
-    measureScrollOffset();
     target?.scrollIntoView({ block: "start" });
   }
   const [error, setError] = useState("");
@@ -214,14 +212,6 @@ export function AcquisitionCapture({
     setReviewScale(value);
     try { localStorage.setItem(`mtg-acquisition-review-scale:${userId}`, String(value)); } catch { /* Sizing still works for this session. */ }
   }
-  useLayoutEffect(() => {
-    measureScrollOffset();
-    const navigator = cardNavigator.current;
-    if (!navigator) return;
-    const observer = new ResizeObserver(measureScrollOffset);
-    observer.observe(navigator);
-    return () => observer.disconnect();
-  }, [reviewLayout, hasProgress, measureScrollOffset]);
   function chooseReviewLayout(layout: "focus" | "list") {
     setReviewLayout(layout);
     try { localStorage.setItem(`mtg-acquisition-review-layout:${userId}`, layout); } catch { /* Session remains usable. */ }
@@ -280,24 +270,18 @@ export function AcquisitionCapture({
     (reviewFilter === "ignored" ? slot.ignored : !slot.ignored)) ?? filteredSlots[0];
   const focusedId = focusedSlot?.id;
   const focusedIndex = filteredSlots.findIndex(slot => slot.id === focusedSlot?.id);
-  const renderedSlots = reviewLayout === "list" ? shownSlots : (progress?.slots ?? []).filter(slot =>
-    shownSlots.includes(slot) || visitedSlots.has(slot.id) || slot.id === focusedSlot?.id);
-  useEffect(() => {
-    if (reviewLayout !== "focus" || !focusedId) return;
-    setFocusedSlotId(focusedId);
-    setVisitedSlots(previous => previous.has(focusedId) ? previous : new Set([...previous, focusedId]));
-  }, [reviewLayout, focusedId]);
+  const renderedSlots = (progress?.slots ?? []).filter(slot => shownSlots.includes(slot) || visitedSlots.has(slot.id));
   function revealCard(position: number, alignToStart = false) {
     const slot = progress?.slots.find(slot => slot.position === position);
     if (!slot) return;
+    setTools(null);
     setFocusedSlotId(slot.id);
     setVisibleCount(count => Math.max(count, (progress?.slots.indexOf(slot) ?? 0) + 1));
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = document.getElementById(`capture-card-${position + 1}`);
-      measureScrollOffset();
       const top = row?.getBoundingClientRect().top;
       const viewportTop = captureRoot.current?.style.getPropertyValue("--scan-toolbar-offset");
-      const clearTop = (cardNavigator.current?.getBoundingClientRect().bottom ?? (parseFloat(viewportTop || "0") || 0)) + 8;
+      const clearTop = (parseFloat(viewportTop || "0") || 0) + 8;
       // Moving between equally sized cards should keep the user's viewport still.
       // Only reveal a target that is actually outside the usable viewport.
       if (alignToStart || (top !== undefined && (top < clearTop - 1 || top > window.innerHeight - 80))) scrollScanTarget(row);
@@ -338,7 +322,6 @@ export function AcquisitionCapture({
   }, [batchId]);
   const moreCards = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (reviewLayout !== "list") return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting)
@@ -394,19 +377,16 @@ export function AcquisitionCapture({
       {label}
     </button>;
   }
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [inventoryPreviewRequest,setInventoryPreviewRequest] = useState<{id:number;all:boolean}>();
   const inventoryRequest = useRef(0);
   const [inventoryDestination,setInventoryDestination] = useState<{locationId:string;section:string}|null>(null);
   const updateInventoryDestination = useCallback((locationId:string,section:string)=>setInventoryDestination({locationId,section}),[]);
   const saveDestination = inventoryDestination ?? {locationId:progress?.locationId ?? "",section:progress?.section ?? ""};
   function showInventory(all = true) {
-    setInventoryOpen(true);
+    setTools("Inventory");
     setInventoryPreviewRequest({id:++inventoryRequest.current,all});
     requestAnimationFrame(() => {
       const panel = document.getElementById("scan-inventory");
-      scrollScanTarget(panel);
       panel?.focus({ preventScroll: true });
     });
   }
@@ -422,7 +402,7 @@ export function AcquisitionCapture({
     if (!mounted.current) return;
     if (state.runId !== intent.requestKey || state.providerId !== SCANNER_CAPTURE_PROVIDER)
       throw new Error("Scanner batch recovery did not match. Keep this page open and retry.");
-    setProgress(state); setBatchId(state.id); setError("");
+    setTools("Capture"); setProgress(state); setBatchId(state.id); setError("");
     history.replaceState(null, "", `/imports/scan?batch=${state.id}`);
     try { clearScannerStart(sessionStorage, userId, intent.requestKey); } catch { /* Same intent can safely recover again. */ }
     pendingStart.current = null; setPendingScanner(null);
@@ -594,7 +574,7 @@ export function AcquisitionCapture({
       if (!createKey.current) createKey.current = captureUuid();
       const value = {
         ...(scannerChoice ? { ...scannerChoice, action: "create" } : {}),
-        defaults: {...(setupDefaults ?? emptyAcquisitionDefaults), language:newLanguage, openerPlayerId: newOpenerPlayerId},
+        defaults: {...setupDefaults, language:newLanguage, openerPlayerId: newOpenerPlayerId},
         requestKey: createKey.current,
         locationId,
         section,
@@ -613,6 +593,7 @@ export function AcquisitionCapture({
       if (pendingStart.current) { adoptScanner(state, pendingStart.current); return; }
       setProgress(state);
       setBatchId(state.id);
+      setTools("Capture");
       history.replaceState(null, "", `/imports/scan?batch=${state.id}${photoInput ? `&input=${photoInput}` : ""}`);
     } catch (e) {
       if (pendingStart.current) {
@@ -837,143 +818,144 @@ export function AcquisitionCapture({
           {error}
         </div>
       )}
-      {!batchId && !photoInput && <ScanToolbar label="Scan setup">
-        <div className="flex flex-wrap gap-2">
-          <ScanSectionButton target="new-scan-batch">Destination</ScanSectionButton>
-          <ScanSectionButton target="scan-source-settings">Scan settings</ScanSectionButton>
-          <ScanSectionButton target="scanner-connection">Scanner connection</ScanSectionButton>
-        </div>
-      </ScanToolbar>}
       {!batchId ? (
-        <section id="new-scan-batch" tabIndex={-1} className={panel + " scroll-mt-4"} aria-label="New scan batch">
-          <h2 className="text-xl font-semibold mb-3">
-            {photoInput ? "Choose a photo destination" : "Choose a scan destination"}
-          </h2>
-          {!setupMessage && <p className="text-sm mb-3">{photoInput === "camera" ? "Choose a destination and start a batch, then open your camera to photograph cards." : photoInput === "photos" ? "Choose a destination and start a batch, then select card photos from this computer or your phone's photo library." : "Choose a destination and card input below. Starting a scanner batch sends the scan command to the connected computer."}</p>}
-          {setupMessage && <p className="text-sm mb-3" role="status">{setupMessage}</p>}
-          {setupDefaults && scannerEnabled && <p className="text-sm mb-3">Batch defaults: {setupDefaults.finish.toLowerCase()} · {setupDefaults.condition ?? "condition not set"}. You can change these during review.</p>}
-          <div className="grid gap-4 lg:grid-cols-2 items-start"><div className="min-w-0">
-          <StorageDestinationPicker
-            disabled={busy || checkingStart || !!pendingScanner || startStorageError}
-            locations={displayLocations}
-            locationId={locationId}
-            onLocationChange={(id) => {
-              setLocationId(id);
-              createKey.current = "";
-            }}
-            section={section}
-            capacityHint="Capacity is checked when the batch starts."
-            showCapacitySummary={!countedScanner}
-            scanCapacityFilter
-            defaultOnlyWithRoom={capacityFilter}
-            onCapacityFilterChange={setCapacityFilter}
-            onSectionChange={(value) => {
-              setSection(value);
-              createKey.current = "";
-            }}
-          />
-          {countedScanner && scannerChoice?.scanProfile !== "TOKEN" && scannerChoice?.scanProfile !== "ART" && !customLimit && (!!section.trim() || continuingSeries) && <div className="my-3 space-y-2">
-            <label className="flex gap-2 items-start"><input type="checkbox" checked={continuousSections || continuingSeries}
-              disabled={continuingSeries || busy || checkingStart || !!pendingScanner || startStorageError}
-              onChange={e=>{setContinuousSections(e.target.checked);createKey.current="";}} />
-              Fill sections one at a time until I stop</label>
-            <p className="text-sm">After a clean count, choose the next section and explicitly start its batch. An early-empty hopper pauses the same batch for refill. Saved cards reserve space until added to Inventory or resolved.</p>
-            {continuingSeries && <button type="button" className={button} disabled={busy || !!pendingScanner} onClick={()=>{
-              setBusy(true); void request("/api/scanners/runs",{action:"stop-series",runId:initialSetup!.continueFrom})
-                .then(()=>router.push(`/imports/scan?batch=${initialSetup!.previousSessionId}`))
-                .catch(e=>setError((e as Error).message)).finally(()=>setBusy(false));
-            }}>Stop section series</button>}
-          </div>}
-          {(!scannerEnabled || countedScanner) && !continuingSeries && <label className="block my-3">
-            <input
-              type="checkbox"
-              disabled={busy || checkingStart || !!pendingScanner || startStorageError}
-              checked={customLimit}
-              onChange={(e) => {
-                setCustomLimit(e.target.checked);
-                createKey.current = "";
-              }}
-            />{" "}
-            Set a batch limit (optional)
-          </label>}
-          {(!scannerEnabled || countedScanner) && customLimit && (
-            <label className="block my-3">
-              Cards in this batch{" "}
-              <input
-                className={input + " ml-2 w-24"}
-                type="number"
+        <ScanToolbar label="Scan setup" active={setupGroup} onChange={setSetupGroup} footer={
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
+              <button
+                className={primary}
+                disabled={
+                    busy || checkingStart || startStorageError || refreshingCapacity || (!pendingScanner && (
+                    !capacityReady || !!needsNextSection ||
+                  !destination ||
+                  (scannerEnabled && !scannerChoice) ||
+                  remaining === 0 ||
+                  (customLimit &&
+                    (quantity < 1 || (remaining !== null && quantity > remaining)))))
+                }
+                onClick={() => void start()}
+              >
+                {checkingStart ? "Checking previous start…" : pendingScanner ? "Retry same scanner start" : scannerEnabled ? "Start scanner batch" : "Start batch"}
+              </button>
+              <p className="text-sm">Batch defaults: {(setupDefaults.finish === "NONFOIL" ? "non-foil" : setupDefaults.finish.toLowerCase())} · {setupDefaults.condition ?? "condition not set"}</p>
+              {pendingScanner && <div className="space-y-2 mt-2">
+                <p className="text-sm" role="status">Retry checks the original Start. To change destination or settings, cancel that request first. If it was accepted, its batch opens instead.</p>
+                <button className={button} disabled={busy || checkingStart} onClick={() => void changeScannerSetup()}>Change scanner setup</button>
+              </div>}
+              {setupNotice && <p className="text-sm mt-2" role="status">{setupNotice}</p>}
+              {!pendingScanner && !locationId && <p className="text-sm mt-2" role="status">Choose a destination to start.</p>}
+              {!pendingScanner && locationId && remaining === 0 && <p className="text-sm mt-2" role="status">This destination has no remaining space. Choose another destination.</p>}
+              {!pendingScanner && locationId && scannerEnabled && !scannerChoice && remaining !== 0 && <p className="text-sm mt-2" role="status">{scannerDetecting
+                ? "Waiting for scanner detection to finish. Your destination and source choice are kept."
+                : "Choose an online source under Scan settings to start the scanner."}</p>}
+          </div>
+        }>
+          <ScanGroup label="Destination">
+            <section id="new-scan-batch" tabIndex={-1} className={panel + " scroll-mt-4"} aria-label="New scan batch">
+              <h2 className="text-xl font-semibold mb-3">
+                {photoInput ? "Choose a photo destination" : "Choose a scan destination"}
+              </h2>
+              {setupMessage && <p className="text-sm mb-3" role="status">{setupMessage}</p>}
+              <StorageDestinationPicker
                 disabled={busy || checkingStart || !!pendingScanner || startStorageError}
-                min={1}
-                max={remaining ?? undefined}
-                value={quantity}
-                onChange={(e) => {
-                  setQuantity(Number(e.target.value));
+                locations={displayLocations}
+                locationId={locationId}
+                onLocationChange={(id) => {
+                  setLocationId(id);
+                  createKey.current = "";
+                }}
+                section={section}
+                capacityHint="Capacity is checked when the batch starts."
+                showCapacitySummary={!countedScanner}
+                scanCapacityFilter
+                defaultOnlyWithRoom={capacityFilter}
+                onCapacityFilterChange={setCapacityFilter}
+                onSectionChange={(value) => {
+                  setSection(value);
                   createKey.current = "";
                 }}
               />
-            </label>
-          )}
-          {countedScanner && <p className="text-sm mb-3" role="status">{!locationId
-            ? "Choose a destination to check available space."
-            : capacityError ? "Capacity is unavailable. Refresh capacity to try again."
-            : capacityReady
-            ? remaining === null ? "No destination capacity set. Scanning continues until you stop; an empty feeder waits for refill." : remaining+" spaces available after pending cards and unfinished batch reservations."
-            : "Checking available capacity."} {capacityReady && scannerCapacity?.pendingSection ? scannerCapacity.pendingSection+(scannerCapacity.pendingSection === 1 ? " space is" : " spaces are")+" held by other batches "+(section.trim() ? "in this section." : "directly in this location.") : ""}</p>}
-          {capacityError && <p role="alert">{capacityError}</p>}
-          {countedScanner && customLimit && capacityReady && remaining !== null && quantity > remaining &&
-            <p role="alert">The {quantity}-card limit exceeds the {remaining} available {remaining === 1 ? "space" : "spaces"}. Choose a smaller limit or another section before starting.</p>}
-          {needsNextSection && <p role="status">Choose the next section before starting.</p>}
-          <p className="text-sm mb-3" hidden={countedScanner}>
-            {remaining === null
-              ? scannerEnabled ? "No capacity set. The scanner runs until the feeder is empty and shows the saved image count." : photoInput ? "This location has no capacity set. Keep adding photos and watch the running count, then stop when finished." : "This location has no capacity set. Keep scanning and watch the running count, then stop when finished."
-              : scannerEnabled ? `${remaining} spaces remain. Load no more than that; the scanner runs until the feeder is empty.` : `${remaining} spaces remaining in this destination.`}{" "}
-            {!scannerEnabled && "One card per photo."}
-          </p>
-          <button className={button+" mb-3"} disabled={busy || checkingStart || !!pendingScanner || refreshingCapacity} onClick={()=>{setCapacityRevision(value=>value+1);refreshCapacity(()=>router.refresh());}}>
-            {refreshingCapacity ? "Refreshing capacity…" : "Refresh capacity"}
-          </button>
-          <details className="text-sm mb-3"><summary className="cursor-pointer">About capacity</summary>
-            <p className="mt-2">{countedScanner ? "Capacity includes stored cards, saved cards awaiting Inventory, and unfinished batch targets. It is checked again before Start and Inventory addition." : <>Capacity shown here includes stored cards. Pending batches and capacity are checked again before {photoInput ? "the batch starts" : "the scanner starts"} and before Inventory addition.</>}</p>
-          </details>
-          </div><div id="scan-source-settings" tabIndex={-1} className="min-w-0">
-          {photoInput ? <p className="text-sm my-3">One card per photo. JPEG, PNG and WebP are supported. Review the saved cards before adding them to Inventory.</p> : <ScannerSourceFields key={pendingScanner?.requestKey ?? "setup"} initialEnabled={pendingScanner || retiredSetup ? true : initialScanner} initialChoice={pendingScanner ?? retiredSetup ?? initialSetup?.scanner} onChange={scannerChanged} disabled={busy || checkingStart || !!pendingScanner || startStorageError || refreshingCapacity} remaining={customLimit ? Math.min(quantity,remaining??quantity) : remaining} />}
-          <div className="my-3"><AcquisitionLanguageSelect
-            value={pendingScanner ? pendingScanner.defaults?.language??null : newLanguage}
-            onChange={value=>{setNewLanguage(value);createKey.current="";}} disabled={busy||checkingStart||!!pendingScanner||startStorageError}/>
-            <p className="text-sm mt-1">Choose only when you know the batch language. It can confirm an unreadable language;
-              a readable conflict still needs individual review.</p></div>
-          <div className="my-3"><AcquisitionOpenerSelect label="Batch original opener"
-            value={pendingScanner ? pendingScanner.defaults?.openerPlayerId ?? null : newOpenerPlayerId}
-            choices={openerChoices} onChange={setNewOpenerPlayerId}
-            disabled={busy || checkingStart || !!pendingScanner || startStorageError} />
-            <p className="text-sm mt-1">Who originally opened these cards. Leave Unknown if you do not know.</p></div>
-          <button
-            className={primary}
-            disabled={
-                busy || checkingStart || startStorageError || refreshingCapacity || (!pendingScanner && (
-                !capacityReady || !!needsNextSection ||
-              !destination ||
-              (scannerEnabled && !scannerChoice) ||
-              remaining === 0 ||
-              (customLimit &&
-                (quantity < 1 || (remaining !== null && quantity > remaining)))))
-            }
-            onClick={() => void start()}
-          >
-            {checkingStart ? "Checking previous start…" : pendingScanner ? "Retry same scanner start" : scannerEnabled ? "Start scanner batch" : "Start batch"}
-          </button>
-          {pendingScanner && <div className="space-y-2 mt-2">
-            <p className="text-sm" role="status">Retry checks the original Start. To change destination or settings, cancel that request first. If it was accepted, its batch opens instead.</p>
-            <button className={button} disabled={busy || checkingStart} onClick={() => void changeScannerSetup()}>Change scanner setup</button>
-          </div>}
-          {setupNotice && <p className="text-sm mt-2" role="status">{setupNotice}</p>}
-          {!pendingScanner && !locationId && <p className="text-sm mt-2" role="status">Choose a destination to start.</p>}
-          {!pendingScanner && locationId && remaining === 0 && <p className="text-sm mt-2" role="status">This destination has no remaining space. Choose another destination.</p>}
-          {!pendingScanner && locationId && scannerEnabled && !scannerChoice && remaining !== 0 && <p className="text-sm mt-2" role="status">{scannerDetecting
-            ? "Waiting for scanner detection to finish. Your destination and source choice are kept."
-            : "Choose an online scanner source to enable Start scanner batch."}</p>}
-          </div></div>
-          {!!recent.length && (
+              {countedScanner && scannerChoice?.scanProfile !== "TOKEN" && scannerChoice?.scanProfile !== "ART" && !customLimit && (!!section.trim() || continuingSeries) && <div className="my-3 space-y-2">
+                <label className="flex gap-2 items-start"><input type="checkbox" checked={continuousSections || continuingSeries}
+                  disabled={continuingSeries || busy || checkingStart || !!pendingScanner || startStorageError}
+                  onChange={e=>{setContinuousSections(e.target.checked);createKey.current="";}} />
+                  Fill sections one at a time until I stop</label>
+                <p className="text-sm">After a clean count, choose the next section and explicitly start its batch. An early-empty hopper pauses the same batch for refill. Saved cards reserve space until added to Inventory or resolved.</p>
+                {continuingSeries && <button type="button" className={button} disabled={busy || !!pendingScanner} onClick={()=>{
+                  setBusy(true); void request("/api/scanners/runs",{action:"stop-series",runId:initialSetup!.continueFrom})
+                    .then(()=>router.push(`/imports/scan?batch=${initialSetup!.previousSessionId}`))
+                    .catch(e=>setError((e as Error).message)).finally(()=>setBusy(false));
+                }}>Stop section series</button>}
+              </div>}
+              {(!scannerEnabled || countedScanner) && !continuingSeries && <label className="block my-3">
+                <input
+                  type="checkbox"
+                  disabled={busy || checkingStart || !!pendingScanner || startStorageError}
+                  checked={customLimit}
+                  onChange={(e) => {
+                    setCustomLimit(e.target.checked);
+                    createKey.current = "";
+                  }}
+                />{" "}
+                Set a batch limit (optional)
+              </label>}
+              {(!scannerEnabled || countedScanner) && customLimit && (
+                <label className="block my-3">
+                  Cards in this batch{" "}
+                  <input
+                    className={input + " ml-2 w-24"}
+                    type="number"
+                    disabled={busy || checkingStart || !!pendingScanner || startStorageError}
+                    min={1}
+                    max={remaining ?? undefined}
+                    value={quantity}
+                    onChange={(e) => {
+                      setQuantity(Number(e.target.value));
+                      createKey.current = "";
+                    }}
+                  />
+                </label>
+              )}
+              {countedScanner && <p className="text-sm mb-3" role="status">{!locationId
+                ? "Choose a destination to check available space."
+                : capacityError ? "Capacity is unavailable. Refresh capacity to try again."
+                : capacityReady
+                ? remaining === null ? "No destination capacity set. Scanning continues until you stop; an empty feeder waits for refill." : remaining+" spaces available after pending cards and unfinished batch reservations."
+                : "Checking available capacity."} {capacityReady && scannerCapacity?.pendingSection ? scannerCapacity.pendingSection+(scannerCapacity.pendingSection === 1 ? " space is" : " spaces are")+" held by other batches "+(section.trim() ? "in this section." : "directly in this location.") : ""}</p>}
+              {capacityError && <p role="alert">{capacityError}</p>}
+              {countedScanner && customLimit && capacityReady && remaining !== null && quantity > remaining &&
+                <p role="alert">The {quantity}-card limit exceeds the {remaining} available {remaining === 1 ? "space" : "spaces"}. Choose a smaller limit or another section before starting.</p>}
+              {needsNextSection && <p role="status">Choose the next section before starting.</p>}
+              <p className="text-sm mb-3" hidden={countedScanner}>
+                {remaining === null
+                  ? scannerEnabled ? "No capacity set. The scanner runs until the feeder is empty and shows the saved image count." : photoInput ? "This location has no capacity set. Keep adding photos and watch the running count, then stop when finished." : "This location has no capacity set. Keep scanning and watch the running count, then stop when finished."
+                  : scannerEnabled ? `${remaining} spaces remain. Load no more than that; the scanner runs until the feeder is empty.` : `${remaining} spaces remaining in this destination.`}{" "}
+                {!scannerEnabled && "One card per photo."}
+              </p>
+              <button className={button+" mb-3"} disabled={busy || checkingStart || !!pendingScanner || refreshingCapacity} onClick={()=>{setCapacityRevision(value=>value+1);refreshCapacity(()=>router.refresh());}}>
+                {refreshingCapacity ? "Refreshing capacity…" : "Refresh capacity"}
+              </button>
+              <details className="text-sm mb-3"><summary className="cursor-pointer">About capacity</summary>
+                <p className="mt-2">{countedScanner ? "Capacity includes stored cards, saved cards awaiting Inventory, and unfinished batch targets. It is checked again before Start and Inventory addition." : <>Capacity shown here includes stored cards. Pending batches and capacity are checked again before {photoInput ? "the batch starts" : "the scanner starts"} and before Inventory addition.</>}</p>
+              </details>
+            </section>
+          </ScanGroup>
+          <ScanGroup label={photoInput ? "Photo settings" : "Scan settings"}>
+            <div id="scan-source-settings" tabIndex={-1}>
+              {photoInput ? <p className="text-sm my-3">One card per photo. JPEG, PNG and WebP are supported. Review the saved cards before adding them to Inventory.</p> : <ScannerSourceFields key={pendingScanner?.requestKey ?? "setup"} initialEnabled={pendingScanner || retiredSetup ? true : initialScanner} initialChoice={pendingScanner ?? retiredSetup ?? initialSetup?.scanner} onChange={scannerChanged} disabled={busy || checkingStart || !!pendingScanner || startStorageError || refreshingCapacity} remaining={customLimit ? Math.min(quantity,remaining??quantity) : remaining} />}
+              <div className="my-3"><AcquisitionLanguageSelect
+                value={pendingScanner ? pendingScanner.defaults?.language??null : newLanguage}
+                onChange={value=>{setNewLanguage(value);createKey.current="";}} disabled={busy||checkingStart||!!pendingScanner||startStorageError}/>
+                <p className="text-sm mt-1">Choose only when you know the batch language. It can confirm an unreadable language;
+                  a readable conflict still needs individual review.</p></div>
+              <div className="my-3"><AcquisitionOpenerSelect label="Batch original opener"
+                value={pendingScanner ? pendingScanner.defaults?.openerPlayerId ?? null : newOpenerPlayerId}
+                choices={openerChoices} onChange={setNewOpenerPlayerId}
+                disabled={busy || checkingStart || !!pendingScanner || startStorageError} />
+                <p className="text-sm mt-1">Who originally opened these cards. Leave Unknown if you do not know.</p></div>
+            </div>
+          </ScanGroup>
+          {!photoInput && <ScanGroup label="Connection">{connection}</ScanGroup>}
+          {!!recent.length && <ScanGroup label="Recent batches">
             <div className="mt-4">
               <h3 className="font-semibold">Recent batches</h3>
               <ul>
@@ -989,13 +971,12 @@ export function AcquisitionCapture({
                 ))}
               </ul>
             </div>
-          )}
-        </section>
+          </ScanGroup>}
+        </ScanToolbar>
       ) : !progress ? (
         <p role="status">Loading batch...</p>
       ) : (
         <>
-          <ScanToolbar>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="text-base font-semibold">Batch {progress.batchNumber} <span className="text-xs font-normal">{progress.reservedSlots} saved</span></h2>
@@ -1004,309 +985,211 @@ export function AcquisitionCapture({
                   {" \u2192 "}<strong>{saveDestination.section || "No section"}</strong>
                 </p>
               </div>
-              {cachedDrafts.ready && <a className={primary + " inline-flex max-w-full text-sm whitespace-normal"} href="#scan-inventory" onClick={event => { event.preventDefault(); showInventory(); }}>
-                Add all confirmed cards to Inventory
-              </a>}
             </div>
             <p className="text-xs tabular-nums" data-testid="scan-review-summary">
               {reviewCounts.ready} ready to preview ·{" "}
                {reviewCounts.awaiting} pending review or reconciliation · {reviewCounts.added} added · {reviewCounts.ignored} ignored
             </p>
             <p className="text-sm font-medium" data-testid="saved-batch-defaults">Batch defaults: {progress.defaults.finish.toLowerCase()} · {progress.defaults.condition ?? "condition unset"} · {progress.defaults.language?.toUpperCase()??"language from printing evidence"} · Original opener: {acquisitionOpenerName(progress.defaults.openerPlayerId, openerChoices)}</p>
-            <div className="flex flex-wrap items-center gap-2 mt-1" aria-label="Batch actions">
-            <a className={button} href={`/imports/batches?q=${progress.batchNumber}&view=all`}>Manage batch</a>
-            <ScanSectionButton target="scan-defaults">Batch settings</ScanSectionButton>
-            <ScanSectionButton target="scan-capture">Capture controls</ScanSectionButton>
-            <a className={button} href="#scan-bulk-review">Bulk review</a>
-            {!photoInput && <ScanSectionButton target="scanner-connection">Scanner connection</ScanSectionButton>}
-            {!!readyPhotos && !bulkOpen && (
-              <a className={button} href="#scan-review" onClick={event=>{
-                event.preventDefault();setInventoryOpen(false);
-                requestAnimationFrame(() => {
-                  if (reviewLayout === "focus" && focusedSlot) revealCard(focusedSlot.position, true);
-                  else scrollScanTarget(document.querySelector<HTMLElement>("#scan-review [data-testid^='capture-card-']:not([hidden])") ?? document.getElementById("scan-review"));
-                });
-              }}>
-                Review saved cards
-              </a>
-            )}
-            </div>
-            <div className="scan-toolbar-options">
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Review layout">
-                {(["focus", "list"] as const).map(layout => <button key={layout} type="button"
-                  className={reviewLayout === layout ? primary : button} aria-pressed={reviewLayout === layout}
-                  disabled={busyReviews.size > 0} onClick={() => {
-                    chooseReviewLayout(layout);
-                  }}>{layout === "focus" ? "Focused review" : "Two-column list"}</button>)}
-              </div>
-              <div
-                className="flex flex-wrap gap-1"
-                role="group"
-                aria-label="Review mode"
-              >
-                {(["simple", "advanced"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    className={reviewMode === mode ? primary : button}
-                    aria-pressed={reviewMode === mode}
-                    onClick={() => {
-                      setReviewMode(mode);
-                      try {
-                        localStorage.setItem(
-                          `mtg-acquisition-review-mode:${userId}`,
-                          mode,
-                        );
-                      } catch {
-                        /* Mode switching does not require storage. */
-                      }
-                    }}
+          <ScanToolbar active={tools} onChange={setTools}>
+            <ScanGroup label="Capture">
+              <section id="scan-capture" tabIndex={-1} aria-label="Capture controls">
+              <div className="mt-3">
+              {progress.providerId === SCANNER_CAPTURE_PROVIDER ? <ScannerRunControls runId={progress.runId} savedImages={readyPhotos} refresh={refresh} /> : <section className={panel} aria-label="Card camera">
+                <p className="mb-2">
+                  Photograph one card at a time, with the whole front visible and as
+                  little glare as possible.
+                </p>
+                {camera && (
+                  <video
+                    ref={video}
+                    autoPlay
+                    muted
+                    playsInline
+                    onLoadedMetadata={() => setCameraReady(true)}
+                    className="w-full max-h-[45dvh] bg-black rounded-md"
+                    aria-label="Card camera preview"
+                    onClick={() => void video.current?.play()}
+                  />
+                )}
+                <label className="block mt-3">
+                  Library image type
+                  <select
+                    className={input + " mt-1 w-full sm:w-auto sm:ml-2"}
+                    value={imageInputKind}
+                    disabled={busy}
+                    onChange={(e) =>
+                      setImageInputKind(
+                        acquisitionImageInputKindSchema.parse(e.target.value),
+                      )
+                    }
                   >
-                    {mode === "simple" ? "Simple" : "Advanced"}
-                  </button>
-                ))}
-              </div>
-            {reviewMode === "simple" && <div className="flex max-w-full items-center gap-2 ml-auto" role="group" aria-label="Review size">
-              <label htmlFor="scan-review-size" className="text-xs whitespace-nowrap">Card size</label>
-              <input id="scan-review-size" type="range" min={75} max={200} step={5}
-                value={reviewScale} aria-valuetext={`${reviewScale}%`} className="w-24 sm:w-32 min-w-0"
-                disabled={busyReviews.size > 0} onChange={event => chooseReviewScale(Number(event.target.value))} />
-              <output htmlFor="scan-review-size" className="text-xs tabular-nums w-9">{reviewScale}%</output>
-              <button type="button" className={button} disabled={busyReviews.size > 0 || reviewScale === 100}
-                onClick={() => chooseReviewScale(100)} aria-label="Reset card size">Reset</button>
-            </div>}
-            </div>
-            {selection && (
-              <p role="status" className="text-sm mt-2">
-                Adding {selection.added} of {selection.total} selected photos
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="mt-2">
-                {error}
-              </p>
-            )}
-          </ScanToolbar>
-          <details className="text-xs">
-            <summary className="cursor-pointer">Batch activity and capacity</summary>
-            <div className="mt-2 space-y-1">
-            <p role="status" aria-live="polite">
-              {uploads.filter((p) => p.status !== "failed").length} uploading ·{" "}
-              On this page: {readyPhotos} {readyPhotos === 1 ? "photo" : "photos"} saved · {prepared} {prepared === 1 ? "photo" : "photos"} prepared
-            </p>
-            <p className="text-xs text-[var(--app-muted)]">
-              {progress.providerId === SCANNER_CAPTURE_PROVIDER ? "Check for missed or doubled cards before adding reviewed matches to Inventory." : progress.availableSlots === 0
-                ? "Batch full. You can still retry or retake a photo."
-                : progress.availableSlots === null
-                  ? "No capacity limit set. Stop capture when finished."
-                  : `${progress.availableSlots} cards remaining.`}
-            </p>
-            </div>
-          </details>
-          {!progress.destinationCurrent && (
-            <p role="alert">
-              The destination changed. Saved photos are retained; choose a new
-              batch destination before taking more.
-            </p>
-          )}
-          <section id="scan-capture" tabIndex={-1} aria-label="Capture controls">
-          <div className="mt-3">
-          {progress.providerId === SCANNER_CAPTURE_PROVIDER ? <ScannerRunControls runId={progress.runId} savedImages={readyPhotos} refresh={refresh} /> : <section className={panel} aria-label="Card camera">
-            <p className="mb-2">
-              Photograph one card at a time, with the whole front visible and as
-              little glare as possible.
-            </p>
-            {camera && (
-              <video
-                ref={video}
-                autoPlay
-                muted
-                playsInline
-                onLoadedMetadata={() => setCameraReady(true)}
-                className="w-full max-h-[45dvh] bg-black rounded-md"
-                aria-label="Card camera preview"
-                onClick={() => void video.current?.play()}
-              />
-            )}
-            <label className="block mt-3">
-              Library image type
-              <select
-                className={input + " mt-1 w-full sm:w-auto sm:ml-2"}
-                value={imageInputKind}
-                disabled={busy}
-                onChange={(e) =>
-                  setImageInputKind(
-                    acquisitionImageInputKindSchema.parse(e.target.value),
-                  )
-                }
-              >
-                <option value="PHOTO">Photo · detect card border</option>
-                <option value="CARD_SCAN">Card scan · preserve card edges</option>
-              </select>
-            </label>
-            <p className="text-sm mt-1">
-              {imageInputKind === "CARD_SCAN"
-                ? "One card per image. Clear outer edges are aligned for reading; incomplete edges need a new scan. Your original is kept."
-                : "Use for camera photos with background around the card. In-app camera captures always use Photo."}
-            </p>
-            <div className="flex flex-wrap gap-2 mt-3">
-              {!camera ? (
-                <button className={button} onClick={() => void openCamera()}>
-                  Open camera
-                </button>
-              ) : (
-                <>
-                  <button
-                    className={primary}
-                    disabled={!canAdd || busy || !cameraReady}
-                    onClick={() => void capture()}
-                  >
-                    Take photo
-                  </button>
+                    <option value="PHOTO">Photo · detect card border</option>
+                    <option value="CARD_SCAN">Card scan · preserve card edges</option>
+                  </select>
+                </label>
+                <p className="text-sm mt-1">
+                  {imageInputKind === "CARD_SCAN"
+                    ? "One card per image. Clear outer edges are aligned for reading; incomplete edges need a new scan. Your original is kept."
+                    : "Use for camera photos with background around the card. In-app camera captures always use Photo."}
+                </p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {!camera ? (
+                    <button className={button} onClick={() => void openCamera()}>
+                      Open camera
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        className={primary}
+                        disabled={!canAdd || busy || !cameraReady}
+                        onClick={() => void capture()}
+                      >
+                        Take photo
+                      </button>
+                      <button
+                        className={button}
+                        onClick={() => {
+                          stream.current?.getTracks().forEach((t) => t.stop());
+                          stream.current = null;
+                          setCamera(false);
+                          setCameraReady(false);
+                        }}
+                      >
+                        Close camera
+                      </button>
+                    </>
+                  )}
                   <button
                     className={button}
+                    disabled={!canAdd || busy}
                     onClick={() => {
-                      stream.current?.getTracks().forEach((t) => t.stop());
-                      stream.current = null;
-                      setCamera(false);
-                      setCameraReady(false);
+                      replacement.current = null;
+                      fileInput.current?.click();
                     }}
                   >
-                    Close camera
+                    Photo library
                   </button>
-                </>
+                  {progress.phase === "DRAFT" && (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => void control("START")}
+                    >
+                      Start capture
+                    </button>
+                  )}
+                  {progress.phase === "CAPTURING" && (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => void control("STOP")}
+                    >
+                      Stop capture
+                    </button>
+                  )}
+                  <a className={button} href={photoInput ? `/imports/scan?input=${photoInput}` : "/imports/scan"}>
+                    New batch
+                  </a>
+                </div>
+                <input
+                  ref={fileInput}
+                  className="sr-only"
+                  aria-label="Choose card photos"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={(e) => void chooseFiles(e.target.files)}
+                />
+                {selection && (
+                  <div className="mt-3">
+                    <p className="text-sm">
+                      Keep this page open while the selected photos are added. Saved
+                      photos are processed in the background.
+                    </p>
+                    <button
+                      className={button + " mt-2"}
+                      onClick={() => {
+                        stopSelection.current = true;
+                      }}
+                    >
+                      Stop adding photos
+                    </button>
+                  </div>
+                )}
+                {uploads.length >= pendingPhotoLimit && (
+                  <p role="status">
+                    Waiting for uploads before taking more photos.
+                  </p>
+                )}
+              </section>}
+              </div>
+              </section>
+              {!!uploads.length && (
+                <section className={panel} aria-label="Pending uploads">
+                  <h3 className="font-semibold">Uploads</h3>
+                  <ul className="space-y-2">
+                    {uploads.map((row) => (
+                      <li key={row.key}>
+                        Photo{" "}
+                        {(progress.slots.find((s) => s.id === row.slotId)
+                          ?.position ?? 0) + 1}
+                        : {row.status === "failed" ? row.error : row.retry
+                          ? `Retrying upload (${row.retry} of ${ACQUISITION_UPLOAD_ATTEMPTS - 1})`
+                          : row.status}
+                        {row.status === "failed" && (
+                          <button
+                            className={button + " ml-2"}
+                            onClick={() =>
+                              setUploads((all) =>
+                                all.map((p) =>
+                                  p.key === row.key
+                                    ? { ...p, status: "queued", error: undefined, retry: undefined }
+                                    : p,
+                                ),
+                              )
+                            }
+                          >
+                            Retry upload
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
-              <button
-                className={button}
-                disabled={!canAdd || busy}
-                onClick={() => {
-                  replacement.current = null;
-                  fileInput.current?.click();
-                }}
-              >
-                Photo library
-              </button>
-              {progress.phase === "DRAFT" && (
-                <button
-                  className={button}
-                  disabled={busy}
-                  onClick={() => void control("START")}
-                >
-                  Start capture
-                </button>
-              )}
-              {progress.phase === "CAPTURING" && (
-                <button
-                  className={button}
-                  disabled={busy}
-                  onClick={() => void control("STOP")}
-                >
-                  Stop capture
-                </button>
-              )}
-              <a className={button} href={photoInput ? `/imports/scan?input=${photoInput}` : "/imports/scan"}>
-                New batch
-              </a>
-            </div>
-            <input
-              ref={fileInput}
-              className="sr-only"
-              aria-label="Choose card photos"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              onChange={(e) => void chooseFiles(e.target.files)}
-            />
-            {selection && (
-              <div className="mt-3">
-                <p className="text-sm">
-                  Keep this page open while the selected photos are added. Saved
-                  photos are processed in the background.
+              {!photoInput && connection}
+            </ScanGroup>
+            <ScanGroup label="Batch">
+              <a className={button} href={`/imports/batches?q=${progress.batchNumber}&view=all`}>Manage batch</a>
+              <div id="scan-defaults" tabIndex={-1}>
+              <AcquisitionBatchDefaults
+                key={`defaults:${batchId}`}
+                batchId={batchId}
+                defaults={progress.defaults}
+                openerChoices={openerChoices}
+                revision={progress.defaultsRevision}
+                refresh={() => void refresh()}
+              />
+              </div>
+              <div className="text-xs">
+                <h3 className="font-semibold">Batch activity and capacity</h3>
+                <div className="mt-2 space-y-1">
+                <p role="status" aria-live="polite">
+                  {uploads.filter((p) => p.status !== "failed").length} uploading ·{" "}
+                  On this page: {readyPhotos} {readyPhotos === 1 ? "photo" : "photos"} saved · {prepared} {prepared === 1 ? "photo" : "photos"} prepared
                 </p>
-                <button
-                  className={button + " mt-2"}
-                  onClick={() => {
-                    stopSelection.current = true;
-                  }}
-                >
-                  Stop adding photos
-                </button>
+                <p className="text-xs text-[var(--app-muted)]">
+                  {progress.providerId === SCANNER_CAPTURE_PROVIDER ? "Check for missed or doubled cards before adding reviewed matches to Inventory." : progress.availableSlots === 0
+                    ? "Batch full. You can still retry or retake a photo."
+                    : progress.availableSlots === null
+                      ? "No capacity limit set. Stop capture when finished."
+                      : `${progress.availableSlots} cards remaining.`}
+                </p>
+                </div>
               </div>
-            )}
-            {uploads.length >= pendingPhotoLimit && (
-              <p role="status">
-                Waiting for uploads before taking more photos.
-              </p>
-            )}
-          </section>}
-          </div>
-          </section>
-          {!!uploads.length && (
-            <section className={panel} aria-label="Pending uploads">
-              <h3 className="font-semibold">Uploads</h3>
-              <ul className="space-y-2">
-                {uploads.map((row) => (
-                  <li key={row.key}>
-                    Photo{" "}
-                    {(progress.slots.find((s) => s.id === row.slotId)
-                      ?.position ?? 0) + 1}
-                    : {row.status === "failed" ? row.error : row.retry
-                      ? `Retrying upload (${row.retry} of ${ACQUISITION_UPLOAD_ATTEMPTS - 1})`
-                      : row.status}
-                    {row.status === "failed" && (
-                      <button
-                        className={button + " ml-2"}
-                        onClick={() =>
-                          setUploads((all) =>
-                            all.map((p) =>
-                              p.key === row.key
-                                ? { ...p, status: "queued", error: undefined, retry: undefined }
-                                : p,
-                            ),
-                          )
-                        }
-                      >
-                        Retry upload
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <div id="scan-defaults" tabIndex={-1}>
-          <AcquisitionBatchDefaults
-            key={`defaults:${batchId}`}
-            batchId={batchId}
-            defaults={progress.defaults}
-            openerChoices={openerChoices}
-            revision={progress.defaultsRevision}
-            refresh={() => void refresh()}
-          />
-          </div>
-          <AcquisitionBulkReview key={`bulk:${batchId}`} batchId={batchId} slots={progress.slots} defaults={progress.defaults} openerChoices={openerChoices} refresh={refresh}
-            blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
-            onOpenChange={setBulkOpen} onConfirmed={ids => { setSelectedPhotos(previous => [...new Set([...previous, ...ids])]);
-              requestAnimationFrame(()=>scrollScanTarget(document.getElementById("scan-bulk-review"))); }}
-            onInspect={position => { setInventoryOpen(false); setReviewFilter("all"); revealCard(position - 1); }} />
-          <BulkCleanup actorId={userId} enabled={bulkCleanupEnabled} batchId={batchId} revision={progress.revision} refresh={refresh}
-            blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
-            onInspect={position => { setInventoryOpen(false); setReviewFilter("all"); revealCard(position - 1); }} />
-          <div id="scan-inventory" tabIndex={-1} className="scroll-mt-[var(--scan-scroll-offset,14rem)]" hidden={!inventoryOpen}>
-            <button className={button + " mb-2"} onClick={() => { setInventoryOpen(false); requestAnimationFrame(() => scrollScanTarget(document.getElementById("scan-review"))); }}>Back to matches</button>
-            <AcquisitionCommitControls key={`commit:${batchId}`} progress={progress} locations={locations}
-              blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
-              previewRequest={inventoryPreviewRequest} onDestinationChange={updateInventoryDestination}
-              selected={selectedPhotos} onSelect={setSelectedPhotos} refresh={refresh} />
-          </div>
-          <div className="flex flex-col gap-4">
-            <section
-              id="scan-review"
-              hidden={bulkOpen || inventoryOpen}
-              className={panel + " scroll-mt-[var(--scan-scroll-offset,14rem)] " + reviewStyles.workspace}
-            >
-              <div className="inline-flex flex-wrap items-center justify-between gap-3 mr-3 mb-2 align-middle">
-                <h3 className="text-base font-semibold">Saved cards</h3>
-              </div>
+            </ScanGroup>
+            <ScanGroup label="Review">
               {progress.pagination.pages > 1 && <nav className="flex flex-wrap items-center gap-2 my-3" aria-label="Saved-card pages">
                 <button className={button} disabled={busy || !cachedDrafts.ready || dirtyPhotos.size > 0 || progress.pagination.page === 0}
                   onClick={() => showReviewPage(progress.pagination.page - 1)}>Previous cards</button>
@@ -1370,26 +1253,8 @@ export function AcquisitionCapture({
                 <summary className="cursor-pointer">Review help</summary>
                 <p className="mt-1">Compare the scan and printing, then confirm or correct. Confirming saves your review. Use Add all confirmed cards to Inventory when ready; its final confirmation shows the box and section. Advanced shows recognition evidence.</p>
               </details>
-              {!!dirtyPhotos.size && (
-                <p className="text-sm mb-3" role="status">
-                  Unsaved edits are kept when you change cards, filters or views. Choose a card to return to its correction.
-                </p>
-              )}
-              <p role="status" className="text-xs min-h-5">{reviewNavigation}</p>
-              {pendingIgnore.current && !ignoreBusy && <button type="button" className={button} onClick={() => {
-                const pending = pendingIgnore.current;
-                const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === pending?.photoId));
-                if (pending && slot) void changeIgnored(slot, pending.action, pending.revision);
-              }}>Retry {pendingIgnore.current.action === "ignore" ? "Ignore" : "Restore"}</button>}
-              {undoIgnored && <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
-                Card {undoIgnored.position + 1} ignored. Scan and saved review kept.
-                <button type="button" className={button} disabled={ignoreBusy || busyReviews.size > 0}
-                  onClick={() => { const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === undoIgnored.photoId));
-                    if (slot) void changeIgnored(slot, "restore", undoIgnored.revision); }}>Undo</button>
-                <span>Find saved scans under Show cards → Ignored.</span>
-              </div>}
-              {reviewLayout === "focus" && <div ref={cardNavigator}
-                className="min-w-0 mb-2 py-1 sticky top-[var(--scan-toolbar-offset,10rem)] z-10"
+              <div
+                className="min-w-0 mb-2 py-1"
                 style={{background:"var(--app-surface)"}} aria-label="Card navigator">
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" className={button} disabled={busyReviews.size > 0 || focusedIndex <= 0}
@@ -1410,8 +1275,129 @@ export function AcquisitionCapture({
                   </label>
                 </div>
                 {focusedSlot && focusedIndex < 0 && <p className="text-sm" role="status">This card no longer matches the filter. Choose Next card to continue, or change Show cards.</p>}
+              </div>
+              {focusedSlot && <button type="button" className={button}
+                aria-expanded={toolbarCard === focusedSlot.id}
+                onClick={() => setToolbarCard(toolbarCard === focusedSlot.id ? null : focusedSlot.id)}>
+                {toolbarCard === focusedSlot.id ? "Close" : "Open"} card {focusedSlot.position + 1} controls
+              </button>}
+              {focusedSlot && <a className={button} href="#scan-review" onClick={event => {
+                event.preventDefault();
+                revealCard(focusedSlot.position, true);
+              }}>Review saved cards</a>}
+              <div ref={setEditorHost} tabIndex={-1} />
+            </ScanGroup>
+            <ScanGroup label="View">
+              <div className="scan-toolbar-options">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Review layout">
+                  {(["focus", "list"] as const).map(layout => <button key={layout} type="button"
+                    className={reviewLayout === layout ? primary : button} aria-pressed={reviewLayout === layout}
+                    disabled={busyReviews.size > 0} onClick={() => {
+                      chooseReviewLayout(layout);
+                    }}>{layout === "focus" ? "1 column" : "2 columns"}</button>)}
+                </div>
+                <div
+                  className="flex flex-wrap gap-1"
+                  role="group"
+                  aria-label="Review mode"
+                >
+                  {(["simple", "advanced"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      className={reviewMode === mode ? primary : button}
+                      aria-pressed={reviewMode === mode}
+                      onClick={() => {
+                        setReviewMode(mode);
+                        try {
+                          localStorage.setItem(
+                            `mtg-acquisition-review-mode:${userId}`,
+                            mode,
+                          );
+                        } catch {
+                          /* Mode switching does not require storage. */
+                        }
+                      }}
+                    >
+                      {mode === "simple" ? "Simple" : "Advanced"}
+                    </button>
+                  ))}
+                </div>
+              {reviewMode === "simple" && <div className="flex max-w-full items-center gap-2 ml-auto" role="group" aria-label="Review size">
+                <label htmlFor="scan-review-size" className="text-xs whitespace-nowrap">Card size</label>
+                <input id="scan-review-size" type="range" min={75} max={200} step={5}
+                  value={reviewScale} aria-valuetext={`${reviewScale}%`} className="w-24 sm:w-32 min-w-0"
+                  disabled={busyReviews.size > 0} onChange={event => chooseReviewScale(Number(event.target.value))} />
+                <output htmlFor="scan-review-size" className="text-xs tabular-nums w-9">{reviewScale}%</output>
+                <button type="button" className={button} disabled={busyReviews.size > 0 || reviewScale === 100}
+                  onClick={() => chooseReviewScale(100)} aria-label="Reset card size">Reset</button>
               </div>}
-              <div className={reviewLayout === "list" && reviewMode === "simple" ? "grid lg:grid-cols-2 items-start gap-5" : "space-y-6"}>
+              </div>
+            </ScanGroup>
+            <ScanGroup label="Bulk actions">
+              <AcquisitionBulkReview key={`bulk:${batchId}`} batchId={batchId} slots={progress.slots} defaults={progress.defaults} openerChoices={openerChoices} refresh={refresh}
+                blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
+                onConfirmed={ids => setSelectedPhotos(previous => [...new Set([...previous, ...ids])])}
+                onInspect={position => { setReviewFilter("all"); revealCard(position - 1); }} />
+              <BulkCleanup actorId={userId} enabled={bulkCleanupEnabled} batchId={batchId} revision={progress.revision} refresh={refresh}
+                blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
+                onInspect={position => { setReviewFilter("all"); revealCard(position - 1); }} />
+            </ScanGroup>
+            <ScanGroup label="Inventory">
+              {cachedDrafts.ready && <a className={primary + " inline-flex max-w-full text-sm whitespace-normal"} href="#scan-inventory" onClick={event => { event.preventDefault(); showInventory(); }}>
+                Add all confirmed cards to Inventory
+              </a>}
+              <div id="scan-inventory" tabIndex={-1} className="scroll-mt-[var(--scan-scroll-offset,14rem)]">
+                <button className={button + " mb-2"} onClick={() => { setTools(null); requestAnimationFrame(() => scrollScanTarget(document.getElementById("scan-review"))); }}>Back to matches</button>
+                <AcquisitionCommitControls key={`commit:${batchId}`} progress={progress} locations={locations}
+                  blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
+                  previewRequest={inventoryPreviewRequest} onDestinationChange={updateInventoryDestination}
+                  selected={selectedPhotos} onSelect={setSelectedPhotos} refresh={refresh} />
+              </div>
+            </ScanGroup>
+          </ScanToolbar>
+            {selection && (
+              <p role="status" className="text-sm mt-2">
+                Adding {selection.added} of {selection.total} selected photos
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mt-2">
+                {error}
+              </p>
+            )}
+          {!progress.destinationCurrent && (
+            <p role="alert">
+              The destination changed. Saved photos are retained; choose a new
+              batch destination before taking more.
+            </p>
+          )}
+          <div className="flex flex-col gap-4">
+            <section
+              id="scan-review"
+              className={panel + " scroll-mt-[var(--scan-scroll-offset,14rem)] " + reviewStyles.workspace}
+            >
+              <div className="inline-flex flex-wrap items-center justify-between gap-3 mr-3 mb-2 align-middle">
+                <h3 className="text-base font-semibold">Saved cards</h3>
+              </div>
+              {!!dirtyPhotos.size && (
+                <p className="text-sm mb-3" role="status">
+                  Unsaved edits are kept when you change cards, filters or views. Choose a card to return to its correction.
+                </p>
+              )}
+              <p role="status" className="text-xs min-h-5">{reviewNavigation}</p>
+              {pendingIgnore.current && !ignoreBusy && <button type="button" className={button} onClick={() => {
+                const pending = pendingIgnore.current;
+                const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === pending?.photoId));
+                if (pending && slot) void changeIgnored(slot, pending.action, pending.revision);
+              }}>Retry {pendingIgnore.current.action === "ignore" ? "Ignore" : "Restore"}</button>}
+              {undoIgnored && <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+                Card {undoIgnored.position + 1} ignored. Scan and saved review kept.
+                <button type="button" className={button} disabled={ignoreBusy || busyReviews.size > 0}
+                  onClick={() => { const slot = progress.slots.find(slot => slot.photos.some(photo => photo.id === undoIgnored.photoId));
+                    if (slot) void changeIgnored(slot, "restore", undoIgnored.revision); }}>Undo</button>
+                <span>Find saved scans under Show cards → Ignored.</span>
+              </div>}
+              <div className="scan-card-grid" data-columns={reviewLayout === "list" ? 2 : 1}>
                 {renderedSlots.map((slot) => {
                   const photo = currentReviewPhoto(slot),
                     pending = uploads.some((p) => p.slotId === slot.id);
@@ -1425,143 +1411,145 @@ export function AcquisitionCapture({
                       id={`capture-card-${slot.position + 1}`}
                       data-testid={`capture-card-${slot.position + 1}`}
                       tabIndex={-1}
-                      hidden={reviewLayout === "focus" ? focusedSlot?.id !== slot.id : !shownSlots.includes(slot)}
+                      hidden={!shownSlots.includes(slot)}
+                      onFocusCapture={() => {
+                        setFocusedSlotId(slot.id);
+                        setVisitedSlots(previous => previous.has(slot.id) ? previous : new Set([...previous, slot.id]));
+                      }}
                       className={`min-w-0 scroll-mt-[var(--scan-scroll-offset,14rem)] space-y-2 border-b border-[var(--app-border)] ${reviewMode === "simple" ? "pb-3" : "pb-6"}`}
                     >
-                      <p>
-                        Card {slot.position + 1}
-                        {photo?.inputKind === "CARD_SCAN" ? " · Card scan" : ""}
-                        {reviewLayout === "list" && <button type="button" className={button + " ml-2 text-sm"}
-                          disabled={busyReviews.size > 0} onClick={() => { chooseReviewLayout("focus"); revealCard(slot.position); }}>
-                          Focus card {slot.position + 1}
-                        </button>}
-                      </p>
-                      {slot.ignored && ignoreControl(slot, "Restore scan")}
-                      {!slot.committed && hasDraft(slot) && <p className="text-sm">
-                        {slot.ignored ? "Restore to return to your unsaved correction." : "Save or cancel this correction before ignoring."}
-                      </p>}
-                      {photoMatches.has(slot.id) && (
-                        <p role="status" className="text-sm break-words rounded border border-amber-500/50 bg-amber-500/10 p-2">
-                          This photo file appears {photoMatches.get(slot.id)} times in this batch.
-                          {" "}Check for an accidental repeat. Separate physical cards still count separately.
+                      <ScanCardWorkspace destination={tools === "Review" && focusedId === slot.id && toolbarCard === slot.id ? editorHost : null}>
+                        <p>
+                          Card {slot.position + 1}
+                          {photo?.inputKind === "CARD_SCAN" ? " · Card scan" : ""}
                         </p>
-                      )}
-                      {slot.ignored ? <div className="flex flex-wrap items-start gap-3 text-sm">
-                        {photo && !photo.purgedAt && <img src={`/api/acquisition/${batchId}/photos/${photo.id}?preview=1`}
-                          alt={`Ignored scan ${slot.position + 1}`} loading="lazy" className="w-32 max-w-full object-contain"
-                          onError={event => { const image = event.currentTarget;
-                            if (image.src.endsWith("?preview=1")) image.src = `/api/acquisition/${batchId}/photos/${photo.id}`;
-                          }} />}
-                        <p>Ignored · Scan and saved review kept. Restore to continue reviewing or add this card to Inventory.</p>
-                      </div> : null}
-                      {photo && !photo.purgedAt ? (
-                        <div hidden={slot.ignored}>
-                        <AcquisitionPhotoReview
-                          userId={userId}
-                          openerChoices={openerChoices}
-                          key={photo.id}
-                          batchId={batchId}
-                          photoId={photo.id}
-                          committed={slot.committed}
-                          refreshKey={`${progress.defaultsRevision}:${slot.reviewRevision}:${JSON.stringify(slot.review)}:${preparation}:${photoWork?.evidenceVersion??""}`}
-                          refresh={() => void refresh()}
-                          mode={reviewMode}
-                          focused={reviewLayout === "focus"}
-                          onDirtyChange={markPhotoDirty}
-                          onBusyChange={markReviewBusy}
-                          ignoreAction={!slot.ignored && ignoreControl(slot, reviewLayout === "focus" ? "Ignore and next" : "Ignore scan")}
-                          onNextAwaiting={() => nextAwaitingReview(slot.position)}
-                        />
-                        </div>
-                      ) : (
-                        <p className="text-sm">
-                          {photo?.purgedAt
-                            ? "Photo retention ended"
-                            : "Awaiting photo"}
-                        </p>
-                      )}
-                      {slot.review && reviewMode === "advanced" && (
-                        <p className="text-sm break-words">
-                          {slot.review.cardName ?? "Selected printing"} ·{" "}
-                          {slot.review.setCode?.toUpperCase()} #
-                          {slot.review.collectorNumber} {" · "}
-                          {slot.review.finish.toLowerCase()} ·{" "}
-                          {slot.review.condition}
-                        </p>
-                      )}
-                      {slot.committed && reviewMode === "advanced" && (
-                        <p className="text-sm font-semibold">
-                          Added to Inventory
-                        </p>
-                      )}
-                      {photo && slot.review && !slot.committed && !slot.ignored && (
-                        <div className="flex flex-wrap items-center gap-2">
-                        <label className="flex gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            aria-label={`Select card ${slot.position + 1} for Inventory`}
-                            checked={selectedPhotos.includes(photo.id)}
-                            disabled={!cachedDrafts.ready || !!photo.purgedAt || acquisitionSlotReviewState(slot, hasDraft(slot)) !== "ready"}
-                            onChange={(e) =>
-                              setSelectedPhotos((ids) =>
-                                e.target.checked
-                                  ? [...new Set([...ids, photo.id])]
-                                  : ids.filter((id) => id !== photo.id),
-                              )
-                            }
+                        {slot.ignored && ignoreControl(slot, "Restore scan")}
+                        {!slot.committed && hasDraft(slot) && <p className="text-sm">
+                          {slot.ignored ? "Restore to return to your unsaved correction." : "Save or cancel this correction before ignoring."}
+                        </p>}
+                        {photoMatches.has(slot.id) && (
+                          <p role="status" className="text-sm break-words rounded border border-amber-500/50 bg-amber-500/10 p-2">
+                            This photo file appears {photoMatches.get(slot.id)} times in this batch.
+                            {" "}Check for an accidental repeat. Separate physical cards still count separately.
+                          </p>
+                        )}
+                        {slot.ignored ? <div className="flex flex-wrap items-start gap-3 text-sm">
+                          {photo && !photo.purgedAt && <img src={`/api/acquisition/${batchId}/photos/${photo.id}?preview=1`}
+                            alt={`Ignored scan ${slot.position + 1}`} loading="lazy" className="w-32 max-w-full object-contain"
+                            onError={event => { const image = event.currentTarget;
+                              if (image.src.endsWith("?preview=1")) image.src = `/api/acquisition/${batchId}/photos/${photo.id}`;
+                            }} />}
+                          <p>Ignored · Scan and saved review kept. Restore to continue reviewing or add this card to Inventory.</p>
+                        </div> : null}
+                        {photo && !photo.purgedAt ? (
+                          <div hidden={slot.ignored}>
+                          <AcquisitionPhotoReview
+                            userId={userId}
+                            openerChoices={openerChoices}
+                            key={photo.id}
+                            batchId={batchId}
+                            photoId={photo.id}
+                            committed={slot.committed}
+                            refreshKey={`${progress.defaultsRevision}:${slot.reviewRevision}:${JSON.stringify(slot.review)}:${preparation}:${photoWork?.evidenceVersion??""}`}
+                            refresh={() => void refresh()}
+                            mode={reviewMode}
+                            focused={reviewLayout === "focus"}
+                            onDirtyChange={markPhotoDirty}
+                            onBusyChange={markReviewBusy}
+                            ignoreAction={!slot.ignored && ignoreControl(slot, "Ignore scan")}
+                            onNextAwaiting={() => nextAwaitingReview(slot.position)}
                           />
-                          {blockedPhotos.has(photo.id) ? "Save or cancel this correction before adding" : "Add this copy"}
-                        </label>
-                        <button
-                          className={primary + " text-sm"}
-                          disabled={!cachedDrafts.ready || !!photo.purgedAt || acquisitionSlotReviewState(slot, hasDraft(slot)) !== "ready"}
-                          onClick={() => {
-                            if (!canUsePhotos([photo.id])) {
-                              setError("Save or cancel this correction before continuing to Inventory.");
-                              return;
-                            }
-                            setError("");
-                            setSelectedPhotos(ids => [...new Set([...ids, photo.id])]);
-                            showInventory(false);
-                          }}
-                        >Continue to Inventory</button>
-                        {!cachedDrafts.ready && <p className="text-sm">Allow browser draft access before continuing.</p>}
-                        {photo.purgedAt && <p className="text-sm">Photo retention ended; this copy cannot be added.</p>}
-                        {cachedDrafts.ready && !photo.purgedAt && !hasDraft(slot) && acquisitionSlotReviewState(slot) !== "ready" && <p className="text-sm">{acquisitionSlotBlockedReason(slot)}</p>}
-                        </div>
-                      )}
-                      {progress.providerId !== SCANNER_CAPTURE_PROVIDER && !slot.ignored && <button
-                        className={
-                          button +
-                          (reviewMode === "advanced" ? " w-full" : " text-xs")
-                        }
-                        disabled={
-                          busy ||
-                          pending ||
-                          slot.committed ||
-                          slot.ignored ||
-                          !["CAPTURING", "STOPPING"].includes(progress.phase)
-                        }
-                        onClick={() => {
-                          if (camera && cameraReady) void capture(slot);
-                          else {
-                            replacement.current = slot;
-                            fileInput.current?.click();
+                          </div>
+                        ) : (
+                          <p className="text-sm">
+                            {photo?.purgedAt
+                              ? "Photo retention ended"
+                              : "Awaiting photo"}
+                          </p>
+                        )}
+                        {slot.review && reviewMode === "advanced" && (
+                          <p className="text-sm break-words">
+                            {slot.review.cardName ?? "Selected printing"} ·{" "}
+                            {slot.review.setCode?.toUpperCase()} #
+                            {slot.review.collectorNumber} {" · "}
+                            {slot.review.finish.toLowerCase()} ·{" "}
+                            {slot.review.condition}
+                          </p>
+                        )}
+                        {slot.committed && reviewMode === "advanced" && (
+                          <p className="text-sm font-semibold">
+                            Added to Inventory
+                          </p>
+                        )}
+                        {photo && slot.review && !slot.committed && !slot.ignored && (
+                          <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select card ${slot.position + 1} for Inventory`}
+                              checked={selectedPhotos.includes(photo.id)}
+                              disabled={!cachedDrafts.ready || !!photo.purgedAt || acquisitionSlotReviewState(slot, hasDraft(slot)) !== "ready"}
+                              onChange={(e) =>
+                                setSelectedPhotos((ids) =>
+                                  e.target.checked
+                                    ? [...new Set([...ids, photo.id])]
+                                    : ids.filter((id) => id !== photo.id),
+                                )
+                              }
+                            />
+                            {blockedPhotos.has(photo.id) ? "Save or cancel this correction before adding" : "Add this copy"}
+                          </label>
+                          <button
+                            className={primary + " text-sm"}
+                            disabled={!cachedDrafts.ready || !!photo.purgedAt || acquisitionSlotReviewState(slot, hasDraft(slot)) !== "ready"}
+                            onClick={() => {
+                              if (!canUsePhotos([photo.id])) {
+                                setError("Save or cancel this correction before continuing to Inventory.");
+                                return;
+                              }
+                              setError("");
+                              setSelectedPhotos(ids => [...new Set([...ids, photo.id])]);
+                              showInventory(false);
+                            }}
+                          >Continue to Inventory</button>
+                          {!cachedDrafts.ready && <p className="text-sm">Allow browser draft access before continuing.</p>}
+                          {photo.purgedAt && <p className="text-sm">Photo retention ended; this copy cannot be added.</p>}
+                          {cachedDrafts.ready && !photo.purgedAt && !hasDraft(slot) && acquisitionSlotReviewState(slot) !== "ready" && <p className="text-sm">{acquisitionSlotBlockedReason(slot)}</p>}
+                          </div>
+                        )}
+                        {progress.providerId !== SCANNER_CAPTURE_PROVIDER && !slot.ignored && <button
+                          className={
+                            button +
+                            (reviewMode === "advanced" ? " w-full" : " text-xs")
                           }
-                        }}
-                      >
-                        {photo ? "Retake" : "Add photo"}
-                      </button>}
+                          disabled={
+                            busy ||
+                            pending ||
+                            slot.committed ||
+                            slot.ignored ||
+                            !["CAPTURING", "STOPPING"].includes(progress.phase)
+                          }
+                          onClick={() => {
+                            if (camera && cameraReady) void capture(slot);
+                            else {
+                              replacement.current = slot;
+                              fileInput.current?.click();
+                            }
+                          }}
+                        >
+                          {photo ? "Retake" : "Add photo"}
+                        </button>}
+                      </ScanCardWorkspace>
                     </div>
                   );
                 })}
               </div>
-              {!(reviewLayout === "focus" ? focusedSlot : shownSlots.length) && (
+              {!shownSlots.length && (
                 <p className="text-sm">
                   No cards in this view. Choose All to return to the batch.
                 </p>
               )}
-              {reviewLayout === "list" && visibleCount < filteredSlots.length && (
+              {visibleCount < filteredSlots.length && (
                 <div ref={moreCards} className="mt-3">
                   <button
                     className={button}
@@ -1571,14 +1559,14 @@ export function AcquisitionCapture({
                   </button>
                 </div>
               )}
-              {reviewLayout === "list" && <p className="text-xs mt-3">
+              <p className="text-xs mt-3">
                 Showing {Math.min(visibleCount, filteredSlots.length)} of{" "}
                 {filteredSlots.length} matching cards.
                 {shownSlots.length > visibleIds.size
                   ? ` ${shownSlots.length - visibleIds.size} other cards with unsaved edits stay visible.`
                   : ""}{" "}
                 More cards load as you scroll.
-              </p>}
+              </p>
             </section>
           </div>
         </>

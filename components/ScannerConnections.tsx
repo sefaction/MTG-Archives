@@ -6,7 +6,7 @@ import type { listScannerAgents } from "@/lib/scanner-store";
 import { ScannerDiscoveryNotice } from "./ScannerDiscoveryNotice";
 import { hasFi7160SetupWizard } from "@/lib/scanner-setup-version";
 type Agent = Awaited<ReturnType<typeof listScannerAgents>>[number];
-export function ScannerConnections({ newBatchHref }: { newBatchHref: string }) {
+export function ScannerConnections({ newBatchHref, sourceHref = "#scanner-source" }: { newBatchHref: string; sourceHref?: string }) {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [addAnother, setAddAnother] = useState(false);
@@ -145,7 +145,7 @@ export function ScannerConnections({ newBatchHref }: { newBatchHref: string }) {
             have the Cards profile verified in PaperStream for the MTG Archives helper on this computer.
             Use 600 DPI, single-sided RGB, a centered 2.7 × 3.6 inch frame and Pre-Pick Off.
             Turn off automatic crop, deskew and blank-page removal. If the profile is missing or differs, pause here and ask your site administrator for help.</p>}
-          Then <a className="underline" href="#scanner-source">choose your scanner source in Card input below</a>.
+          Then <a className="underline" href={sourceHref}>choose your source in Scan settings</a>.
         </li>
       </ol>
       {showWaiting && <p role="status">Waiting for the scanner helper to connect. This usually takes a few seconds.</p>}

@@ -1186,7 +1186,34 @@ table[data-card-view="compact"] .inventory-card-title small { display: inline; m
   background: var(--app-surface);
   box-shadow: 0 3px 10px rgb(0 0 0 / .12);
 }
-.scan-workspace-toolbar[data-tall] { position: static; }
+.scan-tool-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.scan-tool-panel:not([hidden]) {
+  display: grid;
+  gap: .65rem;
+  margin-top: .5rem;
+  border-top: 1px solid var(--app-border);
+  padding: .6rem .2rem .2rem;
+  max-height: 52dvh;
+  overflow: auto;
+}
+.scan-tool-panel > * { min-width: 0; }
+.scan-card-grid { display: grid; gap: 1.25rem; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.scan-card-grid[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.scan-card-grid > * { min-width: 0; }
+@media (max-width: 40rem) {
+  .scan-card-grid[data-columns="2"] { gap: .5rem; overflow-wrap: anywhere; }
+  .scan-card-grid[data-columns="2"] :is(input, select, button, canvas, img) { max-width: 100%; }
+  .scan-card-grid[data-columns="2"] label { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 40rem) {
+  .scan-workspace-toolbar { padding: .45rem; }
+  .scan-tool-groups { gap: .25rem; }
+  .scan-tool-groups button { padding-inline: .5rem; }
+}
 .scan-toolbar-options {
   display: flex;
   flex-wrap: wrap;

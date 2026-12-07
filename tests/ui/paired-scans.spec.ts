@@ -1,3 +1,4 @@
+import { openScanTools } from "./scan-tools";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 type Fixture = {
   user: string;
@@ -197,8 +198,7 @@ test("reverse-first singles and the two-column list retain the same printing con
   await expect(
     page.getByRole("combobox", { name: "Token sides", exact: true }),
   ).toHaveValue("SINGLE_BACK");
-  await page
-    .getByRole("button", { name: "Two-column list", exact: true })
+  await (await openScanTools(page, "View")).getByRole("button", {name: "2 columns", exact: true })
     .click();
   const list = page.getByRole("region", { name: "Saved cards", exact: true });
   await list.scrollIntoViewIfNeeded();
@@ -488,6 +488,7 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
   await page
     .getByRole("button", { name: "Batch settings", exact: true })
     .click();
+  await openScanTools(page, "Batch");
   const defaults = page.getByRole("region", {
     name: "Batch review defaults",
     exact: true,
@@ -501,8 +502,7 @@ test("pair-aware bulk confirmation retries a lost reply and commits two physical
   await expect(
     defaults.getByText("Batch defaults saved.", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Two-column list", exact: true })
+  await (await openScanTools(page, "View")).getByRole("button", {name: "2 columns", exact: true })
     .click();
   const list = page.getByRole("region", { name: "Saved cards", exact: true });
   await list

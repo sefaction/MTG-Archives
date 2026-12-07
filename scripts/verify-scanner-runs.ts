@@ -360,7 +360,7 @@ export async function verifyScannerRuns(db: PrismaClient) {
     const continuation = await scannerContinuation(db, tag, next.runId);
     assert.equal(continuation.locationId, locationId); assert.equal(continuation.section, input.section);
     assert.equal(continuation.scanner.agentId, guardedAgent.agentId); assert.equal(continuation.scanner.settings.dpi, 600);
-    assert.deepEqual(continuation.defaults, { finish: "FOIL", condition: "LP" });
+    assert.deepEqual(continuation.defaults, { finish: "NONFOIL", condition: "LP" });
     await assert.rejects(scannerContinuation(db, other, next.runId));
     assert.equal(currentScannerContinuation(continuation, []).setup, null);
     const resumedInput = { ...input, ...continuation.scanner, locationId: continuation.locationId,
@@ -369,6 +369,7 @@ export async function verifyScannerRuns(db: PrismaClient) {
     assert.notEqual(resumed.sessionId, next.sessionId); assert.notEqual(resumed.runId, next.runId);
     const newSession = await getAcquisitionSession(db, actor, resumed.sessionId);
     assert.deepEqual(newSession.defaults, continuation.defaults);
+    assert.deepEqual((await getAcquisitionSession(db, actor, next.sessionId)).defaults, { finish: "FOIL", condition: "LP" });
     assert.equal(newSession.session.artifacts.length, 0); assert.equal(newSession.session.candidates.length, 0);
     assert.equal(newSession.session.target, null);
     await assert.rejects(createScannerBatch(db, actor, { ...resumedInput, defaults: { finish: "NONFOIL", condition: "NM" } }, epoch));

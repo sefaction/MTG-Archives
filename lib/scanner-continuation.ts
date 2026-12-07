@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { newScanBatchDefaults } from "./acquisition-review";
 import { getAcquisitionSession } from "./acquisition-store";
 import { getScannerBatch } from "./scanner-runs";
 import { scannerSettingsSchema } from "./scanner-run-protocol";
@@ -30,7 +31,7 @@ export async function scannerContinuation(
   return {
     locationId: state.session.placement.locationId,
     section: state.session.placement.section,
-    defaults: state.defaults,
+    defaults: newScanBatchDefaults(state.defaults),
     ...(run.batchLimit !== null ? { batchLimit: run.batchLimit } : {}),
     ...(run.series
       ? {
