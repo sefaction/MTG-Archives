@@ -436,6 +436,17 @@ export function TradeBuilder({
   const give = allowWholeDecks || leagueSeason ? "You give" : `${proposerName} gives`;
   const receive = allowWholeDecks || leagueSeason ? "You receive" : `${proposerName} receives`;
   const [message, setMessage] = useState("");
+  const [offerSearch, setOfferSearch] = useState<SearchState>(emptySearchState);
+  const [requestSearch, setRequestSearch] =
+    useState<SearchState>(emptySearchState);
+  const [offered, setOffered] = useState<TradeDraftLine[]>(
+    initialOfferedLines ?? (initialOfferedItem ? [{ item: initialOfferedItem, quantity: 1 }] : []),
+  );
+  const [requested, setRequested] = useState<TradeDraftLine[]>(
+    initialRequestedLines ?? (initialRequestedItem ? [{ item: initialRequestedItem, quantity: 1 }] : []),
+  );
+  const [offeredDecks, setOfferedDecks] = useState<TradeDeckReview[]>(initialOfferedDecks ?? []);
+  const [requestedDecks, setRequestedDecks] = useState<TradeDeckReview[]>(initialRequestedDecks ?? []);
   const [proposalState, submitProposal] = useActionState(
     async (previousState: TradeProposalActionState, formData: FormData) => {
       const result = await createTradeAction(previousState, formData);
@@ -450,17 +461,6 @@ export function TradeBuilder({
     },
     initialTradeProposalActionState,
   );
-  const [offerSearch, setOfferSearch] = useState<SearchState>(emptySearchState);
-  const [requestSearch, setRequestSearch] =
-    useState<SearchState>(emptySearchState);
-  const [offered, setOffered] = useState<TradeDraftLine[]>(
-    initialOfferedLines ?? (initialOfferedItem ? [{ item: initialOfferedItem, quantity: 1 }] : []),
-  );
-  const [requested, setRequested] = useState<TradeDraftLine[]>(
-    initialRequestedLines ?? (initialRequestedItem ? [{ item: initialRequestedItem, quantity: 1 }] : []),
-  );
-  const [offeredDecks, setOfferedDecks] = useState<TradeDeckReview[]>(initialOfferedDecks ?? []);
-  const [requestedDecks, setRequestedDecks] = useState<TradeDeckReview[]>(initialRequestedDecks ?? []);
   useEffect(() => {
     const handlePairingAdd = (event: Event) => {
       const payload = (event as CustomEvent<TradePairingPayload>).detail;
