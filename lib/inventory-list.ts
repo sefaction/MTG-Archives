@@ -334,15 +334,25 @@ export async function readInventoryList(params: URLSearchParams, user: CurrentUs
   const pageItems = new Map(items.map(item => [item.id, item]));
   const scopedRows: InventoryRow[] = season ? rows.map(row => {
     const ids: string[] = row.displayMode === "grouped"
-      ? row.printings.flatMap((printing: { locationBreakdown: { inventoryItemIds?: string[]; inventoryItemId?: string }[] }) =>
-          printing.locationBreakdown.flatMap(part => part.inventoryItemIds ?? (part.inventoryItemId ? [part.inventoryItemId] : [])))
+      ? row.printings.flatMap((printing: { locationBreakdown: { inventoryItemId: string }[] }) =>
+          printing.locationBreakdown.map(part => part.inventoryItemId))
       : row.sourceItemIds;
-    const copies = [...new Set(ids)].flatMap(id => {
+    const stock = [...new Set(ids)].flatMap(id => {
       const item = pageItems.get(id);
-      if (!item?.seasonCopy || item.seasonCopy.leagueId !== season.id) return [];
-      return [{ id: item.seasonCopy.id, owner: item.currentOwner.displayName, mine: item.currentOwnerId === user.playerId, memberId: season.members.find(m => m.user.playerId === item.currentOwnerId)?.id, set: item.card.setCode, number: item.card.collectorNumber }];
+      return item ? [item] : [];
     });
-    return { ...row, notes: "", leagueStock: { leagueId: season.id, copies, canWish: ids.some(id => pageItems.has(id) && pageItems.get(id)!.currentOwnerId !== user.playerId) } };
+    const copies = stock.flatMap(item => {
+      if (item.seasonCopy?.leagueId !== season.id) return [];
+      return [{ id: item.seasonCopy.id, owner: item.currentOwner.displayName, mine: item.currentOwnerId === user.playerId,
+        memberId: season.members.find(m => m.user.playerId === item.currentOwnerId)?.id,
+        set: item.card.setCode, number: item.card.collectorNumber }];
+    });
+    const register = stock.flatMap(item => {
+      if (item.seasonCopy || (user.id !== season.createdByUserId && item.currentOwnerId !== user.playerId)) return [];
+      return [{ id: item.id, owner: item.currentOwner.displayName, revision: item.updatedAt.toISOString(), quantity: item.quantity }];
+    });
+    return { ...row, notes: "", leagueStock: { leagueId: season.id, copies, register,
+      canWish: stock.some(item => item.currentOwnerId !== user.playerId) } };
   }) : rows;
   return {
     rows: scopedRows, displayMode, sortField, sortDirection, totalMatchingCards: filteredPrintingGroups.reduce((sum, g) => sum + (g._sum?.quantity ?? 0), 0),

@@ -530,7 +530,9 @@ export default async function CommanderLeagueDashboard({
               League inventory locations
             </h2>
             <p className="app-muted text-sm">
-              Only explicitly linked public locations are part of this league.
+              {league.seasonLocationTypeId
+                ? "Each player’s season location contributes to the League pool."
+                : "Only explicitly linked public locations are part of this league."}
             </p>
             <ul className="mt-3 max-h-72 space-y-2 overflow-auto">
               {league.locations.map((entry) => {
@@ -547,7 +549,11 @@ export default async function CommanderLeagueDashboard({
                     className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2"
                   >
                     <span>
-                      {owner} · {entry.location.name}
+                      {league.seasonLocationTypeId ? (
+                        <Link className="underline" href={`/league/${league.id}/inventory?locationId=${entry.locationId}`}>
+                          {owner} · {entry.location.name}
+                        </Link>
+                      ) : <>{owner} · {entry.location.name}</>}
                       <span className="app-muted text-sm">
                         {" "}
                         · {quantity} cards
@@ -573,7 +579,7 @@ export default async function CommanderLeagueDashboard({
               })}
               {!league.locations.length ? (
                 <li className="app-muted text-sm">
-                  No public inventory locations are linked.
+                  {league.seasonLocationTypeId ? "No season locations are linked." : "No public inventory locations are linked."}
                 </li>
               ) : null}
             </ul>

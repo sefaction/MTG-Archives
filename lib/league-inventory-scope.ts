@@ -11,6 +11,7 @@ export async function leagueInventoryScope(leagueId: string, userId: string) {
     select: {
       id: true,
       name: true,
+      createdByUserId: true,
       year: true,
       seasonLocationType: { select: { name: true } },
       members: {

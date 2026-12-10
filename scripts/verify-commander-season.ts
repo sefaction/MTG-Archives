@@ -648,6 +648,12 @@ async function main() {
   }, undefined, db));
   assert.equal((await regularOffer(regularCard.id)).offered[0].item.id, regularCard.id);
   await assert.rejects(regularOffer(stack.id), /only offer cards/);
+  const otherPlayer = await prisma.user.findUniqueOrThrow({where:{id:users[1].id}, include:{player:true}});
+  const ownerFilter = new URLSearchParams({ownerId: existingOwner.playerId!});
+  const organizerRows = await readInventoryList(ownerFilter,viewer,false,seasonScope);
+  const playerRows = await readInventoryList(ownerFilter,otherPlayer,false,seasonScope);
+  assert.ok(organizerRows.rows.some(r => r.leagueStock?.register.some(lot => lot.id === stack.id && lot.quantity === 3)));
+  assert.ok(playerRows.rows.every(r => !r.leagueStock?.register.length));
   assert.ok(
     (
       await prisma.leagueSeasonWish.findFirstOrThrow({

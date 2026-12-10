@@ -14,20 +14,14 @@ import { correctPrinting, updateOpening } from "@/lib/league-season-openings";
 import { registerSeasonCopy } from "@/lib/league-season-register";
 import { addWish, changeSeasonTrade } from "@/lib/league-season-trades";
 
-export async function seasonAction(form: FormData) {
+export async function seasonAction(
+  _previous: { error?: string; message?: string } | null,
+  form: FormData,
+) {
   const user = await requireLogin();
   const adminMode = await isAdminModeEnabled(user);
   const leagueId = field(form, "leagueId");
   const action = field(form, "action");
-  const path = `/league/${encodeURIComponent(leagueId)}/season`;
-  const query = new URLSearchParams({
-    month: field(form, "month"),
-    tab: field(form, "tab"),
-    player: field(form, "player"),
-  });
-  const tradeView = field(form, "view");
-  if (["desk", "wishlist", "active", "history"].includes(tradeView))
-    query.set("view", tradeView);
   try {
     await withSeason(leagueId, user.id, async (ctx) => {
       switch (action) {
@@ -69,10 +63,12 @@ export async function seasonAction(form: FormData) {
         : error instanceof Error
           ? error.message
           : "Unable to save the change.";
-    query.set("error", message.slice(0, 300));
+    return { error: message.slice(0, 300) };
   }
   revalidatePath(`/league/${leagueId}`, "layout");
-  redirect(`${path}?${query}`);
+  return action === "register"
+    ? { message: "One physical copy registered for League trading." }
+    : {};
 }
 
 export async function submitLeagueProposal(

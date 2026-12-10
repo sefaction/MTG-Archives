@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { seasonAction } from "./actions";
+import { LeagueActionForm } from "@/components/league/LeagueActionForm";
 
 export type SeasonView = {
   leagueId: string;
@@ -22,7 +22,7 @@ export function SeasonForm({
   submit: string;
 }) {
   return (
-    <form action={seasonAction} className="space-y-3">
+    <LeagueActionForm className="space-y-3">
       {Object.entries({ ...view, ...fields, action }).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -30,7 +30,7 @@ export function SeasonForm({
       <button className="block rounded border border-cyan-700 px-3 py-2 font-semibold">
         {submit}
       </button>
-    </form>
+    </LeagueActionForm>
   );
 }
 
