@@ -2,8 +2,8 @@ import { DeckFormat, DeckSection, Visibility } from "@prisma/client";
 import {
   DeckWorkspace,
   type DeckWorkspaceDeck,
-  type DeckWorkspaceTag,
 } from "@/components/DeckWorkspace";
+import { sharedDeckLibraryTags } from "@/lib/deck-tags";
 import { isBasicLandCard } from "@/lib/card-types";
 import { bracketSelectOptions } from "@/lib/deck-brackets";
 import { buildDeckFolderOptions } from "@/lib/deck-folders";
@@ -21,10 +21,6 @@ import { visibilityLabel } from "@/lib/visibility";
 import { PublicNav } from "@/components/PublicNav";
 
 export const dynamic = "force-dynamic";
-
-function publicTagId(name: string) {
-  return `public-tag:${name.trim().replace(/\s+/g, " ").toLowerCase()}`;
-}
 
 export default async function PublicDecksPage() {
   const decks = await prisma.deck.findMany({
@@ -92,23 +88,7 @@ export default async function PublicDecksPage() {
     folderOptions.map((folder) => [folder.id, folder]),
   );
 
-  const tagStats = new Map<string, DeckWorkspaceTag>();
-  const deckTags = new Map<string, Array<{ id: string; name: string }>>();
-  for (const deck of decks) {
-    const tags = deck.tags.map(({ tag }) => ({
-      id: publicTagId(tag.name),
-      name: tag.name,
-    }));
-    deckTags.set(deck.id, tags);
-    for (const tag of tags) {
-      const existing = tagStats.get(tag.id);
-      if (existing) existing.count += 1;
-      else tagStats.set(tag.id, { ...tag, count: 1 });
-    }
-  }
-  const workspaceTags = [...tagStats.values()].sort((left, right) =>
-    left.name.localeCompare(right.name),
-  );
+  const { workspaceTags, deckTags } = sharedDeckLibraryTags(decks);
 
   const workspaceDecks: DeckWorkspaceDeck[] = decks.map((deck) => {
     const primaryCards = deck.cards.filter(

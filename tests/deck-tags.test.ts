@@ -7,6 +7,7 @@ import {
   MAX_DECK_TAGS,
   normalizeDeckTagName,
   parseDeckTags,
+  sharedDeckLibraryTags,
 } from "../lib/deck-tags";
 
 const schema = readFileSync("prisma/schema.prisma", "utf8");
@@ -98,4 +99,13 @@ test("deck pages edit, display, autocomplete, and filter tags", async () => {
   assert.match(deckPage, /defaultValue=\{deckTagsText\(deck\.tags\)\}/);
   assert.match(deckPage, /Separate tags with commas/);
   assert.match(deckPage, /\/decks\?tag=/);
+});
+
+test("shared deck libraries combine matching tags across the supplied decks", () => {
+  const { workspaceTags, deckTags } = sharedDeckLibraryTags([
+    { id: "january", tags: [{ tag: { name: "Tokens" } }] },
+    { id: "february", tags: [{ tag: { name: "tokens" } }] },
+  ]);
+  assert.deepEqual(workspaceTags, [{ id: "public-tag:tokens", name: "Tokens", count: 2 }]);
+  assert.equal(deckTags.get("january")?.[0].id, deckTags.get("february")?.[0].id);
 });

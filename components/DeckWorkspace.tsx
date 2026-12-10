@@ -451,28 +451,26 @@ export function DeckWorkspace({
           (status && entry.frozen !== (status === "frozen"))
         )
           return false;
-      } else {
-        if (
-          folderFilter === UNCATEGORIZED
-            ? deck.folderId
-            : folderFilter !== ALL_FOLDERS && deck.folderId !== folderFilter
-        ) {
-          return false;
-        }
-        const deckTagIds = new Set(deck.tags.map((tag) => tag.id));
-        if (includedTagIds.some((tagId) => !deckTagIds.has(tagId))) {
-          return false;
-        }
-        if (excludedTagIds.some((tagId) => deckTagIds.has(tagId))) {
-          return false;
-        }
-        const bracket = String(deck.bracket ?? "");
-        if (includedBrackets.length && !includedBrackets.includes(bracket)) {
-          return false;
-        }
-        if (excludedBrackets.includes(bracket)) {
-          return false;
-        }
+      } else if (
+        folderFilter === UNCATEGORIZED
+          ? deck.folderId
+          : folderFilter !== ALL_FOLDERS && deck.folderId !== folderFilter
+      ) {
+        return false;
+      }
+      const deckTagIds = new Set(deck.tags.map((tag) => tag.id));
+      if (includedTagIds.some((tagId) => !deckTagIds.has(tagId))) {
+        return false;
+      }
+      if (excludedTagIds.some((tagId) => deckTagIds.has(tagId))) {
+        return false;
+      }
+      const bracket = String(deck.bracket ?? "");
+      if (includedBrackets.length && !includedBrackets.includes(bracket)) {
+        return false;
+      }
+      if (excludedBrackets.includes(bracket)) {
+        return false;
       }
       if (
         needle &&
@@ -770,7 +768,7 @@ export function DeckWorkspace({
             </div>
           </div>
         </div>
-        {league ? (
+        {league && (
           <div className="flex flex-wrap gap-3 border-t border-zinc-800 pt-4">
             {(
               [
@@ -794,7 +792,7 @@ export function DeckWorkspace({
                 ],
               ] as const
             ).map(([field, label, all, value, options]) => (
-              <label key={field} className={filterFieldClass}>
+              <label key={field} className={cn(filterFieldClass, "grid gap-1")}>
                 {label}
                 <select
                   value={value}
@@ -811,42 +809,47 @@ export function DeckWorkspace({
               </label>
             ))}
           </div>
-        ) : (
+        )}
+        {(!league || tags.length > 0 || bracketOptions.length > 0) && (
           <div className="grid gap-4 border-t border-zinc-800 pt-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
-            <MultiStateFilterCloud
-              label="Tags"
-              options={tags.map((tag) => ({
-                id: tag.id,
-                label: tag.name,
-                count: tag.count,
-              }))}
-              included={includedTagIds}
-              excluded={excludedTagIds}
-              includeMode="all"
-              onChange={(included, excluded) => {
-                setIncludedTagIds(included);
-                setExcludedTagIds(excluded);
-              }}
-            />
-            <MultiStateFilterCloud
-              label="Brackets"
-              options={bracketOptions
-                .filter((option) => option.value)
-                .map((option) => ({
-                  id: option.value,
-                  label: option.label,
-                  count: decks.filter(
-                    (deck) => String(deck.bracket ?? "") === option.value,
-                  ).length,
+            {(!league || tags.length > 0) && (
+              <MultiStateFilterCloud
+                label="Tags"
+                options={tags.map((tag) => ({
+                  id: tag.id,
+                  label: tag.name,
+                  count: tag.count,
                 }))}
-              included={includedBrackets}
-              excluded={excludedBrackets}
-              includeMode="any"
-              onChange={(included, excluded) => {
-                setIncludedBrackets(included);
-                setExcludedBrackets(excluded);
-              }}
-            />
+                included={includedTagIds}
+                excluded={excludedTagIds}
+                includeMode="all"
+                onChange={(included, excluded) => {
+                  setIncludedTagIds(included);
+                  setExcludedTagIds(excluded);
+                }}
+              />
+            )}
+            {(!league || bracketOptions.length > 0) && (
+              <MultiStateFilterCloud
+                label="Brackets"
+                options={bracketOptions
+                  .filter((option) => option.value)
+                  .map((option) => ({
+                    id: option.value,
+                    label: option.label,
+                    count: decks.filter(
+                      (deck) => String(deck.bracket ?? "") === option.value,
+                    ).length,
+                  }))}
+                included={includedBrackets}
+                excluded={excludedBrackets}
+                includeMode="any"
+                onChange={(included, excluded) => {
+                  setIncludedBrackets(included);
+                  setExcludedBrackets(excluded);
+                }}
+              />
+            )}
           </div>
         )}
       </section>

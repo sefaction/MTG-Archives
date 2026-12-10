@@ -29,8 +29,7 @@ test("read-only deck workspaces retain browsing controls without mutation UI", (
 });
 
 test("public deck filters cover owner, tags, brackets, and visible folders", () => {
-  assert.match(publicDecksPage, /publicTagId/);
-  assert.match(publicDecksPage, /tagStats/);
+  assert.match(publicDecksPage, /sharedDeckLibraryTags\(decks\)/);
   assert.match(publicDecksPage, /visibleFolderIds/);
   assert.match(publicDecksPage, /rawFolderById\.get\(folderId\)\?\.parentId/);
   assert.match(publicDecksPage, /ownerLabel:/);

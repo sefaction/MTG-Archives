@@ -9,7 +9,7 @@ import {
   readDeckLibraryBrowse,
   writeDeckLibraryField,
 } from "../lib/deck-library-browse";
-import { filterNamedRows, listPage, pageList } from "../lib/list-browse";
+import { canonicalBrowseQuery, filterNamedRows, listPage, pageList } from "../lib/list-browse";
 
 const rows = [
   {
@@ -220,4 +220,11 @@ test("paging narrows only displayed rows and keeps the complete ordered results 
   assert.equal(listPage(1.5), 1);
   assert.deepEqual(filterNamedRows(data, "card 102"), [data[102]]);
   assert.equal(JSON.stringify(data), before);
+});
+
+
+test("league links keep multi-select tags when clearing an ambiguous search", () => {
+  const params = { round: "january", tag: ["one", "two"] };
+  assert.equal(canonicalBrowseQuery(params, ["tag"]), null);
+  assert.equal(canonicalBrowseQuery({ ...params, q: ["a", "b"] }, ["tag"]), "round=january&tag=one&tag=two");
 });

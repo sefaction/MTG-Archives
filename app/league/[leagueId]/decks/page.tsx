@@ -8,6 +8,8 @@ import {
   deckLibraryCardSelect,
   deckLibraryCardDetails,
 } from "@/lib/deck-library-cards";
+import { sharedDeckLibraryTags } from "@/lib/deck-tags";
+import { bracketSelectOptions } from "@/lib/deck-brackets";
 import { deckFormatLabel } from "@/lib/decks";
 import { canonicalBrowseQuery } from "@/lib/list-browse";
 import { notFound, redirect } from "next/navigation";
@@ -25,7 +27,12 @@ export default async function LeagueDecksPage({
   const user = await requireLogin();
   const { leagueId } = await params;
   const query = await searchParams;
-  const canonical = canonicalBrowseQuery(query);
+  const canonical = canonicalBrowseQuery(query, [
+    "tag",
+    "excludeTag",
+    "bracket",
+    "excludeBracket",
+  ]);
   if (canonical !== null)
     redirect(
       `/league/${encodeURIComponent(leagueId)}/decks${canonical ? `?${canonical}` : ""}`,
@@ -44,7 +51,13 @@ export default async function LeagueDecksPage({
           decks: {
             include: {
               archiveDeck: {
-                include: { cards: { select: deckLibraryCardSelect } },
+                include: {
+                  cards: { select: deckLibraryCardSelect },
+                  tags: {
+                    select: { tag: { select: { name: true } } },
+                    orderBy: { tag: { name: "asc" } },
+                  },
+                },
               },
               round: true,
               _count: { select: { submissions: true } },
@@ -61,6 +74,11 @@ export default async function LeagueDecksPage({
     (member) => member.userId === user.id,
   )!;
   const canAssignPlayers = myMembership.role === "ADMIN";
+  const { workspaceTags, deckTags } = sharedDeckLibraryTags(
+    league.members.flatMap((member) =>
+      member.decks.map((deck) => deck.archiveDeck),
+    ),
+  );
   const decks: DeckWorkspaceDeck[] = league.members.flatMap((member) =>
     member.decks.map((deck) => {
       const archive = deck.archiveDeck;
@@ -74,7 +92,7 @@ export default async function LeagueDecksPage({
         visibilityLabel: "",
         folderId: null,
         folderPath: "",
-        tags: [],
+        tags: deckTags.get(archive.id) ?? [],
         bracket: archive.bracket,
         ...deckLibraryCardDetails(archive.cards, archive.format),
         committedCardCount: 0,
@@ -117,10 +135,12 @@ export default async function LeagueDecksPage({
       <DeckWorkspace
         decks={decks}
         folders={[]}
-        tags={[]}
+        tags={workspaceTags}
         formatOptions={[]}
         visibilityOptions={[]}
-        bracketOptions={[]}
+        bracketOptions={bracketSelectOptions().filter((option) =>
+          decks.some((deck) => String(deck.bracket) === option.value),
+        )}
         readOnly
         showOwner
         league={{
