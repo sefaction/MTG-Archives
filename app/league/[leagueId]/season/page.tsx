@@ -108,15 +108,17 @@ export default async function SeasonPage({
       <LeagueNav
         leagueId={leagueId}
         seasonInventory
-        active={tab === "trades" ? "trades" : undefined}
+        name={league.name}
+        month={month}
+        active={tab === "trades" ? (tradeView === "wishlist" ? "wishlist" : "trades") : "season"}
       />
       <header>
         <Link href={`/league/${leagueId}`} className="underline">
           {league.name}
         </Link>
-        <h1 className="text-3xl font-bold">Season play</h1>
+        <h1 className="text-3xl font-bold">{tab === "trades" ? (tradeView === "wishlist" ? "League wishlist" : "League trades") : "Season play"}</h1>
       </header>
-      <nav aria-label="Season play" className="flex flex-wrap gap-3">
+      {tab !== "trades" && <nav aria-label="Season play" className="flex flex-wrap gap-3">
         {Object.entries(tabs).map(([key, label]) => (
           <a
             key={key}
@@ -127,7 +129,7 @@ export default async function SeasonPage({
             {label}
           </a>
         ))}
-      </nav>
+      </nav>}
       {q.error && (
         <p role="alert" className="rounded border border-red-700 p-3">
           {q.error}

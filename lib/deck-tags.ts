@@ -35,6 +35,10 @@ export function parseDeckTags(value: unknown): ParsedDeckTag[] {
   return tags;
 }
 
+export function sharedDeckTagId(name: string) {
+  return `public-tag:${normalizeDeckTagName(name)}`;
+}
+
 export function sharedDeckLibraryTags(
   decks: Array<{ id: string; tags: Array<{ tag: { name: string } }> }>,
 ) {
@@ -45,7 +49,7 @@ export function sharedDeckLibraryTags(
   const deckTags = new Map<string, Array<{ id: string; name: string }>>();
   for (const deck of decks) {
     const tags = deck.tags.map(({ tag }) => ({
-      id: `public-tag:${normalizeDeckTagName(tag.name)}`,
+      id: sharedDeckTagId(tag.name),
       name: tag.name,
     }));
     deckTags.set(deck.id, tags);

@@ -276,7 +276,13 @@ test("League library and complete rankings can be narrowed without altering snap
     await expect(results).toContainText("Frozen");
     await expect(results.getByRole("progressbar")).toHaveCount(0);
     await expect(paging).toContainText("1–1 of 1");
-    await page.goto(`/decks/${f.frozen}`);
+    await results.getByRole("link", { name: "Open deck", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/decks/${f.frozen}$`));
+    await page.locator(".archive-navigation > summary").click();
+    const leagueNav = page.getByRole("navigation", { name: "Commander League", exact: true });
+    await expect(leagueNav.getByRole("link", { name: "Decks", exact: true })).toHaveAttribute("href", `/league/${f.league}/decks`);
+    await expect(leagueNav.getByRole("link", { name: "Back to Archive" })).toHaveAttribute("href", "/dashboard");
+    await page.locator(".archive-navigation > summary").click();
     await expect(
       page.getByRole("form", { name: "Filter deck cards" }),
     ).toBeVisible();

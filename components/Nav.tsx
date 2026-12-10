@@ -13,7 +13,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { getRenderUser, getRenderUnreadCount } from "@/lib/render-context";
 import { normalizePlayerColor } from "@/lib/player-colors";
 import { safeLocalReturnPath } from "@/lib/local-return-path";
-import { ArchiveNavigation } from "@/components/ArchiveNavigation";
+import { ArchiveNavigation, type NavigationScope } from "@/components/ArchiveNavigation";
 import { normalizeNavigationLayout } from "@/lib/navigation-layout";
 import { AccountMenu } from "@/components/AccountMenu";
 
@@ -33,7 +33,7 @@ function AnonymousNavigation({
   );
 }
 
-export async function Nav({ deckHunt = false, sectionNavigation }: { deckHunt?: boolean; sectionNavigation?: ReactNode } = {}) {
+export async function Nav({ deckHunt = false, sectionNavigation, scope }: { deckHunt?: boolean; sectionNavigation?: ReactNode; scope?: NavigationScope } = {}) {
   const user = await getRenderUser();
   const userIsAdmin = isAdminUser(user, user?.player);
   const adminModeActive = await isAdminModeEnabled(user);
@@ -65,7 +65,7 @@ export async function Nav({ deckHunt = false, sectionNavigation }: { deckHunt?: 
     <>
       {adminModeActive ? (
         <div className="mb-4 rounded-lg border border-amber-700/70 bg-amber-950/30 px-4 py-3 text-sm font-medium text-amber-100 shadow-sm shadow-black/20">
-          Admin mode is active. You can view and manage inventory across users.
+          {scope ? "Archive admin mode is active." : "Admin mode is active. You can view and manage inventory across users."}
         </div>
       ) : null}
       <Navigation
@@ -75,6 +75,7 @@ export async function Nav({ deckHunt = false, sectionNavigation }: { deckHunt?: 
         deckHunt={deckHunt}
         navigationLayout={normalizeNavigationLayout(user?.navigationLayout)}
         sectionNavigation={sectionNavigation}
+        scope={scope}
       >
         {!user && (
           <div className="flex flex-wrap items-center gap-4">
@@ -89,7 +90,7 @@ export async function Nav({ deckHunt = false, sectionNavigation }: { deckHunt?: 
             <>
               <NotificationBell
                 key={`notifications-${unreadNotificationCount}`}
-                appName={appName}
+                appName={scope?.name ?? appName}
                 initialUnreadCount={unreadNotificationCount}
                 compact
               />
@@ -106,7 +107,7 @@ export async function Nav({ deckHunt = false, sectionNavigation }: { deckHunt?: 
                   className="rounded-md border border-[#364139] px-3 py-1 text-stone-200 hover:border-cyan-700 hover:bg-cyan-950/20 hover:text-cyan-100"
                   href="/settings"
                 >
-                  Settings
+                  {scope ? "Archive settings" : "Settings"}
                 </Link>
                 {adminModeActive && (
                   <Link href="/admin" className="rounded-md border border-amber-700/60 bg-amber-950/30 px-2 py-1 font-medium text-amber-100 hover:border-amber-500 hover:text-amber-50">

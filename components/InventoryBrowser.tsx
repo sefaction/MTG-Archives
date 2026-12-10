@@ -771,7 +771,7 @@ function MeldPartnerLink({ row }: { row: InventoryRow }) {
       <div className="mt-2 flex flex-wrap gap-2">
         <a
           className="underline"
-          href={`/inventory?cardName=${encodeURIComponent(partner.name)}`}
+          href={`${row.leagueStock ? `/league/${row.leagueStock.leagueId}/inventory` : "/inventory"}?cardName=${encodeURIComponent(partner.name)}`}
         >
           Find in inventory
         </a>

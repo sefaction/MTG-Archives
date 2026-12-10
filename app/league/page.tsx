@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { DefaultCollectionVisibility, Visibility } from "@prisma/client";
-import { LeagueNav } from "@/components/league/LeagueNav";
+import { Nav } from "@/components/Nav";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createCommanderLeague } from "./actions";
@@ -56,7 +56,7 @@ export default async function CommanderLeaguesPage({
 
   return (
     <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
-      <LeagueNav />
+      <Nav />
       <header>
         <h1 className="break-words text-3xl font-bold">Commander League</h1>
 

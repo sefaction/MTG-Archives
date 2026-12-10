@@ -112,6 +112,7 @@ export default async function LeagueDecksPage({
     <main className="task-workspace min-w-0 space-y-6 p-4 sm:p-6 lg:p-8">
       <LeagueNav
         leagueId={league.id}
+        name={league.name}
         active="decks"
         seasonInventory={!!league.seasonLocationTypeId}
       />

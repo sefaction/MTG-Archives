@@ -49,7 +49,7 @@ export default async function LeagueInventoryPage({
   query.delete("page");
   return (
     <main className="inventory-pilot space-y-4 p-4 sm:p-8">
-      <LeagueNav leagueId={leagueId} active="inventory" seasonInventory />
+      <LeagueNav name={season.name} leagueId={leagueId} active="inventory" seasonInventory />
       <header className="inventory-page-heading">
         <div>
           <h1 className="text-3xl font-bold">League inventory</h1>

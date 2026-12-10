@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Nav } from "@/components/Nav";
+import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
 import { DeckImportPanel } from "@/components/DeckImportPanel";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { canManageDeck, deckFormatLabel } from "@/lib/decks";
@@ -30,7 +30,7 @@ export default async function DeckImportPage({
 
   return (
     <main className="task-workspace min-w-0 space-y-6 p-4 sm:p-8">
-      <Nav />
+      <DeckEnvironmentNav league={deck.commanderLeagueDeck?.league.members.length ? deck.commanderLeagueDeck.league : null} />
       <section className="app-panel overflow-hidden">
         <div className="border-b border-[#2a332d] bg-[#121915] px-4 py-3">
           <Link href={`/decks/${deck.id}`} className="text-sm text-cyan-300">

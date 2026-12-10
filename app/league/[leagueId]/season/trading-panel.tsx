@@ -360,7 +360,7 @@ export async function TradingPanel({
       )}
       {section === "wishlist" && (
         <section className="app-panel space-y-3 p-4">
-          <h2 className="text-xl font-semibold">League wishlist</h2>
+          <h2 className="text-xl font-semibold">Add a wish</h2>
           <SeasonForm
             view={view}
             action="wish"
@@ -389,13 +389,15 @@ export async function TradingPanel({
             <div key={lane.label} className="rounded-lg border p-3">
               <h3 className="font-semibold">{lane.label}</h3>
               {lane.rows.length ? (
-                <ul>
+                <ul className="mt-2 divide-y divide-zinc-800">
                   {lane.rows.map((w) => (
-                    <li key={w.id}>
-                      {w.cardName} ·{" "}
-                      {w.memberId === me.id
-                        ? "Your wish"
-                        : "Wanted by " + memberName(w.memberId)}
+                    <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <a className="underline" href={`/league/${leagueId}/inventory?${new URLSearchParams({ cardName: w.cardName })}`}>{w.cardName}</a>
+                      {w.memberId !== me.id && (
+                        <a className="text-sm underline" href={`?tab=trades&month=${month}&player=${w.memberId}`}>
+                          Trade with {memberName(w.memberId)}
+                        </a>
+                      )}
                     </li>
                   ))}
                 </ul>

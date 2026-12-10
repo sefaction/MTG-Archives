@@ -1,6 +1,14 @@
 import { prisma } from "./prisma";
 import type { Prisma } from "@prisma/client";
 
+export function leagueStockLocation(leagueId: string, type?: string) {
+  return {
+    active: true,
+    ...(type ? { type } : {}),
+    commanderLeagueLinks: { some: { leagueId } },
+  };
+}
+
 export async function leagueInventoryScope(leagueId: string, userId: string) {
   const league = await prisma.commanderLeague.findFirst({
     where: {
@@ -29,11 +37,7 @@ export async function leagueInventoryScope(leagueId: string, userId: string) {
   const playerIds = league.members.flatMap((m) =>
     m.user.playerId ? [m.user.playerId] : [],
   );
-  const location = {
-    active: true,
-    type: league.seasonLocationType.name,
-    commanderLeagueLinks: { some: { leagueId } },
-  };
+  const location = leagueStockLocation(leagueId, league.seasonLocationType.name);
   const where: Prisma.InventoryItemWhereInput = {
     quantity: { gt: 0 },
     currentOwnerId: { in: playerIds },

@@ -446,6 +446,18 @@ main:has(.archive-shell) > .account-form {
   min-height: 32px;
   padding-block: 4px;
 }
+.league-compact-brand { display: none; }
+@media (max-width: 1099px) {
+  .league-compact-brand {
+    display: block;
+    max-width: 36%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--app-accent);
+    font-weight: 600;
+  }
+}
 @media (max-width: 1099px) {
   main:has(.archive-shell) {
     margin-left: 0;

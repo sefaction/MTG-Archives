@@ -20,6 +20,7 @@ export default async function LeagueCopyHistory({
       league: { members: { some: { active: true, userId: user.id } } },
     },
     include: {
+      league: { select: { name: true } },
       originalCard: true,
       inventoryItem: {
         include: { card: true, currentOwner: true, originalOpener: true },
@@ -86,9 +87,9 @@ export default async function LeagueCopyHistory({
   }) => `${c.name} · ${c.setCode.toUpperCase()} #${c.collectorNumber}`;
   return (
     <main className="task-workspace mx-auto max-w-4xl space-y-4 p-4 sm:p-8">
-      <LeagueNav leagueId={leagueId} seasonInventory />
-      <Link className="underline" href={`/league/${leagueId}/season`}>
-        Season play
+      <LeagueNav leagueId={leagueId} name={copy.league.name} seasonInventory active="inventory" />
+      <Link className="underline" href={`/league/${leagueId}/inventory`}>
+        League inventory
       </Link>
       <h1 className="text-3xl font-bold">{printing(item.card)}</h1>
       <section className="app-panel space-y-2 p-4">

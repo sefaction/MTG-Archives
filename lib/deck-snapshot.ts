@@ -54,6 +54,7 @@ export type DeckSnapshotEntry = {
 };
 
 export type DeckSnapshot = {
+  memberLeague: { id: string; name: string; seasonLocationTypeId: string | null } | null;
   canHunt: boolean;
   id: string;
   name: string;
@@ -118,7 +119,10 @@ export async function loadVisibleDeckSnapshot(
       format: true,
       visibility: true,
       ownerUserId: true,
-      commanderLeagueDeck: { select: { id: true } },
+      commanderLeagueDeck: { select: { league: { select: {
+        id: true, name: true, seasonLocationTypeId: true,
+        members: { where: { active: true, userId: user?.id ?? "__anonymous__" }, select: { id: true } },
+      } } } },
       ownerUser: {
         select: {
           displayName: true,
@@ -160,7 +164,9 @@ export async function loadVisibleDeckSnapshot(
   });
   if (!deck || !canViewDeck(user, deck, adminModeEnabled)) return null;
 
+  const league = deck.commanderLeagueDeck?.league;
   return {
+    memberLeague: league?.members.length ? { id: league.id, name: league.name, seasonLocationTypeId: league.seasonLocationTypeId } : null,
     id: deck.id,
     canHunt: Boolean(user?.playerId && user.id === deck.ownerUserId && !deck.commanderLeagueDeck),
     name: deck.name,

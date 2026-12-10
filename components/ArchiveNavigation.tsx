@@ -6,7 +6,16 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { NavigationLayout } from "@/lib/navigation-layout";
 import { cn, filterButtonClass } from "./filterStyles";
 
-const destinations = [
+type NavigationLinks = ReadonlyArray<readonly [string, string]>;
+export type NavigationScope = {
+  name: string;
+  home: string;
+  activeHref: string;
+  destinations: NavigationLinks;
+  groups: Record<string, NavigationLinks>;
+};
+
+const archiveDestinations = [
   ["/dashboard", "Dashboard"],
   ["/inventory", "Inventory"],
   ["/decks", "Decks"],
@@ -25,7 +34,7 @@ const inventoryLinks = [
   ["/card-hunt", "Card Hunt"],
 ] as const;
 
-const sectionLinks: Record<string, readonly (readonly [string, string])[]> = {
+const archiveSections: Record<string, NavigationLinks> = {
   "/inventory": inventoryLinks,
   "/wishlist": [
     ["/wishlist", "Combined"],
@@ -78,10 +87,12 @@ function useCollapsedSections(userId: string) {
   return { collapsed, setOpen };
 }
 
-function NavigationDestination({ href, label, current, onNavigate, expanded, setExpanded, sidebar, horizontal, previewed, onPreview, onOpenRow }: {
+function NavigationDestination({ href, label, links, fullPage, current, onNavigate, expanded, setExpanded, sidebar, horizontal, previewed, onPreview, onOpenRow }: {
   href: string;
   label: string;
   current?: "page" | "location";
+  links?: NavigationLinks;
+  fullPage: boolean;
   onNavigate: () => void;
   expanded: boolean;
   setExpanded: (expanded: boolean) => void;
@@ -93,8 +104,8 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
 }) {
   const group = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const links = sectionLinks[href];
-  const panelId = `archive-submenu-${href.split("/")[1]}`;
+  const DestinationLink = fullPage ? "a" : Link;
+  const panelId = `archive-submenu-${fullPage ? encodeURIComponent(href) : href.split("/")[1]}`;
   useEffect(() => {
     if (sidebar || !expanded) return;
     const outside = (event: PointerEvent) => {
@@ -117,7 +128,7 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
   if (horizontal) {
     return (
       <div className="archive-destination">
-        <Link href={href} aria-current={current} data-section-preview={previewed || undefined}
+        <DestinationLink href={href} aria-current={current} data-section-preview={previewed || undefined}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") onPreview(event.currentTarget); }}
           onFocus={(event) => onPreview(event.currentTarget)}
           onKeyDown={(event) => {
@@ -125,7 +136,7 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
               event.preventDefault();
               onOpenRow(event.currentTarget);
             }
-          }} onClick={onNavigate}>{label}</Link>
+          }} onClick={onNavigate}>{label}</DestinationLink>
       </div>
     );
   }
@@ -142,7 +153,7 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
         if (!sidebar && !event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
       }}>
       <div className="archive-destination-heading">
-        <Link href={href} aria-current={current} onClick={onNavigate}>{label}</Link>
+        <DestinationLink href={href} aria-current={current} onClick={onNavigate}>{label}</DestinationLink>
         {links && <button ref={button} type="button" className="archive-submenu-toggle"
           aria-label={`${label} sections`} aria-expanded={expanded} aria-controls={panelId}
           onClick={() => setExpanded(!expanded)}>
@@ -150,7 +161,7 @@ function NavigationDestination({ href, label, current, onNavigate, expanded, set
         </button>}
       </div>
       {links && <div id={panelId} className="archive-submenu" hidden={!expanded}>
-        {links.map(([target, text]) => <Link key={target} href={target} onClick={onNavigate}>{text}</Link>)}
+        {links.map(([target, text]) => <DestinationLink key={target} href={target} onClick={onNavigate}>{text}</DestinationLink>)}
       </div>}
     </div>
   );
@@ -166,6 +177,7 @@ export function ArchiveNavigation({
   deckHunt = false,
   navigationLayout,
   sectionNavigation,
+  scope,
   children,
 }: {
   appName: string;
@@ -173,21 +185,25 @@ export function ArchiveNavigation({
   deckHunt?: boolean;
   navigationLayout: NavigationLayout;
   sectionNavigation?: ReactNode;
+  scope?: NavigationScope;
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const destinations = scope?.destinations ?? archiveDestinations;
+  const sectionLinks = scope?.groups ?? archiveSections;
+  const DestinationLink = scope ? "a" : Link;
   const [expandedDestination, setExpandedDestination] = useState<string | null>(null);
   const [wide, setWide] = useState(navigationLayout === "sidebar");
   const sidebar = navigationLayout === "sidebar" && wide;
-  const { collapsed, setOpen } = useCollapsedSections(userId);
+  const { collapsed, setOpen } = useCollapsedSections(scope ? `${userId}:${scope.home}` : userId);
   const [preview, setPreview] = useState<{ href: string; pathname: string } | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLAnchorElement | null>(null);
   const restoringFocus = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const horizontal = navigationLayout === "topbar" && wide;
-  const inventoryTab = deckHunt ? undefined : inventoryLinks.find(([href]) => inSection(pathname, href))?.[0];
-  const section = deckHunt ? "/decks" : inventoryTab ? "/inventory"
+  const inventoryTab = scope || deckHunt ? undefined : inventoryLinks.find(([href]) => inSection(pathname, href))?.[0];
+  const section = scope ? scope.activeHref : deckHunt ? "/decks" : inventoryTab ? "/inventory"
     : destinations.find(([href]) => inSection(pathname, href === "/public/inventory" ? "/public" : href))?.[0];
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -230,7 +246,11 @@ export function ArchiveNavigation({
 
   const previewHref = horizontal && preview?.pathname === pathname ? preview.href : null;
   const previewLinks = previewHref && previewHref !== section ? sectionLinks[previewHref] : undefined;
-  const currentNavigation = sectionNavigation || (inventoryTab && (
+  const currentNavigation = sectionNavigation || (scope && horizontal && sectionLinks[scope.activeHref] && (
+    <nav className="archive-section-tabs" aria-label="League sections">
+      {sectionLinks[scope.activeHref].map(([href, label]) => <a href={href} key={href}>{label}</a>)}
+    </nav>
+  )) || (inventoryTab && (
     <nav aria-label="Inventory sections" className="archive-section-tabs flex flex-wrap gap-2">
       {inventoryLinks.map(([href, label]) => (
         <Link key={href} href={href} onClick={closeCompactMenu}
@@ -277,15 +297,17 @@ export function ArchiveNavigation({
           }}
         >
           <summary>Menu</summary>
-          <nav aria-label="Archive navigation" className="archive-rail">
-            <Link href="/dashboard" className="app-nav-brand" onClick={closeCompactMenu}>
-              {appName}
-            </Link>
+          <nav aria-label={scope ? "Commander League" : "Archive navigation"} className="archive-rail">
+            <DestinationLink href={scope?.home ?? "/dashboard"} className="app-nav-brand" onClick={closeCompactMenu}>
+              {scope?.name ?? appName}
+            </DestinationLink>
             {destinations.map(([href, label]) => (
               <NavigationDestination
                 key={href}
                 href={href}
                 label={label}
+                links={sectionLinks[href]}
+                fullPage={!!scope}
                 current={section === href ? pathname === href ? "page" : "location" : undefined}
                 onNavigate={closeCompactMenu}
                 expanded={sidebar ? !collapsed.has(href) : expandedDestination === href}
@@ -304,6 +326,7 @@ export function ArchiveNavigation({
             ))}
           </nav>
         </details>
+        {scope && <a href={scope.home} className="league-compact-brand" title={scope.name}>{scope.name}</a>}
         <div className="archive-utilities">{children}</div>
         <div ref={row} className="archive-section-row" data-empty={!currentNavigation && !previewLinks || undefined}
           hidden={!horizontal && !currentNavigation}>
@@ -311,7 +334,7 @@ export function ArchiveNavigation({
             {currentNavigation}
           </div>
           {previewLinks && <nav className="archive-section-preview" aria-label={`${destinations.find(([href]) => href === previewHref)?.[1]} sections`}>
-            {previewLinks.map(([href, label]) => <Link key={href} href={href} onClick={closeCompactMenu}>{label}</Link>)}
+            {previewLinks.map(([href, label]) => <DestinationLink key={href} href={href} onClick={closeCompactMenu}>{label}</DestinationLink>)}
           </nav>}
         </div>
       </header>

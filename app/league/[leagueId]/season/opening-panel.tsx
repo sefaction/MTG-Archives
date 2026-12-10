@@ -206,9 +206,9 @@ export async function OpeningPanel({
               </select>
             </label>
             <p>
-              <Link className="underline" href="/imports/scan">
-                Scan batches
-              </Link>{" "}
+              <a className="underline" href="/imports/scan" target="_blank" rel="noopener noreferrer">
+                Open Archive scanner in a new tab
+              </a>{" "}
               · Scan into this player&apos;s {type} location and finish
               reviewing the batch before attaching it here.
             </p>
