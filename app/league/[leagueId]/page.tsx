@@ -18,8 +18,9 @@ import {
   removeLeagueLocation,
 } from "../actions";
 
-function dateLabel(value: Date) {
+function dateLabel(value: Date, seasonPod: boolean) {
   return new Intl.DateTimeFormat("en-US", {
+    ...(seasonPod ? { timeZone: "UTC" } : {}),
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -431,7 +432,7 @@ export default async function CommanderLeagueDashboard({
               >
                 <div className="flex flex-wrap justify-between gap-2">
                   <h3 className="font-semibold">
-                    {game.round.name} {game.podNumber ? `pod ${game.podNumber}` : "game"} · {dateLabel(game.playedAt)}
+                    {game.round.name} {game.podNumber ? `pod ${game.podNumber}` : "game"} · {dateLabel(game.playedAt, !!game.podNumber)}
                   </h3>
                   {game.notes ? (
                     <p className="app-muted text-sm">{game.notes}</p>

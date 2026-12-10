@@ -17,6 +17,7 @@ import {
   saveAcquisitionReview,
   getAcquisitionProgress,
 } from "../lib/acquisition-store";
+import { validateProposedTrade } from "../lib/trade-create";
 import { registerSeasonCopy } from "../lib/league-season-register";
 import { linkSeasonStorage } from "../lib/league-season-storage";
 import {
@@ -266,6 +267,11 @@ async function main() {
   assert.equal(copies.length, 11);
   const owned = (i: number) =>
     copies.filter((row) => row.opening?.memberId === member[i].id);
+  await assert.rejects(prisma.$transaction(db => validateProposedTrade({
+    proposerPlayerId: users[0].playerId!, receiverPlayerId: users[1].playerId!,
+    offeredLines: [{ inventoryItemId: owned(0)[0].inventoryItemId, quantity: 1 }],
+    requestedLines: [],
+  }, undefined, db)), /only offer cards/);
   const offer = async (
     i: number,
     month: number,
@@ -287,6 +293,16 @@ async function main() {
   const act = (i: number, id: string, action: string) =>
     tx(i, (c) => changeSeasonTrade(c, form({ tradeId: id }), action));
   const first = await offer(0, 1, owned(0)[0].id, owned(1)[0].id);
+  const priorReservation = await prisma.trade.create({
+    data: {
+      proposerPlayerId: users[0].playerId!,
+      receiverPlayerId: users[1].playerId!,
+      offeredInventoryItemId: owned(0)[0].inventoryItemId,
+    },
+  });
+  await assert.rejects(act(1, first.id, "accept"), /reserved in an existing trade/);
+  assert.equal((await prisma.leagueSeasonTrade.findUniqueOrThrow({ where: { id: first.id } })).acceptedAt, null);
+  await prisma.trade.update({ where: { id: priorReservation.id }, data: { status: "CANCELED" } });
   const second = await offer(0, 1, owned(0)[1].id, owned(1)[1].id);
   await tx(0, (c) => addWish(c, form({ cardId: cards[1].id })));
   const accepts = await Promise.allSettled([
@@ -601,6 +617,15 @@ async function main() {
       locationId: destination.id,
     },
   });
+  const regularCard = await prisma.inventoryItem.create({
+    data: { currentOwnerId: existingOwner.playerId!, cardId: cards[0].id, quantity: 1, condition: "NM" },
+  });
+  const regularOffer = (id: string) => prisma.$transaction(db => validateProposedTrade({
+    proposerPlayerId: existingOwner.playerId!, receiverPlayerId: users[0].playerId!,
+    offeredLines: [{ inventoryItemId: id, quantity: 1 }], requestedLines: [],
+  }, undefined, db));
+  assert.equal((await regularOffer(regularCard.id)).offered[0].item.id, regularCard.id);
+  await assert.rejects(regularOffer(stack.id), /only offer cards/);
   assert.ok(
     (
       await prisma.leagueSeasonWish.findFirstOrThrow({

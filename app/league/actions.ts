@@ -67,7 +67,7 @@ function fail(path: string, message: string): never {
 function leagueMonths(year: number) {
   return Array.from({ length: 12 }, (_, index) => ({
     monthNumber: index + 1,
-    name: new Intl.DateTimeFormat("en-US", { month: "long" }).format(
+    name: new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(
       new Date(Date.UTC(year, index, 1)),
     ),
     startDate: new Date(Date.UTC(year, index, 1)),

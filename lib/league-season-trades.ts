@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { bulkReservations } from "./bulk-cleanup-service";
 import { field, whole, type SeasonContext } from "./league-season";
 import { personalSeasonLocation } from "./league-season-storage";
 import { lockInventoryDestinations } from "./inventory-capacity";
@@ -184,6 +186,9 @@ export async function changeSeasonTrade(
       to: accepting ? proposer : receiver,
     },
   ];
+  const itemIds = moves.map(({ copy }) => copy.inventoryItemId).sort();
+  await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id IN (${Prisma.join(itemIds)}) ORDER BY id FOR UPDATE`;
+  const reservations = await bulkReservations(tx, itemIds);
   const destinations = await Promise.all(
     moves.map((m) => personalSeasonLocation(tx, m.to.user.playerId!, ctx.type)),
   );
@@ -207,6 +212,8 @@ export async function changeSeasonTrade(
       }))
     )
       continue;
+    if ((reservations.get(item.id) ?? 0) > 0)
+      throw new Error("A selected physical copy is reserved in an existing trade.");
     await tx.$queryRaw`SELECT set_config('mtg.league_copy_write', ${item.id}, true)`;
     const changed = await tx.inventoryItem.updateMany({
       where: {

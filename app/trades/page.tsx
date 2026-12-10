@@ -1,3 +1,4 @@
+import { ordinaryTradeStock } from "@/lib/trade-inventory";
 import { TradeWishlistOwnership } from "@/components/TradeWishlistOwnership";
 import { readWishlistOwnership } from "@/lib/trade-wishlist-ownership";
 import { readActiveTransfers, tradeWishlistContext, wishSelect } from "@/lib/trade-wishlist-context";
@@ -871,6 +872,7 @@ export default async function TradesPage({
           where: {
             id: params.offeredInventoryItemId,
             currentOwnerId: proposerId,
+            ...ordinaryTradeStock,
             quantity: { gt: 0 },
             OR: [{ locationId: null }, { location: { kind: "NORMAL" } }],
           },
@@ -882,6 +884,7 @@ export default async function TradesPage({
           where: {
             id: params.requestedInventoryItemId,
             currentOwnerId: receiverId,
+            ...ordinaryTradeStock,
             quantity: { gt: 0 },
             OR: [{ locationId: null }, { location: { kind: "NORMAL" } }],
           },
