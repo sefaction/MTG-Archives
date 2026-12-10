@@ -720,7 +720,7 @@ export default async function DeckDetailPage({
       {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <section className="app-panel space-y-2 p-4">
         <h2 className="font-semibold">League ownership checks</h2>
         <p>These entries can still be submitted as played.</p>
-        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} ? {w.owned} held of {w.quantity} played ? {w.pool === 0 ? "Outside the season pool" : w.pool > w.owned ? "Another player holds a League copy" : "Insufficient League copies"}
+        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · {w.owned} held of {w.quantity} played · {w.pool === 0 ? "Outside the season pool" : w.pool > w.owned ? "Another player holds a League copy" : "Insufficient League copies"}
           {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades&month=${leagueDeck.round.monthNumber}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
         </li>)}</ul></section>}
       <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />

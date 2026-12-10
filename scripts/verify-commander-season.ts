@@ -19,7 +19,12 @@ import {
 } from "../lib/acquisition-store";
 import { registerSeasonCopy } from "../lib/league-season-register";
 import { linkSeasonStorage } from "../lib/league-season-storage";
-import { configureMonth, seatPods, updatePod } from "../lib/league-season-pods";
+import {
+  configureMonth,
+  seatPods,
+  updatePod,
+  recordPrizeRoll,
+} from "../lib/league-season-pods";
 import { correctPrinting, updateOpening } from "../lib/league-season-openings";
 import { addWish, changeSeasonTrade } from "../lib/league-season-trades";
 import { leagueDeckOwnershipWarnings } from "../lib/league-deck-ownership";
@@ -478,6 +483,108 @@ async function main() {
     }),
     7,
   );
+  // Play the remaining months as tied pods. Exercise the December gate and a
+  // real stored dice decision after all 24 pods have contributed exactly once.
+  await assert.rejects(
+    tx(0, (c) => recordPrizeRoll(c, form({}))),
+    /December/,
+  );
+  for (let month = 2; month <= 12; month++) {
+    if (month > 2) {
+      const ranked = await seasonRanks(prisma, league.id, month - 1);
+      const seats = topPodChoices(ranked);
+      await tx(0, (c) =>
+        seatPods(
+          c,
+          form({ month, rollWinner: seats.candidates.slice(0, seats.seats) }),
+        ),
+      );
+    }
+    const round = league.rounds.find((r) => r.monthNumber === month)!;
+    const games = await prisma.commanderLeagueGame.findMany({
+      where: { roundId: round.id },
+      include: { participants: true },
+    });
+    for (const game of games) {
+      const result: Record<string, string | number> = {
+        gameId: game.id,
+        playedAt: round.startDate.toISOString(),
+      };
+      for (const participant of game.participants) {
+        result["result_" + participant.id] = "DRAW";
+        result["place_" + participant.id] = 1;
+        const userIndex = member.findIndex(
+          (m) => m.id === participant.memberId,
+        );
+        const deck = await prisma.deck.create({
+          data: {
+            ownerUserId: users[userIndex].id,
+            name: round.name,
+            format: "COMMANDER",
+            cards: {
+              create: { cardId: cards[2].id, cardName: "Island", quantity: 1 },
+            },
+          },
+        });
+        await prisma.commanderLeagueDeck.create({
+          data: {
+            leagueId: league.id,
+            roundId: round.id,
+            memberId: participant.memberId,
+            archiveDeckId: deck.id,
+            name: deck.name,
+          },
+        });
+        await tx(userIndex, (c) =>
+          updatePod(
+            c,
+            form({ gameId: game.id, memberId: participant.memberId }),
+            "submitDeck",
+          ),
+        );
+      }
+      await tx(0, (c) => updatePod(c, form(result), "saveOutcome"));
+      await tx(0, (c) =>
+        updatePod(c, form({ gameId: game.id }), "finalizePod"),
+      );
+    }
+  }
+  const finalRanks = await seasonRanks(prisma, league.id, 12);
+  assert.ok(finalRanks.every((r) => r.games === 12));
+  const { seasonPrizes } = await import("../lib/league-season-rules");
+  let prizeCount = 26;
+  while (!seasonPrizes(finalRanks, prizeCount).roll && prizeCount < 130)
+    prizeCount++;
+  const roll = seasonPrizes(finalRanks, prizeCount).roll;
+  assert.ok(roll);
+  await tx(0, (c) =>
+    configureMonth(
+      c,
+      form({
+        month: 12,
+        setCode: "FIN",
+        tradeLimit: 2,
+        packsPerPlayer: 3,
+        prizePacks: prizeCount - 26,
+      }),
+    ),
+  );
+  const winners = roll.candidates.slice(0, roll.seats);
+  await tx(0, (c) => recordPrizeRoll(c, form({ rollWinner: winners })));
+  const saved = await prisma.commanderLeague.findUniqueOrThrow({
+    where: { id: league.id },
+  });
+  const finalAwards = seasonPrizes(
+    finalRanks,
+    prizeCount,
+    saved.prizeRollWinners,
+  );
+  assert.equal(finalAwards.remaining, 0);
+  assert.equal(
+    finalAwards.awards.reduce((sum, a) => sum + a.base + Number(a.rounded), 0),
+    prizeCount,
+  );
+  assert.deepEqual(await seasonRanks(prisma, league.id, 12), finalRanks);
   // A preexisting personal stack remains conserved and its unknown opening
   // stays unknown. Receiving stock through the normal inventory path fulfills a wish.
   const existingOwner = users[4];

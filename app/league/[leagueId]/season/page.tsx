@@ -64,6 +64,28 @@ export default async function SeasonPage({
   const tab = q.tab && Object.hasOwn(tabs, q.tab) ? q.tab : "openings";
   const member = league.members.find((m) => m.id === q.player) ?? me;
   const view = { leagueId, month, tab, player: member.id };
+  const [openings, absences] =
+    tab === "openings"
+      ? await Promise.all([
+          prisma.leagueOpening.findMany({
+            where: { leagueId, gameMonth: month },
+            select: { memberId: true, submittedAt: true, openingMonth: true },
+          }),
+          month > 1
+            ? prisma.commanderLeagueGameParticipant.findMany({
+                where: {
+                  absent: true,
+                  game: {
+                    leagueId,
+                    outcomeRecorded: true,
+                    round: { monthNumber: month - 1 },
+                  },
+                },
+                select: { memberId: true },
+              })
+            : [],
+        ])
+      : [[], []];
   const fields = "block w-full rounded border p-2";
   return (
     <main className="task-workspace mx-auto max-w-6xl space-y-5 p-4 sm:p-8">
@@ -178,6 +200,44 @@ export default async function SeasonPage({
             </p>
           )}
         </section>
+      )}
+      {tab === "openings" && (
+        <details className="app-panel p-4">
+          <summary className="font-semibold">
+            {round.name} pack allotments ·{" "}
+            {openings.filter((o) => o.submittedAt).length}/
+            {league.members.length} openings submitted
+          </summary>
+          <p>
+            {round.setCode ?? "Set pending"} ·{" "}
+            {round.packsPerPlayer ?? "Unconfigured"} packs per player for this
+            game
+          </p>
+          <ul>
+            {league.members.map((m) => {
+              const opening = openings.find((o) => o.memberId === m.id),
+                absent = absences.some((a) => a.memberId === m.id);
+              return (
+                <li key={m.id}>
+                  <Link
+                    className="underline"
+                    href={`?tab=openings&month=${month}&player=${m.id}`}
+                  >
+                    {m.user.displayName}
+                  </Link>
+                  {" · "}
+                  {opening?.submittedAt
+                    ? `Submitted for the ${monthName(opening.openingMonth)} opening`
+                    : opening
+                      ? "Draft"
+                      : absent
+                        ? "Set aside after absence"
+                        : "Awaiting opening"}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
       )}
       {tab === "openings" && (
         <OpeningPanel

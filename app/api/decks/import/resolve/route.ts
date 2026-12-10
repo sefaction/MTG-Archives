@@ -41,26 +41,65 @@ export async function POST(request: NextRequest) {
   }
   const policy = cleanResolutionPolicy(body.policy);
   const resolution = await resolveParsedDecklist(
-    body.mode === "resolve-lines" && Array.isArray(body.lines) ? body.lines as DeckImportReviewLine[] : parsed,
-    user.playerId, policy, leagueId,
+    body.mode === "resolve-lines" && Array.isArray(body.lines)
+      ? (body.lines as DeckImportReviewLine[])
+      : parsed,
+    user.playerId,
+    policy,
+    leagueId,
   );
   const leagueDeck = management?.deck?.commanderLeagueDeck;
   const playerId = management?.deck?.ownerUser.playerId;
-  if (leagueDeck?.league.seasonLocationTypeId && leagueDeck.league.members.length && playerId) {
-    const ids = resolution.lines.flatMap(line => line.selectedCardId ? [line.selectedCardId] : []);
-    const printings = await prisma.card.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, typeLine: true } });
-    const byId = new Map(printings.map(card => [card.id, card]));
-    const needed = resolution.lines.flatMap(line => {
-      const card = byId.get(line.selectedCardId ?? "");
-      return card && line.included ? [{ cardId: card.id, cardName: card.name, card, quantity: line.quantity ?? 1, section: line.section ?? "MAINBOARD" }] : [];
+  if (
+    leagueDeck?.league.seasonLocationTypeId &&
+    leagueDeck.league.members.length &&
+    playerId
+  ) {
+    const ids = resolution.lines.flatMap((line) =>
+      line.selectedCardId ? [line.selectedCardId] : [],
+    );
+    const printings = await prisma.card.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true, typeLine: true },
     });
-    const warnings = await leagueDeckOwnershipWarnings(prisma, leagueDeck.leagueId, playerId, needed);
+    const byId = new Map(printings.map((card) => [card.id, card]));
+    const needed = resolution.lines.flatMap((line) => {
+      const card = byId.get(line.selectedCardId ?? "");
+      return card && line.included
+        ? [
+            {
+              cardId: card.id,
+              cardName: card.name,
+              card,
+              quantity: line.quantity ?? 1,
+              section: line.section ?? "MAINBOARD",
+            },
+          ]
+        : [];
+    });
+    const warnings = await leagueDeckOwnershipWarnings(
+      prisma,
+      leagueDeck.leagueId,
+      playerId,
+      needed,
+    );
     for (const line of resolution.lines) {
       const card = byId.get(line.selectedCardId ?? "");
-      line.personalBasicLand = Boolean(card && /\bBasic\b.*\bLand\b/i.test(card.typeLine));
-      const warning = warnings.find(w => w.name === card?.name);
-      line.seasonOwnership = warning ? { owned: warning.owned, pool: warning.pool,
-        wishLeagueId: user.id === management?.deck?.ownerUserId && warning.pool > warning.owned ? leagueDeck.leagueId : undefined } : undefined;
+      line.personalBasicLand = Boolean(
+        card && /\bBasic\b.*\bLand\b/i.test(card.typeLine),
+      );
+      const warning = warnings.find((w) => w.name === card?.name);
+      line.seasonOwnership = warning
+        ? {
+            owned: warning.owned,
+            pool: warning.pool,
+            wishLeagueId:
+              user.id === management?.deck?.ownerUserId &&
+              warning.pool > warning.owned
+                ? leagueDeck.leagueId
+                : undefined,
+          }
+        : undefined;
     }
   }
   return Response.json(resolution);

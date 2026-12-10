@@ -26,7 +26,7 @@ export function SeasonForm({
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       {children}
-      <button className="rounded border border-cyan-700 px-3 py-2 font-semibold">
+      <button className="block rounded border border-cyan-700 px-3 py-2 font-semibold">
         {submit}
       </button>
     </form>

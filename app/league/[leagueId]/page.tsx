@@ -431,7 +431,7 @@ export default async function CommanderLeagueDashboard({
               >
                 <div className="flex flex-wrap justify-between gap-2">
                   <h3 className="font-semibold">
-                    {game.round.name} game · {dateLabel(game.playedAt)}
+                    {game.round.name} {game.podNumber ? `pod ${game.podNumber}` : "game"} · {dateLabel(game.playedAt)}
                   </h3>
                   {game.notes ? (
                     <p className="app-muted text-sm">{game.notes}</p>
@@ -466,7 +466,7 @@ export default async function CommanderLeagueDashboard({
                           </span>
                         </div>
                         <p className="app-muted mt-1 text-sm">
-                          {participant.absent ? "Absent ? Pre-filed deck" : "Frozen deck"}:{" "}
+                          {participant.absent ? "Absent · Pre-filed deck" : "Frozen deck"}:{" "}
                           {participant.deckSubmission?.deckName || "None"} ·{" "}
                           {participant.deckSubmission?.cards.reduce(
                             (sum, card) => sum + card.quantity,

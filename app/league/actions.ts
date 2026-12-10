@@ -191,7 +191,7 @@ export async function createCommanderLeague(formData: FormData) {
     slug = `${baseSlug}-${suffix++}`;
   }
 
-  const canManagePrivate = await isAdminModeEnabled(user);
+  const canManagePrivate = seasonTypeName ? await isAdminModeEnabled(user) : false;
   const league = await prisma.$transaction(async tx => {
     await fenceLeagueDeckLocations(tx, locations);
     const type = seasonTypeName ? await ensureLocationType(tx, seasonTypeName, { createdByUserId: user.id }) : null;
@@ -240,7 +240,6 @@ export async function addLeagueMember(formData: FormData) {
   const leagueId = text(formData, "leagueId");
   const userId = text(formData, "userId");
   const actor = await requireLeagueAdmin(leagueId);
-  const canManagePrivate = await isAdminModeEnabled(actor);
   const candidate = await prisma.user.findFirst({
     where: { id: userId, isActive: true, playerId: { not: null } },
   });
@@ -254,7 +253,7 @@ export async function addLeagueMember(formData: FormData) {
     const league = await tx.commanderLeague.findUniqueOrThrow({ where: { id: leagueId }, include: { seasonLocationType: true } });
     if (league.seasonLocationType && await tx.commanderLeagueMember.count({ where: { leagueId, active: true, userId: { not: userId } } }) >= 8)
       fail(`/league/${leagueId}?view=manage`, "Both pods already have eight players in total.");
-    if (league.seasonLocationType && candidate.id !== actor.id && !canManagePrivate &&
+    if (league.seasonLocationType && candidate.id !== actor.id && !await isAdminModeEnabled(actor) &&
         await tx.inventoryLocation.count({ where: { ownerPlayerId: candidate.playerId!, active: true, type: league.seasonLocationType.name } }))
       fail(`/league/${leagueId}?view=manage`, "An archive administrator in admin mode must link existing season storage owned by another player.");
     if (league.seasonLocationType) await linkSeasonStorage(tx, leagueId, candidate.playerId!, league.seasonLocationType.name);

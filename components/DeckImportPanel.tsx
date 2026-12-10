@@ -873,7 +873,7 @@ function ReviewLine({
           <span className="text-zinc-500">No printing selected</span>
         )}
         {line.seasonOwnership && <p className="mt-1 text-xs text-amber-300">
-          {line.seasonOwnership.owned} held by the player ? {line.seasonOwnership.pool} in the season pool.
+          {line.seasonOwnership.owned} held by the player · {line.seasonOwnership.pool} in the season pool.
           {line.seasonOwnership.wishLeagueId && line.selectedCardId && <a className="ml-1 underline" target="_blank" rel="noreferrer"
             href={`/league/${encodeURIComponent(line.seasonOwnership.wishLeagueId)}/season?tab=trades&card=${encodeURIComponent(line.selectedCardId)}`}>Add to League wishlist</a>}
         </p>}
