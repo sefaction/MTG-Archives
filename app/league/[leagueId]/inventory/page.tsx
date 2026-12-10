@@ -90,8 +90,7 @@ export default async function LeagueInventoryPage({
         />
         <section className="inventory-results">
           <p className="inventory-result-summary">
-            {result.totalMatchingCount} results · {result.totalMatchingCards}{" "}
-            physical copies
+            {result.totalMatchingCount} {result.totalMatchingCount === 1 ? "result" : "results"} · {result.totalMatchingCards} {result.totalMatchingCards === 1 ? "physical copy" : "physical copies"}
           </p>
           <div className="flex flex-wrap gap-3 text-sm">
             <Link className="underline" href={path}>

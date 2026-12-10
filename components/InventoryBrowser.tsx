@@ -1825,7 +1825,7 @@ export function InventoryBrowser({
       ? [{ id: initialSortField, desc: initialSortDirection === "desc" }]
       : [],
   );
-  const [selected, setSelected] = useState<InventoryRow | null>(null);
+  const [openedRow, setSelected] = useState<InventoryRow | null>(null);
   const [handoffRow,setHandoffRow]=useState<InventoryRow|null>(null);
   const [handoffMessage,setHandoffMessage]=useState("");
   const [resumeHandoff,setResumeHandoff]=useState(false);
@@ -2006,6 +2006,11 @@ export function InventoryBrowser({
   const selectionAvailable =
     displayMode === "exact" && capabilities.canBulkSelect;
   const renderedRows = browsingMode === "infinite" ? loadedRows : rows;
+  // Registering an existing stack can change its representative row. Follow its
+  // source item so the open drawer shows the newly registered physical copy.
+  const selected = openedRow?.leagueStock
+    ? renderedRows.find(row => row.id === openedRow.id || row.sourceItemIds?.includes(openedRow.id)) ?? null
+    : openedRow;
   const selectedEntriesCount = allMatchingSelected
     ? totalMatchingCount
     : renderedRows.filter((row) => getRowSourceIds(row).some((id) => selectedItemIds.has(id))).length;
