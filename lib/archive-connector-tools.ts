@@ -775,7 +775,7 @@ export function registerArchiveTools(
           select: {
             name: true,
             games: {
-              where: { roundId: input.roundId },
+              where: { roundId: input.roundId, status: "COMPLETED" },
               select: {
                 participants: {
                   select: {
@@ -786,6 +786,7 @@ export function registerArchiveTools(
                     result: true,
                     pointsAwarded: true,
                     finishPosition: true,
+                    finishGroupSize: true,
                   },
                 },
               },
@@ -802,6 +803,7 @@ export function registerArchiveTools(
                 result: p.result,
                 pointsAwarded: p.pointsAwarded,
                 finishPosition: p.finishPosition,
+                finishGroupSize: p.finishGroupSize,
                 participantCount: game.participants.length,
               })),
             ),

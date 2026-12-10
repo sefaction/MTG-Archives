@@ -7,6 +7,8 @@ import { DefaultCollectionVisibility, Visibility } from "@prisma/client";
 import { GameEntryForm } from "@/components/league/GameEntryForm";
 import { LeagueNav } from "@/components/league/LeagueNav";
 import { requireLogin } from "@/lib/auth";
+import { seasonRanks } from "@/lib/league-season";
+import { compareSeasonRank } from "@/lib/league-season-rules";
 import { buildLeagueStandings } from "@/lib/commander-league";
 import { prisma } from "@/lib/prisma";
 import {
@@ -71,6 +73,7 @@ export default async function CommanderLeagueDashboard({
         orderBy: { addedAt: "asc" },
       },
       games: {
+        where: { status: "COMPLETED" },
         orderBy: { playedAt: "desc" },
         include: {
           round: true,
@@ -92,7 +95,7 @@ export default async function CommanderLeagueDashboard({
   const view =
     query.view === "history" ||
     query.view === "manage" ||
-    (query.view === "record" && isAdmin)
+    (query.view === "record" && isAdmin && !league.seasonLocationTypeId)
       ? query.view
       : "standings";
   const today = new Date();
@@ -154,7 +157,7 @@ export default async function CommanderLeagueDashboard({
     }
   }
 
-  const standings = buildLeagueStandings(
+  const standings = league.seasonLocationTypeId ? await seasonRanks(prisma, leagueId, 12) : buildLeagueStandings(
     league.games.flatMap((game) =>
       game.participants.map((participant) => ({
         memberId: participant.memberId,
@@ -162,6 +165,7 @@ export default async function CommanderLeagueDashboard({
         result: participant.result,
         pointsAwarded: participant.pointsAwarded,
         finishPosition: participant.finishPosition,
+        finishGroupSize: participant.finishGroupSize,
         participantCount: game.participants.length,
       })),
     ),
@@ -230,7 +234,9 @@ export default async function CommanderLeagueDashboard({
         >
           Season standings
         </Link>
-        {isAdmin ? (
+        {league.seasonLocationTypeId ? (
+          <Link className="app-nav-link" href={`/league/${league.id}/season`}>Season play</Link>
+        ) : isAdmin ? (
           <Link
             className="app-nav-link"
             aria-current={view === "record" ? "page" : undefined}
@@ -313,7 +319,7 @@ export default async function CommanderLeagueDashboard({
                   <tbody>
                     {standings.map((row, index) => (
                       <tr key={row.memberId}>
-                        <td className="p-3">{index + 1}</td>
+                        <td className="p-3">{league.seasonLocationTypeId ? standings.findIndex(other => compareSeasonRank(row, other) === 0) + 1 : index + 1}</td>
                         <td className="p-3 font-medium">{row.displayName}</td>
                         <td className="p-3 text-right">{row.games}</td>
                         <td className="p-3 text-right">{row.wins}</td>
@@ -452,7 +458,7 @@ export default async function CommanderLeagueDashboard({
                             </strong>
                             <span className="app-muted">
                               {" "}
-                              · {participant.result.toLowerCase()}
+                              · {participant.absent ? "absence concession" : participant.result.toLowerCase()}
                             </span>
                           </span>
                           <span className="font-semibold">
@@ -460,7 +466,7 @@ export default async function CommanderLeagueDashboard({
                           </span>
                         </div>
                         <p className="app-muted mt-1 text-sm">
-                          Frozen deck:{" "}
+                          {participant.absent ? "Absent ? Pre-filed deck" : "Frozen deck"}:{" "}
                           {participant.deckSubmission?.deckName || "None"} ·{" "}
                           {participant.deckSubmission?.cards.reduce(
                             (sum, card) => sum + card.quantity,
@@ -546,7 +552,7 @@ export default async function CommanderLeagueDashboard({
                         · {quantity} cards
                       </span>
                     </span>
-                    {isAdmin ? (
+                    {isAdmin && !league.seasonLocationTypeId ? (
                       <form action={removeLeagueLocation}>
                         <input
                           type="hidden"
@@ -570,7 +576,7 @@ export default async function CommanderLeagueDashboard({
                 </li>
               ) : null}
             </ul>
-            {isAdmin && availableLocations.length ? (
+            {isAdmin && !league.seasonLocationTypeId && availableLocations.length ? (
               <form
                 action={addLeagueLocation}
                 className="mt-4 flex flex-wrap items-end gap-2"

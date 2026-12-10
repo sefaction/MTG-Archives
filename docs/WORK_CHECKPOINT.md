@@ -1,3 +1,7 @@
+## Current - Commander League 2027, December 10, 2026
+
+Brian requested the full 2027 season workflow and a local testing installation. Laptop owner `league-2027 / attended-commander-league` uses branch `feature/commander-league-2027` from `da4a14ac`. The Foundry Commander League 2027 note records the agreed rules. Scope includes personal season inventory, openings and printing corrections, pair trades and wishes, match deck snapshots, pods, standings and prize packs. Initial live queue review found no matching open issue or PR. Implemented the season workspace and storage, capture, trade and scoring workflows. Local PostgreSQL verified simultaneous submissions and trade acceptance, same-name corrections, partial handoffs and reversals, scan-to-copy provenance, absence concessions and pod finalization. Dedicated preview uses port 13727 and isolated database league_preview. The initial Docker build exposed a 2 GiB Node heap ceiling during type checking. Build, browser review and exact-head CI are pending.
+
 ## Current - Location contents deletion, December 5, 2026
 
 Brian reported repeated production timeouts and requested a fix. Branch `fix/location-delete-performance` starts at `e7722b05`. Owner `location-delete-20261205 / attended-location-delete` uses an isolated local database and review app. Scope is indexed inventory-reference checks, bounded database waits, transaction rollback and visible delete results. PR evidence records same-data timings, preservation checks, browser review and CI. Production data changes, deployment and merge are separate.

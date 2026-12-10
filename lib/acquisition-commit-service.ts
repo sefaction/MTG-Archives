@@ -338,6 +338,7 @@ export async function commitAcquisitionCardsInTransaction(
   actor: AcquisitionActor,
   sessionId: string,
   raw: unknown,
+  leagueOpening?: { openerPlayerId: string },
 ) {
   const input = acquisitionCommitRequestSchema.parse(raw);
   input.photoIds.sort();
@@ -353,6 +354,8 @@ export async function commitAcquisitionCardsInTransaction(
       throw new Error("Capture commit identity conflict");
     return receiptDto(existing, true);
   }
+  if (!leagueOpening && await tx.leagueOpening.findUnique({ where: { scanSessionId: sessionId }, select: { id: true } }))
+    throw new Error("This batch belongs to a League opening. Submit its saved draft from Season play.");
   const { preview, facts, chosen } = await prepare(tx, actor, row, input);
   if (preview.token !== input.previewToken)
     throw new Error(
@@ -368,7 +371,7 @@ export async function commitAcquisitionCardsInTransaction(
     now = new Date();
   const groups = new Map<string, typeof chosen>();
   for (const card of chosen) {
-    const key = JSON.stringify({
+    const key = leagueOpening ? card.candidate.id : JSON.stringify({
       ...card.decision,
       openerPlayerId: card.decision.openerPlayerId ?? null,
     });
@@ -387,7 +390,7 @@ export async function commitAcquisitionCardsInTransaction(
       merge: null,
       lot: {
         currentOwnerId: row.ownerPlayerId,
-        originalOpenerId: d.openerPlayerId ?? null,
+        originalOpenerId: leagueOpening?.openerPlayerId ?? d.openerPlayerId ?? null,
         cardId: d.cardId,
         quantity: group.length,
         foilStatus: d.finish,

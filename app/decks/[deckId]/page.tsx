@@ -48,6 +48,7 @@ import {
   getLocationsForOwner,
 } from "@/lib/inventory-locations";
 import { prisma } from "@/lib/prisma";
+import { leagueDeckOwnershipWarnings } from "@/lib/league-deck-ownership";
 import { getLeaguePoolAvailability } from "@/lib/commander-league-inventory";
 import { activeDeckTradeStatuses } from "@/lib/deck-write-fence";
 import { resolveDeckVisibility, visibilityLabel } from "@/lib/visibility";
@@ -373,7 +374,11 @@ export default async function DeckDetailPage({
     : null;
   const usesCommander =
     deck.format === DeckFormat.COMMANDER || sectionTotals.COMMANDER > 0;
-  const leaguePool = leagueDeck
+  const seasonMember = leagueDeck?.league.members[0];
+  const showSeasonInventory = Boolean(leagueDeck?.league.seasonLocationTypeId && seasonMember);
+  const ownershipWarnings = showSeasonInventory && leagueDeck?.member.user.playerId
+    ? await leagueDeckOwnershipWarnings(prisma, leagueDeck.leagueId, leagueDeck.member.user.playerId, deck.cards) : [];
+  const leaguePool = leagueDeck && (!leagueDeck.league.seasonLocationTypeId || showSeasonInventory)
     ? await getLeaguePoolAvailability(leagueDeck.leagueId, deck.cards.map((entry) => ({
         id: entry.cardId ?? entry.id,
         name: entry.cardName,
@@ -712,6 +717,12 @@ export default async function DeckDetailPage({
         </section>
       ) : null}
 
+      {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <section className="app-panel space-y-2 p-4">
+        <h2 className="font-semibold">League ownership checks</h2>
+        <p>These entries can still be submitted as played.</p>
+        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} ? {w.owned} held of {w.quantity} played ? {w.pool === 0 ? "Outside the season pool" : w.pool > w.owned ? "Another player holds a League copy" : "Insufficient League copies"}
+          {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades&month=${leagueDeck.round.monthNumber}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
+        </li>)}</ul></section>}
       <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
 
       {canEdit && inventoryCommitmentEnabled && mismatchedPrintings > 0 && (

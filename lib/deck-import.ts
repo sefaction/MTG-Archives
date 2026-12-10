@@ -60,6 +60,8 @@ export type DeckImportReviewLine = {
   ownedQuantity: number;
   locationSummary: string | null;
   leaguePoolStatus?: LeaguePoolStatus;
+  seasonOwnership?: { owned: number; pool: number; wishLeagueId?: string };
+  personalBasicLand?: boolean;
   resolutionStatus: DeckImportStatus;
   resolutionMessage: string;
   warnings: string[];

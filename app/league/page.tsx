@@ -100,7 +100,7 @@ export default async function CommanderLeaguesPage({
         </summary>
         <p className="app-muted mt-1 text-sm">
           Twelve monthly rounds are created automatically. Players must be
-          linked archive users; selected locations must already be public.
+          linked archive users. Enter a season location type to enable openings, pair trades, pods and prize packs.
         </p>
         <form action={createCommanderLeague} className="mt-5 space-y-5">
           <div className="grid gap-4 md:grid-cols-5">
@@ -165,6 +165,11 @@ export default async function CommanderLeaguesPage({
               rows={2}
               className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
             />
+          </label>
+          <label className="block">
+            Season location type
+            <input name="seasonLocationType" placeholder="League 2027" maxLength={60} className="block w-full rounded border p-2" />
+            <span className="app-muted text-sm">Creates a personal location for each player. Leave blank to select public locations manually.</span>
           </label>
           <div className="grid gap-5 lg:grid-cols-2">
             <fieldset className="min-w-0 rounded border border-zinc-800 p-4">

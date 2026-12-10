@@ -474,6 +474,13 @@ jobs:
         run: |
           npx prisma migrate deploy
           npx tsx scripts/verify-wishlist-league.ts
+      - name: Verify Commander season inventory and play
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/league_2027_verify
+        run: |
+          psql 'postgresql://ci:ci@127.0.0.1:5432/postgres' --set ON_ERROR_STOP=1 --command 'CREATE DATABASE league_2027_verify'
+          npx prisma migrate deploy
+          npx tsx scripts/verify-commander-season.ts
 
   trade-stock-integrity:
     name: Shared trade stock PostgreSQL audit integrity

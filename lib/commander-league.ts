@@ -13,6 +13,7 @@ export type StandingResult = {
   pointsAwarded: number;
   finishPosition: number | null;
   participantCount: number;
+  finishGroupSize?: number;
 };
 
 export type LeagueStanding = {
@@ -66,10 +67,11 @@ export function buildLeagueStandings(results: StandingResult[]) {
     if (result.result === "LOSS") row.losses += 1;
     if (result.result === "DRAW") row.draws += 1;
     if (result.finishPosition) {
-      row.finishTotal += result.finishPosition;
+      const averagePosition = result.finishPosition + ((result.finishGroupSize ?? 1) - 1) / 2;
+      row.finishTotal += averagePosition;
       row.finishScore += finishScore(
         result.participantCount,
-        result.finishPosition,
+        averagePosition,
       );
     }
     row.averageFinish = row.finishTotal ? row.finishTotal / row.games : null;

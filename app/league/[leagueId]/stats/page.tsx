@@ -69,13 +69,12 @@ export default async function CommanderLeagueStatsPage({
         select: { id: true, user: { select: { displayName: true } } },
       },
       games: {
-        where: selectedMonth
-          ? { round: { monthNumber: selectedMonth } }
-          : undefined,
+        where: { status: "COMPLETED", ...(selectedMonth ? { round: { monthNumber: selectedMonth } } : {}) },
         orderBy: { playedAt: "asc" },
         select: {
           round: { select: { monthNumber: true, name: true } },
           participants: {
+            where: { absent: false },
             select: {
               result: true,
               member: {

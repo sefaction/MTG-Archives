@@ -872,7 +872,12 @@ function ReviewLine({
         ) : (
           <span className="text-zinc-500">No printing selected</span>
         )}
-        {line.selectedCardId && line.leaguePoolStatus === "OUTSIDE_POOL" ? (
+        {line.seasonOwnership && <p className="mt-1 text-xs text-amber-300">
+          {line.seasonOwnership.owned} held by the player ? {line.seasonOwnership.pool} in the season pool.
+          {line.seasonOwnership.wishLeagueId && line.selectedCardId && <a className="ml-1 underline" target="_blank" rel="noreferrer"
+            href={`/league/${encodeURIComponent(line.seasonOwnership.wishLeagueId)}/season?tab=trades&card=${encodeURIComponent(line.selectedCardId)}`}>Add to League wishlist</a>}
+        </p>}
+        {line.personalBasicLand ? <p className="mt-1 text-xs">Player-supplied basic land</p> : line.selectedCardId && line.leaguePoolStatus === "OUTSIDE_POOL" ? (
           <p className="mt-1 text-xs text-amber-300">Outside League pool · will be added to the decklist</p>
         ) : line.selectedCardId && line.leaguePoolStatus === "OTHER_PRINTING" ? (
           <p className="mt-1 text-xs text-amber-300">Another printing is available in the League pool</p>
@@ -1088,6 +1093,8 @@ function ManualResolve({
               updateLine((current) => ({
                 ...current,
                 selectedCardId: result.cardId,
+                personalBasicLand: undefined,
+                seasonOwnership: undefined,
                 selectedCardSummary: {
                   cardId: result.cardId,
                   scryfallId: result.scryfallId,
