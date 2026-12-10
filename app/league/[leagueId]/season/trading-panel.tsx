@@ -227,7 +227,7 @@ export async function TradingPanel({
     ).length;
   return (
     <div className="space-y-4">
-      <TradeViewTabs active={section} options={options} />
+      <TradeViewTabs active={section} options={options} fullPage />
       {section === "desk" && (
         <section className="app-panel space-y-3 p-4">
           <h2 className="text-xl font-semibold">Trade Desk</h2>

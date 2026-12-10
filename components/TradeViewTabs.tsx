@@ -4,17 +4,20 @@ import { cn } from "./filterStyles";
 export function TradeViewTabs({
   active,
   options,
+  fullPage = false,
 }: {
   active: string;
+  fullPage?: boolean;
   options: { value: string; label: string; href: string; count?: number }[];
 }) {
+  const TabLink = fullPage ? "a" : Link;
   return (
     <nav
       className="flex flex-wrap gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-1"
       aria-label="Trade view"
     >
       {options.map((option) => (
-        <Link
+        <TabLink
           key={option.value}
           href={option.href}
           aria-current={active === option.value ? "page" : undefined}
@@ -25,7 +28,7 @@ export function TradeViewTabs({
         >
           {option.label}
           {typeof option.count === "number" ? ` (${option.count})` : ""}
-        </Link>
+        </TabLink>
       ))}
     </nav>
   );

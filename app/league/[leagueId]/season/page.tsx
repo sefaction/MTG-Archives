@@ -118,14 +118,14 @@ export default async function SeasonPage({
       </header>
       <nav aria-label="Season play" className="flex flex-wrap gap-3">
         {Object.entries(tabs).map(([key, label]) => (
-          <Link
+          <a
             key={key}
             className="app-nav-link"
             aria-current={key === tab ? "page" : undefined}
             href={`?tab=${key}&month=${month}`}
           >
             {label}
-          </Link>
+          </a>
         ))}
       </nav>
       {q.error && (
