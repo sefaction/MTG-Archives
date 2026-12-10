@@ -27,6 +27,11 @@ export default async function SeasonPage({
     player?: string;
     error?: string;
     card?: string;
+    view?: string;
+    status?: string;
+    participant?: string;
+    offer?: string;
+    request?: string;
   }>;
 }) {
   const user = await requireLogin();
@@ -63,7 +68,18 @@ export default async function SeasonPage({
   const round = league.rounds.find((r) => r.monthNumber === month)!;
   const tab = q.tab && Object.hasOwn(tabs, q.tab) ? q.tab : "openings";
   const member = league.members.find((m) => m.id === q.player) ?? me;
-  const view = { leagueId, month, tab, player: member.id };
+  const tradeView = q.card
+    ? "wishlist"
+    : ["wishlist", "active", "history"].includes(q.view ?? "")
+      ? q.view!
+      : "desk";
+  const view = {
+    leagueId,
+    month,
+    tab,
+    player: member.id,
+    ...(tab === "trades" ? { view: tradeView } : {}),
+  };
   const [openings, absences] =
     tab === "openings"
       ? await Promise.all([
@@ -89,7 +105,11 @@ export default async function SeasonPage({
   const fields = "block w-full rounded border p-2";
   return (
     <main className="task-workspace mx-auto max-w-6xl space-y-5 p-4 sm:p-8">
-      <LeagueNav leagueId={leagueId} />
+      <LeagueNav
+        leagueId={leagueId}
+        seasonInventory
+        active={tab === "trades" ? "trades" : undefined}
+      />
       <header>
         <Link href={`/league/${leagueId}`} className="underline">
           {league.name}
@@ -116,6 +136,18 @@ export default async function SeasonPage({
       {tab !== "prizes" && (
         <form className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="tab" value={tab} />
+          {tab === "trades" && (
+            <>
+              <input type="hidden" name="view" value={tradeView} />
+              <input type="hidden" name="player" value={member.id} />
+              {q.offer && (
+                <input type="hidden" name="offer" value={q.offer} />
+              )}{" "}
+              {q.request && (
+                <input type="hidden" name="request" value={q.request} />
+              )}
+            </>
+          )}
           <label>
             League month
             <select className={fields} name="month" defaultValue={month}>
@@ -257,6 +289,11 @@ export default async function SeasonPage({
           organizer={organizer}
           limit={round.tradeLimit}
           card={q.card}
+          historyStatus={q.status}
+          historyMember={q.participant}
+          initialOffer={q.offer}
+          initialRequest={q.request}
+          preferredPriceProvider={user.preferredPriceProvider}
         />
       )}
       {tab === "pods" && (

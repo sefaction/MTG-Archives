@@ -45,7 +45,7 @@ test("card history API is scoped, authenticated, and separated from inventory pa
   assert.equal(existsSync(routePath), true);
   const route = readFileSync(routePath, "utf8");
   const inventoryPage = readFileSync("app/inventory/page.tsx", "utf8");
-  const inventoryApi = readFileSync("app/api/inventory/list/route.ts", "utf8");
+  const inventoryApi = readFileSync("lib/inventory-list.ts", "utf8");
 
   assert.match(route, /getCurrentUser/);
   assert.match(route, /getAccessScope/);

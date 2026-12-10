@@ -25,6 +25,9 @@ export async function seasonAction(form: FormData) {
     tab: field(form, "tab"),
     player: field(form, "player"),
   });
+  const tradeView = field(form, "view");
+  if (["desk", "wishlist", "active", "history"].includes(tradeView))
+    query.set("view", tradeView);
   try {
     await withSeason(leagueId, user.id, async (ctx) => {
       switch (action) {
@@ -70,4 +73,52 @@ export async function seasonAction(form: FormData) {
   }
   revalidatePath(`/league/${leagueId}`, "layout");
   redirect(`${path}?${query}`);
+}
+
+export async function submitLeagueProposal(
+  leagueId: string,
+  month: number,
+  receiverMemberId: string,
+  _previous: import("@/lib/trade-proposal").TradeProposalActionState,
+  form: FormData,
+): Promise<import("@/lib/trade-proposal").TradeProposalActionState> {
+  const user = await requireLogin();
+  try {
+    const values = new FormData();
+    for (const [linesKey, copyKey] of [
+      ["offeredLinesJson", "offeredCopyId"],
+      ["requestedLinesJson", "requestedCopyId"],
+    ]) {
+      const lines = JSON.parse(String(form.get(linesKey) ?? "[]"));
+      if (
+        !Array.isArray(lines) ||
+        lines.length !== 1 ||
+        lines[0]?.quantity !== 1 ||
+        typeof lines[0].inventoryItemId !== "string"
+      )
+        return {
+          status: "error",
+          message: "Select exactly one League copy on each side.",
+        };
+      values.set(copyKey, lines[0].inventoryItemId);
+    }
+    values.set("month", String(month));
+    values.set("receiverMemberId", receiverMemberId);
+    await withSeason(leagueId, user.id, (ctx) =>
+      changeSeasonTrade(ctx, values, "offer"),
+    );
+  } catch (error) {
+    return {
+      status: "error",
+      message:
+        error instanceof Error &&
+        !(error instanceof Prisma.PrismaClientKnownRequestError)
+          ? error.message
+          : "The selected copies are unavailable. Refresh the draft.",
+    };
+  }
+  revalidatePath(`/league/${leagueId}`, "layout");
+  redirect(
+    `/league/${leagueId}/season?tab=trades&month=${month}&player=${encodeURIComponent(receiverMemberId)}&view=active`,
+  );
 }

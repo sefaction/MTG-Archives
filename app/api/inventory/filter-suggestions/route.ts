@@ -1,3 +1,4 @@
+import { leagueInventoryScope } from "@/lib/league-inventory-scope";
 import { NextResponse } from "next/server";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -141,7 +142,8 @@ export async function GET(request: Request) {
   }
   if (q.length < 1) return optionResponse([], 0, limit);
 
-  const isPublic = url.searchParams.get("public") === "1";
+  const leagueId = url.searchParams.get("leagueId");
+  const isPublic = leagueId === null && url.searchParams.get("public") === "1";
   const inventoryWhere = isPublic
     ? buildPublicInventoryWhere(
         {
@@ -152,6 +154,12 @@ export async function GET(request: Request) {
     : await (async () => {
         const user = await getCurrentUser();
         if (!user) return null;
+        if (leagueId !== null) {
+          const season = await leagueInventoryScope(leagueId, user.id);
+          if (!season) return null;
+          const filters = buildPrivateSuggestionInventoryWhere({ params: url.searchParams, adminModeActive: true, playerId: user.playerId });
+          return { AND: [season.where, filters] };
+        }
         const accessScope = await getAccessScope(user);
         return buildPrivateSuggestionInventoryWhere({
           params: url.searchParams,

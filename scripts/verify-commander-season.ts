@@ -18,6 +18,9 @@ import {
   getAcquisitionProgress,
 } from "../lib/acquisition-store";
 import { validateProposedTrade } from "../lib/trade-create";
+import { leagueInventoryScope } from "../lib/league-inventory-scope";
+import { leagueTradeStock } from "../lib/league-trade-stock";
+import { readInventoryList } from "../lib/inventory-list";
 import { registerSeasonCopy } from "../lib/league-season-register";
 import { linkSeasonStorage } from "../lib/league-season-storage";
 import {
@@ -267,6 +270,23 @@ async function main() {
   assert.equal(copies.length, 11);
   const owned = (i: number) =>
     copies.filter((row) => row.opening?.memberId === member[i].id);
+  const seasonScope = await leagueInventoryScope(league.id, users[0].id);
+  assert.ok(seasonScope);
+  assert.equal(await leagueInventoryScope(league.id, users[8].id), null);
+  const viewer = await prisma.user.findUniqueOrThrow({ where: { id: users[0].id }, include: { player: true } });
+  const ordinary = await prisma.inventoryItem.create({
+    data: { currentOwnerId: users[0].playerId!, cardId: cards[0].id, quantity: 9, condition: "NM", notes: "outside-League fixture" },
+  });
+  for (const mode of ["exact","grouped"]) {
+    const result = await readInventoryList(new URLSearchParams({displayMode:mode}), viewer, false, seasonScope);
+    assert.equal(result.totalMatchingCards, copies.length);
+    const physicalCopies = result.rows.flatMap(row => row.leagueStock?.copies.map(c => c.id) ?? []);
+    assert.deepEqual(physicalCopies.sort(), copies.map(c => c.id).sort());
+    assert.ok(!JSON.stringify(result.rows).includes("outside-League fixture"));
+  }
+  const ownInventory = await readInventoryList(new URLSearchParams({ownerId: users[1].playerId!}), viewer, false, seasonScope);
+  assert.equal(ownInventory.totalMatchingCards, owned(1).length);
+  assert.deepEqual(await leagueTradeStock(seasonScope,1,users[0].playerId!,{copyId:ordinary.id}), []);
   await assert.rejects(prisma.$transaction(db => validateProposedTrade({
     proposerPlayerId: users[0].playerId!, receiverPlayerId: users[1].playerId!,
     offeredLines: [{ inventoryItemId: owned(0)[0].inventoryItemId, quantity: 1 }],
@@ -319,6 +339,8 @@ async function main() {
       })
     ).fulfilledAt,
   );
+  assert.deepEqual(await leagueTradeStock(seasonScope,1,users[1].playerId!,{copyId:accepted.offeredCopyId}), []);
+  assert.equal((await leagueTradeStock(seasonScope,2,users[1].playerId!,{copyId:accepted.offeredCopyId}))[0]?.id,accepted.offeredCopyId);
   await settings(1, 2);
   await assert.rejects(settings(1, 1), /increase/);
   await act(1, pending.id, "accept");

@@ -163,6 +163,7 @@ type InventoryRelatedPart = {
 };
 
 export type InventoryRow = {
+  leagueStock?: { leagueId: string; canWish: boolean; copies: { id: string; owner: string; mine: boolean; memberId?: string; set: string; number: string }[] };
   pull?: {quantity:number;location?:string;destination?:string};
   wishlist?: { category: string; categoryLabel: string; printing: string; finish: string };
   id: string;
@@ -1501,6 +1502,21 @@ function CardDetail({
               </div>
             </details>
           ) : null}
+          {row.leagueStock && (
+            <section className="w-full space-y-2" aria-label="League inventory actions">
+              <h3 className="font-semibold">League copies</h3>
+              {row.leagueStock.copies.map(copy => <div className="flex flex-wrap gap-3" key={copy.id}>
+                <a className="underline" href={`/league/${row.leagueStock!.leagueId}/season/copies/${copy.id}`}>
+                  {copy.owner} · {copy.set.toUpperCase()} #{copy.number} · Copy {copy.id.slice(-6)}
+                </a>
+                <a className="underline" href={`/league/${row.leagueStock!.leagueId}/season?tab=trades&${copy.mine ? "offer" : "request"}=${copy.id}${copy.mine ? "" : "&player="+copy.memberId}`}>
+                  {copy.mine ? "Offer copy" : "Request copy"}
+                </a>
+              </div>)}
+              {!row.leagueStock.copies.length && <p>Register existing stock at the League Trade Desk to trade a physical copy.</p>}
+              {row.leagueStock.canWish && <a className="underline" href={`/league/${row.leagueStock.leagueId}/season?tab=trades&view=wishlist&card=${row.cardId}`}>Add to League wishlist</a>}
+            </section>
+          )}
           {onGive ? <button type="button" onClick={onGive} className={cn(filterPrimaryButtonClass,"px-2 py-1")}>Give / trade away</button> : null}
           {capabilities.canEdit && onEdit ? (
             <button

@@ -12,7 +12,7 @@ const publicInventoryPage = readFileSync(
   "utf8",
 );
 const inventoryListApi = readFileSync(
-  "app/api/inventory/list/route.ts",
+  "lib/inventory-list.ts",
   "utf8",
 );
 const publicInventoryListApi = readFileSync(

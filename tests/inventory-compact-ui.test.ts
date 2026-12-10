@@ -14,7 +14,7 @@ const inventoryAdvancedSearch = readFileSync(
 );
 const inventoryPage = readFileSync("app/inventory/page.tsx", "utf8");
 const inventoryListRoute = readFileSync(
-  "app/api/inventory/list/route.ts",
+  "lib/inventory-list.ts",
   "utf8",
 );
 const publicInventoryPage = readFileSync(

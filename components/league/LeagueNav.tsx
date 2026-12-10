@@ -4,9 +4,11 @@ import Link from "next/link";
 export function LeagueNav({
   leagueId,
   active,
+  seasonInventory = false,
 }: {
   leagueId?: string;
-  active?: "season" | "decks" | "stats";
+  active?: "season" | "decks" | "stats" | "inventory" | "trades";
+  seasonInventory?: boolean;
 }) {
   return (
     <>
@@ -20,6 +22,10 @@ export function LeagueNav({
       </Link>
       {leagueId ? (
         <>
+          {seasonInventory && <>
+            <Link className="app-nav-link" aria-current={active === "inventory" ? "page" : undefined} href={`/league/${leagueId}/inventory`}>Inventory</Link>
+            <Link className="app-nav-link" aria-current={active === "trades" ? "page" : undefined} href={`/league/${leagueId}/season?tab=trades`}>Trades</Link>
+          </>}
           <Link
             className="app-nav-link"
             aria-current={active === "season" ? "page" : undefined}

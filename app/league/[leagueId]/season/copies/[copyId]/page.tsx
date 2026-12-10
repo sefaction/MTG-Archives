@@ -86,7 +86,7 @@ export default async function LeagueCopyHistory({
   }) => `${c.name} · ${c.setCode.toUpperCase()} #${c.collectorNumber}`;
   return (
     <main className="task-workspace mx-auto max-w-4xl space-y-4 p-4 sm:p-8">
-      <LeagueNav leagueId={leagueId} />
+      <LeagueNav leagueId={leagueId} seasonInventory />
       <Link className="underline" href={`/league/${leagueId}/season`}>
         Season play
       </Link>
@@ -104,6 +104,7 @@ export default async function LeagueCopyHistory({
               {monthName(copy.opening.openingMonth)} for the{" "}
               {monthName(copy.opening.gameMonth)} game.
             </p>
+            <Link className="underline" href={`/league/${leagueId}/season?tab=openings&month=${copy.opening.gameMonth}&player=${copy.opening.memberId}`}>Review opening and printing record</Link>
             <p>
               Submitted by {person(copy.opening.submittedByUserId)} ·{" "}
               {dateTime(copy.opening.submittedAt)} UTC

@@ -27,7 +27,7 @@ const inventoryLocations = fs.readFileSync(
   "utf8",
 );
 const inventoryListApi = fs.readFileSync(
-  "app/api/inventory/list/route.ts",
+  "lib/inventory-list.ts",
   "utf8",
 );
 const publicInventoryListApi = fs.readFileSync(
@@ -119,8 +119,9 @@ test("infinite-scroll APIs use the same bounded server page model", () => {
     inventoryListApi,
     /nextPage: page < totalPages \? page \+ 1 : null/,
   );
-  assert.match(inventoryListApi, /getCurrentUser\(\)/);
-  assert.match(inventoryListApi, /getAccessScope\(user\)/);
+  const listRoute = fs.readFileSync("app/api/inventory/list/route.ts", "utf8");
+  assert.match(listRoute, /getCurrentUser\(\)/);
+  assert.match(listRoute, /getAccessScope\(user\)/);
   assert.match(inventoryListApi, /rowsFromDisplayItems/);
   assert.match(inventoryPage, /initialBrowsingMode === "infinite"/);
 });

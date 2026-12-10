@@ -71,6 +71,7 @@ export async function changeSeasonTrade(
       !requested ||
       offered.inventoryItem.currentOwnerId !== member.user.playerId ||
       !receiver ||
+      (form.has("receiverMemberId") && receiver.id !== field(form, "receiverMemberId")) ||
       receiver.id === member.id
     )
       throw new Error(

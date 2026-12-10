@@ -6,6 +6,7 @@ export type SeasonView = {
   month: number;
   tab: string;
   player: string;
+  view?: string;
 };
 export function SeasonForm({
   view,

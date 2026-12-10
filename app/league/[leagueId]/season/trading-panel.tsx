@@ -1,3 +1,11 @@
+import { TradePairingCard } from "@/components/TradePairingCard";
+import { TradeBuilder } from "@/components/TradeBuilder";
+import { TradeViewTabs } from "@/components/TradeViewTabs";
+import { TradeCardPreview } from "@/components/TradeCardPreview";
+import { leagueTradeStock } from "@/lib/league-trade-stock";
+import { leagueInventoryScope } from "@/lib/league-inventory-scope";
+import { toTradeBuilderItem } from "@/lib/trade-builder-item";
+import { submitLeagueProposal } from "./actions";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { SeasonPrintingPicker } from "@/components/league/SeasonPrintingPicker";
@@ -6,6 +14,7 @@ import { SeasonForm, type SeasonView, dateTime, monthName } from "./forms";
 type Member = {
   id: string;
   role: string;
+  userId: string;
   user: { displayName: string; playerId: string | null };
 };
 export async function TradingPanel({
@@ -15,6 +24,11 @@ export async function TradingPanel({
   organizer,
   limit,
   card,
+  initialOffer,
+  initialRequest,
+  preferredPriceProvider,
+  historyStatus,
+  historyMember,
 }: {
   view: SeasonView;
   me: Member;
@@ -22,38 +36,18 @@ export async function TradingPanel({
   organizer: boolean;
   limit: number | null;
   card?: string;
+  initialOffer?: string;
+  initialRequest?: string;
+  preferredPriceProvider?: string | null;
+  historyStatus?: string;
+  historyMember?: string;
 }) {
   const { leagueId, month } = view;
   const partner =
     members.find((m) => m.id === view.player && m.id !== me.id) ??
     members.find((m) => m.id !== me.id);
-  const [stock, trades, wishedCard] = await Promise.all([
-    prisma.leagueOpeningCopy.findMany({
-      where: {
-        leagueId,
-        inventoryItem: {
-          currentOwnerId: {
-            in: [me.user.playerId, partner?.user.playerId].filter(
-              (id): id is string => !!id,
-            ),
-          },
-          quantity: 1,
-        },
-      },
-      select: {
-        id: true,
-        inventoryItem: {
-          select: {
-            currentOwnerId: true,
-            foilStatus: true,
-            card: {
-              select: { name: true, setCode: true, collectorNumber: true },
-            },
-          },
-        },
-      },
-      orderBy: [{ inventoryItem: { card: { name: "asc" } } }, { id: "asc" }],
-    }),
+  const section = view.view ?? "desk";
+  const [trades, wishedCard] = await Promise.all([
     prisma.leagueSeasonTrade.findMany({
       where: {
         leagueId,
@@ -79,30 +73,57 @@ export async function TradingPanel({
         })
       : null,
   ]);
-  const mine = stock.filter(
-    (c) => c.inventoryItem.currentOwnerId === me.user.playerId,
-  );
-  const existing = await prisma.inventoryItem.findMany({
-    where: {
-      seasonCopy: null,
-      quantity: { gt: 0 },
-      currentOwnerId: {
-        in: [
+  const scope =
+    section === "desk" ? await leagueInventoryScope(leagueId, me.userId) : null;
+  const [offered, requested] = await Promise.all([
+    scope && initialOffer && me.user.playerId
+      ? leagueTradeStock(
+          scope,
+          month,
           me.user.playerId,
-          organizer ? partner?.user.playerId : null,
-        ].filter((id): id is string => !!id),
-      },
-      location: { active: true, commanderLeagueLinks: { some: { leagueId } } },
-    },
-    select: {
-      id: true,
-      quantity: true,
-      updatedAt: true,
-      currentOwner: { select: { displayName: true } },
-      card: { select: { name: true, setCode: true, collectorNumber: true } },
-    },
-    orderBy: { card: { name: "asc" } },
-  });
+          { copyId: initialOffer },
+          preferredPriceProvider,
+        )
+      : [],
+    scope && initialRequest && partner?.user.playerId
+      ? leagueTradeStock(
+          scope,
+          month,
+          partner.user.playerId,
+          { copyId: initialRequest },
+          preferredPriceProvider,
+        )
+      : [],
+  ]);
+  const existing =
+    section !== "desk"
+      ? []
+      : await prisma.inventoryItem.findMany({
+          where: {
+            seasonCopy: null,
+            quantity: { gt: 0 },
+            currentOwnerId: {
+              in: [
+                me.user.playerId,
+                organizer ? partner?.user.playerId : null,
+              ].filter((id): id is string => !!id),
+            },
+            location: {
+              active: true,
+              commanderLeagueLinks: { some: { leagueId } },
+            },
+          },
+          select: {
+            id: true,
+            quantity: true,
+            updatedAt: true,
+            currentOwner: { select: { displayName: true } },
+            card: {
+              select: { name: true, setCode: true, collectorNumber: true },
+            },
+          },
+          orderBy: { card: { name: "asc" } },
+        });
   const heldNames = await prisma.inventoryItem.findMany({
     where: {
       currentOwnerId: me.user.playerId ?? "",
@@ -129,238 +150,441 @@ export async function TradingPanel({
   });
   const memberName = (id: string) =>
     members.find((m) => m.id === id)?.user.displayName ?? "Former member";
-  const option = (c: (typeof stock)[number]) => (
-    <option key={c.id} value={c.id}>
-      {c.inventoryItem.card.name} · {c.inventoryItem.card.setCode.toUpperCase()}{" "}
-      #{c.inventoryItem.card.collectorNumber} · {c.inventoryItem.foilStatus} ·{" "}
-      {c.id.slice(-6)}
-    </option>
+  const mineWanted = wanted.filter((w) => w.memberId === me.id);
+  const partnerWanted = wanted.filter((w) => w.memberId === partner?.id);
+  const [giveWishes, receiveWishes] =
+    scope && me.user.playerId && partner?.user.playerId
+      ? await Promise.all([
+          leagueTradeStock(
+            scope,
+            month,
+            me.user.playerId,
+            { names: partnerWanted.map((w) => w.cardName) },
+            preferredPriceProvider,
+          ),
+          leagueTradeStock(
+            scope,
+            month,
+            partner.user.playerId,
+            { names: mineWanted.map((w) => w.cardName) },
+            preferredPriceProvider,
+          ),
+        ])
+      : [[], []];
+  const terminal = (t: (typeof trades)[number]) =>
+    Boolean(t.cancelledAt || (t.proposerConfirmedAt && t.receiverConfirmedAt));
+  const active = trades.filter((t) => !terminal(t)),
+    history = trades.filter(terminal);
+  const finalStatus = (t: (typeof trades)[number]) =>
+    !t.cancelledAt
+      ? "complete"
+      : t.proposerConfirmedAt && t.receiverConfirmedAt
+        ? "reversed"
+        : "cancelled";
+  const filteredHistory = history.filter(
+    (t) =>
+      (!historyStatus || finalStatus(t) === historyStatus) &&
+      (!historyMember ||
+        t.proposerId === historyMember ||
+        t.receiverId === historyMember),
   );
+  const attention = (t: (typeof active)[number]) =>
+    (t.receiverId === me.id && (!t.acceptedAt || !t.receiverConfirmedAt)) ||
+    (t.proposerId === me.id && t.acceptedAt && !t.proposerConfirmedAt);
+  active.sort(
+    (a, b) => Number(Boolean(attention(b))) - Number(Boolean(attention(a))),
+  );
+  const href = (section: string) =>
+    `?tab=trades&month=${month}&view=${section}&player=${partner?.id ?? me.id}`;
+  const options = [
+    { value: "desk", label: "Trade Desk", href: href("desk") },
+    {
+      value: "wishlist",
+      label: "Trade Wishlist",
+      href: href("wishlist"),
+      count: wanted.length,
+    },
+    {
+      value: "active",
+      label: "Active Trades",
+      href: href("active"),
+      count: active.length,
+    },
+    {
+      value: "history",
+      label: "History",
+      href: href("history"),
+      count: history.length,
+    },
+  ];
+  const pairUsed = (id: string) =>
+    trades.filter(
+      (t) =>
+        t.acceptedAt &&
+        !t.cancelledAt &&
+        [t.proposerId, t.receiverId].includes(me.id) &&
+        [t.proposerId, t.receiverId].includes(id),
+    ).length;
   return (
     <div className="space-y-4">
-      <section className="app-panel space-y-3 p-4">
-        <h2 className="text-xl font-semibold">
-          One-for-one trades · {monthName(month)}
-        </h2>
-        <ul className="flex flex-wrap gap-3">
-          {members
-            .filter((m) => m.id !== me.id)
-            .map((m) => {
-              const used = trades.filter(
-                (t) =>
-                  t.acceptedAt &&
-                  !t.cancelledAt &&
-                  [t.proposerId, t.receiverId].includes(me.id) &&
-                  [t.proposerId, t.receiverId].includes(m.id),
-              ).length;
-              return (
-                <li key={m.id}>
-                  <a
-                    className="underline"
-                    href={`?tab=trades&month=${month}&player=${m.id}`}
-                  >
-                    {m.user.displayName}
-                  </a>{" "}
-                  · {used} used ·{" "}
-                  {limit === null ? "limit pending" : `${limit - used} left`}
-                </li>
-              );
-            })}
-        </ul>
-        {!!existing.length && (
-          <details>
-            <summary>Register copies from existing season stock</summary>
+      <TradeViewTabs active={section} options={options} />
+      {section === "desk" && (
+        <section className="app-panel space-y-3 p-4">
+          <h2 className="text-xl font-semibold">Trade Desk</h2>
+          <form className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="tab" value="trades" />
+            <input type="hidden" name="month" value={month} />
+            {initialOffer && (
+              <input type="hidden" name="offer" value={initialOffer} />
+            )}
+            <label>
+              Trade partner
+              <select
+                className="block rounded border p-2"
+                name="player"
+                defaultValue={partner?.id}
+              >
+                {members
+                  .filter((m) => m.id !== me.id)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.user.displayName} · {pairUsed(m.id)} used ·{" "}
+                      {limit === null
+                        ? "limit pending"
+                        : limit - pairUsed(m.id) + " left"}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button className="rounded border px-3 py-2">Open draft</button>
+          </form>
+          {partner && (
             <p>
-              Each registration identifies one physical copy for trading and
-              preserves its current inventory count.
+              {monthName(month)} · {partner.user.displayName} ·{" "}
+              {pairUsed(partner.id)} used ·{" "}
+              {limit === null
+                ? "limit pending"
+                : limit - pairUsed(partner.id) + " left"}
             </p>
-            {existing.map((item) => (
-              <SeasonForm
-                key={item.id}
-                view={view}
-                action="register"
-                fields={{
-                  inventoryItemId: item.id,
-                  revision: item.updatedAt.toISOString(),
-                }}
-                submit="Register one copy"
-              >
-                <p>
-                  {item.currentOwner.displayName} ? {item.quantity} ?{" "}
-                  {item.card.name} ? {item.card.setCode.toUpperCase()} #
-                  {item.card.collectorNumber}
-                </p>
-              </SeasonForm>
-            ))}
-          </details>
-        )}
-        {partner && (
-          <SeasonForm
-            view={{ ...view, player: partner.id }}
-            action="offer"
-            submit={`Offer trade to ${partner.user.displayName}`}
-          >
-            <label className="block">
-              Your copy
-              <select
-                className="block w-full"
-                required
-                name="offeredCopyId"
-                defaultValue=""
-              >
-                <option disabled value="">
-                  Choose a copy
-                </option>
-                {mine.map(option)}
-              </select>
-            </label>
-            <label className="block">
-              {partner.user.displayName}&apos;s copy
-              <select
-                className="block w-full"
-                required
-                name="requestedCopyId"
-                defaultValue=""
-              >
-                <option disabled value="">
-                  Choose a copy
-                </option>
-                {stock
-                  .filter(
-                    (c) =>
-                      c.inventoryItem.currentOwnerId === partner.user.playerId,
-                  )
-                  .map(option)}
-              </select>
-            </label>
-          </SeasonForm>
-        )}
-      </section>
-      <section className="app-panel space-y-3 p-4">
-        <h2 className="text-xl font-semibold">League wishlist</h2>
-        <SeasonForm
-          view={view}
-          action="wish"
-          submit={
-            wishedCard
-              ? `Wish for ${wishedCard.name}`
-              : "Add card name to wishlist"
-          }
-        >
-          {wishedCard ? (
-            <input type="hidden" name="cardId" value={wishedCard.id} />
-          ) : (
-            <SeasonPrintingPicker leagueId={leagueId} />
           )}
-        </SeasonForm>
-        <ul>
-          {wanted.map((w) => (
-            <li key={w.id}>
-              {w.cardName} ·{" "}
-              {w.memberId === me.id
-                ? "Your wish"
-                : `Wanted by ${memberName(w.memberId)}`}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="app-panel space-y-3 p-4">
-        <h2 className="text-xl font-semibold">
-          Trade history · {monthName(month)}
-        </h2>
-        {!trades.length && <p>No trades for this League month.</p>}
-        {trades.map((t) => {
-          const complete = !!t.proposerConfirmedAt && !!t.receiverConfirmedAt;
-          const own = me.id === t.proposerId || me.id === t.receiverId;
-          const confirmed =
-            me.id === t.proposerId
-              ? t.proposerConfirmedAt
-              : t.receiverConfirmedAt;
-          const fields = { tradeId: t.id };
-          return (
-            <article key={t.id} className="space-y-2 border-t py-3">
-              <h3 className="font-semibold">
-                {memberName(t.proposerId)} offers{" "}
-                <Link
-                  className="underline"
-                  href={`/league/${leagueId}/season/copies/${t.offeredCopyId}`}
-                >
-                  {t.offeredCopy.inventoryItem.card.name}
-                </Link>{" "}
-                for {memberName(t.receiverId)}&apos;s{" "}
-                <Link
-                  className="underline"
-                  href={`/league/${leagueId}/season/copies/${t.requestedCopyId}`}
-                >
-                  {t.requestedCopy.inventoryItem.card.name}
-                </Link>
-              </h3>
+          {!!existing.length && (
+            <details>
+              <summary>Register copies from existing season stock</summary>
               <p>
-                {t.cancelledAt
-                  ? complete
-                    ? "Reversed"
-                    : "Cancelled"
-                  : complete
-                    ? "Complete"
-                    : t.acceptedAt
-                      ? "Awaiting physical exchange"
-                      : "Pending offer"}
+                Each registration identifies one physical copy for trading and
+                preserves its current inventory count.
               </p>
-              <p className="text-sm">
-                Proposed {dateTime(t.proposedAt)} UTC
-                {t.acceptedAt && ` · Accepted ${dateTime(t.acceptedAt)} UTC`}
-                {t.cancelledAt &&
-                  ` · ${complete ? "Reversed" : "Cancelled"} ${dateTime(t.cancelledAt)} UTC by ${members.find((m) => "userId" in m && m.userId === t.cancelledByUserId)?.user.displayName ?? "season administrator"}`}
-              </p>
-              {t.acceptedAt && (
+              {existing.map((item) => (
+                <SeasonForm
+                  key={item.id}
+                  view={view}
+                  action="register"
+                  fields={{
+                    inventoryItemId: item.id,
+                    revision: item.updatedAt.toISOString(),
+                  }}
+                  submit="Register one copy"
+                >
+                  <p>
+                    {item.currentOwner.displayName} · {item.quantity} ×{" "}
+                    {item.card.name} · {item.card.setCode.toUpperCase()} #
+                    {item.card.collectorNumber}
+                  </p>
+                </SeasonForm>
+              ))}
+            </details>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[
+              { label: "Cards I want", rows: receiveWishes, side: "request" },
+              { label: "Wanted from me", rows: giveWishes, side: "offer" },
+            ].map((lane) => (
+              <section className="rounded-lg border p-3" key={lane.side}>
+                <h3 className="font-semibold">{lane.label}</h3>
+                {lane.rows.length ? (
+                  <ul className="max-h-64 space-y-2 overflow-auto">
+                    {lane.rows.map((item) => (
+                      <li key={item.id}>
+                        <TradePairingCard
+                          item={item}
+                          side={lane.side === "offer" ? "offered" : "requested"}
+                          addLabel={lane.side === "offer" ? "Offer" : "Request"}
+                        >
+                          <TradeCardPreview
+                            compact
+                            card={{
+                              ...item,
+                              name: item.cardName,
+                              roleLabel: item.locationName,
+                            }}
+                          />
+                        </TradePairingCard>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm">
+                    No matching wishes with this partner.
+                  </p>
+                )}
+              </section>
+            ))}
+          </div>
+          {((initialOffer && !offered.length) ||
+            (initialRequest && !requested.length)) && (
+            <p role="status">
+              That copy is unavailable for this partner and League month. Choose
+              another copy or month.
+            </p>
+          )}
+          {partner?.user.playerId && me.user.playerId && (
+            <TradeBuilder
+              key={`${month}-${partner.id}-${initialOffer ?? ""}-${initialRequest ?? ""}`}
+              createTradeAction={submitLeagueProposal.bind(
+                null,
+                leagueId,
+                month,
+                partner.id,
+              )}
+              proposerOwnerId={me.user.playerId}
+              receiverPlayerId={partner.user.playerId}
+              proposerName={me.user.displayName}
+              receiverName={partner.user.displayName}
+              initialOfferedItem={offered[0]}
+              initialRequestedItem={requested[0]}
+              allowWholeDecks={false}
+              leagueSeason={{ leagueId, month, roundName: monthName(month) }}
+            />
+          )}
+        </section>
+      )}
+      {section === "wishlist" && (
+        <section className="app-panel space-y-3 p-4">
+          <h2 className="text-xl font-semibold">League wishlist</h2>
+          <SeasonForm
+            view={view}
+            action="wish"
+            submit={
+              wishedCard
+                ? `Wish for ${wishedCard.name}`
+                : "Add card name to wishlist"
+            }
+          >
+            {wishedCard ? (
+              <input type="hidden" name="cardId" value={wishedCard.id} />
+            ) : (
+              <SeasonPrintingPicker leagueId={leagueId} />
+            )}
+          </SeasonForm>
+          {[
+            {
+              label: "Cards I want",
+              rows: wanted.filter((w) => w.memberId === me.id),
+            },
+            {
+              label: "Wanted from me",
+              rows: wanted.filter((w) => w.memberId !== me.id),
+            },
+          ].map((lane) => (
+            <div key={lane.label} className="rounded-lg border p-3">
+              <h3 className="font-semibold">{lane.label}</h3>
+              {lane.rows.length ? (
                 <ul>
-                  {[
-                    [t.proposerId, t.proposerConfirmedAt],
-                    [t.receiverId, t.receiverConfirmedAt],
-                  ].map(([id, at]) => (
-                    <li key={String(id)}>
-                      {memberName(String(id))} ·{" "}
-                      {at instanceof Date
-                        ? `Confirmed ${dateTime(at)} UTC`
-                        : "Handoff unconfirmed"}
+                  {lane.rows.map((w) => (
+                    <li key={w.id}>
+                      {w.cardName} ·{" "}
+                      {w.memberId === me.id
+                        ? "Your wish"
+                        : "Wanted by " + memberName(w.memberId)}
                     </li>
                   ))}
                 </ul>
+              ) : (
+                <p>No active wishes.</p>
               )}
-              {!t.cancelledAt && (
-                <div className="flex flex-wrap gap-2">
-                  {!t.acceptedAt && me.id === t.receiverId && (
-                    <SeasonForm
-                      view={view}
-                      action="accept"
-                      fields={fields}
-                      submit="Accept and exchange ownership"
-                    />
-                  )}
-                  {t.acceptedAt && own && !confirmed && (
-                    <SeasonForm
-                      view={view}
-                      action="confirm"
-                      fields={fields}
-                      submit="Confirm my physical handoff"
-                    />
-                  )}
-                  {(complete ? me.role === "ADMIN" : own || organizer) && (
-                    <SeasonForm
-                      view={view}
-                      action="cancel"
-                      fields={fields}
-                      submit={
-                        complete ? "Reverse completed trade" : "Cancel trade"
-                      }
-                    />
-                  )}
+            </div>
+          ))}
+        </section>
+      )}
+      {(section === "active" || section === "history") && (
+        <section className="app-panel space-y-3 p-4">
+          <h2 className="text-xl font-semibold">
+            {section === "active" ? "Active trades" : "Trade history"} ·{" "}
+            {monthName(month)}
+          </h2>
+          {section === "history" && (
+            <form className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="tab" value="trades" />
+              <input type="hidden" name="view" value="history" />
+              <input type="hidden" name="month" value={month} />
+              <label>
+                History status
+                <select
+                  className="block rounded border p-2"
+                  name="status"
+                  defaultValue={historyStatus ?? ""}
+                >
+                  <option value="">All statuses</option>
+                  <option value="complete">Complete</option>
+                  <option value="cancelled">Cancelled</option>
+                  <option value="reversed">Reversed</option>
+                </select>
+              </label>
+              <label>
+                Participant
+                <select
+                  className="block rounded border p-2"
+                  name="participant"
+                  defaultValue={historyMember ?? ""}
+                >
+                  <option value="">All participants</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.user.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="rounded border px-3 py-2">
+                Filter history
+              </button>
+            </form>
+          )}
+          {!(section === "active" ? active : filteredHistory).length && (
+            <p>
+              No {section === "active" ? "active" : "completed or cancelled"}{" "}
+              trades for this League month.
+            </p>
+          )}
+          {(section === "active" ? active : filteredHistory).map((t) => {
+            const complete = !!t.proposerConfirmedAt && !!t.receiverConfirmedAt;
+            const own = me.id === t.proposerId || me.id === t.receiverId;
+            const confirmed =
+              me.id === t.proposerId
+                ? t.proposerConfirmedAt
+                : t.receiverConfirmedAt;
+            const fields = { tradeId: t.id };
+            return (
+              <article key={t.id} className="space-y-2 border-t py-3">
+                {section === "active" && attention(t) && (
+                  <p className="text-sm font-semibold text-sky-300">
+                    Needs your response
+                  </p>
+                )}
+                <h3 className="font-semibold">
+                  {memberName(t.proposerId)} offers{" "}
+                  <Link
+                    className="underline"
+                    href={`/league/${leagueId}/season/copies/${t.offeredCopyId}`}
+                  >
+                    {t.offeredCopy.inventoryItem.card.name}
+                  </Link>{" "}
+                  for {memberName(t.receiverId)}&apos;s{" "}
+                  <Link
+                    className="underline"
+                    href={`/league/${leagueId}/season/copies/${t.requestedCopyId}`}
+                  >
+                    {t.requestedCopy.inventoryItem.card.name}
+                  </Link>
+                </h3>
+                <p>
+                  {t.cancelledAt
+                    ? complete
+                      ? "Reversed"
+                      : "Cancelled"
+                    : complete
+                      ? "Complete"
+                      : t.acceptedAt
+                        ? "Awaiting physical exchange"
+                        : "Pending offer"}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {[
+                    { copy: t.offeredCopy, label: memberName(t.proposerId) },
+                    { copy: t.requestedCopy, label: memberName(t.receiverId) },
+                  ].map(({ copy, label }) => {
+                    const item = toTradeBuilderItem(
+                      copy.inventoryItem,
+                      preferredPriceProvider,
+                    );
+                    return (
+                      <TradeCardPreview
+                        key={copy.id}
+                        compact
+                        card={{
+                          ...item,
+                          name: item.cardName,
+                          roleLabel: label + " offers",
+                          oracleText: copy.inventoryItem.card.oracleText ?? "",
+                        }}
+                        drawerActions={
+                          <Link
+                            className="underline"
+                            href={`/league/${leagueId}/season/copies/${copy.id}`}
+                          >
+                            League copy history
+                          </Link>
+                        }
+                      />
+                    );
+                  })}
                 </div>
-              )}
-            </article>
-          );
-        })}
-      </section>
+                <p className="text-sm">
+                  Proposed {dateTime(t.proposedAt)} UTC
+                  {t.acceptedAt && ` · Accepted ${dateTime(t.acceptedAt)} UTC`}
+                  {t.cancelledAt &&
+                    ` · ${complete ? "Reversed" : "Cancelled"} ${dateTime(t.cancelledAt)} UTC by ${members.find((m) => "userId" in m && m.userId === t.cancelledByUserId)?.user.displayName ?? "season administrator"}`}
+                </p>
+                {t.acceptedAt && (
+                  <ul>
+                    {[
+                      [t.proposerId, t.proposerConfirmedAt],
+                      [t.receiverId, t.receiverConfirmedAt],
+                    ].map(([id, at]) => (
+                      <li key={String(id)}>
+                        {memberName(String(id))} ·{" "}
+                        {at instanceof Date
+                          ? `Confirmed ${dateTime(at)} UTC`
+                          : "Handoff unconfirmed"}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {!t.cancelledAt && (
+                  <div className="flex flex-wrap gap-2">
+                    {!t.acceptedAt && me.id === t.receiverId && (
+                      <SeasonForm
+                        view={view}
+                        action="accept"
+                        fields={fields}
+                        submit="Accept and exchange ownership"
+                      />
+                    )}
+                    {t.acceptedAt && own && !confirmed && (
+                      <SeasonForm
+                        view={view}
+                        action="confirm"
+                        fields={fields}
+                        submit="Confirm my physical handoff"
+                      />
+                    )}
+                    {(complete ? me.role === "ADMIN" : own || organizer) && (
+                      <SeasonForm
+                        view={view}
+                        action="cancel"
+                        fields={fields}
+                        submit={
+                          complete ? "Reverse completed trade" : "Cancel trade"
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }

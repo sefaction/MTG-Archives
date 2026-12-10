@@ -141,7 +141,7 @@ test("Scryfall fallback prices are still selected and formatted", () => {
 test("MTGJSON pricing history stays off main inventory page load surfaces", () => {
   const settings = readFileSync("app/settings/page.tsx", "utf8");
   const inventoryPage = readFileSync("app/inventory/page.tsx", "utf8");
-  const inventoryApi = readFileSync("app/api/inventory/list/route.ts", "utf8");
+  const inventoryApi = readFileSync("lib/inventory-list.ts", "utf8");
   const adminPrices = readFileSync("app/admin/prices/page.tsx", "utf8");
   const compose = readFileSync("docker-compose.yml", "utf8");
 

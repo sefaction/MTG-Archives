@@ -60,7 +60,7 @@ test("pricing analytics helpers remain lightweight during worker scaffold phase"
 
 test("inventory page avoids pricing history database joins", () => {
   const inventory = readFileSync("app/inventory/page.tsx", "utf8");
-  const apiList = readFileSync("app/api/inventory/list/route.ts", "utf8");
+  const apiList = readFileSync("lib/inventory-list.ts", "utf8");
   for (const source of [inventory, apiList]) {
     assert.doesNotMatch(source, /getLatestPriceSnapshotsForCards/);
     assert.doesNotMatch(
