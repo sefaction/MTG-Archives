@@ -59,6 +59,7 @@ function createManualTx(overrides: any = {}) {
       item.id,
       {
         sourceType: "MANUAL",
+        seasonCopy: null,
         notes: null,
         roundId: null,
         acquiredFromPullId: null,
@@ -116,7 +117,7 @@ function createManualTx(overrides: any = {}) {
         return { ...item };
       },
       create: async ({ data }: any) => {
-        const item = { id: `new-${nextId++}`, ...data };
+        const item = { id: `new-${nextId++}`, seasonCopy: null, ...data };
         inventoryItems.set(item.id, item);
         return { ...item };
       },

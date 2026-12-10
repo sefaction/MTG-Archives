@@ -57,6 +57,9 @@ Evidence abbreviations: **I** = InventoryBrowser, InventoryAdvancedSearch and in
 | `/league/[leagueId]` | League / standings, rounds, games; separate setup | Membership/organizer checks, immutable snapshots | league page/actions; league-lifecycle |
 | `/league/[leagueId]/decks` | League / submitted decks | Member submissions; always public, linked printing scope, frozen after match | league decks page/actions; league-lifecycle |
 | `/league/[leagueId]/decks/[deckId]` | Compatible redirect into shared builder | Preserve League context and authorization | redirect page; League lifecycle + deep-link check |
+| `/league/[leagueId]/season` | League / season play | Member openings, wishes, trades and deck snapshots. Organizer controls for pods, standings and prize allocation | Season integration fixture and desktop/phone review |
+| `/league/[leagueId]/inventory` | League / season inventory | Members browse and filter season holdings and open copy history, trades and wishes | Inventory browser and League scope checks |
+| `/league/[leagueId]/season/copies/[copyId]` | League / physical copy history | Active members can trace opening provenance, printing corrections, trades and card-name appearances | Season integration fixture and copy history view |
 | `/league/[leagueId]/stats` | League / statistics | Member scope, snapshot analytics, basic-land exclusions | stats page; League analytics units |
 
 ## Actions, secondary controls and invariants

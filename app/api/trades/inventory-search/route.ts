@@ -1,3 +1,4 @@
+import { ordinaryTradeStock } from "@/lib/trade-inventory";
 import { NextResponse } from "next/server";
 import { InventoryLocationKind, TradeStatus } from "@prisma/client";
 import { getAccessScope, requireLogin } from "@/lib/auth";
@@ -60,6 +61,7 @@ export async function GET(request: Request) {
 
   const rows = await prisma.inventoryItem.findMany({
     where: {
+      ...ordinaryTradeStock,
       currentOwnerId: ownerId,
       quantity: { gt: 0 },
       OR: [

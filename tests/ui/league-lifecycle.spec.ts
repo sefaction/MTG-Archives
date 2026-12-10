@@ -190,7 +190,7 @@ test("League season, linked printings, member decks and recorded matches retain 
       if (!(await form.getByLabel("Deck name", { exact: true }).isVisible()))
         await page
           .locator("summary")
-          .filter({ hasText: "Create submitted deck" })
+          .filter({ hasText: "New deck" })
           .click();
       if (index === 1)
         await expect(
@@ -425,11 +425,9 @@ test("League season, linked printings, member decks and recorded matches retain 
     await alice.goto(`${leaguePath}/decks`);
     await expect(
       alice.getByRole("region", { name: "League deck results" }),
-    ).toContainText("Frozen · recorded in a game");
+    ).toContainText("Frozen");
     await alice.getByLabel("Search league decks").fill(f.users[0].displayName);
-    await alice
-      .getByRole("button", { name: "Filter decks", exact: true })
-      .click();
+    await expect(alice.getByRole("region", { name: "League deck results" })).toContainText(f.users[0].displayName);
     await expect(
       alice.getByRole("region", { name: "League deck results" }),
     ).not.toContainText(f.users[1].displayName);

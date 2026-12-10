@@ -12,7 +12,9 @@ import {
   InventoryLocationKind,
   Visibility,
 } from "@prisma/client";
-import { Nav } from "@/components/Nav";
+import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
+import { leagueStockLocation } from "@/lib/league-inventory-scope";
+import { sharedDeckTagId } from "@/lib/deck-tags";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { ColorIdentitySymbols } from "@/components/mtg/ColorIdentitySymbols";
@@ -48,6 +50,7 @@ import {
   getLocationsForOwner,
 } from "@/lib/inventory-locations";
 import { prisma } from "@/lib/prisma";
+import { leagueDeckOwnershipWarnings } from "@/lib/league-deck-ownership";
 import { getLeaguePoolAvailability } from "@/lib/commander-league-inventory";
 import { activeDeckTradeStatuses } from "@/lib/deck-write-fence";
 import { resolveDeckVisibility, visibilityLabel } from "@/lib/visibility";
@@ -211,6 +214,7 @@ export default async function DeckDetailPage({
           submissions: { select: { id: true } },
           league: {
             include: {
+              seasonLocationType: { select: { name: true } },
               members: {
                 where: { userId: user?.id ?? "__anonymous__", active: true },
               },
@@ -223,6 +227,8 @@ export default async function DeckDetailPage({
   if (!deck || !canViewDeck(user, deck, scope?.mode === "admin")) notFound();
 
   const leagueDeck = deck.commanderLeagueDeck;
+  const memberLeague = leagueDeck?.league.members.length ? leagueDeck.league : null;
+  const leagueDeckList = memberLeague ? `/league/${memberLeague.id}/decks` : null;
   const leagueAdmin = leagueDeck?.league.members?.some(
     (member) => member.role === "ADMIN",
   );
@@ -234,7 +240,7 @@ export default async function DeckDetailPage({
       Boolean(leagueAdmin)) &&
     !leagueLocked && !reservedForTrade;
   const inventoryCommitmentEnabled = !leagueDeck;
-  const folderOptions = canEdit
+  const folderOptions = canEdit && !leagueDeck
     ? buildDeckFolderOptions(
         await prisma.deckFolder.findMany({
           where: { ownerUserId: deck.ownerUserId },
@@ -247,8 +253,8 @@ export default async function DeckDetailPage({
     deck.ownerUser.deckDefaultVisibility,
     deck.visibility,
   );
-  const inventoryOwnerId = canEdit ? deck.ownerUser.playerId : null;
-  if (inventoryOwnerId) await ensureDefaultLocation(prisma, inventoryOwnerId);
+  const inventoryOwnerId = (leagueDeck ? memberLeague : canEdit) ? deck.ownerUser.playerId : null;
+  if (inventoryOwnerId && !leagueDeck) await ensureDefaultLocation(prisma, inventoryOwnerId);
 
   const deckCardIds = unique(deck.cards.map((card) => card.cardId));
   const deckOracleIds = unique(deck.cards.map((card) => card.oracleId));
@@ -269,6 +275,7 @@ export default async function DeckDetailPage({
       ? await prisma.inventoryItem.findMany({
           where: {
             currentOwnerId: inventoryOwnerId,
+            ...(memberLeague ? { location: leagueStockLocation(memberLeague.id, memberLeague.seasonLocationType?.name) } : {}),
             quantity: { gt: 0 },
             OR: inventoryWhereClauses,
           },
@@ -336,7 +343,7 @@ export default async function DeckDetailPage({
     ? await scannerCapacityDestinations(prisma, await getStorageLocations(prisma,
         (await getLocationsForOwner(prisma, deck.ownerUser.playerId)).filter(isNormalInventoryLocation)))
     : [];
-  const committedSummary = deck.ownerUser.playerId
+  const committedSummary = inventoryCommitmentEnabled && deck.ownerUser.playerId
     ? await getDeckCommittedSummary(prisma, {
         deckId: deck.id,
         ownerPlayerId: deck.ownerUser.playerId,
@@ -373,7 +380,11 @@ export default async function DeckDetailPage({
     : null;
   const usesCommander =
     deck.format === DeckFormat.COMMANDER || sectionTotals.COMMANDER > 0;
-  const leaguePool = leagueDeck
+  const seasonMember = leagueDeck?.league.members[0];
+  const showSeasonInventory = Boolean(leagueDeck?.league.seasonLocationTypeId && seasonMember);
+  const ownershipWarnings = showSeasonInventory && leagueDeck?.member.user.playerId
+    ? await leagueDeckOwnershipWarnings(prisma, leagueDeck.leagueId, leagueDeck.member.user.playerId, deck.cards) : [];
+  const leaguePool = leagueDeck && (!leagueDeck.league.seasonLocationTypeId || showSeasonInventory)
     ? await getLeaguePoolAvailability(leagueDeck.leagueId, deck.cards.map((entry) => ({
         id: entry.cardId ?? entry.id,
         name: entry.cardName,
@@ -517,17 +528,17 @@ export default async function DeckDetailPage({
 
   return (
     <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
-      <Nav />
+      <DeckEnvironmentNav league={memberLeague} />
       {reservedForTrade ? <p role="status" className="rounded border border-amber-700 p-3 text-sm text-amber-200">This whole deck is reserved in an active trade. Its list and committed copies are locked until the offer is completed, declined or cancelled. <Link href="/trades?view=active" className="underline">Open Active Trades</Link></p> : null}
       <section className="app-panel overflow-hidden">
         <header className="space-y-2 p-3">
           <Link
             href={
-              leagueDeck ? `/league/${leagueDeck.leagueId}/decks?round=${encodeURIComponent(leagueDeck.roundId)}` : "/decks"
+              leagueDeckList && leagueDeck ? `${leagueDeckList}?round=${encodeURIComponent(leagueDeck.roundId)}` : !user || leagueDeck ? "/public/decks" : "/decks"
             }
             className="text-sm"
           >
-            &larr; {leagueDeck ? "League decks" : "Decks"}
+            &larr; {memberLeague ? "League decks" : "Decks"}
           </Link>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="min-w-0 break-words text-2xl font-bold">
@@ -603,7 +614,7 @@ export default async function DeckDetailPage({
             >
               {leagueDeck ? (
                 <p className="text-sm">
-                  {leagueDeck.round.name} {leagueDeck.league.year} submission ?{" "}
+                  {leagueDeck.round.name} {leagueDeck.league.year} submission ·{" "}
                   {leagueDeck.member.user.displayName}
                 </p>
               ) : null}
@@ -612,7 +623,7 @@ export default async function DeckDetailPage({
                   {deck.tags.map(({ tag }) => (
                     <Link
                       key={tag.id}
-                      href={`/decks?tag=${encodeURIComponent(tag.id)}`}
+                      href={leagueDeckList ? `${leagueDeckList}?tag=${encodeURIComponent(sharedDeckTagId(tag.name))}` : (!user || leagueDeck) ? `/public/decks?tag=${encodeURIComponent(sharedDeckTagId(tag.name))}` : `/decks?tag=${encodeURIComponent(tag.id)}`}
                       className="rounded-full border border-cyan-900 bg-cyan-950/50 px-2.5 py-1 text-xs text-cyan-100 hover:border-cyan-700"
                     >
                       {tag.name}
@@ -629,7 +640,7 @@ export default async function DeckDetailPage({
           </div>
           <div className="grid grid-cols-1 gap-3 p-3 lg:grid-cols-[1.2fr_1fr_1fr]">
             <DeckHealthCard
-              label="Owned coverage"
+              label={memberLeague ? "League inventory coverage" : "Owned coverage"}
               value={`${ownedCoveragePercent}%`}
               detail={`${coverageTotals.exactOwned} exact, ${coverageTotals.otherOwned} other, ${coverageTotals.assumedBasicLandOwned} basic lands assumed, ${coverageTotals.missing} missing`}
               percent={ownedCoveragePercent}
@@ -703,15 +714,21 @@ export default async function DeckDetailPage({
                 : "Uses the complete Archive builder without physical inventory commitment."}
             </p>
           </div>
-          <Link
+          {memberLeague && <Link
             href={`/league/${leagueDeck.leagueId}`}
             className="rounded border border-cyan-700 px-3 py-2 text-cyan-100"
           >
             League dashboard
-          </Link>
+          </Link>}
         </section>
       ) : null}
 
+      {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <section className="app-panel space-y-2 p-4">
+        <h2 className="font-semibold">League ownership checks</h2>
+        <p>These entries can still be submitted as played.</p>
+        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · {w.owned} held of {w.quantity} played · {w.pool === 0 ? "Outside the season pool" : w.pool > w.owned ? "Another player holds a League copy" : "Insufficient League copies"}
+          {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades&month=${leagueDeck.round.monthNumber}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
+        </li>)}</ul></section>}
       <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
 
       {canEdit && inventoryCommitmentEnabled && mismatchedPrintings > 0 && (
@@ -853,6 +870,7 @@ export default async function DeckDetailPage({
                       Format
                       <select
                         name="format"
+                        disabled={!!leagueDeck}
                         defaultValue={deck.format}
                         className={cn(filterSelectClass, "mt-1 w-full")}
                       >
@@ -867,6 +885,7 @@ export default async function DeckDetailPage({
                       Visibility
                       <select
                         name="visibility"
+                        disabled={!!leagueDeck}
                         defaultValue={deck.visibility}
                         className={cn(filterSelectClass, "mt-1 w-full")}
                       >
@@ -894,7 +913,7 @@ export default async function DeckDetailPage({
                         ))}
                       </select>
                     </label>
-                    <label className={filterFieldClass}>
+                    {!leagueDeck && <label className={filterFieldClass}>
                       Folder
                       <select
                         name="folderId"
@@ -908,7 +927,7 @@ export default async function DeckDetailPage({
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </label>}
                   </div>
                   {heroImage ? (
                     <DeckBannerEditor

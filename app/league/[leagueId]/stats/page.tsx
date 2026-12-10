@@ -63,19 +63,19 @@ export default async function CommanderLeagueStatsPage({
       id: true,
       name: true,
       year: true,
+      seasonLocationTypeId: true,
       members: {
         where: { active: true },
         orderBy: { user: { displayName: "asc" } },
         select: { id: true, user: { select: { displayName: true } } },
       },
       games: {
-        where: selectedMonth
-          ? { round: { monthNumber: selectedMonth } }
-          : undefined,
+        where: { status: "COMPLETED", ...(selectedMonth ? { round: { monthNumber: selectedMonth } } : {}) },
         orderBy: { playedAt: "asc" },
         select: {
           round: { select: { monthNumber: true, name: true } },
           participants: {
+            where: { absent: false },
             select: {
               result: true,
               member: {
@@ -160,7 +160,7 @@ export default async function CommanderLeagueStatsPage({
 
   return (
     <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
-      <LeagueNav leagueId={league.id} active="stats" />
+      <LeagueNav leagueId={league.id} name={league.name} active="stats" seasonInventory={!!league.seasonLocationTypeId} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="break-words text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">

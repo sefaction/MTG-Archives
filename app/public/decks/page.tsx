@@ -2,67 +2,31 @@ import { DeckFormat, DeckSection, Visibility } from "@prisma/client";
 import {
   DeckWorkspace,
   type DeckWorkspaceDeck,
-  type DeckWorkspaceTag,
 } from "@/components/DeckWorkspace";
+import { sharedDeckLibraryTags } from "@/lib/deck-tags";
 import { isBasicLandCard } from "@/lib/card-types";
 import { bracketSelectOptions } from "@/lib/deck-brackets";
-import {
-  buildDeckFolderOptions,
-  calculateDeckColorIdentity,
-} from "@/lib/deck-folders";
+import { buildDeckFolderOptions } from "@/lib/deck-folders";
 import {
   deckFormatLabel,
-  deckSectionSummaryParts,
   publicDeckWhere,
   summarizeEffectiveDeckCoverage,
 } from "@/lib/decks";
+import {
+  deckLibraryCardSelect,
+  deckLibraryCardDetails,
+} from "@/lib/deck-library-cards";
 import { prisma } from "@/lib/prisma";
 import { visibilityLabel } from "@/lib/visibility";
 import { PublicNav } from "@/components/PublicNav";
 
 export const dynamic = "force-dynamic";
 
-function deckCardArtCrop(
-  card: { imageUris: unknown; imageUri: string | null } | null,
-) {
-  if (!card) return "";
-  const images = card.imageUris as
-    | { art_crop?: string; normal?: string; small?: string }
-    | null
-    | undefined;
-  return (
-    images?.art_crop ?? images?.normal ?? images?.small ?? card.imageUri ?? ""
-  );
-}
-
-function publicTagId(name: string) {
-  return `public-tag:${name.trim().replace(/\s+/g, " ").toLowerCase()}`;
-}
-
 export default async function PublicDecksPage() {
   const decks = await prisma.deck.findMany({
     where: publicDeckWhere(),
     include: {
-      cards: {
-        select: {
-          cardId: true,
-          cardName: true,
-          quantity: true,
-          section: true,
-          isCommander: true,
-          card: {
-            select: {
-              id: true,
-              colorIdentity: true,
-              colors: true,
-              typeLine: true,
-              cardFaces: true,
-              imageUris: true,
-              imageUri: true,
-            },
-          },
-        },
-      },
+      cards: { select: deckLibraryCardSelect },
       deckLocation: {
         select: {
           inventoryItems: {
@@ -124,23 +88,7 @@ export default async function PublicDecksPage() {
     folderOptions.map((folder) => [folder.id, folder]),
   );
 
-  const tagStats = new Map<string, DeckWorkspaceTag>();
-  const deckTags = new Map<string, Array<{ id: string; name: string }>>();
-  for (const deck of decks) {
-    const tags = deck.tags.map(({ tag }) => ({
-      id: publicTagId(tag.name),
-      name: tag.name,
-    }));
-    deckTags.set(deck.id, tags);
-    for (const tag of tags) {
-      const existing = tagStats.get(tag.id);
-      if (existing) existing.count += 1;
-      else tagStats.set(tag.id, { ...tag, count: 1 });
-    }
-  }
-  const workspaceTags = [...tagStats.values()].sort((left, right) =>
-    left.name.localeCompare(right.name),
-  );
+  const { workspaceTags, deckTags } = sharedDeckLibraryTags(decks);
 
   const workspaceDecks: DeckWorkspaceDeck[] = decks.map((deck) => {
     const primaryCards = deck.cards.filter(
@@ -192,34 +140,8 @@ export default async function PublicDecksPage() {
         ? (folderById.get(deck.folderId)?.path ?? "Public folder")
         : "Uncategorized",
       tags: deckTags.get(deck.id) ?? [],
-      colorIdentity: calculateDeckColorIdentity(deck.cards, deck.format),
-      cardSummary: deckSectionSummaryParts(deck.cards).join(" · "),
-      cardCount: primaryCards.reduce((total, card) => total + card.quantity, 0),
+      ...deckLibraryCardDetails(deck.cards, deck.format),
       committedCardCount,
-      commanderNames: [
-        ...new Set(
-          deck.cards
-            .filter(
-              (deckCard) =>
-                deckCard.isCommander ||
-                deckCard.section === DeckSection.COMMANDER,
-            )
-            .map((deckCard) => deckCard.cardName)
-            .filter(Boolean),
-        ),
-      ],
-      commanderImages: [
-        ...new Set(
-          deck.cards
-            .filter(
-              (deckCard) =>
-                deckCard.isCommander ||
-                deckCard.section === DeckSection.COMMANDER,
-            )
-            .map((deckCard) => deckCardArtCrop(deckCard.card))
-            .filter(Boolean),
-        ),
-      ],
       updatedAt: deck.updatedAt.toISOString(),
       ownerLabel:
         deck.ownerUser.publicDisplayName || deck.ownerUser.displayName,

@@ -3,6 +3,9 @@ import { listPage, listPageSize } from "./list-browse";
 type Params = Pick<URLSearchParams, "get" | "getAll">;
 export type DeckLibraryBrowse = {
   search: string;
+  round: string;
+  player: string;
+  status: string;
   folder: string;
   includedTags: string[];
   excludedTags: string[];
@@ -23,6 +26,9 @@ const values = (params: Params, key: string) =>
 export function readDeckLibraryBrowse(params: Params): DeckLibraryBrowse {
   const sort = params.get("sort") || "updated";
   return {
+    round: params.get("round") || "",
+    player: params.get("player") || "",
+    status: params.get("status") || "",
     search: (params.get("q") || "").slice(0, 200),
     folder: params.get("folder") || "all",
     includedTags: values(params, "tag"),
@@ -46,6 +52,9 @@ export function readDeckLibraryBrowse(params: Params): DeckLibraryBrowse {
 }
 const keys = {
   search: "q",
+  round: "round",
+  player: "player",
+  status: "status",
   folder: "folder",
   includedTags: "tag",
   excludedTags: "excludeTag",
@@ -59,6 +68,9 @@ const keys = {
 } as const;
 const defaults = {
   search: "",
+  round: "",
+  player: "",
+  status: "",
   folder: "all",
   sort: "updated",
   direction: "desc",

@@ -1,3 +1,6 @@
+import { TradeViewTabs } from "@/components/TradeViewTabs";
+import { toTradeBuilderItem } from "@/lib/trade-builder-item";
+import { ordinaryTradeStock } from "@/lib/trade-inventory";
 import { TradeWishlistOwnership } from "@/components/TradeWishlistOwnership";
 import { readWishlistOwnership } from "@/lib/trade-wishlist-ownership";
 import { readActiveTransfers, tradeWishlistContext, wishSelect } from "@/lib/trade-wishlist-context";
@@ -135,50 +138,6 @@ function statusLabel(status: TradeStatus) {
 function cardName(item: TradeCard, snap: TradeSnapshot) {
   return item?.card.name ?? snap.cardName ?? "Transferred inventory item";
 }
-function toTradeBuilderItem(
-  item: {
-    id: string;
-    condition: string;
-    foilStatus: string;
-    quantity: number;
-    card: {
-      name: string;
-      setCode: string;
-      collectorNumber: string;
-      imageUri?: string | null;
-      imageUris?: unknown;
-      typeLine?: string | null;
-      colorIdentity?: unknown;
-      prices?: unknown;
-    };
-    location?: { name: string } | null;
-  },
-  preferredPriceProvider?: string | null,
-) {
-  const price = selectTradeCardPrice(
-    item.card.prices,
-    item.foilStatus,
-    preferredPriceProvider,
-  );
-  return {
-    id: item.id,
-    cardName: item.card.name,
-    setCode: item.card.setCode,
-    collectorNumber: item.card.collectorNumber,
-    condition: item.condition,
-    foilStatus: item.foilStatus,
-    quantity: item.quantity,
-    available: item.quantity,
-    imageUri: cardImage(item),
-    typeLine: item.card.typeLine ?? "",
-    colorIdentity: item.card.colorIdentity,
-    priceLabel: price.label,
-    priceAmount: price.amount,
-    priceProvider: price.provider,
-    locationName: item.location?.name ?? "Unassigned",
-  };
-}
-
 function toTradeCardSummary({
   id,
   item,
@@ -704,27 +663,7 @@ function TradeViewNav({
       count: historyTradeCount,
     },
   ];
-  return (
-    <nav
-      className="flex flex-wrap gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-1"
-      aria-label="Trade view"
-    >
-      {options.map((option) => (
-        <Link
-          key={option.value}
-          href={option.href}
-          aria-current={active === option.value ? "page" : undefined}
-          className={cn(
-            "rounded-md px-3 py-2 text-sm text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100",
-            active === option.value && "bg-sky-950/60 text-sky-100",
-          )}
-        >
-          {option.label}
-          {typeof option.count === "number" ? ` (${option.count})` : ""}
-        </Link>
-      ))}
-    </nav>
-  );
+  return <TradeViewTabs active={active} options={options} />;
 }
 
 export default async function TradesPage({
@@ -871,6 +810,7 @@ export default async function TradesPage({
           where: {
             id: params.offeredInventoryItemId,
             currentOwnerId: proposerId,
+            ...ordinaryTradeStock,
             quantity: { gt: 0 },
             OR: [{ locationId: null }, { location: { kind: "NORMAL" } }],
           },
@@ -882,6 +822,7 @@ export default async function TradesPage({
           where: {
             id: params.requestedInventoryItemId,
             currentOwnerId: receiverId,
+            ...ordinaryTradeStock,
             quantity: { gt: 0 },
             OR: [{ locationId: null }, { location: { kind: "NORMAL" } }],
           },

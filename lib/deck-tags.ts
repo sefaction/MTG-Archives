@@ -35,6 +35,37 @@ export function parseDeckTags(value: unknown): ParsedDeckTag[] {
   return tags;
 }
 
+export function sharedDeckTagId(name: string) {
+  return `public-tag:${normalizeDeckTagName(name)}`;
+}
+
+export function sharedDeckLibraryTags(
+  decks: Array<{ id: string; tags: Array<{ tag: { name: string } }> }>,
+) {
+  const tagStats = new Map<
+    string,
+    { id: string; name: string; count: number }
+  >();
+  const deckTags = new Map<string, Array<{ id: string; name: string }>>();
+  for (const deck of decks) {
+    const tags = deck.tags.map(({ tag }) => ({
+      id: sharedDeckTagId(tag.name),
+      name: tag.name,
+    }));
+    deckTags.set(deck.id, tags);
+    for (const tag of tags) {
+      const existing = tagStats.get(tag.id);
+      if (existing) existing.count += 1;
+      else tagStats.set(tag.id, { ...tag, count: 1 });
+    }
+  }
+  const workspaceTags = [...tagStats.values()].sort((left, right) =>
+    left.name.localeCompare(right.name),
+  );
+
+  return { workspaceTags, deckTags };
+}
+
 export function deckTagsText(assignments: Array<{ tag: { name: string } }>) {
   return assignments
     .map((assignment) => assignment.tag.name)

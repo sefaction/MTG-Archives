@@ -1,5 +1,14 @@
 import { InventorySourceType, type InventoryItem } from "@prisma/client";
 
+export const ordinaryTradeStock = {
+  seasonCopy: null,
+  NOT: {
+    location: {
+      commanderLeagueLinks: { some: { league: { seasonLocationTypeId: { not: null } } } },
+    },
+  },
+};
+
 type TradedCopy = Pick<
   InventoryItem,
   | "cardId"

@@ -1,20 +1,22 @@
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
+import {
+  DeckWorkspace,
+  type DeckWorkspaceDeck,
+} from "@/components/DeckWorkspace";
+import {
+  deckLibraryCardSelect,
+  deckLibraryCardDetails,
+} from "@/lib/deck-library-cards";
+import { sharedDeckLibraryTags } from "@/lib/deck-tags";
+import { bracketSelectOptions } from "@/lib/deck-brackets";
+import { deckFormatLabel } from "@/lib/decks";
+import { canonicalBrowseQuery } from "@/lib/list-browse";
 import { notFound, redirect } from "next/navigation";
 import { LeagueNav } from "@/components/league/LeagueNav";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createLeagueDeck } from "../../actions";
-import { ServerListPagination } from "@/components/ServerListPagination";
-import {
-  listPage,
-  listPageSize,
-  listPageSizes,
-  pageList,
-  canonicalBrowseQuery,
-} from "@/lib/list-browse";
-
 export default async function LeagueDecksPage({
   params,
   searchParams,
@@ -25,8 +27,16 @@ export default async function LeagueDecksPage({
   const user = await requireLogin();
   const { leagueId } = await params;
   const query = await searchParams;
-  const canonical = canonicalBrowseQuery(query);
-  if (canonical !== null) redirect(`/league/${encodeURIComponent(leagueId)}/decks${canonical ? `?${canonical}` : ""}`);
+  const canonical = canonicalBrowseQuery(query, [
+    "tag",
+    "excludeTag",
+    "bracket",
+    "excludeBracket",
+  ]);
+  if (canonical !== null)
+    redirect(
+      `/league/${encodeURIComponent(leagueId)}/decks${canonical ? `?${canonical}` : ""}`,
+    );
   const league = await prisma.commanderLeague.findFirst({
     where: {
       id: leagueId,
@@ -37,10 +47,18 @@ export default async function LeagueDecksPage({
       members: {
         where: { active: true },
         include: {
-          user: true,
+          user: { select: { displayName: true } },
           decks: {
             include: {
-              archiveDeck: { include: { cards: true } },
+              archiveDeck: {
+                include: {
+                  cards: { select: deckLibraryCardSelect },
+                  tags: {
+                    select: { tag: { select: { name: true } } },
+                    orderBy: { tag: { name: "asc" } },
+                  },
+                },
+              },
               round: true,
               _count: { select: { submissions: true } },
             },
@@ -56,54 +74,57 @@ export default async function LeagueDecksPage({
     (member) => member.userId === user.id,
   )!;
   const canAssignPlayers = myMembership.role === "ADMIN";
-  const deckCount = league.members.reduce(
-    (sum, member) => sum + member.decks.length,
-    0,
+  const { workspaceTags, deckTags } = sharedDeckLibraryTags(
+    league.members.flatMap((member) =>
+      member.decks.map((deck) => deck.archiveDeck),
+    ),
   );
-  const selectedPlayer = league.members.some(
-    (member) => member.id === query.player,
-  )
-    ? query.player
-    : "";
-  const selectedRound = league.rounds.some((round) => round.id === query.round)
-    ? query.round
-    : "";
-  const selectedStatus =
-    query.status === "frozen" || query.status === "editable"
-      ? query.status
-      : "";
-  const searchQuery = (typeof query.q === "string" ? query.q : "").slice(0, 200);
-
-  const filteredDecks = league.members
-    .flatMap((member) => member.decks.map((deck) => ({ member, deck })))
-    .filter(
-      ({ member, deck }) =>
-        (!selectedRound || deck.roundId === selectedRound) &&
-        (!selectedPlayer || member.id === selectedPlayer) &&
-        (selectedStatus !== "frozen" || deck._count.submissions > 0) &&
-        (selectedStatus !== "editable" || deck._count.submissions === 0) &&
-        `${deck.archiveDeck.name} ${member.user.displayName}`
-          .toLowerCase()
-          .includes(searchQuery.trim().toLowerCase()),
-    );
-  const deckPage = pageList(
-    filteredDecks,
-    listPage(query.page),
-    listPageSize(query.pageSize),
+  const decks: DeckWorkspaceDeck[] = league.members.flatMap((member) =>
+    member.decks.map((deck) => {
+      const archive = deck.archiveDeck;
+      return {
+        id: archive.id,
+        name: archive.name,
+        description: archive.description,
+        format: archive.format,
+        formatLabel: deckFormatLabel(archive.format),
+        visibility: archive.visibility,
+        visibilityLabel: "",
+        folderId: null,
+        folderPath: "",
+        tags: deckTags.get(archive.id) ?? [],
+        bracket: archive.bracket,
+        ...deckLibraryCardDetails(archive.cards, archive.format),
+        committedCardCount: 0,
+        updatedAt: archive.updatedAt.toISOString(),
+        ownerLabel: member.user.displayName,
+        leagueEntry: {
+          roundId: deck.roundId,
+          month: deck.round.name,
+          memberId: member.id,
+          frozen: deck._count.submissions > 0,
+        },
+      };
+    }),
   );
 
   return (
-    <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
-      <LeagueNav leagueId={league.id} active="decks" />
+    <main className="task-workspace min-w-0 space-y-6 p-4 sm:p-6 lg:p-8">
+      <LeagueNav
+        leagueId={league.id}
+        name={league.name}
+        active="decks"
+        seasonInventory={!!league.seasonLocationTypeId}
+      />
       <header>
         <p className="break-words text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
           {league.name}
         </p>
         <h1 className="break-words text-3xl font-bold">League Decks</h1>
         <p className="app-muted mt-2 max-w-3xl">
-          Build with printings from linked public locations. League lists never
-          reserve physical inventory. Recording their first game permanently
-          freezes them.
+          {league.seasonLocationTypeId
+            ? "Build with your personal League cards and basic lands. Submitting a match decklist freezes it."
+            : "Build with printings from linked public locations. Recording a game freezes its decklists."}
         </p>
       </header>
       {query.error ? (
@@ -112,21 +133,47 @@ export default async function LeagueDecksPage({
         </p>
       ) : null}
 
-      <section className="space-y-4">
+      <DeckWorkspace
+        decks={decks}
+        folders={[]}
+        tags={workspaceTags}
+        formatOptions={[]}
+        visibilityOptions={[]}
+        bracketOptions={bracketSelectOptions().filter((option) =>
+          decks.some((deck) => String(deck.bracket) === option.value),
+        )}
+        readOnly
+        showOwner
+        league={{
+          rounds: league.rounds.map((r) => ({ value: r.id, label: r.name })),
+          players: league.members.map((m) => ({
+            value: m.id,
+            label: m.user.displayName,
+          })),
+        }}
+      >
         <details
-          className="app-panel p-4"
-          open={Boolean(query.error) || !deckCount}
+          className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
+          open={Boolean(query.error) || !decks.length}
         >
-          <summary className="cursor-pointer text-xl font-semibold">
-            Create submitted deck
+          <summary className="cursor-pointer font-semibold text-sky-100">
+            New deck
           </summary>
-          <form action={createLeagueDeck} className="mt-4 space-y-3">
+          <form
+            action={createLeagueDeck}
+            className="mt-4 grid gap-3 md:grid-cols-2"
+          >
             <input type="hidden" name="leagueId" value={league.id} />
             <label className="block text-sm">
               <span className="app-muted mb-1 block">Player</span>
               <select
                 name="memberId"
-                defaultValue={myMembership.id}
+                defaultValue={
+                  canAssignPlayers &&
+                  league.members.some((m) => m.id === query.player)
+                    ? query.player
+                    : myMembership.id
+                }
                 className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
               >
                 {(canAssignPlayers ? league.members : [myMembership]).map(
@@ -142,6 +189,7 @@ export default async function LeagueDecksPage({
               <span className="app-muted mb-1 block">Submission month</span>
               <select
                 name="roundId"
+                defaultValue={query.round}
                 required
                 className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
               >
@@ -175,152 +223,7 @@ export default async function LeagueDecksPage({
             </button>
           </form>
         </details>
-
-        <div className="app-panel p-5">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <h2 className="text-2xl font-semibold">League deck library</h2>
-              <p className="app-muted text-sm">
-                {deckCount} decks across {league.members.length} players
-              </p>
-            </div>
-          </div>
-          <form
-            key={JSON.stringify(query)}
-            className="mt-3 flex flex-wrap items-end gap-3"
-          >
-            <label className="min-w-0 flex-1 text-sm">
-              Search league decks
-              <input
-                name="q"
-                type="search"
-                maxLength={200}
-                defaultValue={searchQuery}
-                className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
-              />
-            </label>
-            <label className="min-w-0 max-w-full text-sm">
-              Filter month
-              <select
-                name="round"
-                defaultValue={selectedRound}
-                className="mt-1 block max-w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
-              >
-                <option value="">All months</option>
-                {league.rounds.map((round) => (
-                  <option key={round.id} value={round.id}>
-                    {round.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="min-w-0 max-w-full text-sm">
-              Filter player
-              <select
-                name="player"
-                defaultValue={selectedPlayer}
-                className="mt-1 block max-w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
-              >
-                <option value="">All players</option>
-                {league.members.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.user.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="min-w-0 max-w-full text-sm">
-              Deck status
-              <select
-                name="status"
-                defaultValue={selectedStatus}
-                className="mt-1 block max-w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
-              >
-                <option value="">All decks</option>
-                <option value="editable">Editable</option>
-                <option value="frozen">Frozen</option>
-              </select>
-            </label>
-            <label className="min-w-0 max-w-full text-sm">
-              Rows per page
-              <select
-                name="pageSize"
-                defaultValue={deckPage.pageSize}
-                className="mt-1 block max-w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
-              >
-                {listPageSizes.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="rounded border border-cyan-700 px-3 py-2">
-              Filter decks
-            </button>
-            <Link className="app-nav-link" href={`/league/${league.id}/decks`}>
-              Clear
-            </Link>
-          </form>
-          <p className="app-muted mt-2 text-sm">
-            {filteredDecks.length} matching decks
-          </p>
-          <ServerListPagination
-            label="League decks"
-            path={`/league/${league.id}/decks`}
-            query={query}
-            page={deckPage}
-          />
-          <div
-            className="mt-4 grid max-h-[32rem] gap-3 overflow-auto md:grid-cols-2"
-            role="region"
-            aria-label="League deck results"
-            tabIndex={0}
-          >
-            {deckPage.items.map(({ member, deck }) => {
-              const cardCount = deck.archiveDeck.cards.reduce(
-                (sum, card) => sum + card.quantity,
-                0,
-              );
-              const commanders = deck.archiveDeck.cards
-                .filter((card) => card.isCommander)
-                .map((card) => card.cardName);
-              return (
-                <Link
-                  key={deck.id}
-                  href={`/league/${league.id}/decks/${deck.id}`}
-                  className="rounded border border-zinc-800 p-4 hover:border-cyan-700"
-                >
-                  <p className="app-muted text-xs uppercase tracking-wide">
-                    {deck.round.name} · {member.user.displayName}
-                    {member.id === myMembership.id ? " · Yours" : ""}
-                  </p>
-                  <h3 className="mt-1 text-lg font-semibold">
-                    {deck.archiveDeck.name}
-                  </h3>
-                  <p className="mt-2 text-sm font-semibold">
-                    {deck._count.submissions
-                      ? "Frozen · recorded in a game"
-                      : "Editable · not yet recorded"}
-                  </p>
-                  <p className="app-muted mt-2 text-sm">
-                    {cardCount} cards
-                    {commanders.length
-                      ? ` · ${commanders.join(" + ")}`
-                      : " · No commander selected"}
-                  </p>
-                </Link>
-              );
-            })}
-            {!filteredDecks.length ? (
-              <p className="app-muted text-sm">
-                No decks match this view. Clear filters or create a submitted
-                deck.
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </section>
+      </DeckWorkspace>
     </main>
   );
 }

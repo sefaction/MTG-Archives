@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
-import { Nav } from "@/components/Nav";
+import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
 import { SampleHands } from "@/components/SampleHands";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { deckFormatLabel } from "@/lib/decks";
@@ -28,7 +28,7 @@ export default async function DeckSampleHandsPage({
 
   return (
     <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
-      <Nav />
+      <DeckEnvironmentNav league={deck.memberLeague} />
       <section className="app-panel p-3">
         <Link
           href={`/decks/${deck.id}`}

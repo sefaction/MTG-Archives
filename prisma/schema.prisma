@@ -100,6 +100,7 @@ enum CommanderLeagueMemberRole {
 }
 
 enum CommanderLeagueGameStatus {
+  DRAFT
   COMPLETED
   CANCELLED
 }
@@ -446,6 +447,9 @@ model PointCategory {
 }
 
 model Card {
+  openedLeagueCopies LeagueOpeningCopy[] @relation("OpenedLeaguePrinting")
+  previousLeaguePrintings LeaguePrintingCorrection[] @relation("PreviousLeaguePrinting")
+  correctedLeaguePrintings LeaguePrintingCorrection[] @relation("CorrectedLeaguePrinting")
   id                           String                            @id @default(cuid())
   scryfallId                   String?                           @unique
   applicationIdentityKey       String?                           @unique
@@ -679,6 +683,13 @@ model DeckCard {
 }
 
 model CommanderLeague {
+  seasonLocationTypeId String? @unique
+  seasonLocationType LocationType? @relation(fields: [seasonLocationTypeId], references: [id], onDelete: Restrict)
+  openings LeagueOpening[]
+  seasonCopies LeagueOpeningCopy[]
+  offers LeagueSeasonTrade[]
+  wishes LeagueSeasonWish[]
+  prizeRollWinners String[] @default([])
   id              String                    @id @default(cuid())
   name            String
   slug            String                    @unique
@@ -704,6 +715,10 @@ model CommanderLeague {
 }
 
 model CommanderLeagueMember {
+  openings LeagueOpening[]
+  proposedSeasonTrades LeagueSeasonTrade[] @relation("LeagueProposer")
+  receivedSeasonTrades LeagueSeasonTrade[] @relation("LeagueReceiver")
+  seasonWishes LeagueSeasonWish[]
   id          String                           @id @default(cuid())
   leagueId    String
   league      CommanderLeague                  @relation(fields: [leagueId], references: [id], onDelete: Cascade)
@@ -721,6 +736,11 @@ model CommanderLeagueMember {
 }
 
 model CommanderLeagueRound {
+  setCode String?
+  packsPerPlayer Int?
+  prizePacks Int @default(0)
+  tradeLimit Int?
+  podRollWinners String[] @default([])
   id          String                @id @default(cuid())
   leagueId    String
   league      CommanderLeague       @relation(fields: [leagueId], references: [id], onDelete: Cascade)
@@ -736,6 +756,10 @@ model CommanderLeagueRound {
 }
 
 model CommanderLeagueGame {
+  podNumber Int?
+  outcomeRecorded Boolean @default(false)
+  finalizedAt DateTime?
+  @@unique([roundId, podNumber])
   id              String                           @id @default(cuid())
   leagueId        String
   league          CommanderLeague                  @relation(fields: [leagueId], references: [id], onDelete: Cascade)
@@ -756,6 +780,8 @@ model CommanderLeagueGame {
 }
 
 model CommanderLeagueGameParticipant {
+  absent Boolean @default(false)
+  finishGroupSize Int @default(1)
   id             String                         @id @default(cuid())
   gameId         String
   game           CommanderLeagueGame            @relation(fields: [gameId], references: [id], onDelete: Cascade)
@@ -772,6 +798,7 @@ model CommanderLeagueGameParticipant {
 }
 
 model CommanderLeagueDeckSubmission {
+  submittedByUserId String?
   id                 String                            @id @default(cuid())
   participantId      String                            @unique
   participant        CommanderLeagueGameParticipant    @relation(fields: [participantId], references: [id], onDelete: Cascade)
@@ -968,6 +995,7 @@ model TradeWishlistItem {
 }
 
 model LocationType {
+  commanderSeason CommanderLeague?
   id              String   @id @default(cuid())
   name            String
   normalizedName  String   @unique
@@ -984,6 +1012,7 @@ model LocationType {
 }
 
 model InventoryItem {
+  seasonCopy LeagueOpeningCopy?
   id                 String              @id @default(cuid())
   currentOwnerId     String
   currentOwner       Player              @relation("InventoryCurrentOwner", fields: [currentOwnerId], references: [id])
@@ -1510,6 +1539,7 @@ model AcquisitionRecognitionRerun {
 }
 
 model AcquisitionSession {
+  leagueOpening LeagueOpening?
   scanProfile     String @default("STANDARD")
   reviewDefaults Json?
   defaultsRevision Int @default(0)
@@ -2009,4 +2039,92 @@ model AcquisitionCommitMember {
 
   @@unique([candidateId, runId])
   @@index([commitId, runId])
+}
+
+model LeagueOpening {
+  id String @id @default(cuid())
+  leagueId String
+  league CommanderLeague @relation(fields: [leagueId], references: [id], onDelete: Restrict)
+  memberId String
+  member CommanderLeagueMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  openingMonth Int
+  gameMonth Int
+  scanSessionId String? @unique
+  scanSession AcquisitionSession? @relation(fields: [scanSessionId], references: [id], onDelete: Restrict)
+  draft Json
+  revision Int @default(0)
+  createdByUserId String
+  submittedAt DateTime?
+  submittedByUserId String?
+  errorFlag String?
+  copies LeagueOpeningCopy[]
+  @@unique([leagueId, memberId, gameMonth])
+}
+
+model LeagueOpeningCopy {
+  id String @id @default(cuid())
+  leagueId String
+  league CommanderLeague @relation(fields: [leagueId], references: [id], onDelete: Restrict)
+  sourceInventoryItemId String?
+  openingId String?
+  opening LeagueOpening? @relation(fields: [openingId], references: [id], onDelete: Restrict)
+  inventoryItemId String @unique
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  originalCardId String
+  originalCard Card @relation("OpenedLeaguePrinting", fields: [originalCardId], references: [id], onDelete: Restrict)
+  corrections LeaguePrintingCorrection[]
+  offers LeagueSeasonTrade[] @relation("OfferedLeagueCopy")
+  requests LeagueSeasonTrade[] @relation("RequestedLeagueCopy")
+  @@index([openingId])
+  @@index([leagueId])
+}
+
+model LeaguePrintingCorrection {
+  id String @id @default(cuid())
+  copyId String
+  copy LeagueOpeningCopy @relation(fields: [copyId], references: [id], onDelete: Restrict)
+  previousCardId String
+  previousCard Card @relation("PreviousLeaguePrinting", fields: [previousCardId], references: [id], onDelete: Restrict)
+  correctedCardId String
+  correctedCard Card @relation("CorrectedLeaguePrinting", fields: [correctedCardId], references: [id], onDelete: Restrict)
+  actorUserId String
+  recordedAt DateTime @default(now())
+  @@index([copyId, recordedAt])
+}
+
+model LeagueSeasonTrade {
+  id String @id @default(cuid())
+  leagueId String
+  league CommanderLeague @relation(fields: [leagueId], references: [id], onDelete: Restrict)
+  month Int
+  proposerId String
+  proposer CommanderLeagueMember @relation("LeagueProposer", fields: [proposerId], references: [id], onDelete: Restrict)
+  receiverId String
+  receiver CommanderLeagueMember @relation("LeagueReceiver", fields: [receiverId], references: [id], onDelete: Restrict)
+  offeredCopyId String
+  offeredCopy LeagueOpeningCopy @relation("OfferedLeagueCopy", fields: [offeredCopyId], references: [id], onDelete: Restrict)
+  requestedCopyId String
+  requestedCopy LeagueOpeningCopy @relation("RequestedLeagueCopy", fields: [requestedCopyId], references: [id], onDelete: Restrict)
+  proposedAt DateTime @default(now())
+  acceptedAt DateTime?
+  proposerConfirmedAt DateTime?
+  receiverConfirmedAt DateTime?
+  cancelledAt DateTime?
+  cancelledByUserId String?
+  @@index([leagueId, month, proposerId, receiverId])
+  @@index([offeredCopyId, acceptedAt])
+  @@index([requestedCopyId, acceptedAt])
+}
+
+model LeagueSeasonWish {
+  id String @id @default(cuid())
+  leagueId String
+  league CommanderLeague @relation(fields: [leagueId], references: [id], onDelete: Restrict)
+  memberId String
+  member CommanderLeagueMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  nameKey String
+  cardName String
+  createdAt DateTime @default(now())
+  fulfilledAt DateTime?
+  @@index([leagueId, nameKey, fulfilledAt])
 }

@@ -11,7 +11,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ARG REQUIRE_SCANNER_INSTALLER=false
 RUN node scripts/verify-scanner-release.mjs scanner-installer "$REQUIRE_SCANNER_INSTALLER"
-RUN npx tsx scripts/write-review-build-manifest.ts && npx prisma generate && npm run build
+RUN npx tsx scripts/write-review-build-manifest.ts && npx prisma generate && NODE_OPTIONS=--max-old-space-size=3328 npm run build
 
 FROM base AS runner
 ENV NODE_ENV=production

@@ -9,34 +9,15 @@ import {
 } from "@/components/DeckWorkspace";
 import { getAccessScope, requireLogin } from "@/lib/auth";
 import { isBasicLandCard } from "@/lib/card-types";
+import {
+  deckLibraryCardSelect,
+  deckLibraryCardDetails,
+} from "@/lib/deck-library-cards";
 import { prisma } from "@/lib/prisma";
-import {
-  deckFormatLabel,
-  deckSectionSummaryParts,
-  summarizeEffectiveDeckCoverage,
-} from "@/lib/decks";
+import { deckFormatLabel, summarizeEffectiveDeckCoverage } from "@/lib/decks";
 import { bracketSelectOptions } from "@/lib/deck-brackets";
-import {
-  buildDeckFolderOptions,
-  calculateDeckColorIdentity,
-} from "@/lib/deck-folders";
+import { buildDeckFolderOptions } from "@/lib/deck-folders";
 import { visibilityLabel } from "@/lib/visibility";
-
-function deckCardArtCrop(
-  card: {
-    imageUris: unknown;
-    imageUri: string | null;
-  } | null,
-) {
-  if (!card) return "";
-  const images = card.imageUris as
-    | { art_crop?: string; normal?: string; small?: string }
-    | null
-    | undefined;
-  return (
-    images?.art_crop ?? images?.normal ?? images?.small ?? card.imageUri ?? ""
-  );
-}
 
 export default async function DecksPage() {
   const user = await requireLogin();
@@ -62,26 +43,7 @@ export default async function DecksPage() {
         ...(adminModeActive ? {} : { ownerUserId: user.id }),
       },
       include: {
-        cards: {
-          select: {
-            cardId: true,
-            cardName: true,
-            quantity: true,
-            section: true,
-            isCommander: true,
-            card: {
-              select: {
-                id: true,
-                colorIdentity: true,
-                colors: true,
-                typeLine: true,
-                cardFaces: true,
-                imageUris: true,
-                imageUri: true,
-              },
-            },
-          },
-        },
+        cards: { select: deckLibraryCardSelect },
         deckLocation: {
           select: {
             inventoryItems: {
@@ -160,34 +122,8 @@ export default async function DecksPage() {
         ? (folderById.get(deck.folderId)?.path ?? "Unknown folder")
         : "Uncategorized",
       tags: deck.tags.map(({ tag }) => tag),
-      colorIdentity: calculateDeckColorIdentity(deck.cards, deck.format),
-      cardSummary: deckSectionSummaryParts(deck.cards).join(" · "),
-      cardCount: primaryCards.reduce((total, card) => total + card.quantity, 0),
+      ...deckLibraryCardDetails(deck.cards, deck.format),
       committedCardCount,
-      commanderNames: [
-        ...new Set(
-          deck.cards
-            .filter(
-              (deckCard) =>
-                deckCard.isCommander ||
-                deckCard.section === DeckSection.COMMANDER,
-            )
-            .map((deckCard) => deckCard.cardName)
-            .filter(Boolean),
-        ),
-      ],
-      commanderImages: [
-        ...new Set(
-          deck.cards
-            .filter(
-              (deckCard) =>
-                deckCard.isCommander ||
-                deckCard.section === DeckSection.COMMANDER,
-            )
-            .map((deckCard) => deckCardArtCrop(deckCard.card))
-            .filter(Boolean),
-        ),
-      ],
       updatedAt: deck.updatedAt.toISOString(),
       ownerLabel: adminModeActive ? deck.ownerUser.displayName : undefined,
     };

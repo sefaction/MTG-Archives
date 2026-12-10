@@ -78,6 +78,7 @@ type TradeBuilderProps = {
   initialRequestedDecks?: TradeDeckReview[];
   initialOfferedReviewDeckId?: string;
   allowWholeDecks?: boolean;
+  leagueSeason?: { leagueId: string; month: number; roundName: string };
 };
 
 function formatItemMeta(item: TradeBuilderItem) {
@@ -97,12 +98,12 @@ function emptySearchState(): SearchState {
 function addTradeLine(
   setter: Dispatch<SetStateAction<TradeDraftLine[]>>,
   item: TradeBuilderItem,
+  oneForOne = false,
 ) {
-  setter((current) =>
-    current.some((line) => line.item.id === item.id)
-      ? current
-      : [...current, { item, quantity: 1 }],
-  );
+  setter(current => {
+    if (oneForOne) return [{ item, quantity: 1 }];
+    return current.some(line => line.item.id === item.id) ? current : [...current, { item, quantity: 1 }];
+  });
 }
 
 function TradeSlot({
@@ -251,6 +252,7 @@ function TradeInventorySearch({
   subtitle,
   ownerId,
   counterTradeId,
+  leagueSeason,
   state,
   setState,
   selectedIds,
@@ -260,6 +262,7 @@ function TradeInventorySearch({
   subtitle: string;
   ownerId: string;
   counterTradeId?: string;
+  leagueSeason?: TradeBuilderProps["leagueSeason"];
   state: SearchState;
   setState: (
     next: SearchState | ((current: SearchState) => SearchState),
@@ -284,7 +287,9 @@ function TradeInventorySearch({
       try {
         const params = new URLSearchParams({ ownerId, q: query });
         if (counterTradeId) params.set("counterTradeId", counterTradeId);
-        const response = await fetch(`/api/trades/inventory-search?${params}`, {
+        const path = leagueSeason ? `/api/league/${leagueSeason.leagueId}/trade-stock` : "/api/trades/inventory-search";
+        if (leagueSeason) params.set("month", String(leagueSeason.month));
+        const response = await fetch(`${path}?${params}`, {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("Search failed.");
@@ -309,7 +314,7 @@ function TradeInventorySearch({
       controller.abort();
       window.clearTimeout(timeout);
     };
-  }, [ownerId, counterTradeId, setState, state.query]);
+  }, [ownerId, counterTradeId, leagueSeason, setState, state.query]);
 
   return (
     <details className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40">
@@ -425,19 +430,12 @@ export function TradeBuilder({
   initialRequestedDecks,
   initialOfferedReviewDeckId,
   allowWholeDecks = true,
+  leagueSeason,
 }: TradeBuilderProps) {
   const review = useRef<HTMLDialogElement>(null);
-  const give = allowWholeDecks ? "You give" : `${proposerName} gives`;
-  const receive = allowWholeDecks ? "You receive" : `${proposerName} receives`;
+  const give = allowWholeDecks || leagueSeason ? "You give" : `${proposerName} gives`;
+  const receive = allowWholeDecks || leagueSeason ? "You receive" : `${proposerName} receives`;
   const [message, setMessage] = useState("");
-  const [proposalState, submitProposal] = useActionState(
-    async (previousState: TradeProposalActionState, formData: FormData) => {
-      const result = await createTradeAction(previousState, formData);
-      if (result.status === "success") setMessage("");
-      return result;
-    },
-    initialTradeProposalActionState,
-  );
   const [offerSearch, setOfferSearch] = useState<SearchState>(emptySearchState);
   const [requestSearch, setRequestSearch] =
     useState<SearchState>(emptySearchState);
@@ -449,6 +447,20 @@ export function TradeBuilder({
   );
   const [offeredDecks, setOfferedDecks] = useState<TradeDeckReview[]>(initialOfferedDecks ?? []);
   const [requestedDecks, setRequestedDecks] = useState<TradeDeckReview[]>(initialRequestedDecks ?? []);
+  const [proposalState, submitProposal] = useActionState(
+    async (previousState: TradeProposalActionState, formData: FormData) => {
+      const result = await createTradeAction(previousState, formData);
+      if (result.status === "success") {
+        setMessage("");
+        if (leagueSeason) {
+          setOffered([]);
+          setRequested([]);
+        }
+      }
+      return result;
+    },
+    initialTradeProposalActionState,
+  );
   useEffect(() => {
     const handlePairingAdd = (event: Event) => {
       const payload = (event as CustomEvent<TradePairingPayload>).detail;
@@ -456,13 +468,14 @@ export function TradeBuilder({
       addTradeLine(
         payload.side === "offered" ? setOffered : setRequested,
         payload.item,
+        Boolean(leagueSeason),
       );
     };
     window.addEventListener(TRADE_PAIRING_ADD_EVENT, handlePairingAdd);
     return () =>
       window.removeEventListener(TRADE_PAIRING_ADD_EVENT, handlePairingAdd);
-  }, []);
-  const canSubmit = Boolean(receiverPlayerId) && hasTradeContents(offered.length + offeredDecks.length, requested.length + requestedDecks.length);
+  }, [leagueSeason]);
+  const canSubmit = Boolean(receiverPlayerId) && (leagueSeason ? offered.length === 1 && requested.length === 1 : hasTradeContents(offered.length + offeredDecks.length, requested.length + requestedDecks.length));
   const removeLine = (
     setter: Dispatch<SetStateAction<TradeDraftLine[]>>,
     inventoryItemId: string,
@@ -493,10 +506,11 @@ export function TradeBuilder({
     );
   const disabledReason = useMemo(() => {
     if (!receiverPlayerId) return "Choose a trade partner first.";
+    if (leagueSeason) return offered.length === 1 && requested.length === 1 ? "" : "Select one League copy on each side.";
     if (!hasTradeContents(offered.length + offeredDecks.length, requested.length + requestedDecks.length))
       return "Choose at least one available card or whole deck to offer or request. You can leave the other side empty for a gift.";
     return "";
-  }, [offered, offeredDecks, receiverPlayerId, requested, requestedDecks]);
+  }, [offered, offeredDecks, receiverPlayerId, requested, requestedDecks, leagueSeason]);
 
   return (
     <form
@@ -553,11 +567,11 @@ export function TradeBuilder({
           <div>
             <h2 className="font-semibold text-sky-100">Proposal draft</h2>
             <p className="text-xs text-zinc-400">
-              Build a multi-card exchange or trade whole decks with {receiverName}.
+              {leagueSeason ? `Exchange one physical copy each with ${receiverName} for ${leagueSeason.roundName}.` : `Build a multi-card exchange or trade whole decks with ${receiverName}.`}
             </p>
           </div>
           <span className="rounded border border-zinc-800 px-2 py-1 text-xs text-zinc-400">
-            {[
+            {leagueSeason ? `${offered.length} offered / ${requested.length} requested` : [
               `${offered.length} card lines + ${offeredDecks.length} decks offered`,
               `${requested.length} card lines + ${requestedDecks.length} decks requested`,
             ].join(" / ")}
@@ -566,10 +580,10 @@ export function TradeBuilder({
         <div className="space-y-2">
           <TradeSlot
             title={give}
-            emptyLabel="Search your inventory and add one or more cards."
+            emptyLabel={leagueSeason ? "Choose a copy from your League inventory." : "Search your inventory and add one or more cards."}
             lines={offered}
             side="offered"
-            onAdd={(item) => addTradeLine(setOffered, item)}
+            onAdd={(item) => addTradeLine(setOffered, item, Boolean(leagueSeason))}
             onRemove={(id) => removeLine(setOffered, id)}
             onQuantityChange={(id, quantity) =>
               changeQuantity(setOffered, id, quantity)
@@ -580,17 +594,18 @@ export function TradeBuilder({
           subtitle={proposerName}
           ownerId={proposerOwnerId}
           counterTradeId={counterTradeId}
+          leagueSeason={leagueSeason}
           state={offerSearch}
           setState={setOfferSearch}
           selectedIds={offered.map((line) => line.item.id)}
-          onSelect={(item) => addTradeLine(setOffered, item)}
+          onSelect={(item) => addTradeLine(setOffered, item, Boolean(leagueSeason))}
         />
           <TradeSlot
             title={receive}
-            emptyLabel="Nothing requested. Leave this side empty to give a gift."
+            emptyLabel={leagueSeason ? "Choose a copy from your partner’s League inventory." : "Nothing requested. Leave this side empty to give a gift."}
             lines={requested}
             side="requested"
-            onAdd={(item) => addTradeLine(setRequested, item)}
+            onAdd={(item) => addTradeLine(setRequested, item, Boolean(leagueSeason))}
             onRemove={(id) => removeLine(setRequested, id)}
             onQuantityChange={(id, quantity) =>
               changeQuantity(setRequested, id, quantity)
@@ -601,15 +616,16 @@ export function TradeBuilder({
           subtitle={receiverName}
           ownerId={receiverPlayerId}
           counterTradeId={counterTradeId}
+          leagueSeason={leagueSeason}
           state={requestSearch}
           setState={setRequestSearch}
           selectedIds={requested.map((line) => line.item.id)}
-          onSelect={(item) => addTradeLine(setRequested, item)}
+          onSelect={(item) => addTradeLine(setRequested, item, Boolean(leagueSeason))}
         />
           {allowWholeDecks ? <div className="grid min-w-0 gap-2">
             <TradeDeckPicker ownerId={proposerOwnerId} side="offered" counterTradeId={counterTradeId} initialDeckId={initialOfferedReviewDeckId} selected={offeredDecks} onChange={setOfferedDecks} />
             <TradeDeckPicker ownerId={receiverPlayerId} side="requested" counterTradeId={counterTradeId} selected={requestedDecks} onChange={setRequestedDecks} />
-          </div> : <p className="text-xs text-zinc-400">Propose whole-deck trades from the deck owner’s own account.</p>}
+          </div> : leagueSeason ? null : <p className="text-xs text-zinc-400">Propose whole-deck trades from the deck owner’s own account.</p>}
         </div>
       </div>
 
@@ -629,7 +645,7 @@ export function TradeBuilder({
 
 
 
-      <details className="rounded-lg border border-zinc-800">
+      {!leagueSeason && <details className="rounded-lg border border-zinc-800">
         <summary className="cursor-pointer list-none px-3 py-2 text-sm text-zinc-300">
           Add message or notes
         </summary>
@@ -645,7 +661,7 @@ export function TradeBuilder({
             placeholder="Add context, condition notes, or negotiation details."
           />
         </label>
-      </details>
+      </details>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-3">
         <p className="text-xs text-zinc-500">
           {offered.reduce((sum, line) => sum + line.quantity, 0)} cards offered
@@ -666,6 +682,7 @@ export function TradeBuilder({
               {!group.lines.length && !group.decks.length && <p>Nothing &middot; one-sided gift</p>}
             </section>
           ))}
+          {leagueSeason && <p>{leagueSeason.roundName} · One pair slot is used when the recipient accepts.</p>}
           {message && <p>{message}</p>}
           {counterTradeId && <p>Sending this counter replaces the original proposal.</p>}
           <div className="flex flex-wrap gap-3">
@@ -684,7 +701,10 @@ export function TradeBuilder({
               : "border-emerald-800 bg-emerald-950/30 text-emerald-100",
           )}
         >
-          {proposalState.message}
+          {proposalState.message}{" "}
+          {leagueSeason && proposalState.status === "success" && (
+            <a className="underline" href={`/league/${leagueSeason.leagueId}/season?tab=trades&month=${leagueSeason.month}&view=active`}>View active trades</a>
+          )}
         </p>
       ) : null}
       {disabledReason ? (

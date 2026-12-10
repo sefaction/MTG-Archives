@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Nav } from "@/components/Nav";
+import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
 import { ManaCurveAnalysis } from "@/components/ManaCurveAnalysis";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
@@ -31,7 +31,7 @@ export default async function DeckAnalysisPage({
 
   return (
     <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
-      <Nav />
+      <DeckEnvironmentNav league={deck.memberLeague} />
       <section className="app-panel p-3">
         <Link href={`/decks/${deck.id}`} className="text-sm text-cyan-300">
           &larr; Back to deck

@@ -9,7 +9,9 @@ import {
 } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireLogin } from "@/lib/auth";
+import { requireLogin, isAdminModeEnabled } from "@/lib/auth";
+import { ensureLocationType } from "@/lib/location-types";
+import { linkSeasonStorage } from "@/lib/league-season-storage";
 import { pointsForResult } from "@/lib/commander-league";
 import { prisma } from "@/lib/prisma";
 import { lockDeckOwners, lockDeckRows, assertDeckUnreserved, DeckTradeWriteError } from "@/lib/deck-write-fence";
@@ -65,7 +67,7 @@ function fail(path: string, message: string): never {
 function leagueMonths(year: number) {
   return Array.from({ length: 12 }, (_, index) => ({
     monthNumber: index + 1,
-    name: new Intl.DateTimeFormat("en-US", { month: "long" }).format(
+    name: new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(
       new Date(Date.UTC(year, index, 1)),
     ),
     startDate: new Date(Date.UTC(year, index, 1)),
@@ -118,13 +120,20 @@ export async function createCommanderLeague(formData: FormData) {
     fail("/league", "Scoring values must be whole numbers.");
   }
 
+  const seasonTypeName = text(formData, "seasonLocationType");
+  if (seasonTypeName && (!/^[a-zA-Z0-9][a-zA-Z0-9 -]{0,59}$/.test(seasonTypeName) || seasonTypeName.toLowerCase() === "deck"))
+    fail("/league", "Choose a season location type of up to 60 letters, numbers, spaces or hyphens.");
+  if (seasonTypeName && [winPoints, drawPoints, lossPoints].some(points => points < 0 || points > 10000))
+    fail("/league", "Season scoring values must be between 0 and 10,000.");
   const selectedUserIds = new Set(
     formData.getAll("memberUserId").map(String).filter(Boolean),
   );
   selectedUserIds.add(user.id);
+  if (seasonTypeName && selectedUserIds.size > 8) fail("/league", "Choose up to eight players for the season pods.");
   const selectedLocationIds = new Set(
     formData.getAll("locationId").map(String).filter(Boolean),
   );
+  if (seasonTypeName && selectedLocationIds.size) fail("/league", "Season locations are selected by type. Clear the manual location selection.");
   const members = await prisma.user.findMany({
     where: {
       id: { in: [...selectedUserIds] },
@@ -182,9 +191,18 @@ export async function createCommanderLeague(formData: FormData) {
     slug = `${baseSlug}-${suffix++}`;
   }
 
+  const canManagePrivate = seasonTypeName ? await isAdminModeEnabled(user) : false;
   const league = await prisma.$transaction(async tx => {
     await fenceLeagueDeckLocations(tx, locations);
-    return tx.commanderLeague.create({
+    const type = seasonTypeName ? await ensureLocationType(tx, seasonTypeName, { createdByUserId: user.id }) : null;
+    if (type && await tx.commanderLeague.findUnique({ where: { seasonLocationTypeId: type.id } }))
+      fail("/league", "This location type already belongs to another season.");
+    if (type && !canManagePrivate) {
+      const otherOwners = members.filter(m => m.id !== user.id).map(m => m.playerId!);
+      if (await tx.inventoryLocation.count({ where: { ownerPlayerId: { in: otherOwners }, type: type.name, active: true } }))
+        fail("/league", "An archive administrator in admin mode must link existing season storage owned by another player.");
+    }
+    const created = await tx.commanderLeague.create({
     data: {
       name,
       slug,
@@ -193,6 +211,7 @@ export async function createCommanderLeague(formData: FormData) {
       winPoints,
       drawPoints,
       lossPoints,
+      seasonLocationTypeId: type?.id,
       createdByUserId: user.id,
       rounds: { create: leagueMonths(year) },
       members: {
@@ -209,6 +228,10 @@ export async function createCommanderLeague(formData: FormData) {
       },
     },
     });
+    if (type) {
+      for (const playerId of memberByPlayer.keys()) await linkSeasonStorage(tx, created.id, playerId, type.name);
+    }
+    return created;
   });
   redirect(`/league/${league.id}`);
 }
@@ -216,7 +239,7 @@ export async function createCommanderLeague(formData: FormData) {
 export async function addLeagueMember(formData: FormData) {
   const leagueId = text(formData, "leagueId");
   const userId = text(formData, "userId");
-  await requireLeagueAdmin(leagueId);
+  const actor = await requireLeagueAdmin(leagueId);
   const candidate = await prisma.user.findFirst({
     where: { id: userId, isActive: true, playerId: { not: null } },
   });
@@ -225,10 +248,20 @@ export async function addLeagueMember(formData: FormData) {
       `/league/${leagueId}?view=manage`,
       "Select an active archive user linked to a player.",
     );
-  await prisma.commanderLeagueMember.upsert({
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "CommanderLeague" WHERE id = ${leagueId} FOR UPDATE`;
+    const league = await tx.commanderLeague.findUniqueOrThrow({ where: { id: leagueId }, include: { seasonLocationType: true } });
+    if (league.seasonLocationType && await tx.commanderLeagueMember.count({ where: { leagueId, active: true, userId: { not: userId } } }) >= 8)
+      fail(`/league/${leagueId}?view=manage`, "Both pods already have eight players in total.");
+    if (league.seasonLocationType && candidate.id !== actor.id && !await isAdminModeEnabled(actor) &&
+        await tx.inventoryLocation.count({ where: { ownerPlayerId: candidate.playerId!, active: true, type: league.seasonLocationType.name } }))
+      fail(`/league/${leagueId}?view=manage`, "An archive administrator in admin mode must link existing season storage owned by another player.");
+    if (league.seasonLocationType) await linkSeasonStorage(tx, leagueId, candidate.playerId!, league.seasonLocationType.name);
+    await tx.commanderLeagueMember.upsert({
     where: { leagueId_userId: { leagueId, userId } },
     create: { leagueId, userId },
     update: { active: true },
+    });
   });
   revalidatePath(`/league/${leagueId}`);
 }
@@ -237,6 +270,8 @@ export async function addLeagueLocation(formData: FormData) {
   const leagueId = text(formData, "leagueId");
   const locationId = text(formData, "locationId");
   await requireLeagueAdmin(leagueId);
+  const season = await prisma.commanderLeague.findUnique({ where: { id: leagueId }, select: { seasonLocationTypeId: true } });
+  if (season?.seasonLocationTypeId) fail(`/league/${leagueId}/season`, "Use the season workspace for this League.");
   const location = await prisma.inventoryLocation.findUnique({
     where: { id: locationId },
     include: {
@@ -278,6 +313,8 @@ export async function removeLeagueLocation(formData: FormData) {
   const leagueId = text(formData, "leagueId");
   const locationId = text(formData, "locationId");
   await requireLeagueAdmin(leagueId);
+  const season = await prisma.commanderLeague.findUnique({ where: { id: leagueId }, select: { seasonLocationTypeId: true } });
+  if (season?.seasonLocationTypeId) fail(`/league/${leagueId}/season`, "Use the season workspace for this League.");
   await prisma.commanderLeagueLocation.deleteMany({
     where: { leagueId, locationId },
   });
@@ -352,6 +389,8 @@ export async function createLeagueGame(formData: FormData) {
   const leagueId = text(formData, "leagueId");
   const roundId = text(formData, "roundId");
   const user = await requireLeagueAdmin(leagueId);
+  const season = await prisma.commanderLeague.findUnique({ where: { id: leagueId }, select: { seasonLocationTypeId: true } });
+  if (season?.seasonLocationTypeId) fail(`/league/${leagueId}/season`, "Use the season workspace for this League.");
   const participantCount = integer(formData, "participantCount");
   if (
     !Number.isInteger(participantCount) ||

@@ -1,5 +1,7 @@
 "use client";
 
+import { LeagueStockActions, type LeagueStockActionsProps } from "./league/LeagueStockActions";
+
 import { TradeWishlistOwnership } from "./TradeWishlistOwnership";
 
 import {
@@ -163,6 +165,7 @@ type InventoryRelatedPart = {
 };
 
 export type InventoryRow = {
+  leagueStock?: LeagueStockActionsProps["stock"];
   pull?: {quantity:number;location?:string;destination?:string};
   wishlist?: { category: string; categoryLabel: string; printing: string; finish: string };
   id: string;
@@ -768,7 +771,7 @@ function MeldPartnerLink({ row }: { row: InventoryRow }) {
       <div className="mt-2 flex flex-wrap gap-2">
         <a
           className="underline"
-          href={`/inventory?cardName=${encodeURIComponent(partner.name)}`}
+          href={`${row.leagueStock ? `/league/${row.leagueStock.leagueId}/inventory` : "/inventory"}?cardName=${encodeURIComponent(partner.name)}`}
         >
           Find in inventory
         </a>
@@ -1501,6 +1504,7 @@ function CardDetail({
               </div>
             </details>
           ) : null}
+          {row.leagueStock && <LeagueStockActions stock={row.leagueStock} cardId={row.cardId} />}
           {onGive ? <button type="button" onClick={onGive} className={cn(filterPrimaryButtonClass,"px-2 py-1")}>Give / trade away</button> : null}
           {capabilities.canEdit && onEdit ? (
             <button
@@ -1821,7 +1825,7 @@ export function InventoryBrowser({
       ? [{ id: initialSortField, desc: initialSortDirection === "desc" }]
       : [],
   );
-  const [selected, setSelected] = useState<InventoryRow | null>(null);
+  const [openedRow, setSelected] = useState<InventoryRow | null>(null);
   const [handoffRow,setHandoffRow]=useState<InventoryRow|null>(null);
   const [handoffMessage,setHandoffMessage]=useState("");
   const [resumeHandoff,setResumeHandoff]=useState(false);
@@ -2002,6 +2006,11 @@ export function InventoryBrowser({
   const selectionAvailable =
     displayMode === "exact" && capabilities.canBulkSelect;
   const renderedRows = browsingMode === "infinite" ? loadedRows : rows;
+  // Registering an existing stack can change its representative row. Follow its
+  // source item so the open drawer shows the newly registered physical copy.
+  const selected = openedRow?.leagueStock
+    ? renderedRows.find(row => row.id === openedRow.id || row.sourceItemIds?.includes(openedRow.id)) ?? null
+    : openedRow;
   const selectedEntriesCount = allMatchingSelected
     ? totalMatchingCount
     : renderedRows.filter((row) => getRowSourceIds(row).some((id) => selectedItemIds.has(id))).length;

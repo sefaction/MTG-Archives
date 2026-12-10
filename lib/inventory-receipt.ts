@@ -88,6 +88,7 @@ export async function writeInventoryReceipt(
     AND: [
       input.merge?.where ?? {},
       {
+        seasonCopy: null,
         currentOwnerId: lot.currentOwnerId,
         originalOpenerId: lot.originalOpenerId,
         cardId: lot.cardId,

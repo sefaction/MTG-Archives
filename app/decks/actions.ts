@@ -383,7 +383,7 @@ export async function updateDeck(fd: FormData) {
   );
   const bracket = parseDeckBracket(fd.get("bracket"));
   const tags = parseDeckTags(fd.get("tags"));
-  const folderId = await validatedFolderId(
+  const folderId = deck.commanderLeagueDeck ? deck.folderId : await validatedFolderId(
     deck.ownerUserId,
     formString(fd, "folderId"),
   );
@@ -485,6 +485,11 @@ export async function deleteDeck(fd: FormData) {
     await tx.deck.delete({ where: { id: deckId } });
   });
   revalidatePath("/decks");
+  const league = deck.commanderLeagueDeck?.league;
+  if (league?.members.length) {
+    revalidatePath(`/league/${league.id}/decks`);
+    redirect(`/league/${league.id}/decks`);
+  }
   redirect("/decks");
 }
 

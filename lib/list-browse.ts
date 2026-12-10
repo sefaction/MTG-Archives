@@ -2,12 +2,25 @@ export function normalizedListQuery(value: string) {
   return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
-/** Only for routes with single-valued fields; repeated multi-select filters stay intact elsewhere. */
-export function canonicalBrowseQuery(params: Record<string, unknown>) {
-  if (!Object.values(params).some(Array.isArray)) return null;
+/** Remove ambiguous duplicate fields, preserving intentional multi-select filters. */
+export function canonicalBrowseQuery(
+  params: Record<string, unknown>,
+  multiSelect: readonly string[] = [],
+) {
+  const entries = Object.entries(params);
+  if (
+    !entries.some(
+      ([key, value]) => Array.isArray(value) && !multiSelect.includes(key),
+    )
+  )
+    return null;
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params))
+  for (const [key, value] of entries) {
     if (typeof value === "string") query.append(key, value);
+    if (multiSelect.includes(key) && Array.isArray(value))
+      for (const item of value)
+        if (typeof item === "string") query.append(key, item);
+  }
   return query.toString();
 }
 export function filterNamedRows<T extends { name: string }>(

@@ -4,6 +4,7 @@ import {
   TradeLineSide,
   TradeStatus,
 } from "@prisma/client";
+import { ordinaryTradeStock } from "./trade-inventory";
 import { assertCanCounterTrade } from "./trade-policy";
 import {
   type TradeLineSelection,
@@ -99,7 +100,7 @@ export async function validateProposedTrade(
     new Set(selections.map((line) => line.inventoryItemId)),
   );
   const items = await tx.inventoryItem.findMany({
-    where: { id: { in: itemIds } },
+    where: { id: { in: itemIds }, ...ordinaryTradeStock },
     include: { currentOwner: true, card: true, location: true },
   });
   const itemById = new Map(items.map((item) => [item.id, item]));

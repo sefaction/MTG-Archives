@@ -6,7 +6,7 @@ const worker = readFileSync("scripts/pricing-worker.ts", "utf8");
 const identifierReader = readFileSync("lib/pricing-identifier-stream.ts", "utf8");
 const packageJson = readFileSync("package.json", "utf8");
 const inventoryPage = readFileSync("app/inventory/page.tsx", "utf8");
-const inventoryApi = readFileSync("app/api/inventory/list/route.ts", "utf8");
+const inventoryApi = readFileSync("lib/inventory-list.ts", "utf8");
 const adminPrices = readFileSync("app/admin/prices/page.tsx", "utf8");
 const pricingAutoRefresh = readFileSync(
   "components/admin/PricingDashboardAutoRefresh.tsx",
