@@ -265,14 +265,16 @@ test("League library and complete rankings can be narrowed without altering snap
     await expect(paging).toContainText("1–25 of 36");
     await page.goto(`/league/${f.league}/decks?q=first&q=second`);
     await expect(paging).toContainText("1–25 of 36");
-    await paging.getByRole("link", { name: "Next", exact: true }).click();
+    await paging.getByRole("button", { name: "Next", exact: true }).click();
     await expect(paging).toContainText("26–36 of 36");
     await page
       .getByRole("combobox", { name: "Deck status", exact: true })
       .selectOption("frozen");
-    await page
-      .getByRole("button", { name: "Filter decks", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Cards", exact: true }).click();
+    const results = page.getByRole("region", { name: "League deck results" });
+    await expect(results.getByRole("article")).toHaveCount(1);
+    await expect(results).toContainText("Frozen");
+    await expect(results.getByRole("progressbar")).toHaveCount(0);
     await expect(paging).toContainText("1–1 of 1");
     await page.goto(`/decks/${f.frozen}`);
     await expect(

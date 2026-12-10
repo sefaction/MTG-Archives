@@ -11,8 +11,7 @@ test("public decks reuse the full deck workspace in read-only mode", () => {
   assert.match(publicDecksPage, /showOwner/);
   assert.match(publicDecksPage, /bracketOptions=\{bracketSelectOptions\(\)\}/);
   assert.match(publicDecksPage, /tags=\{workspaceTags\}/);
-  assert.match(publicDecksPage, /commanderImages:/);
-  assert.match(publicDecksPage, /commanderNames:/);
+  assert.match(publicDecksPage, /deckLibraryCardDetails\(deck.cards, deck.format\)/);
   assert.doesNotMatch(publicDecksPage, /take:\s*50/);
 });
 

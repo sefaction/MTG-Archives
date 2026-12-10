@@ -157,6 +157,9 @@ test("library URL state round-trips all filters, view and sorting while retainin
   assert.equal(params.get("other"), "kept");
   assert.deepEqual(readDeckLibraryBrowse(params), {
     search: "Sol Ring ",
+    round: "",
+    player: "",
+    status: "",
     folder: "folder-id",
     includedTags: ["one", "two"],
     excludedTags: ["three"],

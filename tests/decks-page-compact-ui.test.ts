@@ -4,6 +4,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 
 const decksPage = readFileSync("app/decks/page.tsx", "utf8");
+const cardDetails = readFileSync("lib/deck-library-cards.ts", "utf8");
 const deckWorkspace = readFileSync("components/DeckWorkspace.tsx", "utf8");
 const actions = readFileSync("app/decks/actions.ts", "utf8");
 
@@ -18,9 +19,10 @@ test("deck workspace defaults to a sortable table with an alternate card view", 
 });
 
 test("deck card view uses commander artwork with partner support", () => {
-  assert.match(decksPage, /commanderImages:/);
-  assert.match(decksPage, /commanderNames:/);
-  assert.match(decksPage, /deckCard\.isCommander/);
+  assert.match(decksPage, /deckLibraryCardDetails\(deck.cards, deck.format\)/);
+  assert.match(cardDetails, /commanderImages:/);
+  assert.match(cardDetails, /commanderNames:/);
+  assert.match(cardDetails, /row\.isCommander/);
   assert.match(deckWorkspace, /deck\.commanderImages\s*\.slice\(0, 2\)/);
   assert.match(deckWorkspace, /backgroundImage: `url\(\$\{image\}\)`/);
 });
@@ -28,8 +30,8 @@ test("deck card view uses commander artwork with partner support", () => {
 test("deck cards present primary details and effective committal progress", () => {
   assert.match(decksPage, /deckCard\.section === DeckSection\.MAINBOARD/);
   assert.match(decksPage, /deckCard\.section === DeckSection\.COMMANDER/);
-  assert.match(decksPage, /typeLine: true/);
-  assert.match(decksPage, /cardFaces: true/);
+  assert.match(cardDetails, /typeLine: true/);
+  assert.match(cardDetails, /cardFaces: true/);
   assert.match(decksPage, /isBasicLandCard\(deckCard\.card\)/);
   assert.match(decksPage, /summarizeEffectiveDeckCoverage/);
   assert.match(decksPage, /\.effectiveCommitted/);

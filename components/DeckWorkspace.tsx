@@ -68,6 +68,12 @@ export type DeckWorkspaceDeck = {
   colorIdentity: string;
   cardSummary: string;
   cardCount: number;
+  leagueEntry?: {
+    roundId: string;
+    month: string;
+    memberId: string;
+    frozen: boolean;
+  };
   committedCardCount: number;
   commanderNames: string[];
   commanderImages: string[];
@@ -326,6 +332,8 @@ export function DeckWorkspace({
   adminModeActive = false,
   readOnly = false,
   showOwner = adminModeActive,
+  league,
+  children,
 }: {
   decks: DeckWorkspaceDeck[];
   folders: DeckWorkspaceFolder[];
@@ -336,6 +344,8 @@ export function DeckWorkspace({
   adminModeActive?: boolean;
   readOnly?: boolean;
   showOwner?: boolean;
+  league?: { rounds: Option[]; players: Option[] };
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
   const { browse, setter } = useDeckLibraryBrowse();
@@ -413,35 +423,64 @@ export function DeckWorkspace({
     return counts;
   }, [decks]);
 
+  function filterByDeckGroup(deck: DeckWorkspaceDeck) {
+    if (deck.leagueEntry) setter("round")(deck.leagueEntry.roundId);
+    else setFolderFilter(deck.folderId ?? UNCATEGORIZED);
+  }
+
+  const round = league?.rounds.some((r) => r.value === browse.round)
+    ? browse.round
+    : "";
+  const player = league?.players.some((p) => p.value === browse.player)
+    ? browse.player
+    : "";
+  const status =
+    league && ["frozen", "editable"].includes(browse.status)
+      ? browse.status
+      : "";
+
   const filteredDecks = useMemo(() => {
     const needle = normalized(search);
     const result = decks.filter((deck) => {
-      if (
-        folderFilter === UNCATEGORIZED
-          ? deck.folderId
-          : folderFilter !== ALL_FOLDERS && deck.folderId !== folderFilter
-      ) {
-        return false;
-      }
-      const deckTagIds = new Set(deck.tags.map((tag) => tag.id));
-      if (includedTagIds.some((tagId) => !deckTagIds.has(tagId))) {
-        return false;
-      }
-      if (excludedTagIds.some((tagId) => deckTagIds.has(tagId))) {
-        return false;
-      }
-      const bracket = String(deck.bracket ?? "");
-      if (includedBrackets.length && !includedBrackets.includes(bracket)) {
-        return false;
-      }
-      if (excludedBrackets.includes(bracket)) {
-        return false;
+      if (league) {
+        const entry = deck.leagueEntry;
+        if (
+          !entry ||
+          (round && entry.roundId !== round) ||
+          (player && entry.memberId !== player) ||
+          (status && entry.frozen !== (status === "frozen"))
+        )
+          return false;
+      } else {
+        if (
+          folderFilter === UNCATEGORIZED
+            ? deck.folderId
+            : folderFilter !== ALL_FOLDERS && deck.folderId !== folderFilter
+        ) {
+          return false;
+        }
+        const deckTagIds = new Set(deck.tags.map((tag) => tag.id));
+        if (includedTagIds.some((tagId) => !deckTagIds.has(tagId))) {
+          return false;
+        }
+        if (excludedTagIds.some((tagId) => deckTagIds.has(tagId))) {
+          return false;
+        }
+        const bracket = String(deck.bracket ?? "");
+        if (includedBrackets.length && !includedBrackets.includes(bracket)) {
+          return false;
+        }
+        if (excludedBrackets.includes(bracket)) {
+          return false;
+        }
       }
       if (
         needle &&
         !normalized(
           [
             deck.name,
+            deck.leagueEntry?.month ?? "",
+            ...deck.commanderNames,
             deck.description ?? "",
             deck.folderPath,
             deck.formatLabel,
@@ -483,6 +522,10 @@ export function DeckWorkspace({
     });
   }, [
     decks,
+    league,
+    round,
+    player,
+    status,
     excludedBrackets,
     excludedTagIds,
     folderFilter,
@@ -494,6 +537,20 @@ export function DeckWorkspace({
   ]);
 
   const deckPage = pageList(filteredDecks, browse.page, browse.pageSize);
+
+  function clearFilters() {
+    setSearch("");
+    setIncludedTagIds([]);
+    setExcludedTagIds([]);
+    setIncludedBrackets([]);
+    setExcludedBrackets([]);
+    setFolderFilter(ALL_FOLDERS);
+    if (league) {
+      setter("round")("");
+      setter("player")("");
+      setter("status")("");
+    }
+  }
 
   function chooseSort(field: SortField) {
     if (field === sortField) {
@@ -647,17 +704,26 @@ export function DeckWorkspace({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="min-w-60 flex-1">
-                <span className="sr-only">Search decks</span>
+                <span className="sr-only">
+                  {league ? "Search league decks" : "Search decks"}
+                </span>
                 <input
                   value={search}
                   type="search"
                   maxLength={200}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search decks, folders, formats, or tags"
+                  placeholder={
+                    league
+                      ? "Search decks, players, or commanders"
+                      : "Search decks, folders, formats, or tags"
+                  }
                   className={cn(filterInputClass, "w-full")}
                 />
               </label>
               {(search ||
+                round ||
+                player ||
+                status ||
                 includedTagIds.length ||
                 excludedTagIds.length ||
                 includedBrackets.length ||
@@ -665,14 +731,7 @@ export function DeckWorkspace({
                 folderFilter !== ALL_FOLDERS) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setIncludedTagIds([]);
-                    setExcludedTagIds([]);
-                    setIncludedBrackets([]);
-                    setExcludedBrackets([]);
-                    setFolderFilter(ALL_FOLDERS);
-                  }}
+                  onClick={clearFilters}
                   className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
                 >
                   Clear all
@@ -711,48 +770,90 @@ export function DeckWorkspace({
             </div>
           </div>
         </div>
-        <div className="grid gap-4 border-t border-zinc-800 pt-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
-          <MultiStateFilterCloud
-            label="Tags"
-            options={tags.map((tag) => ({
-              id: tag.id,
-              label: tag.name,
-              count: tag.count,
-            }))}
-            included={includedTagIds}
-            excluded={excludedTagIds}
-            includeMode="all"
-            onChange={(included, excluded) => {
-              setIncludedTagIds(included);
-              setExcludedTagIds(excluded);
-            }}
-          />
-          <MultiStateFilterCloud
-            label="Brackets"
-            options={bracketOptions
-              .filter((option) => option.value)
-              .map((option) => ({
-                id: option.value,
-                label: option.label,
-                count: decks.filter(
-                  (deck) => String(deck.bracket ?? "") === option.value,
-                ).length,
+        {league ? (
+          <div className="flex flex-wrap gap-3 border-t border-zinc-800 pt-4">
+            {(
+              [
+                ["round", "Filter month", "All months", round, league.rounds],
+                [
+                  "player",
+                  "Filter player",
+                  "All players",
+                  player,
+                  league.players,
+                ],
+                [
+                  "status",
+                  "Deck status",
+                  "All decks",
+                  status,
+                  [
+                    { value: "editable", label: "Editable" },
+                    { value: "frozen", label: "Frozen" },
+                  ],
+                ],
+              ] as const
+            ).map(([field, label, all, value, options]) => (
+              <label key={field} className={filterFieldClass}>
+                {label}
+                <select
+                  value={value}
+                  onChange={(event) => setter(field)(event.target.value)}
+                  className={filterSelectClass}
+                >
+                  <option value="">{all}</option>
+                  {options.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-4 border-t border-zinc-800 pt-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+            <MultiStateFilterCloud
+              label="Tags"
+              options={tags.map((tag) => ({
+                id: tag.id,
+                label: tag.name,
+                count: tag.count,
               }))}
-            included={includedBrackets}
-            excluded={excludedBrackets}
-            includeMode="any"
-            onChange={(included, excluded) => {
-              setIncludedBrackets(included);
-              setExcludedBrackets(excluded);
-            }}
-          />
-        </div>
+              included={includedTagIds}
+              excluded={excludedTagIds}
+              includeMode="all"
+              onChange={(included, excluded) => {
+                setIncludedTagIds(included);
+                setExcludedTagIds(excluded);
+              }}
+            />
+            <MultiStateFilterCloud
+              label="Brackets"
+              options={bracketOptions
+                .filter((option) => option.value)
+                .map((option) => ({
+                  id: option.value,
+                  label: option.label,
+                  count: decks.filter(
+                    (deck) => String(deck.bracket ?? "") === option.value,
+                  ).length,
+                }))}
+              included={includedBrackets}
+              excluded={excludedBrackets}
+              includeMode="any"
+              onChange={(included, excluded) => {
+                setIncludedBrackets(included);
+                setExcludedBrackets(excluded);
+              }}
+            />
+          </div>
+        )}
       </section>
 
+      {children}
       {!readOnly ? (
-        <details
-          className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
-        >
+        <details className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
           <summary className="cursor-pointer font-semibold text-sky-100">
             New deck
           </summary>
@@ -847,195 +948,205 @@ export function DeckWorkspace({
         </details>
       ) : null}
 
-      <section className="grid gap-4 xl:grid-cols-[17rem_minmax(0,1fr)]">
-        <aside className="self-start rounded-xl border border-zinc-800 bg-zinc-950/50 p-3 xl:sticky xl:top-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold">Folders</h2>
-              <p className="text-xs text-zinc-500">
-                {organizationUnlocked ? "Organization unlocked" : "Browse mode"}
-              </p>
+      <section
+        className={
+          league ? "min-w-0" : "grid gap-4 xl:grid-cols-[17rem_minmax(0,1fr)]"
+        }
+      >
+        {!league && (
+          <aside className="self-start rounded-xl border border-zinc-800 bg-zinc-950/50 p-3 xl:sticky xl:top-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">Folders</h2>
+                <p className="text-xs text-zinc-500">
+                  {organizationUnlocked
+                    ? "Organization unlocked"
+                    : "Browse mode"}
+                </p>
+              </div>
+              {!readOnly ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrganizationUnlocked((current) => !current);
+                    setDraggedFolderId("");
+                    setFolderMessage("");
+                  }}
+                  className={cn(
+                    "rounded border px-2.5 py-1.5 text-xs font-medium",
+                    organizationUnlocked
+                      ? "border-amber-700 bg-amber-950/40 text-amber-100"
+                      : "border-zinc-700 text-zinc-300 hover:bg-zinc-900",
+                  )}
+                >
+                  {organizationUnlocked ? "🔓 Lock" : "🔒 Unlock"}
+                </button>
+              ) : null}
             </div>
-            {!readOnly ? (
+            <nav className="space-y-1" aria-label="Deck folders">
               <button
                 type="button"
-                onClick={() => {
-                  setOrganizationUnlocked((current) => !current);
-                  setDraggedFolderId("");
-                  setFolderMessage("");
-                }}
+                onClick={() => setFolderFilter(ALL_FOLDERS)}
                 className={cn(
-                  "rounded border px-2.5 py-1.5 text-xs font-medium",
-                  organizationUnlocked
-                    ? "border-amber-700 bg-amber-950/40 text-amber-100"
-                    : "border-zinc-700 text-zinc-300 hover:bg-zinc-900",
+                  "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm",
+                  folderFilter === ALL_FOLDERS
+                    ? "bg-sky-950/70 text-sky-100"
+                    : "text-zinc-300 hover:bg-zinc-900",
                 )}
               >
-                {organizationUnlocked ? "🔓 Lock" : "🔒 Unlock"}
+                <span>All decks</span>
+                <span className="text-xs text-zinc-600">{decks.length}</span>
               </button>
-            ) : null}
-          </div>
-          <nav className="space-y-1" aria-label="Deck folders">
-            <button
-              type="button"
-              onClick={() => setFolderFilter(ALL_FOLDERS)}
-              className={cn(
-                "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm",
-                folderFilter === ALL_FOLDERS
-                  ? "bg-sky-950/70 text-sky-100"
-                  : "text-zinc-300 hover:bg-zinc-900",
-              )}
-            >
-              <span>All decks</span>
-              <span className="text-xs text-zinc-600">{decks.length}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFolderFilter(UNCATEGORIZED)}
-              className={cn(
-                "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm",
-                folderFilter === UNCATEGORIZED
-                  ? "bg-sky-950/70 text-sky-100"
-                  : "text-zinc-300 hover:bg-zinc-900",
-              )}
-            >
-              <span>Uncategorized</span>
-              <span className="text-xs text-zinc-600">
-                {deckCountByFolder.get(UNCATEGORIZED) ?? 0}
-              </span>
-            </button>
-            <div className="pt-1">{renderFolderTree()}</div>
-          </nav>
-
-          {organizationUnlocked ? (
-            <div className="mt-3 space-y-3 border-t border-amber-900/50 pt-3">
-              <div
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  moveFolder(null);
-                }}
-                className="rounded-lg border border-dashed border-amber-800/70 bg-amber-950/20 p-3 text-center text-xs text-amber-100"
+              <button
+                type="button"
+                onClick={() => setFolderFilter(UNCATEGORIZED)}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm",
+                  folderFilter === UNCATEGORIZED
+                    ? "bg-sky-950/70 text-sky-100"
+                    : "text-zinc-300 hover:bg-zinc-900",
+                )}
               >
-                Drop here to move a folder to the top level
-              </div>
-              <p className="text-xs text-zinc-400">
-                Drag a folder onto another folder to nest it. Folder structure
-                cannot change while locked.
-              </p>
-              <form action={createDeckFolder} className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                  Create folder
-                </h3>
-                <input
-                  name="name"
-                  required
-                  placeholder="Folder name"
-                  className={cn(filterInputClass, "w-full text-sm")}
-                />
-                <select
-                  name="parentId"
-                  className={cn(filterSelectClass, "w-full text-sm")}
-                  defaultValue=""
+                <span>Uncategorized</span>
+                <span className="text-xs text-zinc-600">
+                  {deckCountByFolder.get(UNCATEGORIZED) ?? 0}
+                </span>
+              </button>
+              <div className="pt-1">{renderFolderTree()}</div>
+            </nav>
+
+            {organizationUnlocked ? (
+              <div className="mt-3 space-y-3 border-t border-amber-900/50 pt-3">
+                <div
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    moveFolder(null);
+                  }}
+                  className="rounded-lg border border-dashed border-amber-800/70 bg-amber-950/20 p-3 text-center text-xs text-amber-100"
                 >
-                  <option value="">Top level</option>
-                  {folders.map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      Inside {folder.path}
-                    </option>
-                  ))}
-                </select>
-                <SubmitButton
-                  pendingLabel="Creating…"
-                  className={cn(filterPrimaryButtonClass, "w-full")}
-                >
-                  Create folder
-                </SubmitButton>
-              </form>
-              {folders.length ? (
-                <div className="space-y-2 border-t border-zinc-800 pt-3">
+                  Drop here to move a folder to the top level
+                </div>
+                <p className="text-xs text-zinc-400">
+                  Drag a folder onto another folder to nest it. Folder structure
+                  cannot change while locked.
+                </p>
+                <form action={createDeckFolder} className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                    Rename or delete
+                    Create folder
                   </h3>
+                  <input
+                    name="name"
+                    required
+                    placeholder="Folder name"
+                    className={cn(filterInputClass, "w-full text-sm")}
+                  />
                   <select
-                    value={managedFolderId}
-                    onChange={(event) => setManagedFolderId(event.target.value)}
+                    name="parentId"
                     className={cn(filterSelectClass, "w-full text-sm")}
+                    defaultValue=""
                   >
+                    <option value="">Top level</option>
                     {folders.map((folder) => (
                       <option key={folder.id} value={folder.id}>
-                        {folder.path}
+                        Inside {folder.path}
                       </option>
                     ))}
                   </select>
-                  {managedFolder ? (
-                    <>
-                      <form action={renameDeckFolder} className="flex gap-2">
-                        <input
-                          type="hidden"
-                          name="folderId"
-                          value={managedFolder.id}
-                        />
-                        <input
-                          name="name"
-                          required
-                          defaultValue={managedFolder.name}
-                          key={managedFolder.id}
-                          className={cn(
-                            filterInputClass,
-                            "min-w-0 flex-1 text-sm",
-                          )}
-                        />
-                        <SubmitButton
-                          pendingLabel="…"
-                          className="rounded border border-zinc-700 px-2 text-xs hover:bg-zinc-900"
-                        >
-                          Rename
-                        </SubmitButton>
-                      </form>
-                      <form action={deleteDeckFolder}>
-                        <input
-                          type="hidden"
-                          name="folderId"
-                          value={managedFolder.id}
-                        />
-                        <SubmitButton
-                          pendingLabel="Deleting…"
-                          confirmMessage={`Delete folder “${managedFolder.name}”? Decks and child folders will move up one level.`}
-                          className="w-full rounded border border-red-900 px-2 py-1.5 text-xs text-red-200 hover:bg-red-950/40"
-                        >
-                          Delete selected folder
-                        </SubmitButton>
-                      </form>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-              {folderMessage ? (
-                <p
-                  className={cn(
-                    "rounded border px-2 py-1.5 text-xs",
-                    folderMessage.toLowerCase().includes("unable") ||
-                      folderMessage.toLowerCase().includes("cannot")
-                      ? "border-red-900 text-red-200"
-                      : "border-emerald-900 text-emerald-200",
-                  )}
-                >
-                  {isPending ? "Moving folder…" : folderMessage}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </aside>
+                  <SubmitButton
+                    pendingLabel="Creating…"
+                    className={cn(filterPrimaryButtonClass, "w-full")}
+                  >
+                    Create folder
+                  </SubmitButton>
+                </form>
+                {folders.length ? (
+                  <div className="space-y-2 border-t border-zinc-800 pt-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                      Rename or delete
+                    </h3>
+                    <select
+                      value={managedFolderId}
+                      onChange={(event) =>
+                        setManagedFolderId(event.target.value)
+                      }
+                      className={cn(filterSelectClass, "w-full text-sm")}
+                    >
+                      {folders.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.path}
+                        </option>
+                      ))}
+                    </select>
+                    {managedFolder ? (
+                      <>
+                        <form action={renameDeckFolder} className="flex gap-2">
+                          <input
+                            type="hidden"
+                            name="folderId"
+                            value={managedFolder.id}
+                          />
+                          <input
+                            name="name"
+                            required
+                            defaultValue={managedFolder.name}
+                            key={managedFolder.id}
+                            className={cn(
+                              filterInputClass,
+                              "min-w-0 flex-1 text-sm",
+                            )}
+                          />
+                          <SubmitButton
+                            pendingLabel="…"
+                            className="rounded border border-zinc-700 px-2 text-xs hover:bg-zinc-900"
+                          >
+                            Rename
+                          </SubmitButton>
+                        </form>
+                        <form action={deleteDeckFolder}>
+                          <input
+                            type="hidden"
+                            name="folderId"
+                            value={managedFolder.id}
+                          />
+                          <SubmitButton
+                            pendingLabel="Deleting…"
+                            confirmMessage={`Delete folder “${managedFolder.name}”? Decks and child folders will move up one level.`}
+                            className="w-full rounded border border-red-900 px-2 py-1.5 text-xs text-red-200 hover:bg-red-950/40"
+                          >
+                            Delete selected folder
+                          </SubmitButton>
+                        </form>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+                {folderMessage ? (
+                  <p
+                    className={cn(
+                      "rounded border px-2 py-1.5 text-xs",
+                      folderMessage.toLowerCase().includes("unable") ||
+                        folderMessage.toLowerCase().includes("cannot")
+                        ? "border-red-900 text-red-200"
+                        : "border-emerald-900 text-emerald-200",
+                    )}
+                  >
+                    {isPending ? "Moving folder…" : folderMessage}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </aside>
+        )}
 
         <div
           className="min-w-0 max-h-[70vh] overflow-auto"
           role="region"
-          aria-label="Deck library results"
+          aria-label={league ? "League deck results" : "Deck library results"}
           tabIndex={0}
         >
           <ListPagination
-            label="Deck library"
+            label={league ? "League decks" : "Deck library"}
             page={deckPage}
             onPage={setter("page")}
             onSize={setter("pageSize")}
@@ -1078,14 +1189,18 @@ export function DeckWorkspace({
                     </th>
                     <th className="p-3">Colors</th>
                     <th className="p-3">
-                      <SortButton
-                        field="folder"
-                        activeField={sortField}
-                        direction={sortDirection}
-                        onSort={chooseSort}
-                      >
-                        Folder
-                      </SortButton>
+                      {league ? (
+                        "Month"
+                      ) : (
+                        <SortButton
+                          field="folder"
+                          activeField={sortField}
+                          direction={sortDirection}
+                          onSort={chooseSort}
+                        >
+                          Folder
+                        </SortButton>
+                      )}
                     </th>
                     <th className="p-3">
                       <SortButton
@@ -1135,7 +1250,11 @@ export function DeckWorkspace({
                             </button>
                           ))}
                           <span className="rounded-full border border-zinc-800 px-1.5 py-0.5 text-[11px] text-zinc-500">
-                            {deck.visibilityLabel}
+                            {deck.leagueEntry
+                              ? deck.leagueEntry.frozen
+                                ? "Frozen"
+                                : "Editable"
+                              : deck.visibilityLabel}
                           </span>
                         </div>
                       </td>
@@ -1152,13 +1271,11 @@ export function DeckWorkspace({
                       <td className="max-w-52 p-3 text-zinc-300">
                         <button
                           type="button"
-                          onClick={() =>
-                            setFolderFilter(deck.folderId ?? UNCATEGORIZED)
-                          }
+                          onClick={() => filterByDeckGroup(deck)}
                           className="block max-w-full truncate text-left hover:text-sky-200"
-                          title={deck.folderPath}
+                          title={deck.leagueEntry?.month ?? deck.folderPath}
                         >
-                          {deck.folderPath}
+                          {deck.leagueEntry?.month ?? deck.folderPath}
                         </button>
                       </td>
                       <td
@@ -1202,25 +1319,26 @@ export function DeckWorkspace({
                       >
                         <div className="mx-auto max-w-md space-y-3">
                           <p className="font-medium text-zinc-300">
-                            {decks.length ? "No decks match these filters." : readOnly ? "No shared decks yet." : "Your deck library is empty."}
+                            {decks.length
+                              ? "No decks match these filters."
+                              : league
+                                ? "No league decks yet."
+                                : readOnly
+                                  ? "No shared decks yet."
+                                  : "Your deck library is empty."}
                           </p>
 
-                          {decks.length > 0 && <div className="flex flex-wrap justify-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSearch("");
-                                setIncludedTagIds([]);
-                                setExcludedTagIds([]);
-                                setIncludedBrackets([]);
-                                setExcludedBrackets([]);
-                                setFolderFilter(ALL_FOLDERS);
-                              }}
-                              className="rounded border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-900"
-                            >
-                              Clear filters
-                            </button>
-                          </div>}
+                          {decks.length > 0 && (
+                            <div className="flex flex-wrap justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={clearFilters}
+                                className="rounded border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-900"
+                              >
+                                Clear filters
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1230,6 +1348,15 @@ export function DeckWorkspace({
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+              {!deckPage.items.length && (
+                <p className="p-4 text-zinc-400">
+                  {decks.length
+                    ? "No decks match these filters."
+                    : league
+                      ? "No league decks yet."
+                      : "No decks yet."}
+                </p>
+              )}
               {deckPage.items.map((deck) => (
                 <article
                   key={deck.id}
@@ -1293,13 +1420,11 @@ export function DeckWorkspace({
                       <div className="flex items-start justify-between gap-3">
                         <button
                           type="button"
-                          onClick={() =>
-                            setFolderFilter(deck.folderId ?? UNCATEGORIZED)
-                          }
+                          onClick={() => filterByDeckGroup(deck)}
                           className="min-w-0 max-w-[45%] truncate rounded-md bg-black/35 px-2 py-1 text-left text-sm text-zinc-100 backdrop-blur-[2px] hover:text-sky-200"
-                          title={deck.folderPath}
+                          title={deck.leagueEntry?.month ?? deck.folderPath}
                         >
-                          {deck.folderPath}
+                          {deck.leagueEntry?.month ?? deck.folderPath}
                         </button>
                         <div className="flex max-w-[55%] flex-wrap justify-end gap-1">
                           {deck.tags.map((tag) => (
@@ -1329,39 +1454,47 @@ export function DeckWorkspace({
                           {new Date(deck.updatedAt).toLocaleDateString()}
                         </span>
                       </div>
-                      <div className="rounded-md bg-black/35 p-2 backdrop-blur-[2px]">
-                        <div className="mb-1.5 flex items-center justify-between text-xs">
-                          <span className="font-medium text-zinc-100">
-                            Committal progress
-                          </span>
-                          <span className="text-zinc-300">
-                            {deck.committedCardCount} / {deck.cardCount}
-                          </span>
-                        </div>
-                        <div
-                          className="h-2 overflow-hidden rounded-full bg-zinc-800"
-                          role="progressbar"
-                          aria-label={`${deck.name} committal progress`}
-                          aria-valuemin={0}
-                          aria-valuemax={deck.cardCount}
-                          aria-valuenow={deck.committedCardCount}
-                        >
+                      {deck.leagueEntry ? (
+                        <p className="rounded-md bg-black/35 p-2 text-sm text-zinc-100">
+                          {deck.leagueEntry.frozen
+                            ? "Frozen · submitted decklist"
+                            : "Editable · awaiting submission"}
+                        </p>
+                      ) : (
+                        <div className="rounded-md bg-black/35 p-2 backdrop-blur-[2px]">
+                          <div className="mb-1.5 flex items-center justify-between text-xs">
+                            <span className="font-medium text-zinc-100">
+                              Committal progress
+                            </span>
+                            <span className="text-zinc-300">
+                              {deck.committedCardCount} / {deck.cardCount}
+                            </span>
+                          </div>
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-amber-600 to-emerald-400"
-                            style={{
-                              width: `${
-                                deck.cardCount
-                                  ? Math.round(
-                                      (deck.committedCardCount /
-                                        deck.cardCount) *
-                                        100,
-                                    )
-                                  : 0
-                              }%`,
-                            }}
-                          />
+                            className="h-2 overflow-hidden rounded-full bg-zinc-800"
+                            role="progressbar"
+                            aria-label={`${deck.name} committal progress`}
+                            aria-valuemin={0}
+                            aria-valuemax={deck.cardCount}
+                            aria-valuenow={deck.committedCardCount}
+                          >
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-amber-600 to-emerald-400"
+                              style={{
+                                width: `${
+                                  deck.cardCount
+                                    ? Math.round(
+                                        (deck.committedCardCount /
+                                          deck.cardCount) *
+                                          100,
+                                      )
+                                    : 0
+                                }%`,
+                              }}
+                            />
+                          </div>
                         </div>
-                      </div>
+                      )}
                       <div className="flex gap-2">
                         <Link
                           href={`/decks/${deck.id}`}
