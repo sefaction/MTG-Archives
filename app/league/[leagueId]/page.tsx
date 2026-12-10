@@ -243,38 +243,38 @@ export default async function CommanderLeagueDashboard({
         aria-label="Season tasks"
         className="flex flex-wrap gap-2 border-b border-[var(--app-border)] pb-3"
       >
-        <Link
+        <a
           className="app-nav-link"
           aria-current={view === "standings" ? "page" : undefined}
           href={`/league/${league.id}`}
         >
           Season standings
-        </Link>
+        </a>
         {league.seasonLocationTypeId ? (
-          <Link className="app-nav-link" href={`/league/${league.id}/season`}>Season play</Link>
+          <a className="app-nav-link" href={`/league/${league.id}/season`}>Season play</a>
         ) : isAdmin ? (
-          <Link
+          <a
             className="app-nav-link"
             aria-current={view === "record" ? "page" : undefined}
             href={`/league/${league.id}?view=record`}
           >
             Record game
-          </Link>
+          </a>
         ) : null}
-        <Link
+        <a
           className="app-nav-link"
           aria-current={view === "history" ? "page" : undefined}
           href={`/league/${league.id}?view=history`}
         >
           Game history
-        </Link>
-        <Link
+        </a>
+        <a
           className="app-nav-link"
           aria-current={view === "manage" ? "page" : undefined}
           href={`/league/${league.id}?view=manage`}
         >
           {isAdmin ? "Manage season" : "Players & locations"}
-        </Link>
+        </a>
       </nav>
       <p className="app-muted text-sm">
         {isAdmin ? "League organizer" : "League member"} · {league.year} season.
@@ -378,7 +378,7 @@ export default async function CommanderLeagueDashboard({
                     (game) => game.roundId === round.id,
                   ).length;
                   return (
-                    <Link
+                    <a
                       href={`/league/${league.id}?view=history&round=${round.id}`}
                       key={round.id}
                       className="rounded border border-zinc-800 p-3"
@@ -387,7 +387,7 @@ export default async function CommanderLeagueDashboard({
                       <p className="app-muted text-xs">
                         {count} {count === 1 ? "game" : "games"}
                       </p>
-                    </Link>
+                    </a>
                   );
                 })}
               </div>
