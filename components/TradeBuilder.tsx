@@ -439,7 +439,13 @@ export function TradeBuilder({
   const [proposalState, submitProposal] = useActionState(
     async (previousState: TradeProposalActionState, formData: FormData) => {
       const result = await createTradeAction(previousState, formData);
-      if (result.status === "success") setMessage("");
+      if (result.status === "success") {
+        setMessage("");
+        if (leagueSeason) {
+          setOffered([]);
+          setRequested([]);
+        }
+      }
       return result;
     },
     initialTradeProposalActionState,
@@ -695,7 +701,10 @@ export function TradeBuilder({
               : "border-emerald-800 bg-emerald-950/30 text-emerald-100",
           )}
         >
-          {proposalState.message}
+          {proposalState.message}{" "}
+          {leagueSeason && proposalState.status === "success" && (
+            <a className="underline" href={`/league/${leagueSeason.leagueId}/season?tab=trades&month=${leagueSeason.month}&view=active`}>View active trades</a>
+          )}
         </p>
       ) : null}
       {disabledReason ? (

@@ -1,7 +1,6 @@
 "use server";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireLogin, isAdminModeEnabled } from "@/lib/auth";
 import { field, withSeason } from "@/lib/league-season";
 import {
@@ -114,7 +113,5 @@ export async function submitLeagueProposal(
     };
   }
   revalidatePath(`/league/${leagueId}`, "layout");
-  redirect(
-    `/league/${leagueId}/season?tab=trades&month=${month}&player=${encodeURIComponent(receiverMemberId)}&view=active`,
-  );
+  return { status: "success", message: "League proposal sent. Awaiting the recipient’s acceptance." };
 }
