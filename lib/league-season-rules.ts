@@ -1,3 +1,5 @@
+import type { CommanderLeagueGameStatus } from "@prisma/client";
+
 export type SeasonRank = {
   memberId: string;
   points: number;
@@ -6,6 +8,12 @@ export type SeasonRank = {
 
 export function compareSeasonRank(a: SeasonRank, b: SeasonRank) {
   return b.points - a.points || b.finishScore - a.finishScore;
+}
+
+export function podStatusLabel(game: { status: CommanderLeagueGameStatus; outcomeRecorded: boolean }) {
+  if (game.status === "COMPLETED") return "Finalized";
+  if (game.status === "CANCELLED") return "Cancelled";
+  return game.outcomeRecorded ? "Draft result" : "Scheduled";
 }
 
 // Players occupying a tied group's places share their average placement credit.

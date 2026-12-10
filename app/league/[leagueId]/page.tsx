@@ -8,7 +8,7 @@ import { GameEntryForm } from "@/components/league/GameEntryForm";
 import { LeagueNav } from "@/components/league/LeagueNav";
 import { requireLogin } from "@/lib/auth";
 import { seasonRanks } from "@/lib/league-season";
-import { compareSeasonRank } from "@/lib/league-season-rules";
+import { compareSeasonRank, podStatusLabel } from "@/lib/league-season-rules";
 import { buildLeagueStandings } from "@/lib/commander-league";
 import { prisma } from "@/lib/prisma";
 import {
@@ -81,7 +81,12 @@ export default async function CommanderLeagueDashboard({
           participants: {
             include: {
               member: { include: { user: true } },
-              deckSubmission: { include: { cards: true } },
+              deckSubmission: {
+                select: {
+                  deckName: true,
+                  cards: query.view === "history" && { select: { quantity: true } },
+                },
+              },
             },
           },
         },
@@ -101,6 +106,16 @@ export default async function CommanderLeagueDashboard({
       : "standings";
   const today = new Date();
   const currentRound = league.rounds.find(round => round.startDate <= today && today <= round.endDate);
+  const seasonRound = league.seasonLocationTypeId && view === "standings"
+    ? league.rounds.find(round => round.endDate >= today) ?? league.rounds.at(-1)
+    : undefined;
+  const pods = seasonRound
+    ? await prisma.commanderLeagueGame.findMany({
+        where: { roundId: seasonRound.id, podNumber: { not: null } },
+        orderBy: { podNumber: "asc" },
+        select: { podNumber: true, status: true, outcomeRecorded: true },
+      })
+    : [];
   const myDeck = currentRound && league.members.find(member => member.userId === user.id)
     ?.decks.find(deck => deck.roundId === currentRound.id);
   const selectedRound = league.rounds.find((round) => round.id === query.round);
@@ -212,7 +227,7 @@ export default async function CommanderLeagueDashboard({
           <p className="app-muted">Tiebreak: cumulative elimination finish</p>
         </div>
       </header>
-      {currentRound && <section className="app-panel flex flex-wrap items-center justify-between gap-3 p-4" aria-label="Current round">
+      {!league.seasonLocationTypeId && currentRound && <section className="app-panel flex flex-wrap items-center justify-between gap-3 p-4" aria-label="Current round">
         <h2 className="font-semibold">Current round &middot; {currentRound.name}</h2>
         <Link className="underline" href={myDeck ? `/decks/${myDeck.archiveDeckId}` : `/league/${league.id}/decks?round=${currentRound.id}`}>
           {myDeck ? `My deck: ${myDeck.archiveDeck.name}` : "Choose a round deck"}
@@ -267,7 +282,7 @@ export default async function CommanderLeagueDashboard({
       </p>
       {view === "standings" ? (
         <>
-          <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {!league.seasonLocationTypeId && <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
               ["Players", league.members.length],
               ["Games", league.games.length],
@@ -288,9 +303,21 @@ export default async function CommanderLeagueDashboard({
                 <p className="text-2xl font-bold">{value}</p>
               </div>
             ))}
-          </section>
-
-          <section className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+          </section>}
+          {seasonRound && (
+            <section aria-label="Monthly pods" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+              <h2 className="font-semibold">{seasonRound.name} pods</h2>
+              {pods.length ? pods.map(pod => (
+                <span key={pod.podNumber}>
+                  Pod {pod.podNumber} · {podStatusLabel(pod)}
+                </span>
+              )) : <span className="app-muted">Seats pending</span>}
+              <a className="underline" href={`/league/${league.id}/season?tab=pods&month=${seasonRound.monthNumber}`}>
+                Pods &amp; decklists
+              </a>
+            </section>
+          )}
+          <section className={league.seasonLocationTypeId ? undefined : "grid gap-6 xl:grid-cols-[1.15fr_0.85fr]"}>
             <div className="app-panel min-w-0 overflow-hidden">
               <div className="border-b border-zinc-800 p-4">
                 <h2 className="text-2xl font-semibold">Standings</h2>
@@ -343,7 +370,7 @@ export default async function CommanderLeagueDashboard({
                 </table>
               </div>
             </div>
-            <div className="app-panel min-w-0 p-4">
+            {!league.seasonLocationTypeId && <div className="app-panel min-w-0 p-4">
               <h2 className="text-2xl font-semibold">Monthly rounds</h2>
               <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {league.rounds.map((round) => {
@@ -364,7 +391,7 @@ export default async function CommanderLeagueDashboard({
                   );
                 })}
               </div>
-            </div>
+            </div>}
           </section>
         </>
       ) : null}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { seasonRanks } from "@/lib/league-season";
-import { topPodChoices, seasonPrizes } from "@/lib/league-season-rules";
+import { topPodChoices, seasonPrizes, podStatusLabel } from "@/lib/league-season-rules";
 import { SeasonForm, type SeasonView, dateTime } from "./forms";
 
 export async function PodPanel({
@@ -105,11 +105,7 @@ export async function PodPanel({
               {round.name} · Pod {game.podNumber}
             </h2>
             <p>
-              {game.status === "COMPLETED"
-                ? "Finalized"
-                : game.outcomeRecorded
-                  ? "Draft result"
-                  : "Scheduled"}{" "}
+              {podStatusLabel(game)}{" "}
               · {required.length - missing.length}/{required.length} decklists
               {!!missing.length &&
                 ` · Missing: ${missing.map((p) => p.member.user.displayName).join(", ")}`}
