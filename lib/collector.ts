@@ -5,7 +5,7 @@ export const collectorCardSchema = z.object({
   id: z.string().min(1), oracle_id: z.string().min(1).optional(), name: z.string().min(1),
   set: z.string().regex(/^[a-z0-9]{2,8}$/), lang: z.string(), digital: z.boolean(),
   games: z.array(z.string()), layout: z.string(), type_line: z.string().optional(),
-  card_faces: z.array(z.object({type_line: z.string().optional(), name: z.string().optional(), oracle_id: z.string().optional()})).optional(),
+  card_faces: z.array(z.object({type_line: z.string().optional(), name: z.unknown().optional(), oracle_id: z.unknown().optional()})).optional(),
   oversized: z.boolean(), finishes: z.array(z.enum(["nonfoil", "foil", "etched"])).min(1),
   collector_number: z.string().optional(),
 });
