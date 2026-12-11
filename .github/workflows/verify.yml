@@ -430,6 +430,8 @@ jobs:
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npx tsx scripts/ci/inventory-delete-reservations.ts
+      - name: Deck commits respect active trade reservations and concurrent commits
+        run: npx tsx scripts/ci/deck-commit-reservations.ts
       - name: Immediate card handoff ownership, stock, replay and rollback
         run: npx tsx scripts/verify-card-handoffs.ts --run
         env:
