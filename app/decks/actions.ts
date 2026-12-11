@@ -987,6 +987,11 @@ export async function bulkCommitDeckCardsToDeck(fd: FormData) {
     await lockWritableDeck(tx, deckId, deck.ownerUserId);
     const deckLocation = await ensureDeckLocation(tx, deck);
     const auditLogs: InventoryAuditCreateManyEntry[] = [];
+    // Lock every source lot up front in a stable order, then commit only
+    // copies that no active trade holds.
+    const sourceIds = [...new Set(validMoves.map((move) => move.inventoryItemId!))].sort();
+    await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ANY(${sourceIds}) ORDER BY id FOR UPDATE`;
+    const reservedBySource = await bulkReservations(tx, sourceIds);
     for (const moveInput of validMoves) {
       const quantity = Math.min(999, Number(moveInput.quantity));
       const [deckCard, source] = await Promise.all([
@@ -1025,7 +1030,7 @@ export async function bulkCommitDeckCardsToDeck(fd: FormData) {
       );
       const quantityToMove = Math.min(
         quantity,
-        source.quantity,
+        source.quantity - (reservedBySource.get(source.id) ?? 0),
         Math.max(0, deckCard.quantity - committed),
       );
       if (quantityToMove <= 0) continue;

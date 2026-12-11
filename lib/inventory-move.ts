@@ -1,7 +1,14 @@
 import { Prisma } from "@prisma/client";
 import { equivalentInventoryConditions } from "./inventory-condition";
 import { normalizeLocationSection } from "./inventory-locations";
+import { bulkReservations } from "./bulk-cleanup-service";
 
+/**
+ * Moves copies of one inventory lot to another location inside the caller's
+ * transaction. The source row is locked and re-read here, and copies held by
+ * an active trade are never moved: a fully moved lot can be merged into the
+ * destination and deleted, which would silently drop the trade's reservation.
+ */
 export async function moveInventoryQuantityWithinTransaction(
   tx: Prisma.TransactionClient,
   input: {
@@ -12,17 +19,23 @@ export async function moveInventoryQuantityWithinTransaction(
   },
 ) {
   const toLocationSection = normalizeLocationSection(input.toLocationSection);
+  if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
+    throw new Error("Quantity must be positive.");
+  }
+  await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${input.inventoryItemId} FOR UPDATE`;
   const source = await tx.inventoryItem.findUnique({
     where: { id: input.inventoryItemId },
   });
   if (!source) throw new Error("Inventory item not found.");
-  if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
-    throw new Error("Quantity must be positive.");
-  }
   if (source.quantity < input.quantity) {
     throw new Error(
       "Cannot move more cards than this inventory entry contains.",
     );
+  }
+  const reserved =
+    (await bulkReservations(tx, [source.id])).get(source.id) ?? 0;
+  if (source.quantity - reserved < input.quantity) {
+    throw new Error("Some copies are reserved in an active trade.");
   }
   const matching = await tx.inventoryItem.findFirst({
     where: {
