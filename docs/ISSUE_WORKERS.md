@@ -7,15 +7,9 @@ It does not grant automatic merges, production changes or scanner operation.
 GitHub owns live issue/PR state; local scheduler state and observed executions
 establish whether a worker is actually configured and running.
 
-## Shared issue-intake ceiling
+## Issue intake
 
-All local and remote workers follow [AGENTS.md](../AGENTS.md)'s 15-open-issue ceiling. Check the live shared repository before **each** creation or reopening; all open issue types/statuses count, while pull requests do not. At 15 or more, stop issue creation and select eligible existing work through the loop below. Legitimate closures below 15 resume normal intake automatically.
-
-A bounded read can use `gh issue list --repo sefaction/MTG-Archives --state open --limit 15 --json number`: 0-14 returned issues permit normal intake, while 15 returned issues means the ceiling has been reached or exceeded. Do not use the repository's combined issue/PR badge or an eligibility filter as the count. Recheck after another worker creates an issue; do not batch from one snapshot.
-
-Coordinate intake between active workers and use one creation owner at a time when operations could compete for capacity. Record the owner/handoff with the current batch; an advisory comment, label, scheduling offset or host-local lock does not atomically reserve a slot across nodes. If the live count or coordination is uncertain, defer creation and report the finding instead of assuming a free slot. This is a worker operating rule, not a claim that GitHub itself enforces the ceiling.
-
-At the ceiling, preserve new concern/evidence in its owning checkpoint or report it to Brian. Add it to an existing issue only when it belongs to that scope. Do not close incomplete work or expand unrelated umbrella tickets merely to make room. Intake limits do not waive required checks, existing ownership, individual merge approval or the rule against production changes without authority.
+There is no cap on open issues. Every worker files and picks work as described in [WORK_QUEUE.md](WORK_QUEUE.md). Search before filing so two workers don't open the same issue; if a duplicate slips through, close the newer one with a link to the older.
 
 ## Shared queue and ownership
 
@@ -49,9 +43,10 @@ because its chat is idle or its timestamp is old.
 1. Finish the node's actual owned live work, interrupted coherent batch or
    actionable review feedback. Reconcile process/CI handles and handoff evidence;
    a checkpoint alone does not establish a live operation or terminal state.
-2. Honor Brian's explicit priorities and urgent integrity/security defects.
-   Otherwise take the oldest agreed human bug/feature with resolved dependencies
-   that the node can perform. Use creation time, not latest automated activity.
+2. Take the first ready item in [WORK_QUEUE.md](WORK_QUEUE.md) order that the
+   node can perform, including its fair-share rule: after an agent-found item,
+   a ready user or feature item goes next. Use creation time, not latest
+   automated activity.
 3. Reuse recorded intent and decisions. A missing internal template, label or
    optional reproduction detail is not a new approval gate. Follow ISSUE_INTAKE.md
    for human/unknown-origin intent; ask only a material unresolved question and
@@ -66,10 +61,9 @@ because its chat is idle or its timestamp is old.
 6. A historical incident awaiting actual failing inputs remains open with its
    precise missing evidence. Select another item rather than repeating unchanged
    synthetic positives or pretending that non-recurrence diagnoses history.
-7. If no eligible implementation or review remains, perform only a bounded audit
-   of a concrete unmet workflow requirement or risk. Record the question, next
-   test and stopping criterion. Fix demonstrated defects; do not manufacture
-   speculative tickets or continuously expand qualification to keep busy.
+7. If no eligible implementation or review remains, end the run. Do not start
+   an audit or open speculative tickets to keep busy; audits happen when Brian
+   asks for one.
 
 A node-wide blocker requires a current queue assessment showing why every
 available candidate is owned, materially ambiguous, dependency/access blocked or

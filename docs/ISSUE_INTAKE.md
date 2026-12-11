@@ -1,24 +1,18 @@
 # Public issue intake and joint review
 
-## Open-issue ceiling - 2026-11-12
+## Work queue - 2026-12-10
 
-Brian lifted the blanket issue-creation freeze. Follow the canonical [open-issue policy](../AGENTS.md): normal authorized intake below 15 open GitHub issues; at 15 or more, create or reopen none and work down the existing queue. Intake resumes automatically below 15. Count every open issue, excluding pull requests, immediately before each creation/reopening and coordinate across workers.
-
-The ceiling includes child, replacement, audit and qualification tickets. Preserve duplicate checks, agreed scope, tests, failures, acceptance and ownership; report/defer out-of-scope findings when creation is paused. Earlier freeze/creation instructions are superseded; normal implementation, production and individual merge-approval rules still apply.
+There is no cap on open issues. Pick and file work as described in [WORK_QUEUE.md](WORK_QUEUE.md): user reports first, features never buried under agent-found bugs, a parity check on user-facing changes, and stop when nothing is ready.
 
 Public submission needs a title and one description in the reporter's own words. The optional details box can hold reproduction, expected behavior, screenshots or environment. Users do not need to understand labels, roadmap hierarchy, work done/remaining or acceptance criteria. The general form is the fallback when they are unsure. Maintainers gather any missing context through focused conversation.
 
-[AGENTS.md](../AGENTS.md) is the canonical policy. Honor explicit user priorities and urgent security/data-integrity fixes, then finish the oldest agreed human feature requests and bugs, respecting dependencies. An unfinished coherent batch takes precedence over starting another audit or qualification ticket. Pending clarification blocks that decision, not independent authorized work.
+[WORK_QUEUE.md](WORK_QUEUE.md) sets the order of work. Pending clarification blocks that decision, not independent authorized work.
 
-## Origin is separate from readiness
+## Origin
 
-Brian and ChatGPT may use the same GitHub account. An author login, bot identity, polished prose, labels (including `codex`) or an issue-body declaration cannot establish whether ChatGPT filed an issue. Do not exclude Brian's hand-written issues from joint review because they look like internal work or have been assigned to a worker.
+Brian and the agents share one GitHub account, so the author login cannot tell a person's report from an agent's. The `from:` label does: issue forms apply `from: user`, and agents apply `from: agent` when they create an issue. An issue with neither label is treated as a user report. Enriching an issue never changes its `from:` label.
 
-For a newly agent-created issue, the creating worker must retain an explicit creation receipt in its worker-controlled checkpoint/journal as part of the authorized creation operation. Record repository, returned issue node ID and number, creation timestamp, worker run/thread identifier and task/authorization reference. Preserve the creation operation's returned identity/readback, rather than manufacturing a receipt later from the issue's current body or labels. Receipts contain no credentials. An optional visible origin note can link the worker/run evidence, but the note alone is not verification.
-
-A reviewer correlates the receipt with the issue's immutable identity and creation metadata and the named trusted worker record. Missing, inaccessible, mismatched or conflicting evidence means **unknown origin**, not agent-origin. This batch defines that protocol; it does not backfill old receipts, add a provenance service or claim the recurring reviewer already implements receipt verification. Existing historical records may be used only when they establish creation, not merely later work on the issue. Human and unknown-origin requests share the joint review path. Enriching a human issue never changes its original human origin.
-
-`triage: complete` is an explicit readiness opt-in for internal structural validation, not provenance or permission to implement. A type/area/status label for sorting, or `codex` for worker assignment, must not trigger the checklist before joint review. Newly agent-created implementation issues must satisfy full internal standards and carry the readiness label from creation within their existing authorized scope, with their creation receipt. A shared-login issue lacking both a receipt and readiness marker cannot safely be identified as agent-created; workers must obey the creation protocol. That limitation must not turn ordinary human submission back into an internal checklist.
+`triage: complete` is an explicit readiness opt-in for internal structural validation, not permission to implement. A type/area/status label for sorting, or `codex` for worker assignment, must not trigger the checklist before joint review. That must not turn ordinary human submission back into an internal checklist.
 
 ## Review before enrichment
 
@@ -32,7 +26,7 @@ A reviewer correlates the receipt with the issue's immutable identity and creati
 
 Before opening or enriching an issue, search open and closed issues and relevant PRs for duplicates, read current parent scope/latest comments and reconcile merged work with what remains. Keep useful bug creation: a distinct actionable defect should record reproduction or uncertainty, impact, expected behavior and its resolving PR. Incidental findings, failed harness attempts and evidence gaps normally belong in the existing issue/PR; create another issue only when independently actionable remaining work needs separate follow-up.
 
-Use these dimensions after triage; they are maintainer responsibilities, not submission requirements:
+Use these dimensions after triage; they are maintainer responsibilities, not submission requirements. The `from:`, `priority:` and `type: parity` labels are defined in [WORK_QUEUE.md](WORK_QUEUE.md).
 
 - **Work type (exactly one):** `type: bug` (broken behavior), `type: feature` (new capability), `type: improvement` (better existing behavior), `type: maintenance` (upkeep), or `type: validation` (acceptance/evidence work).
 - **Workflow status (exactly one):** `status: backlog` (available, unclaimed work), `status: in progress` (implementation/qualification underway, or an actively progressing tracker), `status: investigating` (cause not established), `status: awaiting review` (applicable qualification complete and PR ready for individual review), `status: awaiting validation` (specific acceptance evidence pending), or `status: needs decision` (a consequential choice blocks the next action). A draft with unfinished applicable qualification is not awaiting review. Labels do not replace exact-owner locks or claim comments; preserve the existing `in-progress` claim label where used.
@@ -42,7 +36,7 @@ Use these dimensions after triage; they are maintainer responsibilities, not sub
 
 `type: feature` replaces the overloaded `enhancement` label for this queue; `deferred` replaces future-only use of `roadmap`. Do not globally rename/delete legacy labels or remove unrelated labels, assignees or other owners' claims. A GitHub Projects board is not required.
 
-Keep delivered, remaining and deferred scope explicit so completed work is not reimplemented. Preserve older scope as dated history. Investigations require one bounded next test, the evidence it must capture and a stopping criterion; a non-reproducing rerun leaves the historical cause unknown. Audits remain useful when requested, when a concrete risk warrants them, or when no eligible agreed work remains; they should lead to product improvements rather than an expanding checklist queue.
+Keep delivered, remaining and deferred scope explicit so completed work is not reimplemented. Preserve older scope as dated history. Investigations require one bounded next test, the evidence it must capture and a stopping criterion; a non-reproducing rerun leaves the historical cause unknown. Audits happen when Brian requests them or a concrete risk warrants them, not to fill an empty queue; they should lead to product improvements rather than an expanding checklist queue.
 
 Each PR identifies affected issues/parents and uses the [PR checklist](../.github/pull_request_template.md). After a merge authorized under AGENTS.md, the merger re-reads those issues/latest comments, updates current summaries with merged PR/revision and evidence limits, reconciles remaining/deferred scope and labels, then reads back edits. Preserve original reports, decisions and failed evidence; never overwrite a concurrent edit. Close only completed scope or a visible transfer of every remainder with criteria and rationale; link resolving PRs and remove open-workflow status labels on closure. Distinguish author evidence, independent review, exact-head CI, merge, named-installation deployment and user acceptance. A partial merge does not close a broad issue or establish deployment/acceptance.
 

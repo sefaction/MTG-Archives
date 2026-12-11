@@ -1,5 +1,6 @@
 name: Suggest an idea
 description: Tell us about something you would like to do or make easier.
+labels: ["from: user"]
 body:
   - type: markdown
     attributes:

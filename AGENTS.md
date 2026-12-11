@@ -10,17 +10,17 @@ Brian explicitly required: "I don't ever want to be in a situation where pulling
 - Future deployment requirements need a normal upgrade path and any exceptional prerequisites disclosed before asking Brian to update. Source publication never proves deployment. See [normal Unraid updates](docs/UNRAID_UPDATES.md).
 - This requirement grants no automatic PR merge, production deployment or physical scanner authority. Existing task-specific permissions and individual merge approval still apply.
 
-## Open-issue ceiling - 2026-11-12
+## Work queue and issues - 2026-12-10
 
-Brian lifted the October 24 blanket issue-creation freeze. Normal issue intake resumes for every local and remote MTG Archives worker, subject to this shared queue limit:
+Brian removed the 15-open-issue ceiling. File real problems as issues and keep working; the order of work comes from the queue in [WORK_QUEUE.md](docs/WORK_QUEUE.md), not from limiting intake:
 
-- **Below 15 open issues:** create or reopen issues through the normal authorized intake, duplicate-check and triage workflow. An operation at 14 may bring the queue to 15; this is a ceiling, not a target to fill.
-- **At 15 or more open issues:** do not create or reopen another issue, including child, replacement, audit, qualification or follow-up tickets. Work down the existing issues. Intake resumes automatically once legitimate closures bring the count below 15.
-- Immediately before each creation or reopening, read the live GitHub open-issue count for `sefaction/MTG-Archives`. Count all open issues, including trackers, deferred and blocked items; **exclude pull requests**. Do not rely on a cached count, a filtered work list or a single count for a batch of creations. If the count cannot be verified, defer creation.
-- Coordinate creations across workers so concurrent writers do not consume the same remaining capacity; follow [ISSUE_WORKERS.md](docs/ISSUE_WORKERS.md). A local lock, label or earlier count is not a shared reservation. If safe coordination cannot be established, defer creation and report the finding.
-- At the ceiling, report newly discovered concerns to Brian or retain compact evidence in the owning checkpoint; use an existing issue only when the finding belongs to its scope. Do not bypass the limit with placeholder tickets, unrelated umbrella additions, or premature closures. Preserve tests, failures and acceptance criteria.
+1. Brian's explicit instruction; 2. `priority: urgent` (security, data loss, production down); 3. `from: user` issues, oldest first; 4. features, then `type: parity` follow-ups, oldest first; 5. `from: agent` issues by priority.
+- After an agent-found item, take a user or feature item next if one is ready, so features and user reports are never buried.
+- Label agent-created issues `from: agent`; an issue without a `from:` label counts as a user report.
+- Every PR that changes something users see runs the parity check against [PARITY.md](docs/PARITY.md).
+- When no item is ready, stop. Do not start audits to find work; audits happen when Brian asks.
 
-This dated rule supersedes older blanket-freeze and unconditional ticket-creation instructions. Existing scope, ownership, review, production-access and individual merge-approval rules remain in force. Lifting the issue freeze grants no new implementation or deployment authority.
+This supersedes the November 12 ceiling and the creation-receipt protocol. Scope, ownership, review, production-access and individual merge-approval rules are unchanged.
 
 This is the canonical operating policy. Use [CODEX.md](CODEX.md) for commands, [the autonomous workflow](docs/AUTONOMOUS_WORKFLOW.md) for execution and handoff details, and [issue intake](docs/ISSUE_INTAKE.md) for triage procedures.
 
@@ -34,11 +34,11 @@ This is the canonical operating policy. Use [CODEX.md](CODEX.md) for commands, [
 
 ## Queue and delivery
 
-- Honor explicit user priorities and urgent security/data-integrity fixes, then finish the oldest agreed human feature requests and bugs, respecting dependencies. Resume a coherent unfinished batch before starting another. Do not let new qualification tickets or broad audits continually displace user work.
+- Pick work in [WORK_QUEUE.md](docs/WORK_QUEUE.md) order, respecting dependencies. Resume a coherent unfinished batch before starting another. Do not let agent-found tickets or audits displace user reports or feature work.
 - Both development nodes use the shared issue queue under [ISSUE_WORKERS.md](docs/ISSUE_WORKERS.md). Product-area splits are capability preferences, not blanket exclusions of otherwise unclaimed work. Preserve explicit issue assignments and active owners. A review/approval wait, missing incident input or resource conflict blocks that item or operation; continue another eligible issue or independent review. Exhaust the documented selection loop before declaring the whole node blocked.
 - For human/unknown-origin requests, agree intent with Brian before enrichment or implementation. Reuse recorded decisions; ask only unresolved questions that materially affect scope. Keep the blocked decision visible and continue independent authorized work.
-- Keep useful bug discovery: search open/closed issues and PRs for duplicates, record reproduction/uncertainty and impact, and link resolving PRs. Create a separate issue for independently actionable remaining work; keep incidental findings, failed harness attempts and evidence gaps with the existing issue/PR unless they need separate follow-up.
-- Audit workflows, regressions and feature parity when requested, when a concrete risk warrants it, or when no eligible agreed work remains. Use a bounded question, next test and stopping criterion; use findings to improve the product. Preserve intentional role, ownership and public/private differences.
+- Keep useful bug discovery: search open/closed issues and PRs for duplicates, then file one concrete problem per issue with location, impact and how to tell it is fixed (see WORK_QUEUE.md). Problems in your own unmerged branch are fixed in that branch, not filed.
+- Audit workflows, regressions and feature parity when Brian requests it or a concrete risk warrants it, never just to fill an empty queue. Preserve intentional role, ownership and public/private differences.
 - Implement coherent batches, verify affected behavior and load cumulative product changes into local Docker for review when resources and ownership permit; identify included commits/PRs. Record a pending local review step if it cannot safely run, and continue eligible implementation. Documentation-only changes need static checks rather than a runtime reload.
 - Keep scope and completion criteria visible. Close resolved issues after the resolving merge; a partial fix does not complete a broad tracker. Preserve original reports, decisions and failed evidence.
 
@@ -64,9 +64,9 @@ Design for roughly 150,000 physical copies, fewer unique printings, hundreds of 
 
 ## GitHub issue organization and upkeep
 
-Public reporters need only a title and plain-language description; extra evidence is optional. Maintainers own internal labels and planning. [ISSUE_INTAKE.md](docs/ISSUE_INTAKE.md) holds label definitions, filters, origin receipts, concise enrichment and postmerge upkeep. A shared account, bot identity, prose or labels do not prove agent origin. Unknown origin follows human intent review; never manufacture a creation receipt or change origin through enrichment.
+Public reporters need only a title and plain-language description; extra evidence is optional. The issue forms label reports `from: user`. Maintainers own the other labels and planning; [WORK_QUEUE.md](docs/WORK_QUEUE.md) defines them and [ISSUE_INTAKE.md](docs/ISSUE_INTAKE.md) covers talking through unclear reports. Never change an issue's `from:` label through enrichment.
 
-Use the explicit `triage: complete` label only after intent/readiness is established; sorting/assignment labels confer neither. Newly agent-created implementation issues need a verifiable creation receipt and complete applicable internal details at creation. The [advisory validator](.github/ISSUE_GUIDELINES.md) checks structure, not provenance, permission, evidence quality or acceptance; it does not assign labels or rewrite issues. Automation using `GITHUB_TOKEN` must call it directly or leave maintainer follow-up where GitHub suppresses subsequent events.
+Use the explicit `triage: complete` label only after intent/readiness is established; sorting/assignment labels confer neither. The [advisory validator](.github/ISSUE_GUIDELINES.md) checks structure, not provenance, permission, evidence quality or acceptance; it does not assign labels or rewrite issues.
 
 Use the [PR checklist](.github/pull_request_template.md). After an authorized merge, re-read affected issues/parents and comments, update current delivered/remaining scope with the merged PR/revision and evidence limits, preserve history and verify edits. Close only completed scope or visible transfer of every remainder with acceptance criteria and rationale; remove open-workflow status labels on closure. Do not overwrite concurrent edits or confuse merge with deployment/user acceptance.
 

@@ -312,12 +312,13 @@ test('public form YAML has one required description, optional details and a gene
     const form = yaml.load(readFileSync(`${folder}/${file}`, 'utf8'));
     assert.equal(typeof form.name, 'string');
     assert.equal(typeof form.description, 'string');
-    assert.deepEqual(Object.keys(form).sort(), ['body', 'description', 'name']);
+    assert.deepEqual(Object.keys(form).sort(), ['body', 'description', 'labels', 'name']);
     assert.ok(!names.has(form.name));
     names.add(form.name);
     // GitHub supplies the title; a form title key only supplies a default value.
     assert.equal(form.title, undefined);
-    assert.equal(form.labels, undefined);
+    // Forms mark origin only; type, area and priority are triage decisions.
+    assert.deepEqual(form.labels, ['from: user']);
     assert.equal(form.assignees, undefined);
     const fields = form.body.filter(field => field.type !== 'markdown');
     assert.equal(fields.length, 2);

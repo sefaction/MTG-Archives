@@ -2,6 +2,12 @@
 
 Describe the problem, resulting behavior, related issues and parent trackers. Use closing keywords only for issues whose entire scope this PR completes; use "Related to" for partial delivery.
 
+Fixes #
+
+## Parity
+
+Does this add or change something users see? If not, write "Not user-facing." If so, look the pattern up in [PARITY.md](../docs/PARITY.md) and list each page that should match: done in this PR, `type: parity` issue filed (#…), or intentionally different (why).
+
 ## Validation and limits
 
 Record exact-head tests, relevant local review evidence, failures and remaining limitations. Distinguish author qualification, independent review, CI, merge, deployment and user acceptance.

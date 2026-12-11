@@ -1,5 +1,6 @@
 name: Report a problem
 description: Something is not working as you expected.
+labels: ["from: user"]
 body:
   - type: markdown
     attributes:

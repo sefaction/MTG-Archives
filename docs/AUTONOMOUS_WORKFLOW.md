@@ -1,10 +1,8 @@
 # Autonomous development workflow
 
-## Open-issue ceiling - 2026-11-12
+## Work queue - 2026-12-10
 
-Brian lifted the blanket issue-creation freeze. Follow the canonical [open-issue policy](../AGENTS.md): normal authorized intake below 15 open GitHub issues; at 15 or more, create or reopen none and work down the existing queue. Intake resumes automatically below 15. Count every open issue, excluding pull requests, immediately before each creation/reopening and coordinate across workers.
-
-The ceiling includes child, replacement, audit and qualification tickets. Preserve duplicate checks, agreed scope, tests, failures, acceptance and ownership; report/defer out-of-scope findings when creation is paused. Earlier freeze/creation instructions are superseded; normal implementation, production and individual merge-approval rules still apply.
+There is no cap on open issues. Pick and file work as described in [WORK_QUEUE.md](WORK_QUEUE.md): user reports first, features never buried under agent-found bugs, a parity check on user-facing changes, and stop when nothing is ready.
 
 ## Current execution loop
 
