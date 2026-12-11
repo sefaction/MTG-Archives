@@ -324,6 +324,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y postgresql-client-16
           echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Reversible printing identity backfill and replay
+        run: psql 'postgresql://ci:ci@127.0.0.1:5432/import_integrity' -X -v ON_ERROR_STOP=1 -f tests/fixtures/reversible-card-migration.sql
       - name: Read-only pricing queries, event-loop responsiveness and time limits
         run: npx tsx scripts/verify-pricing-db-query.ts
       - name: Combined Card Hunt actions, receipts and physical stock conservation
