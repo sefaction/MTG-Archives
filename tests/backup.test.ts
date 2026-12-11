@@ -17,10 +17,85 @@ import {
   resolveRestoreAppdataTarget,
   assertSafeRestoreTarget,
   buildRestoreSchemaPrelude,
+  readManifestFromBackup,
   type BackupManifest,
 } from "../lib/backup";
 import { homedir } from "node:os";
 import { resolve, parse } from "node:path";
+import { randomBytes } from "node:crypto";
+import { gzipSync } from "node:zlib";
+
+function tarEntry(name: string, data: Buffer, type = "0") {
+  const header = Buffer.alloc(512);
+  header.write(name, 0, "utf8");
+  header.write("0000644\0", 100, "ascii");
+  header.write("0000000\0", 108, "ascii");
+  header.write("0000000\0", 116, "ascii");
+  header.write(`${data.length.toString(8).padStart(11, "0")}\0`, 124, "ascii");
+  header.write("00000000000\0", 136, "ascii");
+  header.write("        ", 148, "ascii");
+  header.write(type, 156, "ascii");
+  header.write("ustar\0", 257, "ascii");
+  header.write("00", 263, "ascii");
+  const checksum = header.reduce((sum, byte) => sum + byte, 0);
+  header.write(`${checksum.toString(8).padStart(6, "0")}\0 `, 148, "ascii");
+  const padding = Buffer.alloc((512 - (data.length % 512)) % 512);
+  return Buffer.concat([header, data, padding]);
+}
+
+const manifestFixture = { app: "mtg-archives", createdAt: "2026-12-10T20:00:00.000Z" };
+
+test("backup manifest is read from the archive head without decompressing the payload", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mtg-manifest-head-"));
+  try {
+    const archive = gzipSync(
+      Buffer.concat([
+        tarEntry("manifest.json", Buffer.from(JSON.stringify(manifestFixture))),
+        tarEntry("database.dump", randomBytes(4 * 1024 * 1024)),
+        Buffer.alloc(1024),
+      ]),
+    );
+    // Cut the stream short: a full decompression would fail on this file.
+    const path = join(dir, "mtg-archives-backup-20261210-200000.tar.gz");
+    await writeFile(path, archive.subarray(0, Math.floor(archive.length / 2)));
+    assert.deepEqual(await readManifestFromBackup(path), manifestFixture);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("backup manifest head reader skips leading pax metadata entries", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mtg-manifest-pax-"));
+  try {
+    const path = join(dir, "mtg-archives-backup-20261210-200001.tar.gz");
+    await writeFile(
+      path,
+      gzipSync(
+        Buffer.concat([
+          tarEntry("./PaxHeaders/manifest.json", Buffer.from("20 mtime=1765396800\n"), "x"),
+          tarEntry("./manifest.json", Buffer.from(JSON.stringify(manifestFixture))),
+          Buffer.alloc(1024),
+        ]),
+      ),
+    );
+    assert.deepEqual(await readManifestFromBackup(path), manifestFixture);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("backup listing tolerates files that are not gzip archives", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mtg-manifest-junk-"));
+  try {
+    const name = "mtg-archives-backup-20261210-200002.tar.gz";
+    await writeFile(join(dir, name), "not a gzip archive");
+    const [entry] = await listBackups(dir);
+    assert.equal(entry.filename, name);
+    assert.equal(entry.manifest, null);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("restore provisions the app's trigram dependency after schema reset and safely quotes its namespace", () => {
   assert.ok(

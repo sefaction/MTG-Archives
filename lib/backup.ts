@@ -15,8 +15,9 @@ import {
   lstat,
   realpath,
 } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { constants } from "node:fs";
+import { createGunzip } from "node:zlib";
 import { basename, dirname, join, parse, resolve, sep } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { beginCorrectionBackup, buildCorrectionRemovalPrelude, buildCorrectionRestoreFence } from "./acquisition-correction-backup";
@@ -582,7 +583,81 @@ export function buildRestoreRuntimeFence(schema: string) {
   return buildRestoreCredentialFence(schema) + buildRestoreWorkerLeaseFence(schema) + buildCorrectionRestoreFence(schema);
 }
 
+const TAR_BLOCK_SIZE = 512;
+const MAX_LEADING_MANIFEST_BYTES = 1024 * 1024;
+const TAR_METADATA_TYPES = new Set(["x", "g", "L", "K"]);
+
+function parseTarOctal(field: Buffer) {
+  const text = field.toString("ascii").replace(/\0/g, "").trim();
+  const value = text ? Number.parseInt(text, 8) : 0;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error("Backup archive has an invalid tar header.");
+  }
+  return value;
+}
+
+function tarEntryName(header: Buffer) {
+  const field = (start: number, end: number) => {
+    const raw = header.subarray(start, end);
+    const nul = raw.indexOf(0);
+    return raw.subarray(0, nul === -1 ? raw.length : nul).toString("utf8");
+  };
+  const name = field(0, 100);
+  const isUstar = header.subarray(257, 262).toString("ascii") === "ustar";
+  const prefix = isUstar ? field(345, 500) : "";
+  return (prefix ? `${prefix}/${name}` : name).replace(/^\.\//, "");
+}
+
+/**
+ * Reads one entry from the start of a .tar.gz without decompressing the rest
+ * of the archive. Backup bundles are written with manifest.json first, so
+ * listing and downloading backups stays fast however large the dump or appdata
+ * payload is. Returns null when the wanted file is not the leading entry.
+ */
+async function readLeadingTarEntry(archivePath: string, wanted: string) {
+  const source = createReadStream(archivePath);
+  const gunzip = createGunzip();
+  source.on("error", (error) => gunzip.destroy(error));
+  source.pipe(gunzip);
+  let buffered = Buffer.alloc(0);
+  let offset = 0;
+  let metadataEntries = 0;
+  try {
+    for await (const chunk of gunzip) {
+      buffered = Buffer.concat([buffered, chunk as Buffer]);
+      while (buffered.length >= offset + TAR_BLOCK_SIZE) {
+        const header = buffered.subarray(offset, offset + TAR_BLOCK_SIZE);
+        if (header.every((byte) => byte === 0)) return null;
+        const size = parseTarOctal(header.subarray(124, 136));
+        const type = header[156] === 0 ? "0" : String.fromCharCode(header[156]);
+        const dataStart = offset + TAR_BLOCK_SIZE;
+        if (type === "0" && tarEntryName(header) === wanted) {
+          if (size > MAX_LEADING_MANIFEST_BYTES) {
+            throw new Error("Backup manifest is too large.");
+          }
+          if (buffered.length < dataStart + size) break;
+          return Buffer.from(buffered.subarray(dataStart, dataStart + size));
+        }
+        if (!TAR_METADATA_TYPES.has(type) || ++metadataEntries > 8) return null;
+        offset = dataStart + Math.ceil(size / TAR_BLOCK_SIZE) * TAR_BLOCK_SIZE;
+        if (offset > MAX_LEADING_MANIFEST_BYTES) return null;
+      }
+      if (buffered.length > 2 * MAX_LEADING_MANIFEST_BYTES + 4 * TAR_BLOCK_SIZE) {
+        return null;
+      }
+    }
+    return null;
+  } finally {
+    source.destroy();
+    gunzip.destroy();
+  }
+}
+
 export async function readManifestFromBackup(backupPath: string) {
+  const leading = await readLeadingTarEntry(backupPath, MANIFEST_FILENAME);
+  if (leading) return JSON.parse(leading.toString("utf8")) as BackupManifest;
+
+  // Archives repacked by hand may not lead with the manifest: extract it.
   const workspace = await mkdtemp(join(tmpdir(), "mtg-archives-manifest-"));
   try {
     await runCommand("tar", [
