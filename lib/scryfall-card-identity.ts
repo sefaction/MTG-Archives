@@ -14,7 +14,7 @@ function nonemptyString(value: unknown): value is string {
  * face metadata is missing or conflicts with the provider's top-level ID. */
 export function scryfallCardIdentity(card: CardIdentitySource) {
   const original = { name: card.name, oracleId: card.oracle_id ?? null };
-  if (card.layout !== "reversible_card" || card.card_faces?.length !== 2)
+  if (card.layout !== "reversible_card" || !Array.isArray(card.card_faces) || card.card_faces.length !== 2)
     return original;
   const [front, back] = card.card_faces;
   if (!front || !back || !nonemptyString(front.name) ||
