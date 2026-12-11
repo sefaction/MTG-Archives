@@ -1,5 +1,6 @@
 name: Something else
 description: Ask a question, share feedback, or use this if you are unsure which option fits.
+labels: ["from: user"]
 body:
   - type: markdown
     attributes:

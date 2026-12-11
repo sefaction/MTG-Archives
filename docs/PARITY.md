@@ -1,0 +1,31 @@
+# Feature parity map
+
+Shared user-facing patterns, the code that implements each, and the pages that
+should offer it. Used by the parity check in [WORK_QUEUE.md](WORK_QUEUE.md).
+Update this file when a PR adds a reusable pattern or closes a gap.
+
+**Card lists** means: Inventory, league inventory, public inventory, Wishlist,
+public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
+
+| Pattern | Reference implementation | Should be on | Known gaps (December 10, 2026) |
+|---|---|---|---|
+| Bulk select and actions | `components/InventoryBrowser.tsx` selection bar, "select all matching" | Card lists the owner can edit | Wishlist has checkboxes but no actions; deck editor has its own copy; Trades, Card Hunt, Collector have none |
+| Filter panel synced to the URL | `InventoryAdvancedSearch` + `InventoryWorkspace`, `updateBrowseQuery` | Card lists, deck library, Locations | Three URL-sync implementations (`updateBrowseQuery`, `useBrowseQuery`, `LocationBrowseFilters`); owner Wishlist and Trades use plain forms |
+| Server-side sort | `inventorySortNavigation` | Card lists, deck library, Trades | Wishlist header sort only reorders one page; deck library sorts on the client; Trades has no sort |
+| Card-name search with keyboard list | `InventoryQuickCardNameSearch` | Every card-name input | Wishlist add and single-card add search only on submit; deck, trade and league pickers use separate debounced boxes and endpoints |
+| Card detail drawer | `components/CardDetailDrawer.tsx` | Card lists | Only Wishlist and Trades; Inventory uses its own dialogs; deck editor, Card Hunt, Pull, Collector have none |
+| Printing / edition picker | none shared yet | Deck rows, Card Hunt, league, scan review, Wishlist | Four separate pickers |
+| Pagination and page size | `ServerListPagination`, `ListPagination` | Every long list | Five implementations; page size only adjustable in Inventory; three inline copies in `app/locations/page.tsx` |
+| View modes (Compact / Table / Binder) | `CardViewSwitch`, `useCardView` (`WorkflowDefaults.tsx`) | Card lists | Deck editor has its own four modes and ignores the account default; Card Hunt, Trades, Collector have no switch |
+| Saved per-account display choices | `WorkflowDefaultsProvider` | Columns, card size, layouts, default views | Columns, card size, Hunt layout and deck view are browser-only (localStorage) |
+| Finish / foil display | `InventoryBrowser` | Every card surface | Wishlist ignores finish |
+| Price formatting | `money()` in `lib/pricing-analytics.ts` | Everywhere a price shows | Local copies in Wishlist; about 19 inline `toFixed(2)` |
+| Confirm before destructive actions | `SubmitButton` `confirmMessage` | Every delete or irreversible action | `window.confirm` in `DeckWorkspace`, `PlaytestSandbox`, `StorageLayoutFields`; Wishlist remove has no confirm |
+| Undo after a change | in-place undo in `AcquisitionCapture` | Moves and deletes in Inventory, decks, Wishlist, Locations | Only scanning has undo |
+| Loading state | `feedback/BrowseLoading` + route `loading.tsx` | Every page that queries data | Missing on Wishlist, Trades, Locations, Imports, Card Hunt, Collector, public wishlist, Notifications |
+| CSV export | `InventoryExportForm`, `/api/inventory/export` | Inventory, Wishlist, trade history, Locations | Only Inventory and decks |
+| Phone layout | `InventoryWorkspace` + phone column defaults | Every key workflow | Wishlist, deck editor, Trades and Locations rely on breakpoints only; not checked on a phone |
+
+Intentional differences: public pages never show private stock, prices the
+owner hid, or edit controls; league views follow league rules for what can be
+committed.
