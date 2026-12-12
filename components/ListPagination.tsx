@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { saveListPageSize } from "@/app/list-preferences/actions";
 import { cn, filterButtonClass, filterSelectClass } from "./filterStyles";
@@ -10,6 +12,7 @@ type Navigation = {
   previous: string;
   next: string;
   sizes?: Record<number, string>;
+  clientNavigation?: boolean;
 };
 
 type Props = { label: string; page: Page; ariaLabel?: string } & (
@@ -18,6 +21,7 @@ type Props = { label: string; page: Page; ariaLabel?: string } & (
 );
 
 export function ListPagination({ label, ariaLabel, page, onPage, onSize, links }: Props) {
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const button = cn(filterButtonClass, "shrink-0 whitespace-nowrap");
@@ -30,7 +34,12 @@ export function ListPagination({ label, ariaLabel, page, onPage, onSize, links }
     setError("");
     try {
       await saveListPageSize(size);
-      window.location.assign(href);
+      if (links?.clientNavigation) {
+        router.push(href, { scroll: false });
+        setSaving(false);
+      } else {
+        window.location.assign(href);
+      }
     } catch {
       setError("Could not save the page size. Try again.");
       setSaving(false);
@@ -39,7 +48,10 @@ export function ListPagination({ label, ariaLabel, page, onPage, onSize, links }
 
   function control(text: string, target: number, href?: string) {
     const disabled = target < 1 || target > page.totalPages;
-    if (href && !disabled) return <a className={button} href={href}>{text}</a>;
+    if (href && !disabled) {
+      return links?.clientNavigation ? <Link className={button} href={href} scroll={false}>{text}</Link>
+        : <a className={button} href={href}>{text}</a>;
+    }
     return <button type="button" disabled={disabled} className={button}
       onClick={() => onPage?.(target)}>{text}</button>;
   }

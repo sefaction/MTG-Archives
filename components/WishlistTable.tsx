@@ -1089,7 +1089,7 @@ export function WishlistTable({
           ) : null}
         </div>
       )}
-      <ServerListPagination label="Wishlist" path="/wishlist" rememberSize
+      <ServerListPagination label="Wishlist" path="/wishlist" rememberSize clientNavigation
         page={listPageInfo(totalRows, page, pageSize)}
         query={{ ...query, viewMode: activeViewMode, cardSize }} />
       {detailRow ? (

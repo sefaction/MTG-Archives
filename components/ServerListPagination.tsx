@@ -2,7 +2,7 @@ import { ListPagination } from "./ListPagination";
 import { listPageSizes, type listPageInfo } from "@/lib/list-browse";
 
 export function ServerListPagination({
-  label, ariaLabel, path, query, page, pageKey = "page", anchor = "", rememberSize = false,
+  label, ariaLabel, path, query, page, pageKey = "page", anchor = "", rememberSize = false, clientNavigation = false,
 }: {
   label: string;
   ariaLabel?: string;
@@ -12,6 +12,7 @@ export function ServerListPagination({
   pageKey?: string;
   anchor?: string;
   rememberSize?: boolean;
+  clientNavigation?: boolean;
 }) {
   function href(nextPage: number, size?: number) {
     const params = new URLSearchParams();
@@ -33,5 +34,5 @@ export function ServerListPagination({
     ? Object.fromEntries(listPageSizes.map(size => [size, href(1, size)]))
     : undefined;
   return <ListPagination label={label} ariaLabel={ariaLabel} page={page}
-    links={{ previous: href(page.page - 1), next: href(page.page + 1), sizes }} />;
+    links={{ previous: href(page.page - 1), next: href(page.page + 1), sizes, clientNavigation }} />;
 }
