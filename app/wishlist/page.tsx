@@ -10,7 +10,9 @@ import { normalizeCollectionCardSize } from "@/components/cardGrid";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { filterWishlistGroups } from "@/lib/wishlist-filter";
-import { getWishlistView, type WishlistGroup } from "@/lib/wishlist";
+import { InventoryQuickCardNameSearch } from "@/components/InventoryQuickCardNameSearch";
+import { orderedWishes, ownerWishOrder, wishlistPagination } from "@/lib/owner-wishlist-sort";
+import { getWishlistView } from "@/lib/wishlist";
 import {
   cn,
   filterButtonClass,
@@ -24,11 +26,6 @@ function money(value: number | null) {
   return value === null ? "—" : `$${value.toFixed(2)}`;
 }
 
-function asNumber(value: string | undefined, fallback: number) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
 const wishlistReasons = [
   { value: "combined", label: "Combined", href: "/wishlist" },
   { value: "decks", label: "Deck needs", href: "/wishlist?reason=decks" },
@@ -36,47 +33,6 @@ const wishlistReasons = [
   { value: "sets", label: "Set Completion", href: "/wishlist?reason=sets" },
   { value: "manual", label: "Manual wishes", href: "/wishlist?reason=manual" },
 ] as const;
-
-function sortGroups(groups: WishlistGroup[], sort: string) {
-  return [...groups].sort((a, b) => {
-    switch (sort) {
-      case "name":
-        return a.card.name.localeCompare(b.card.name);
-      case "manual":
-        return b.manualQuantity - a.manualQuantity;
-      case "deck":
-        return b.deckQuantity - a.deckQuantity;
-      case "available":
-        return b.readyQuantity - a.readyQuantity;
-      case "missing":
-        return b.getQuantity - a.getQuantity;
-      case "price":
-        return (b.estimatedGetCost ?? -1) - (a.estimatedGetCost ?? -1);
-      case "priority":
-        return (a.sources.manual[0]?.priority || "zzz").localeCompare(
-          b.sources.manual[0]?.priority || "zzz",
-        );
-      case "source":
-        return a.sourceLabel.localeCompare(b.sourceLabel);
-      case "deckName":
-        return (a.sources.decks[0]?.deckName || "").localeCompare(
-          b.sources.decks[0]?.deckName || "",
-        );
-      case "rarity":
-        return a.card.rarity.localeCompare(b.card.rarity);
-      case "set":
-        return a.card.setCode.localeCompare(b.card.setCode);
-      case "mana":
-        return (a.card.manaValue ?? 0) - (b.card.manaValue ?? 0);
-      case "need":
-      default:
-        return (
-          b.needQuantity - a.needQuantity ||
-          a.card.name.localeCompare(b.card.name)
-        );
-    }
-  });
-}
 
 export default async function WishlistPage({
   searchParams,
@@ -137,8 +93,7 @@ export default async function WishlistPage({
   const sort = params.sort || "need";
   const viewMode = params.viewMode;
   const cardSize = normalizeCollectionCardSize(params.cardSize);
-  const pageSize = Math.min(100, asNumber(params.pageSize, 25));
-  const page = Math.max(1, asNumber(params.page, 1));
+  const { page, pageSize } = wishlistPagination(params);
   const [view, removal] = await Promise.all([
     getWishlistView(prisma, user.id, user.playerId, reason),
     prisma.$queryRaw<{ token: string; count: number; remainingMs: number }[]>`
@@ -147,7 +102,12 @@ export default async function WishlistPage({
       FROM "WishlistRemoval" WHERE "ownerUserId" = ${user.id} AND "expiresAt" > clock_timestamp()`,
   ]);
 
-  const groups = sortGroups(filterWishlistGroups(view.groups, params), sort);
+  // Reuse this request's owner-scoped projection for autocomplete. Keep the
+  // other filters active when replacing an existing card-name search.
+  const searchGroups = filterWishlistGroups(view.groups, { ...params, cardName: undefined });
+  const suggestionNames = [...new Set(searchGroups.map(group => group.card.name))].sort((a, b) => a.localeCompare(b));
+  const matching = params.cardName ? filterWishlistGroups(searchGroups, { cardName: params.cardName }) : searchGroups;
+  const groups = orderedWishes(matching, sort, params.sortDir);
   const totalRows = groups.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -203,6 +163,8 @@ export default async function WishlistPage({
         </div>
       </section>
 
+      <InventoryQuickCardNameSearch actionPath="/wishlist" params={params}
+        suggestionNames={suggestionNames} />
       <form className="space-y-3 rounded border border-zinc-800 p-4">
         <input type="hidden" name="reason" value={reason} />
         <div className="flex flex-wrap items-end gap-3">
@@ -217,6 +179,9 @@ export default async function WishlistPage({
           </label>
           <label className={filterFieldClass}>
             Availability
+            {params.cardName && <input type="hidden" name="cardName" value={params.cardName} />}
+            {params.browse && <input type="hidden" name="browse" value={params.browse} />}
+            {params.sortDir && <input type="hidden" name="sortDir" value={params.sortDir} />}
             {viewMode && <input type="hidden" name="viewMode" value={viewMode} />}
             <input type="hidden" name="cardSize" value={cardSize} />
             <select
@@ -233,22 +198,25 @@ export default async function WishlistPage({
             Sort
             <select
               name="sort"
-              defaultValue={sort}
+              defaultValue={ownerWishOrder(sort).field}
               className={cn(filterSelectClass, "mt-1 block")}
             >
-              <option value="need">Need quantity</option>
-              <option value="name">Card name</option>
-              <option value="manual">Manual quantity</option>
-              <option value="deck">Deck-needed quantity</option>
+              <option value="wantedQty">Need quantity</option>
+              <option value="cardName">Card name</option>
+              <option value="manualQty">Manual quantity</option>
+              <option value="deckNeededQty">Deck-needed quantity</option>
               <option value="available">Ready quantity</option>
               <option value="missing">Get quantity</option>
               <option value="price">Price</option>
               <option value="priority">Priority</option>
               <option value="source">Source</option>
-              <option value="deckName">Deck name</option>
+              <option value="decks">Deck name</option>
               <option value="rarity">Rarity</option>
               <option value="set">Set</option>
-              <option value="mana">Mana value</option>
+              <option value="manaCost">Mana value</option>
+              <option value="typeLine">Type line</option>
+              <option value="colorIdentity">Color identity</option>
+              <option value="notes">Notes</option>
             </select>
           </label>
           <label className={filterFieldClass}>
@@ -262,6 +230,7 @@ export default async function WishlistPage({
               <option value="25">25</option>
               <option value="50">50</option>
               <option value="100">100</option>
+              <option value="250">250</option>
             </select>
           </label>
           <input type="hidden" name="page" value="1" />
@@ -406,9 +375,10 @@ export default async function WishlistPage({
       <WishlistTable
         groups={pageGroups}
         key={JSON.stringify([user.id, reason, availability, Object.entries(params).filter(([name]) =>
-          !["page", "pageSize", "sort", "cardSize", "viewMode", "reason", "tab"].includes(name)).sort()])}
+          !["page", "pageSize", "sort", "sortDir", "browse", "cardSize", "viewMode", "reason", "tab"].includes(name)).sort()])}
         lastRemoval={removal[0]}
         totalRows={totalRows}
+        totalCards={groups.reduce((sum, group) => sum + group.needQuantity, 0)}
         page={safePage}
         pageSize={pageSize}
         cardSize={cardSize}

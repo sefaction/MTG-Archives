@@ -2,6 +2,7 @@
 
 import type { FormEvent, KeyboardEvent } from "react";
 import { useEffect, useId, useState } from "react";
+import { matchingCardNames } from "@/lib/card-name-suggestions";
 import { useRouter } from "next/navigation";
 import { useInventoryWorkspace } from "./InventoryWorkspace";
 import {
@@ -16,6 +17,7 @@ type InventoryQuickCardNameSearchProps = {
   actionPath: string;
   params: Record<string, string | string[] | undefined>;
   suggestionsEndpoint?: string;
+  suggestionNames?: string[];
 };
 
 type AutocompleteOption = {
@@ -47,6 +49,7 @@ function first(
 export function InventoryQuickCardNameSearch({
   actionPath,
   params,
+  suggestionNames,
   suggestionsEndpoint = actionPath.startsWith("/public")
     ? "/api/public/inventory/filter-suggestions"
     : "/api/inventory/filter-suggestions",
@@ -71,7 +74,7 @@ export function InventoryQuickCardNameSearch({
     key: string;
     options: AutocompleteOption[];
   } | null>(null);
-  const suggestions =
+  const suggestions: AutocompleteOption[] = suggestionNames ? matchingCardNames(suggestionNames, value) :
     value.trim() && suggestionResult?.key === suggestionKey
       ? suggestionResult.options
       : [];
@@ -91,7 +94,7 @@ export function InventoryQuickCardNameSearch({
 
   useEffect(() => {
     const query = value.trim();
-    if (query.length < 1) return;
+    if (suggestionNames || query.length < 1) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       setLoadingKey(suggestionKey);
@@ -127,7 +130,7 @@ export function InventoryQuickCardNameSearch({
       controller.abort();
       window.clearTimeout(timeout);
     };
-  }, [suggestionsEndpoint, suggestionKey, value]);
+  }, [suggestionNames, suggestionsEndpoint, suggestionKey, value]);
 
   function buildUrl(nextCardName: string) {
     const next = new URLSearchParams();

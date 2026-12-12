@@ -164,7 +164,19 @@ type InventoryRelatedPart = {
   collectorNumber?: string | null;
 };
 
+type OwnerWishlistControls = {
+  columns: ColumnDef<InventoryRow>[];
+  defaults: VisibilityState;
+  phoneDefaults: VisibilityState;
+  initialSize: CollectionCardSize;
+  toolbar: React.ReactNode;
+  binderActions: (row: InventoryRow) => React.ReactNode;
+  showDetails: (row: InventoryRow) => void;
+  sortFields: readonly string[];
+};
+
 export type InventoryRow = {
+  ownerWish?: import("@/lib/owner-wishlist-row").OwnerWish;
   leagueStock?: LeagueStockActionsProps["stock"];
   pull?: {quantity:number;location?:string;destination?:string};
   wishlist?: { category: string; categoryLabel: string; printing: string; finish: string };
@@ -1747,8 +1759,10 @@ export function InventoryBrowser({
   huntOwnerId,
   handoffActorUserId,
   collectionKind = "inventory",
+  ownerWishlist,
 }: {
   collectionKind?: "inventory" | "wishlist";
+  ownerWishlist?: OwnerWishlistControls;
   rows: InventoryRow[];
   storageLocations?: StorageLocation[];
   players: PickRef[];
@@ -1818,7 +1832,10 @@ export function InventoryBrowser({
   handoffActorUserId?: string;
 }) {
   const wishlistMode = collectionKind === "wishlist";
-  const sortableFields: readonly string[] = wishlistMode ? PUBLIC_WISHLIST_SORT_FIELDS : INVENTORY_SORT_FIELDS;
+  const wishEditor = wishlistMode && uiMode === "owner-editable" ? ownerWishlist : undefined;
+  const sizeStorageKey = wishEditor ? "wishlistCardSize" : "inventoryCardSize";
+  const columnsStorageKey = wishEditor ? "wishlistColumns" : "inventoryColumns";
+  const sortableFields: readonly string[] = wishEditor?.sortFields ?? (wishlistMode ? PUBLIC_WISHLIST_SORT_FIELDS : INVENTORY_SORT_FIELDS);
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(
     initialSortField
@@ -1846,23 +1863,25 @@ export function InventoryBrowser({
   const [auditError, setAuditError] = useState("");
   // The server and first client render must agree. Restore browser preferences
   // after hydration so a saved binder/column layout cannot rebuild the page.
-  const [viewMode, setViewMode] = useCardView("inventoryViewMode");
+  const [viewMode, setViewMode] = useCardView(wishEditor ? "wishlistViewMode" : "inventoryViewMode");
   const { moveOnlyWithSpace } = useWorkflowDefaults();
-  const [cardSize, setCardSize] = useState<CollectionCardSize>("medium");
-  const initialColumns = wishlistMode ? wishlistDefaults : collectionPilot ? collectionDefaults : defaults;
+  const [cardSize, setCardSize] = useState<CollectionCardSize>(wishEditor?.initialSize ?? "medium");
+  const initialColumns = wishEditor?.defaults ?? (wishlistMode ? wishlistDefaults : collectionPilot ? collectionDefaults : defaults);
+  const ownerPhoneDefaults = wishEditor?.phoneDefaults;
+  const ownerCardSize = wishEditor?.initialSize;
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(initialColumns);
   useEffect(() => {
     try {
-      setCardSize(normalizeCollectionCardSize(localStorage.getItem("inventoryCardSize")));
+      setCardSize(normalizeCollectionCardSize(localStorage.getItem(sizeStorageKey) || ownerCardSize));
       const narrow = window.matchMedia("(max-width: 899px)");
-      const phoneDefaults = wishlistMode ? phoneWishlistDefaults : {
+      const phoneDefaults = wishlistMode ? ownerPhoneDefaults ?? phoneWishlistDefaults : {
         ...(uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults),
         locationSummary: viewMode === "compact",
       };
       const restoreColumns = () => {
         try {
-          const saved = localStorage.getItem("inventoryColumns");
-          setColumnVisibility(saved ? { ...defaults, ...JSON.parse(saved) }
+          const saved = localStorage.getItem(columnsStorageKey);
+          setColumnVisibility(saved ? { ...(ownerPhoneDefaults ? initialColumns : defaults), ...JSON.parse(saved) }
             : collectionPilot && narrow.matches ? phoneDefaults : initialColumns);
         } catch {
           setColumnVisibility(initialColumns);
@@ -1874,7 +1893,7 @@ export function InventoryBrowser({
     } catch {
       setColumnVisibility(initialColumns);
     }
-  }, [wishlistMode, initialColumns, collectionPilot, uiMode, viewMode]);
+  }, [wishlistMode, initialColumns, collectionPilot, uiMode, viewMode, columnsStorageKey, sizeStorageKey, ownerCardSize, ownerPhoneDefaults]);
   const [message, setMessage] = useState<string>("");
   const [editingStackId, setEditingStackId] = useState("");
   const [splittingStackId, setSplittingStackId] = useState("");
@@ -2698,14 +2717,14 @@ export function InventoryBrowser({
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table manages its own stable table instance API.
   const table = useReactTable({
     data: renderedRows,
-    columns: cols,
+    columns: wishEditor?.columns ?? cols,
     state: { sorting, columnVisibility, pagination: effectivePagination },
     manualSorting: true,
     onPaginationChange: setPagination,
     onColumnVisibilityChange: (v) => {
       const next = typeof v === "function" ? v(columnVisibility) : v;
       setColumnVisibility(next);
-      localStorage.setItem("inventoryColumns", JSON.stringify(next));
+      localStorage.setItem(columnsStorageKey, JSON.stringify(next));
     },
     getCoreRowModel: getCoreRowModel(),
   });
@@ -2732,7 +2751,7 @@ export function InventoryBrowser({
                 checked={c.getIsVisible()}
                 onChange={c.getToggleVisibilityHandler()}
               />{" "}
-              {typeof c.columnDef.header === "string" ? c.columnDef.header : "Preferred Price"}
+              {c.id === "select" ? "Select" : typeof c.columnDef.header === "string" ? c.columnDef.header : "Preferred Price"}
             </label>
           ))}
       </div>
@@ -2762,6 +2781,7 @@ export function InventoryBrowser({
           <option key={section} value={section} />
         ))}
       </datalist>
+      {wishEditor?.toolbar}
       {message ? (
         <div
           className="border border-emerald-700 bg-emerald-950 text-emerald-300 p-2 text-sm"
@@ -2843,7 +2863,7 @@ export function InventoryBrowser({
                 )}
                 onClick={() => {
                   setCardSize("small");
-                  localStorage.setItem("inventoryCardSize", "small");
+                  localStorage.setItem(sizeStorageKey, "small");
                 }}
               >
                 Small
@@ -2856,7 +2876,7 @@ export function InventoryBrowser({
                 )}
                 onClick={() => {
                   setCardSize("medium");
-                  localStorage.setItem("inventoryCardSize", "medium");
+                  localStorage.setItem(sizeStorageKey, "medium");
                 }}
               >
                 Medium
@@ -2869,7 +2889,7 @@ export function InventoryBrowser({
                 )}
                 onClick={() => {
                   setCardSize("large");
-                  localStorage.setItem("inventoryCardSize", "large");
+                  localStorage.setItem(sizeStorageKey, "large");
                 }}
               >
                 Large
@@ -3521,6 +3541,7 @@ export function InventoryBrowser({
                       (event.shiftKey || event.ctrlKey || event.metaKey)
                     )
                       selectRow(row, event);
+                    else if (wishEditor) wishEditor.showDetails(row);
                     else setSelected(row);
                   }}
                   className={cn(
@@ -3623,6 +3644,7 @@ export function InventoryBrowser({
                     ) : null}
                   </div>
                 </button>
+                {wishEditor?.binderActions(row)}
               </div>
             );
           })}
