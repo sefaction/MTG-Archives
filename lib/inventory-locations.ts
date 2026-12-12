@@ -1,3 +1,4 @@
+import { LocationValidationError } from "./location-validation";
 import {
   FoilStatus,
   InventoryItem,
@@ -86,9 +87,9 @@ export function buildLocationTree<T extends LocationPathNode>(locations: T[]) {
 
 export function assertValidLocationName(name: string) {
   const trimmed = name.trim();
-  if (!trimmed) throw new Error("Location name is required.");
+  if (!trimmed) throw new LocationValidationError("Location name is required.");
   if (!/^[\p{L}\p{N} _-]+$/u.test(trimmed))
-    throw new Error(
+    throw new LocationValidationError(
       "Location names may contain letters, numbers, spaces, hyphens, and underscores.",
     );
   return trimmed.replace(/\s+/g, " ");
@@ -144,7 +145,7 @@ async function assertValidLocationParent(
   const parentLocationId = input.parentLocationId || null;
   if (!parentLocationId) return null;
   if (parentLocationId === input.locationId)
-    throw new Error("A location cannot be its own parent.");
+    throw new LocationValidationError("A location cannot be its own parent.");
 
   const ownerLocations = await prisma.inventoryLocation.findMany({
     where: { ownerPlayerId: input.ownerPlayerId },
@@ -161,26 +162,26 @@ async function assertValidLocationParent(
     ownerLocations.map((location) => [location.id, location]),
   );
   const parent = byId.get(parentLocationId);
-  if (!parent) throw new Error("Parent location not found for this owner.");
+  if (!parent) throw new LocationValidationError("Parent location not found for this owner.");
   if (
     parent.kind !== InventoryLocationKind.NORMAL ||
     parent.systemManaged ||
     parent.normalizedName === "unassigned"
   ) {
-    throw new Error("Choose an ordinary inventory location as the parent.");
+    throw new LocationValidationError("Choose an ordinary inventory location as the parent.");
   }
   if (!parent.active && parent.id !== input.preservedInactiveParentId)
-    throw new Error("An inactive location cannot be a parent.");
+    throw new LocationValidationError("An inactive location cannot be a parent.");
 
   const visited = new Set<string>();
   let current: typeof parent | undefined = parent;
   while (current) {
     if (current.id === input.locationId)
-      throw new Error(
+      throw new LocationValidationError(
         "A location cannot be moved beneath one of its descendants.",
       );
     if (visited.has(current.id))
-      throw new Error("The location hierarchy contains a cycle.");
+      throw new LocationValidationError("The location hierarchy contains a cycle.");
     visited.add(current.id);
     current = current.parentLocationId
       ? byId.get(current.parentLocationId)
@@ -204,7 +205,7 @@ export async function createLocation(
 ) {
   const name = assertValidLocationName(input.name);
   if (name.toLowerCase().startsWith("deck:")) {
-    throw new Error(
+    throw new LocationValidationError(
       "Deck locations are system-managed. Commit cards from a deck page instead.",
     );
   }
@@ -218,7 +219,7 @@ export async function createLocation(
     },
   });
   if (duplicate)
-    throw new Error(`Location “${name}” already exists at this level.`);
+    throw new LocationValidationError(`Location “${name}” already exists at this level.`);
   return prisma.inventoryLocation.create({
     data: {
       ownerPlayerId: input.ownerPlayerId,
@@ -238,7 +239,7 @@ export async function createLocation(
 }
 
 export async function updateLocation(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   input: {
     id: string;
     ownerPlayerId: string;
@@ -256,9 +257,9 @@ export async function updateLocation(
   const existing = await prisma.inventoryLocation.findFirst({
     where: { id: input.id, ownerPlayerId: input.ownerPlayerId },
   });
-  if (!existing) throw new Error("Location not found.");
+  if (!existing) throw new LocationValidationError("Location not found.");
   if (existing.systemManaged || existing.kind === InventoryLocationKind.DECK) {
-    throw new Error(
+    throw new LocationValidationError(
       "Deck locations are system-managed and cannot be edited here.",
     );
   }
@@ -267,7 +268,7 @@ export async function updateLocation(
       where: { parentLocationId: input.id, active: true },
     });
     if (activeChildCount > 0)
-      throw new Error(
+      throw new LocationValidationError(
         "Move or deactivate this location's active sub-locations first.",
       );
   }
@@ -297,7 +298,7 @@ export async function updateLocation(
     },
   });
   if (duplicate)
-    throw new Error(`Location “${name}” already exists at this level.`);
+    throw new LocationValidationError(`Location “${name}” already exists at this level.`);
   return prisma.inventoryLocation.update({
     where: { id: input.id },
     data: {
