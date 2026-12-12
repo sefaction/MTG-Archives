@@ -26,7 +26,7 @@ export async function settleScannerNoFeed(db: PrismaClient, userId: string, valu
     if (run.status !== "RECONCILIATION" || run.outcome || run.reconciliation || session.deletedAt)
       throw new ScannerRunConflict("Cannot settle this run as an uncertain start.");
     const marker = await readScannerStartMarker(run.id);
-    if (!marker || marker.epoch !== run.epoch || (run.executionId !== null && marker.executionId !== run.executionId))
+    if (!marker || marker.epoch !== run.epoch || marker.executionId !== run.executionId)
       throw new ScannerRunConflict("Cannot verify the saved start identity. Preserve the cards and originals.");
     const latest = await tx.scannerRun.findFirstOrThrow({ where: { acquisitionRunId: run.acquisitionRunId },
       orderBy: { segment: "desc" }, select: { id: true } });
@@ -45,7 +45,7 @@ export async function settleScannerNoFeed(db: PrismaClient, userId: string, valu
     if (evidence.captured) throw new ScannerRunConflict("Cannot settle with no feed because this segment has capture evidence. Keep its originals.");
     const now = new Date();
     await persistScannerStartRetirement(run.id, userId, run.epoch, { action: "OPERATOR_OBSERVED_NO_FEED", ...observation });
-    await tx.scannerRun.update({ where: { id: run.id }, data: { status: "DRAINED", executionId: marker.executionId,
+    await tx.scannerRun.update({ where: { id: run.id }, data: { status: "DRAINED",
       admissionReleasedAt: run.admissionReleasedAt ?? now, stopRequestedAt: run.stopRequestedAt ?? now,
       reconciliation: { mode: "OPERATOR_OBSERVED_NO_FEED", actorUserId: userId, observedAt: now.toISOString(), marker, observation } } });
     await tx.acquisitionSession.update({ where: { id: session.id }, data: {
