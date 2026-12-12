@@ -1,6 +1,6 @@
 ## Current - Route loading feedback, December 11, 2026
 
-Laptop branch `feature/1166-route-loading-feedback` owns #1166. Scope covers eight named routes and pending feedback for native GET searches, the manual Wishlist submit and Location filters. Check route rendering, browser navigation and form completion in the cumulative local review. Current-head CI, review evidence and merge approval are tracked on the issue-linked PR.
+Laptop branch `feature/1166-route-loading-feedback` owns #1166. Scope covers eight named routes and pending feedback for native GET searches, the manual Wishlist submit and Location filters. Check route rendering, browser navigation and form completion in the cumulative local review. Current-head CI, review evidence and merge approval are tracked on the issue-linked PR. Manual Wishlist additions use a same-origin POST and a 303 back to the same filtered list after a committed server action occasionally left the browser waiting after Back.
 
 ## Current - Commander League 2027, December 10, 2026
 

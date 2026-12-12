@@ -3,18 +3,24 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoadingSpinner } from "./LoadingSpinner";
 
-/** Native GET forms keep normal document navigation and history with or without JavaScript. */
-export function BrowseSubmitButton({ children, pendingLabel, className }: {
-  children: ReactNode; pendingLabel: string; className?: string;
+/** Native forms keep normal document navigation and history with or without JavaScript. */
+export function BrowseSubmitButton({ children, pendingLabel, className, disabled }: {
+  children: ReactNode; pendingLabel: string; className?: string; disabled?: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState(false);
   useEffect(() => {
     const form = button.current?.form;
     if (!form) return;
-    const reset = () => setPending(false);
+    let submitting = false;
+    const reset = () => { submitting = false; setPending(false); };
     const submitted = (event: SubmitEvent) => {
-      if (!event.defaultPrevented && (!event.submitter || event.submitter === button.current)) setPending(true);
+      if (event.defaultPrevented || (event.submitter && event.submitter !== button.current)) return;
+      if (form.method === "post") {
+        if (submitting) { event.preventDefault(); return; }
+        submitting = true;
+      }
+      setPending(true);
     };
     const navigation = (window as Window & { navigation?: EventTarget }).navigation;
     form.addEventListener("submit", submitted);
@@ -26,7 +32,7 @@ export function BrowseSubmitButton({ children, pendingLabel, className }: {
       navigation?.removeEventListener("navigateerror", reset);
     };
   }, []);
-  return <button ref={button} type="submit" aria-busy={pending} className={className}>
+  return <button ref={button} type="submit" disabled={disabled} aria-busy={pending} className={className}>
     {pending ? <span className="inline-flex items-center gap-2"><LoadingSpinner />{pendingLabel}</span> : children}
   </button>;
 }

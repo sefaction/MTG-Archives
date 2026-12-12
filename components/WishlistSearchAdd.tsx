@@ -1,13 +1,13 @@
 "use client";
 
-import { SubmitButton } from "./feedback/SubmitButton";
+import { BrowseSubmitButton } from "./feedback/BrowseSubmitButton";
+import { ManualWishlistForm } from "./ManualWishlistForm";
 
 import { useRef, useState, useTransition } from "react";
 import type {
   DeckCardSearchResponse,
   DeckCardSearchResult,
 } from "@/lib/deck-search";
-import { addManualWishlistItem } from "@/app/wishlist/actions";
 import {
   cn,
   filterButtonClass,
@@ -108,8 +108,7 @@ export function WishlistSearchAdd() {
           </p>
         </form>
         {response?.results.length ? (
-          <form
-            action={addManualWishlistItem}
+          <ManualWishlistForm
             className="grid gap-3 rounded border border-zinc-800 bg-zinc-950 p-3 lg:grid-cols-[1fr_96px_120px_1fr_auto]"
           >
             <label className={cn(filterFieldClass, "lg:col-span-2")}>
@@ -189,7 +188,7 @@ export function WishlistSearchAdd() {
                 className={filterInputClass}
               />
             </div>
-            <SubmitButton
+            <BrowseSubmitButton
               pendingLabel="Adding to wishlist..."
               disabled={!selected}
               className={cn(
@@ -198,7 +197,7 @@ export function WishlistSearchAdd() {
               )}
             >
               Add wishlist
-            </SubmitButton>
+            </BrowseSubmitButton>
             {selected ? (
               <div className="text-xs text-zinc-400 lg:col-span-5">
                 {selected.setName} · {selected.rarity} · finishes:{" "}
@@ -206,7 +205,7 @@ export function WishlistSearchAdd() {
                 {selected.locationSummary || "not owned"}
               </div>
             ) : null}
-          </form>
+          </ManualWishlistForm>
         ) : null}
       </div>
     </details>
