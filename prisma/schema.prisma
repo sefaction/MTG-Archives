@@ -1028,6 +1028,7 @@ model InventoryItem {
   locationId         String?
   location           InventoryLocation?  @relation(fields: [locationId], references: [id])
   locationSection    String?
+  locationSectionKey String?
   language           String              @default("EN")
   acquiredFromPullId String?
   acquiredFromPull   Pull?               @relation(fields: [acquiredFromPullId], references: [id])
@@ -1048,6 +1049,7 @@ model InventoryItem {
   @@index([locationId])
   @@index([locationId, quantity])
   @@index([locationId, locationSection])
+  @@index([locationId, locationSectionKey])
   @@index([cardId, quantity])
   @@index([foilStatus, condition, language])
 }
