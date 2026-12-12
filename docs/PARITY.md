@@ -24,7 +24,7 @@ public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
 | Undo after a change | in-place undo in `AcquisitionCapture` | Moves and deletes in Inventory, decks, Wishlist, Locations | Owner Wishlist supports five-minute undo for single and bulk manual removal. Inventory, decks and Locations have remaining gaps. |
 | Loading state | `feedback/BrowseLoading` + route `loading.tsx` | Every page that queries data | Missing on Wishlist, Trades, Locations, Imports, Card Hunt, Collector, public wishlist, Notifications |
 | CSV export | `InventoryExportForm`, `/api/inventory/export` | Inventory, Wishlist, trade history, Locations | Only Inventory and decks |
-| Phone layout | `InventoryWorkspace` + phone column defaults | Every key workflow | Wishlist, deck editor, Trades and Locations rely on breakpoints only; not checked on a phone |
+| Phone layout | `InventoryWorkspace` + phone column defaults | Every key workflow | Owner Wishlist uses phone column defaults. Table, binder, editing and keyboard lookup passed at 390 pixels. Deck editor, Trades and Locations still need separate coverage. |
 
 Intentional differences: public pages never show private stock, prices the
 owner hid, or edit controls; league views follow league rules for what can be
