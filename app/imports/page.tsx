@@ -2338,7 +2338,7 @@ export default async function ImportsPage({
               <input type="hidden" name="returnQ" value={reviewSearch} />
               {locationReview.confirmation && (
                 <label className="block rounded border border-amber-700 p-3">
-                  <input type="checkbox" name="fallbackConfirmation" value={locationReview.confirmation} required />{" "}
+                  <input key={locationReview.confirmation} type="checkbox" name="fallbackConfirmation" value={locationReview.confirmation} required />{" "}
                   Use the selected fallback destination for {locationReview.missing.size} ready {locationReview.missing.size === 1 ? "row" : "rows"} with unavailable CSV locations ({listedNames}{otherNames}).
                 </label>
               )}
