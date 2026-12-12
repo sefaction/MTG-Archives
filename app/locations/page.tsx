@@ -28,7 +28,7 @@ import { Nav } from "@/components/Nav";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { getAccessScope, getCurrentUser, requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { LocationParentUndoForm } from "@/components/LocationParentUndoForm";
+import { LocationEditForm, LocationParentUndoForm } from "@/components/LocationParentUndoForm";
 import { latestLocationParentMove, lockLocationForEdit, LocationParentUndoError,
   rememberLocationParent, undoLocationParent } from "@/lib/location-parent-undo";
 import { moveInventoryStorageBatch } from "@/lib/inventory-storage-move";
@@ -531,8 +531,9 @@ export default async function LocationsPage({
     revalidatePath("/inventory");
     if (moved) {
       const browse = locationBrowseHref(browseParams, { edit: undefined, selected: id, panel: undefined });
-      redirect(browse.split("#")[0] + "#location-parent-change");
+      return browse.split("#")[0] + "#location-parent-change";
     }
+    return null;
   }
 
   async function restoreParentAction(form: FormData) {
@@ -1688,10 +1689,7 @@ export default async function LocationsPage({
                       {location.ownerPlayerId === user.playerId && !location.systemManaged && location.normalizedName !== "unassigned" && <BulkBoxToggle inheritedBulk={!!location.parentLocationId && locationIsBulk(location.parentLocationId,new Map(locations.map(row=>[row.id,row])))} location={{id:location.id,name:location.name,isBulk:location.isBulk,revision:location.capacityRevision}} />}
                       {browseParams.edit === location.id ? (
                         <div className="mt-3 w-full space-y-4 border-t border-zinc-800 pt-3">
-                          <form
-                            action={updateLocationAction}
-                            className="grid gap-3 md:grid-cols-2"
-                          >
+                          <LocationEditForm action={updateLocationAction}>
                             <input
                               type="hidden"
                               name="locationId"
@@ -1813,7 +1811,7 @@ export default async function LocationsPage({
                             >
                               Save location
                             </SubmitButton>
-                          </form>
+                          </LocationEditForm>
                           <details className="rounded border border-red-950/70 bg-red-950/10 p-3">
                             <summary className="cursor-pointer text-sm font-semibold text-red-100">
                               Danger zone

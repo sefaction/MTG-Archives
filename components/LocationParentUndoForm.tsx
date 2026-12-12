@@ -7,6 +7,16 @@ import { filterButtonClass } from "./filterStyles";
 
 type Receipt = { token: string; name: string; remainingMs: number };
 
+export function LocationEditForm({ action, children }: {
+  action: (form: FormData) => Promise<string | null>;
+  children: React.ReactNode;
+}) {
+  return <form className="grid gap-3 md:grid-cols-2" action={async form => {
+    const destination = await action(form);
+    if (destination) window.location.assign(destination);
+  }}>{children}</form>;
+}
+
 export function LocationParentUndoForm({ receipt, action }: {
   receipt: Receipt | null;
   action: (form: FormData) => Promise<string>;
