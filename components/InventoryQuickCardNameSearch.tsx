@@ -1,7 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { CardNameSearch, inventoryNameSearchUrl, useCardSearch } from "./CardNameSearch";
 import { useInventoryWorkspace } from "./InventoryWorkspace";
 import {
@@ -44,7 +44,11 @@ function first(
   return value ? String(value) : "";
 }
 
-export function InventoryQuickCardNameSearch({
+export function InventoryQuickCardNameSearch(props: InventoryQuickCardNameSearchProps) {
+  return <QuickCardNameForm key={first(props.params, "cardName")} {...props} />;
+}
+
+function QuickCardNameForm({
   actionPath,
   params,
   suggestionsEndpoint = actionPath.startsWith("/public")
@@ -67,11 +71,6 @@ export function InventoryQuickCardNameSearch({
   entries.forEach(([key, entryValue]) => clearParams.append(key, entryValue));
   clearParams.set("page", "1");
   const clearHref = `${actionPath}?${clearParams.toString()}`;
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setLocalValue(cardName), 0);
-    return () => window.clearTimeout(timeout);
-  }, [cardName]);
 
   function buildUrl(nextCardName: string) {
     const next = new URLSearchParams();
