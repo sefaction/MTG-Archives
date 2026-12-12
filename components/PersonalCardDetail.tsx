@@ -8,10 +8,10 @@ import { filterButtonClass } from "./filterStyles";
 
 type Props = {
   target: Omit<DetailTarget, "finish"> & { finish?: DetailTarget["finish"] | "ANY" };
-  catalogLabel?: string;
+  catalogPrintings?: string[];
 };
 
-export function PersonalCardDetail({ target, catalogLabel }: Props) {
+export function PersonalCardDetail({ target, catalogPrintings }: Props) {
   const params = new URLSearchParams({ name: target.name });
   if (target.cardId) params.set("cardId", target.cardId);
   if (target.scryfallId) params.set("scryfallId", target.scryfallId);
@@ -22,7 +22,6 @@ export function PersonalCardDetail({ target, catalogLabel }: Props) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setResult(undefined);
     async function load() {
       const response = await fetch("/api/cards/detail?" + query, { signal: controller.signal, cache: "no-store" });
       if (!response.ok) throw Error();
@@ -33,17 +32,17 @@ export function PersonalCardDetail({ target, catalogLabel }: Props) {
     return () => controller.abort();
   }, [query, attempt]);
   if (result?.query !== query) return <p role="status">Loading card details…</p>;
-  if (!result.data) return <p role="alert">Could not load card details. <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>;
+  if (!result.data) return <p role="alert">Could not load card details. <button type="button" className="underline" onClick={() => { setResult(undefined); setAttempt(n => n + 1); }}>Retry</button></p>;
   const { printings, copies, manual, trade, collector, decks } = result.data;
   const total = copies.reduce((sum, row) => sum + row.quantity, 0);
   return <section className="app-panel space-y-3 p-3 text-sm" aria-label="Your collection">
     <h3 className="font-semibold">Your collection</h3>
     <div>
       <h4 className="font-medium">Printings and prices</h4>
-      {catalogLabel && <p>{catalogLabel}</p>}
-      {printings.length ? <ul className="max-h-44 overflow-auto">
+      {catalogPrintings?.length ? <ul className="max-h-44 overflow-auto">{catalogPrintings.map((label, index) => <li key={index}>{label}</li>)}</ul>
+        : printings.length ? <ul className="max-h-44 overflow-auto">
         {printings.map(row => <li key={row.id}>{row.setCode.toUpperCase()} #{row.collectorNumber} · {row.prices.join(" / ") || "Price unavailable"}</li>)}
-      </ul> : !catalogLabel && <p>No catalog printing available.</p>}
+      </ul> : <p>No catalog printing available.</p>}
     </div>
     <div>
       <h4 className="font-medium">{total.toLocaleString()} {total === 1 ? "copy" : "copies"} owned</h4>
@@ -58,7 +57,7 @@ export function PersonalCardDetail({ target, catalogLabel }: Props) {
   </section>;
 }
 
-export function CardDetailButton({ target, catalogLabel }: Props) {
+export function CardDetailButton({ target, catalogPrintings }: Props) {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" className="text-left underline" onClick={() => setOpen(true)}>{target.name}</button>
@@ -67,7 +66,7 @@ export function CardDetailButton({ target, catalogLabel }: Props) {
         <h2 className="text-xl font-semibold">{target.name}</h2>
         <button type="button" className={filterButtonClass} onClick={() => setOpen(false)}>Close</button>
       </header>
-      <PersonalCardDetail target={target} catalogLabel={catalogLabel} />
+      <PersonalCardDetail target={target} catalogPrintings={catalogPrintings} />
     </CardDetailDrawer>}
   </>;
 }

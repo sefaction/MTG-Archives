@@ -1,6 +1,6 @@
 ## Current - Shared card detail drawer, December 11, 2026
 
-Attended laptop owner `attended-detail-1162` holds [#1162](https://github.com/sefaction/MTG-Archives/issues/1162) on `feature/1162-card-detail-drawer` from `2c596fcc`. Inventory, deck entries, Card Hunt, Pull and Collector share card details while retaining existing row actions and public/League visibility. The owner-scoped lookup runs when a drawer opens. The Collector and deck controls passed 32 focused tests. Cumulative Docker review, desktop and phone workflow checks, and exact-head CI are pending. The resolving PR tracks revisions, remaining checks and the local review handoff. Individual merge approval is pending.
+Attended laptop owner `attended-detail-1162` holds [#1162](https://github.com/sefaction/MTG-Archives/issues/1162) on `feature/1162-card-detail-drawer` from `2c596fcc`. Inventory, deck entries, Card Hunt, Pull and Collector share card details while retaining existing row actions and public/League visibility. The owner-scoped lookup runs when a drawer opens. The Collector and deck controls passed 32 focused tests. Cumulative Docker review, desktop and phone workflow checks, and exact-head CI are pending. [PR #1189](https://github.com/sefaction/MTG-Archives/pull/1189) tracks revisions, remaining checks and the local review handoff. Individual merge approval is pending.
 
 ## Current - Commander League 2027, December 10, 2026
 

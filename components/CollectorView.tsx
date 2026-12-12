@@ -159,7 +159,7 @@ function CollectorSetDetail({code, name, initialMode}: {code: string; name?: str
               name: row.name, scryfallId: row.scryfallId,
               oracleId: mode === "grouped" && !row.id.startsWith("name:") ? row.id : undefined,
               finish: row.finish === "foil" ? "FOIL" : row.finish === "etched" ? "ETCHED" : row.finish === "nonfoil" ? "NONFOIL" : undefined,
-            }} catalogLabel={row.catalogPrintings?.join(" · ")} /></p>
+            }} catalogPrintings={row.catalogPrintings} /></p>
             {row.finish && <p className="text-sm text-[var(--app-muted)]">
               {row.collectorNumber ? `#${row.collectorNumber} · ` : ""}{collectorFinishLabels[row.finish]}
             </p>}
