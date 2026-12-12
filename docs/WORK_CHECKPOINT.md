@@ -1,6 +1,6 @@
 ## Current - one-for-one League trade reversals, December 12, 2026
 
-Sole laptop worker on fix/1139-league-trade-reversal from 2c596fcc for #1139. An accepted onward trade of either copy blocks reversal before any stock, audit or monthly slot change. Existing cancellation authority and ordinary two-sided reversal still apply. The PostgreSQL season exercise covers participants and administrators, both trade histories and all three copies. Build, runtime and current-head CI are pending. Individual merge approval is pending.
+Sole laptop worker on fix/1139-league-trade-reversal from 2c596fcc for #1139. An accepted onward trade of either copy blocks reversal before any stock, audit or monthly slot change. Existing cancellation authority and ordinary two-sided reversal still apply. The PostgreSQL season exercise covers participants and administrators, both trade histories and all three copies. The cumulative production build c6c4661c includes product 74c60f85. The local PostgreSQL season exercise passed. At 1366px and 390px an administrator used the trade history to reverse a completed trade with an onward transfer. Both displayed the specific refusal, preserving owners, quantities, confirmations and both original trade records. All ten hosted checks passed on the product revision. PR #1240 tracks final-head CI. Individual merge approval is pending.
 
 ## Current - Commander League 2027, December 10, 2026
 
