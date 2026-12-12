@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type InventoryItem, type PrismaClient } from "@prisma/client";
 import { lockAndReadInventoryCapacity } from "./inventory-capacity";
 import { activeDeckTradeStatuses, lockWritableDeck } from "./deck-write-fence";
-import { InventoryDeleteUndoError, restoreInventoryLinks, type DetachedLinks } from "./inventory-delete-links";
+import { InventoryDeleteUndoError, captureInventoryLinks, restoreInventoryLinks, type DetachedLinks } from "./inventory-delete-links";
 
 type Tx = Prisma.TransactionClient;
 type StoredLot = Omit<InventoryItem, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
@@ -24,7 +24,8 @@ async function destinationState(tx: Tx, locationId: string | null) {
   return state ?? null;
 }
 
-export async function rememberDeletedLot(tx: Tx, actorId: string, lot: InventoryItem, cardName: string, links: DetachedLinks) {
+export async function rememberDeletedLot(tx: Tx, actorId: string, lot: InventoryItem, cardName: string) {
+  const links = await captureInventoryLinks(tx, lot.id);
   const destination = await destinationState(tx, lot.locationId);
   await tx.$executeRaw`INSERT INTO "InventoryDeleteUndo" ("actorId",token,"ownerId","cardName",lot,links,destination,"expiresAt")
     VALUES (${actorId},${randomUUID()},${lot.currentOwnerId},${cardName},${JSON.stringify(lot)}::jsonb,

@@ -1791,6 +1791,7 @@ export function InventoryBrowser({
         success: true;
         deletedEntries: number;
         deletedCards: number;
+        undoAvailable?: boolean;
         scope: "selected" | "matching" | "location";
         locationName?: string;
       }
@@ -2248,7 +2249,8 @@ export function InventoryBrowser({
         : selectionMode === "all"
           ? `${entriesCount} matching inventory entries containing ${cardsCount} total cards`
           : `${entriesCount} selected inventory entries containing ${cardsCount} total cards`;
-      if (!(await confirmRemoval(subject, entriesCount >= 100 || selectionMode === "all"))) {
+      const singleStack = selectionMode === "selected" && itemIds.length === 1;
+      if (!(await confirmRemoval(subject, entriesCount >= 100 || selectionMode === "all", singleStack))) {
         setMessage("Deletion cancelled.");
         return;
       }
@@ -2281,7 +2283,13 @@ export function InventoryBrowser({
         );
         clearSelection();
         if (input?.itemIds) setSelected(null);
-        router.refresh();
+        if (result.undoAvailable) {
+          const saved = new URL(window.location.href);
+          saved.searchParams.set("stockUndo", "deleted");
+          window.location.replace(saved);
+        } else {
+          router.refresh();
+        }
       } catch {
         setMessage("Could not verify the deletion. Refresh Inventory to check the remaining cards.");
       } finally {

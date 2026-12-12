@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { deleteInventoryStack } from "../../lib/inventory-delete";
-import { latestDeletedLot, restoreDeletedLot } from "../../lib/inventory-delete-undo";
+import { bulkDeleteInventoryItems } from "../../lib/inventory-locations";
+import { latestDeletedLot, rememberDeletedLot, restoreDeletedLot } from "../../lib/inventory-delete-undo";
 
 assert.ok(["/inventory_delete_fixture", "/inventory_delete_undo_fixture"].includes(new URL(process.env.DATABASE_URL!).pathname));
 const db = new PrismaClient(), owner = randomUUID(), other = randomUUID(), cardId = randomUUID();
@@ -55,6 +56,19 @@ async function run() {
   assert.deepEqual(await db.tradeWishlistItem.findUnique({ where: { id: wish.id } }), wish);
   assert.equal((await db.trade.findUniqueOrThrow({ where: { id: tradeId } })).offeredInventoryItemId, itemId);
   assert.equal(await db.inventoryAuditLog.count({ where: { inventoryItemId: itemId, changeType: "inventory_delete_undone" } }), 1);
+  const selectedStack = { actorUserId: owner, allowedOwnerId: owner, itemIds: [itemId],
+    scope: "selected" as const, reason: "Delete selected card", rememberSelectedStack: rememberDeletedLot };
+  await assert.rejects(bulkDeleteInventoryItems(db, { ...selectedStack, allowedOwnerId: other }));
+  assert.deepEqual(await lot(), before);
+  const shortcut = await bulkDeleteInventoryItems(db, { ...selectedStack, sourceLocationId: loc });
+  assert.equal(shortcut.undoAvailable, true);
+  assert.equal(await lot(), null);
+  await undo(await latest());
+  assert.deepEqual(await lot(), before);
+  assert.deepEqual(await db.tradeLine.findUnique({ where: { id: line.id } }), line);
+  assert.equal(await db.inventoryAuditLog.count({ where: {
+    changeType: "bulk_inventory_delete_selected", inventoryItemId: itemId,
+  } }), 1);
   await remove(other);
   const elevated = (await latestDeletedLot(db, other, null)).token;
   await assert.rejects(undo(elevated, other, other), /no longer available/);
