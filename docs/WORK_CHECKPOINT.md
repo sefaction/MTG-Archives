@@ -1,6 +1,6 @@
 ## Current - Shared printing picker, December 11, 2026
 
-The laptop owns #1164 on feature/1164-shared-printing-picker from 2c596fcc. The issue-linked PR covers exact printing selection in Decks, Hunt, League season and scan review. Counts use the signed-in account, authorized League scope or current Hunt plan. The review uses isolated software fixtures. Local qualification, exact-head CI and merge approval are tracked in the PR. No physical operation or production access is required.
+The laptop owns #1164 on `feature/1164-shared-printing-picker` ([PR #1205](https://github.com/sefaction/MTG-Archives/pull/1205)). Product commit `cc26b0af` passed 35 focused tests and all ten CI checks. Cumulative local build `0f308f35` on port 13821 passed keyboard and scoped-stock checks for Decks, Hunt, League season and scan correction at 1366 and 390 pixels. Selecting a scan printing kept the saved review and revision intact. The synthetic photo and catalog exercise software only. #1206 tracks the owner Wishlist follow-up. Current-head CI, local review and merge approval are tracked on the PR.
 
 ## Current - Commander League 2027, December 10, 2026
 

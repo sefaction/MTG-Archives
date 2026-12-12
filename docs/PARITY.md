@@ -14,7 +14,7 @@ public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
 | Server-side sort | `inventorySortNavigation` | Card lists, deck library, Trades | Wishlist header sort only reorders one page; deck library sorts on the client; Trades has no sort |
 | Card-name search with keyboard list | `InventoryQuickCardNameSearch` | Every card-name input | Wishlist add and single-card add search only on submit; deck, trade and league pickers use separate debounced boxes and endpoints |
 | Card detail drawer | `components/CardDetailDrawer.tsx` | Card lists | Only Wishlist and Trades; Inventory uses its own dialogs; deck editor, Card Hunt, Pull, Collector have none |
-| Printing / edition picker | none shared yet | Deck rows, Card Hunt, league, scan review, Wishlist | Four separate pickers |
+| Printing / edition picker | `PrintingPicker` | Deck rows, Card Hunt, League season, scan review, owner Wishlist | Deck, Hunt, League and scan review share the picker. Owner Wishlist printing changes are tracked in #1206 alongside #1169. |
 | Pagination and page size | `ServerListPagination`, `ListPagination` | Every long list | Five implementations; page size only adjustable in Inventory; three inline copies in `app/locations/page.tsx` |
 | View modes (Compact / Table / Binder) | `CardViewSwitch`, `useCardView` (`WorkflowDefaults.tsx`) | Card lists | Deck editor has its own four modes and ignores the account default; Card Hunt, Trades, Collector have no switch |
 | Saved per-account display choices | `WorkflowDefaultsProvider` | Columns, card size, layouts, default views | Columns, card size, Hunt layout and deck view are browser-only (localStorage) |
