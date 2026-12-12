@@ -286,7 +286,7 @@ function TradeInventorySearch({
       <div className="border-t border-zinc-800 p-3">
         <label className={filterFieldClass}>
           Search cards
-          <CardNameSearch value={state} onValue={setState} onPick={onSelect}
+          <CardNameSearch aria-label="Search cards" value={state} onValue={setState} onPick={onSelect}
             options={items.filter(item => item.available > 0).map(item => ({
               key: item.id, item, label: item.cardName,
               description: [item.setCode.toUpperCase(), "#" + item.collectorNumber, item.foilStatus, item.condition, item.locationName].join(" · "),

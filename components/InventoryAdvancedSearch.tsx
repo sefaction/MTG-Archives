@@ -348,7 +348,7 @@ function CardNameFilter({ initial, endpoint, options }: { initial: string; endpo
   const { data } = useCardSearch<{ suggestions: AutocompleteOption[] }>(value.trim()
     ? inventoryNameSearchUrl(endpoint, value, params) : null);
   return <label className={filterLabelClass} htmlFor={inputId}>Card name
-    <CardNameSearch id={inputId} name="cardName" className={filterInputClass} placeholder="Sol Ring" value={value} onValue={setValue} onPick={(name, via) => {
+    <CardNameSearch id={inputId} name="cardName" aria-label="Card name" className={filterInputClass} placeholder="Sol Ring" value={value} onValue={setValue} onPick={(name, via) => {
         setValue(name);
         if (via === "keyboard") window.setTimeout(() => (document.getElementById(inputId) as HTMLInputElement | null)?.form?.requestSubmit(), 0);
       }}

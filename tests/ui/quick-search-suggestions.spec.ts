@@ -33,7 +33,7 @@ for (const { actionPath, viewport } of scenarios) {
     });
     try {
       await page.goto(`${actionPath}?${filterScope}&displayMode=exact&pageSize=10&sort=setCode&sortDir=desc`);
-      const search = page.getByRole("combobox", { name: "Quick card name search" });
+      const search = page.getByRole("combobox", { name: "Quick card name search", exact: true });
       await search.fill("For");
       await expect(page.getByRole("option", { name: "Forest", exact: true })).toBeVisible();
       await search.fill("Island");
@@ -75,7 +75,7 @@ test("quick search drops superseded replies, clears options, and selects current
   });
   try {
     await page.goto(`/public/inventory?${filterScope}&pageSize=10`);
-    const search = page.getByRole("combobox", { name: "Quick card name search" });
+    const search = page.getByRole("combobox", { name: "Quick card name search", exact: true });
     await search.fill("For");
     await requestSeen;
     await search.fill("Isl");

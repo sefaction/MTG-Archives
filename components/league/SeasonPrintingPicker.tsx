@@ -36,7 +36,7 @@ export function SeasonPrintingPicker({
     <div className="space-y-1">
       <label className="block">
         Find a printing
-        <CardNameSearch className="block w-full" value={query}
+        <CardNameSearch aria-label="Find a printing" className="block w-full" value={query}
           placeholder="Card name | set | collector number" onPick={select}
           options={(cards ?? []).map(card => ({ key: card.id, item: card, label: printingLabel(card) }))}
           onValue={value => { setFocused(true); setSelected(null); setQuery(value); }}

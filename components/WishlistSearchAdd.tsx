@@ -44,7 +44,7 @@ export function WishlistSearchAdd() {
         >
           <label className={filterFieldClass}>
             Card search
-            <CardNameSearch options={options} onPick={setSelected}
+            <CardNameSearch aria-label="Card search" options={options} onPick={setSelected}
               value={query}
               onValue={value => { setSelected(null); setQuery(value); }}
               className={cn(filterInputClass, "mt-1 block min-w-72")}

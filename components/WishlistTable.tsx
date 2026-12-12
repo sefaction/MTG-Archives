@@ -187,7 +187,7 @@ function WishlistPrintingPicker({
       <div className="flex flex-wrap items-end gap-2">
         <label className={cn(filterFieldClass, "text-zinc-400")}>
           Printing search
-          <CardNameSearch options={options} onPick={setSelected}
+          <CardNameSearch aria-label="Printing search" options={options} onPick={setSelected}
             value={query}
             onValue={value => { setSelected(null); setQuery(value); }}
             className={cn(filterInputClass, "mt-1 block min-w-56")}

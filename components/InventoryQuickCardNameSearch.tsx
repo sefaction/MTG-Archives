@@ -133,7 +133,7 @@ export function InventoryQuickCardNameSearch({
           htmlFor={inputId}
         >
           Quick card name search
-          <CardNameSearch id={inputId} name="cardName" value={value} onValue={setValue}
+          <CardNameSearch id={inputId} name="cardName" aria-label="Quick card name search" value={value} onValue={setValue}
             onPick={navigateWithCardName}
             options={(data?.suggestions ?? []).map(item => ({ ...item, key: item.value, item: item.value }))}
             placeholder="Search card name…" className={cn(filterInputClass, "mt-1 w-full")} />

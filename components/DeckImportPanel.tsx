@@ -1066,7 +1066,7 @@ function ManualResolve({
   }
   return (
     <div className="w-80 space-y-2 rounded border border-zinc-800 bg-zinc-950 p-2">
-      <CardNameSearch options={options} onPick={pick} value={query} onValue={setQuery}
+      <CardNameSearch aria-label="Search for a replacement printing" options={options} onPick={pick} value={query} onValue={setQuery}
         className={cn(filterInputClass, "w-full")}
         placeholder="Card name or Scryfall query, e.g. command tower set:c20"
       />

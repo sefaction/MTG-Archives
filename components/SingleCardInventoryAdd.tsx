@@ -125,7 +125,7 @@ function ManualAddForm({
       <form onSubmit={(event) => { event.preventDefault(); void search(); }} className="grid gap-2 md:grid-cols-[1fr_auto]">
         <label className={filterFieldClass}>
           Search by card name or printing
-          <CardNameSearch options={options} onPick={pick}
+          <CardNameSearch aria-label="Search by card name or printing" options={options} onPick={pick}
             value={query} onValue={value => update({query:value, selected:null})}
             className={cn(filterInputClass, "mt-1 w-full")}
             placeholder="Card name or Scryfall query, e.g. command tower set:c20"

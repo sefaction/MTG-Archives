@@ -61,7 +61,7 @@ export function DeckCardPicker({
       <h2 className="text-lg font-semibold">Add card</h2>
       <label className={cn(filterFieldClass, "block")}>
         Search for a card or printing
-        <CardNameSearch options={options} onPick={pick}
+        <CardNameSearch aria-label="Search for a card or printing" options={options} onPick={pick}
           value={query}
           onValue={next => {
             setQuery(next);
