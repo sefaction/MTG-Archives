@@ -17,6 +17,13 @@ export function inventoryNameSearchUrl(endpoint: string, query: string, filters:
   const [, , visibility, area, member] = url.pathname.split("/");
   const params = new URLSearchParams(filters);
   url.searchParams.forEach((value, key) => params.set(key, value));
+  // Preserve explicitly supplied suggestion providers outside the inventory API.
+  if (!url.pathname.endsWith("/filter-suggestions")) {
+    params.set("kind", "cardName");
+    params.set("q", query.trim());
+    params.set("limit", "12");
+    return url.pathname + "?" + params.toString();
+  }
   if (visibility === "public") {
     if (member && member !== "filter-suggestions") params.set("member", decodeURIComponent(member));
     return cardSearchUrl(area === "wishlist" ? "publicWishlist" : params.has("member") ? "memberInventory" : "publicInventory", query, params);
