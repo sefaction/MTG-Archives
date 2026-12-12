@@ -1,6 +1,6 @@
 ## Current - rejected location forms, December 12, 2026
 
-Sole laptop worker on fix/1130-location-form-feedback from 2c596fcc, issue #1130. Both editing a location and moving its contents keep the form and inputs on expected validation errors. The edit and its audit run in one transaction. Whole-stack storage moves retain their original stock IDs and trade holds. Existing partial-split restrictions still apply. Focused checks, runtime review and CI are pending. Individual merge approval is pending.
+Sole laptop worker on fix/1130-location-form-feedback from 2c596fcc, issue #1130. Both editing a location and moving its contents keep the form and inputs on expected validation errors. The edit and its audit run in one transaction. Whole-stack storage moves retain their original stock IDs and trade holds. Existing partial-split restrictions still apply. 52 focused checks passed. The cumulative production build 0cc42efb contains product 662073b5. At both 1366px and 390px the form retained typed values through a duplicate sibling name and active-child rejection. A stale inactive destination left four copies in place. Retrying moved the original four-copy stack and preserved its active trade link. Initial UI qualification exposed native form resets. The corrected submission passed both layouts. The separate acquisition language progress failure is recorded on #1209. PR #1238 tracks current-head CI. Individual merge approval is pending.
 
 ## Current - Commander League 2027, December 10, 2026
 
