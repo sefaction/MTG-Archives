@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { browserPreference, preferenceSchemas, type PreferenceKey, type ViewPreferences } from "@/lib/view-preferences";
 
 type Save = <K extends PreferenceKey>(key: K, value: ViewPreferences[K] | null) => void;
@@ -73,10 +73,16 @@ export function useViewPreference<K extends PreferenceKey>(key: K) {
   return [values[key], (value: ViewPreferences[K] | null) => save(key, value)] as const;
 }
 
+function subscribeToBrowserPreferences(notify: () => void) {
+  window.addEventListener("storage", notify);
+  return () => window.removeEventListener("storage", notify);
+}
+
 export function ImportBrowserViewPreferences() {
   const { values, save } = useContext(PreferenceContext);
-  const [legacy, setLegacy] = useState<ViewPreferences>({});
-  useEffect(() => setLegacy(legacyValues()), []);
+  const snapshot = useSyncExternalStore(subscribeToBrowserPreferences,
+    () => JSON.stringify(legacyValues()), () => "{}");
+  const legacy = JSON.parse(snapshot) as ViewPreferences;
   const keys = (Object.keys(legacy) as PreferenceKey[]).filter(key => values[key] === undefined);
   if (!keys.length) return null;
   return <button type="button" className="rounded border px-3 py-2" onClick={() => {
