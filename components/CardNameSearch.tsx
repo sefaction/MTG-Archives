@@ -50,7 +50,7 @@ export function useCardSearch<T>(url: string | null, attempt = 0) {
 export type CardNameOption<T> = { key: string; label: string; description?: string; item: T };
 type InputProps<T> = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onSelect" | "onChange"> & {
   value: string; onValue: (value: string) => void; options: CardNameOption<T>[];
-  onPick: (item: T) => void;
+  onPick: (item: T, via: "keyboard" | "pointer") => void;
 };
 
 export function CardNameSearch<T>({ value, onValue, options, onPick, ...props }: InputProps<T>) {
@@ -59,7 +59,7 @@ export function CardNameSearch<T>({ value, onValue, options, onPick, ...props }:
   const [index, setIndex] = useState(0);
   const active = Math.min(index, options.length - 1);
   const expanded = open && options.length > 0;
-  function pick(item: T) { setOpen(false); onPick(item); }
+  function pick(item: T, via: "keyboard" | "pointer") { setOpen(false); onPick(item, via); }
   return <span className="relative block min-w-0">
     <input {...props} value={value} autoComplete="off" role="combobox" aria-autocomplete="list"
       aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
@@ -73,7 +73,7 @@ export function CardNameSearch<T>({ value, onValue, options, onPick, ...props }:
           const next = (active + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
           setIndex(next); document.getElementById(listId + "-" + next)?.scrollIntoView({ block: "nearest" });
         } else if (event.key === "Enter" && expanded) {
-          event.preventDefault(); pick(options[active].item);
+          event.preventDefault(); pick(options[active].item, "keyboard");
         } else if (event.key === "Escape" && open) {
           event.preventDefault(); event.stopPropagation(); setOpen(false);
         }
@@ -81,7 +81,7 @@ export function CardNameSearch<T>({ value, onValue, options, onPick, ...props }:
     {expanded && <span id={listId} role="listbox" className="absolute inset-x-0 top-full z-40 mt-1 block max-h-64 overflow-auto rounded border border-[var(--app-border)] bg-[var(--app-surface)] p-1 shadow-lg">
       {options.map((option, i) => <button key={option.key} id={listId + "-" + i} type="button" role="option"
         aria-selected={i === active} tabIndex={-1} className={"block w-full rounded px-2 py-1 text-left " + (i === active ? "bg-[var(--app-surface-3)]" : "")}
-        onMouseDown={event => event.preventDefault()} onClick={() => pick(option.item)}>
+        onMouseDown={event => event.preventDefault()} onClick={() => pick(option.item, "pointer")}>
         <span className="block">{option.label}</span>
         {option.description && <small className="block">{option.description}</small>}
       </button>)}

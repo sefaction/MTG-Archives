@@ -265,6 +265,7 @@ export async function searchDeckCardPrintings(input: {
           setCode: normalizedSet,
           limit,
           includeTypeLine: true,
+          includeFaceNames: true,
         })
       : await prisma.card.findMany({
           where: localWhere,

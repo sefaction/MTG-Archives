@@ -21,7 +21,7 @@ async function main() {
       assert.equal(await matches("eowyn"), 1);
       assert.equal(await matches("reserve_7%"), 1);
       assert.equal(await matches("reserve_8%"), 0);
-      assert.deepEqual((await searchLocalCardCatalog(tx, { query: prefix + " Reserve_7%", setCode: "", limit: 8 })).map(row => row.id), [card.id]);
+      assert.deepEqual((await searchLocalCardCatalog(tx, { query: prefix + " Reserve_7%", setCode: "", limit: 8, includeFaceNames: true })).map(row => row.id), [card.id]);
       await tx.card.update({ where: { id: card.id }, data: { name: prefix + " New", cardFaces: [] } });
       assert.equal(await matches("eowyn"), 0);
       assert.equal(await matches("reserve_7%"), 0);

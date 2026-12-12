@@ -20,7 +20,7 @@ export function usePrintingSearch(query: string, options: {
   })) };
 }
 
-// Wishlist and manual-add screens can broaden a local suggestion search on
+// Wishlist screens can broaden a local suggestion search on
 // submit. Bind that choice to its query so new keystrokes start locally.
 export function useWishlistPrintingSearch(query: string) {
   const [submitted, setSubmitted] = useState({ query: "", remote: false, attempt: 0 });

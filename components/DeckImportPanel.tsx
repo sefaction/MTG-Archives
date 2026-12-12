@@ -3,7 +3,7 @@
 import { CardNameSearch } from "./CardNameSearch";
 import { usePrintingSearch } from "./PrintingSearch";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { DeckSection, FoilStatus } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SetSymbol } from "@/components/mtg/CardSymbols";
@@ -15,7 +15,6 @@ import type {
   DeckImportStatus,
 } from "@/lib/deck-import";
 import type {
-  DeckCardSearchResponse,
   DeckCardSearchResult,
 } from "@/lib/deck-search";
 import { commitDeckImport } from "@/app/decks/actions";
