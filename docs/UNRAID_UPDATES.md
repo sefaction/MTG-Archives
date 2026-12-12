@@ -56,3 +56,7 @@ special repair script or manual image-hash edit is part of subsequent updates.
 Changes that introduce future deployment requirements must ship a normal upgrade
 path and disclose any exceptional prerequisite before asking Brian to update.
 Never describe a successful source push as an installed production update.
+
+## Pricing imports during an update
+
+The pricing worker adds its run-ownership columns on startup. Each new claim holds a PostgreSQL session lock until its worker finishes or disconnects. On restart, abandoned attempts keep their counts and become failed. If the daily schedule is enabled, it can issue a replacement for the same date. Manual requests keep their failed attempt for inspection. Jobs already running when upgrading from a worker without ownership records keep their existing status because their owner cannot be verified. See [the interrupted pricing refresh](https://github.com/sefaction/MTG-Archives/issues/1103).
