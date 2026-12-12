@@ -1,5 +1,7 @@
 "use client";
 
+import { formatMoney } from "@/lib/format-money";
+
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { DeckSection, FoilStatus } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
@@ -864,9 +866,7 @@ function ReviewLine({
                 rarity={line.selectedCardSummary.rarity}
               />
               #{line.selectedCardSummary.collectorNumber} ·{" "}
-              {line.selectedCardSummary.priceUsd == null
-                ? "—"
-                : `$${line.selectedCardSummary.priceUsd.toFixed(2)}`}
+              {formatMoney(line.selectedCardSummary.priceUsd)}
             </div>
           </div>
         ) : (

@@ -1,3 +1,4 @@
+import { formatMoney } from "./format-money";
 import { Card, InventoryLocationKind, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { normalizeCardName, upsertScryfallCard } from "./card-import";
@@ -172,7 +173,7 @@ function cardToResult(
       : ["Not owned"];
   if (exact?.locations.length)
     badges.push(`Owned in ${exact.locations.slice(0, 3).join(", ")}`);
-  if (price !== null) badges.push(`Cheapest candidate: $${price.toFixed(2)}`);
+  if (price !== null) badges.push(`Cheapest candidate: ${formatMoney(price)}`);
   if (finishes.includes("foil")) badges.push("Foil available");
   return {
     cardId: card.id,
@@ -187,7 +188,7 @@ function cardToResult(
     rarity: card.rarity,
     imageUri: card.imageUri,
     priceUsd: price,
-    priceLabel: price === null ? "—" : `$${price.toFixed(2)}`,
+    priceLabel: formatMoney(price),
     ownedQuantity: ownedExactQuantity,
     ownedExactQuantity,
     ownedOtherPrintingQuantity,
