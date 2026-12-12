@@ -341,7 +341,15 @@ export async function verifyScannerRuns(db: PrismaClient) {
     assert.equal((await db.acquisitionSession.findUniqueOrThrow({ where: { id: rolled.sessionId } })).scannerReserved, 0);
     await assert.rejects(claimScannerRun(db, otherAgent.token, rolledClaim, epoch));
     const fresh = await createScannerBatch(db, actor, { ...input, agentId: otherAgent.agentId, requestKey: randomUUID() }, epoch);
-    await stopScannerBatch(db, tag, fresh.runId);
+    // Trash can encounter the persisted marker before a helper has retried.
+    const freshClaim = { ...rolledClaim, runId: fresh.runId, executionId: randomUUID() };
+    await claimScannerRun(db, otherAgent.token, freshClaim, epoch);
+    await db.scannerRun.update({ where: { id: fresh.runId }, data: { status: "QUEUED", executionId: null } });
+    await manageAcquisitionBatch(db, actor, fresh.sessionId, "trash");
+    await settleScannerNoFeed(db, tag, { ...observedNoFeed, runId: fresh.runId });
+    const settledBeforeRetry = await db.scannerRun.findUniqueOrThrow({ where: { id: fresh.runId } });
+    assert.equal(settledBeforeRetry.executionId, freshClaim.executionId);
+    assert.equal(settledBeforeRetry.outcome, null);
     await purgeTrashedAcquisitionPhotos(db);
     assert.ok((await db.acquisitionSession.findUniqueOrThrow({ where: { id: rolled.sessionId } })).deletedAt);
     console.log("PASS: actual claim route persists/echoes immutable helper hash/module/version, known/legacy conflicting replay and uncertain-marker backfill refuse, later pulses cannot rewrite original-source provenance");
