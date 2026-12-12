@@ -69,7 +69,9 @@ test("collapsible panels use accessible shared dark styling", () => {
 test("quick card name search shares the canonical cardName filter", () => {
   assert.match(quickCardNameSearch, /name="cardName"/);
   assert.match(quickCardNameSearch, /value=\{value\}/);
-  assert.match(quickCardNameSearch, /setLocalValue\(cardName\)/);
+  assert.match(quickCardNameSearch, /key=\{first\(props.params, "cardName"\)\}/);
+  assert.match(quickCardNameSearch, /useState\(cardName\)/);
+  assert.doesNotMatch(quickCardNameSearch, /setTimeout\(\(\) => setLocalValue/);
   assert.match(quickCardNameSearch, /workspace\?\.cardName \?\? localValue/);
   assert.match(inventorySearch, /value=\{workspace.cardName\}/);
   assert.match(
