@@ -4,6 +4,8 @@ import { getAccessScope, requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma, TradeStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { inventoryDeletionResultUrl } from "@/lib/inventory-delete-undo";
 import { deleteInventoryStack } from "@/lib/inventory-delete";
 import { lockInventoryDeckSources, activeDeckTradeStatuses } from "@/lib/deck-write-fence";
 
@@ -27,6 +29,7 @@ export async function deleteInventoryItem(fd: FormData) {
     await deleteInventoryStack(tx, actionUser, actionIsAdmin, inventoryItemId, reason, { offerUndo: true });
   });
   revalidatePath("/inventory");
+  if (fd.has("returnQuery")) redirect(inventoryDeletionResultUrl(String(fd.get("returnQuery") ?? ""), "deleted"));
 }
 
 export async function cleanupZeroQuantityInventory(fd?: FormData) {

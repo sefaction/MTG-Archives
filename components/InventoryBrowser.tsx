@@ -4591,10 +4591,9 @@ export function InventoryBrowser({
                     }}
                     action={async (fd) => {
                       try {
+                        fd.set("returnQuery", window.location.search);
                         await onDeleteInventoryItem(fd);
-                        setMessage("Inventory item deleted.");
                         setEditing(null);
-                        router.refresh();
                       } catch (e: any) {
                         setMessage(
                           e?.message || "Failed to delete inventory item.",

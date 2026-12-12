@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireLogin, getAccessScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { DeckTradeWriteError } from "@/lib/deck-write-fence";
-import { InventoryDeleteUndoError, latestDeletedLot, restoreDeletedLot } from "@/lib/inventory-delete-undo";
+import { InventoryDeleteUndoError, inventoryDeletionResultUrl, latestDeletedLot, restoreDeletedLot } from "@/lib/inventory-delete-undo";
 import { InventoryDeleteUndoForm } from "./InventoryDeleteUndoForm";
 
 async function undo(_previous: string, form: FormData) {
@@ -18,7 +19,7 @@ async function undo(_previous: string, form: FormData) {
     throw error;
   }
   for (const path of ["/inventory", "/public/inventory", "/locations", "/decks", "/trades", "/wishlist"]) revalidatePath(path);
-  return "Inventory deletion undone.";
+  redirect(inventoryDeletionResultUrl(String(form.get("returnQuery") ?? ""), "restored"));
 }
 
 export async function InventoryDeleteUndoNotice({ actorId, ownerId }: { actorId: string; ownerId: string | null }) {

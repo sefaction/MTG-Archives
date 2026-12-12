@@ -10,6 +10,12 @@ type Destination = { stamp: string; deckId: string | null; deckOwner: string | n
 type Receipt = { lot: StoredLot; links: DetachedLinks; destination: Destination | null };
 export { InventoryDeleteUndoError };
 
+export function inventoryDeletionResultUrl(query: string, result: "deleted" | "restored") {
+  const params = new URLSearchParams(query);
+  params.set("stockUndo", result);
+  return `/inventory?${params}`;
+}
+
 // Fingerprint the original storage after deletion, including its revision. A deck's
 // membership and list also determine which physical copies it can safely take back.
 async function destinationState(tx: Tx, locationId: string | null) {
