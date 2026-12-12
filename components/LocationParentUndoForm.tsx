@@ -22,15 +22,21 @@ export function LocationParentUndoForm({ receipt, action }: {
     return "";
   }, "");
   useEffect(() => {
+    if (window.location.hash === "#location-parent-change") {
+      const frame = requestAnimationFrame(() => document.getElementById("location-parent-change")?.scrollIntoView({ block: "center" }));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [receipt?.token]);
+  useEffect(() => {
     if (!receipt) return;
     const timer = window.setTimeout(() => setExpired(receipt.token), receipt.remainingMs);
     return () => window.clearTimeout(timer);
   }, [receipt]);
   if (message) return <p role="alert">{message}</p>;
-  if (receipt && receipt.token !== expired) return <form action={submit} className="flex flex-wrap items-center gap-2">
+  if (receipt && receipt.token !== expired) return <form id="location-parent-change" action={submit} className="flex flex-wrap items-center gap-2">
     <p role="status">Parent changed for {receipt.name}.</p>
     <input type="hidden" name="token" value={receipt.token} />
     <SubmitButton className={filterButtonClass} pendingLabel="Restoring...">Undo parent change for {receipt.name}</SubmitButton>
   </form>;
-  return params.get("parentMove") === "undone" ? <p role="status">Original location parent restored.</p> : null;
+  return params.get("parentMove") === "undone" ? <p id="location-parent-change" role="status">Original location parent restored.</p> : null;
 }

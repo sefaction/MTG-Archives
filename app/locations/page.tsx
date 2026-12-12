@@ -529,7 +529,10 @@ export default async function LocationsPage({
     });
     revalidatePath("/locations");
     revalidatePath("/inventory");
-    if (moved) redirect(locationBrowseHref(browseParams, { edit: undefined, selected: id, panel: undefined }));
+    if (moved) {
+      const browse = locationBrowseHref(browseParams, { edit: undefined, selected: id, panel: undefined });
+      redirect(browse.split("#")[0] + "#location-parent-change");
+    }
   }
 
   async function restoreParentAction(form: FormData) {
