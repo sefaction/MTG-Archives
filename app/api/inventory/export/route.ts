@@ -1,3 +1,4 @@
+import Papa from "papaparse";
 import { NextRequest } from "next/server";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -14,10 +15,11 @@ import {
 } from "@/lib/inventory-filters";
 import { constrainInventoryWhereToScryfallQuery, localScryfallQueryError } from "@/lib/inventory-scryfall-query";
 
-function csvEscape(value: unknown) {
-  const text = value === null || value === undefined ? "" : String(value);
-  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-  return text;
+function encodeCsvRows(rows: unknown[][]) {
+  return Papa.unparse(rows, {
+    newline: "\n",
+    escapeFormulae: /^(?:[\t\r\n]|\s*[=+@-])/,
+  }) + "\n";
 }
 
 function jsonList(value: unknown) {
@@ -306,7 +308,7 @@ async function exportInventory(params: URLSearchParams, signal: AbortSignal) {
   const file = await open(temporary, "wx+", 0o600);
   let published = false;
   try {
-    await file.writeFile(exportHeaders(format).map(csvEscape).join(",") + "\n");
+    await file.writeFile(encodeCsvRows([exportHeaders(format)]));
     await prisma.$transaction(async tx => {
       // Sort the scoped IDs once. Every FETCH and relation read shares one snapshot.
       const scopeConditions = [Prisma.sql`i.quantity > 0`];
@@ -328,13 +330,13 @@ async function exportInventory(params: URLSearchParams, signal: AbortSignal) {
           select,
         });
         const byId = new Map(items.map(item => [item.id, item]));
-        const lines: string[] = [];
+        const rows: unknown[][] = [];
         for (const { id } of ids) {
           const item = byId.get(id);
           if (!item || !inventoryCardMatchesPostFilters(item.card, filters, item.foilStatus)) continue;
-          lines.push(exportFields(item, format).map(csvEscape).join(","));
+          rows.push(exportFields(item, format));
         }
-        if (lines.length) await file.writeFile(lines.join("\n") + "\n");
+        if (rows.length) await file.writeFile(encodeCsvRows(rows));
       }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 300_000 });
     signal.throwIfAborted();
@@ -354,6 +356,7 @@ async function exportInventory(params: URLSearchParams, signal: AbortSignal) {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${downloadFilename}"`,
         "Content-Length": String(size),
+        "Cache-Control": "private, no-store",
       },
     });
   } catch (error) {
