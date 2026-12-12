@@ -51,7 +51,8 @@ export async function changeWishlistSelection(
         WITH removed AS (DELETE FROM "WishlistItem" WHERE ${selected} RETURNING *)
         INSERT INTO "WishlistRemoval" ("ownerUserId", token, items)
         SELECT ${owner}, ${token}, jsonb_agg(to_jsonb(removed)) FROM removed
-        ON CONFLICT ("ownerUserId") DO UPDATE SET token = EXCLUDED.token, items = EXCLUDED.items`;
+        ON CONFLICT ("ownerUserId") DO UPDATE SET token = EXCLUDED.token, items = EXCLUDED.items,
+          "expiresAt" = EXCLUDED."expiresAt"`;
       return;
     }
     if (change.action !== "priority" && change.action !== "quantity") {
@@ -75,7 +76,7 @@ export async function undoWishlistRemoval(
   return db.$transaction(async (tx) => {
     const [receipt] = await tx.$queryRaw<{ count: number }[]>`
       SELECT jsonb_array_length(items) AS count FROM "WishlistRemoval"
-      WHERE "ownerUserId" = ${owner} AND token = ${token} FOR UPDATE`;
+      WHERE "ownerUserId" = ${owner} AND token = ${token} AND "expiresAt" > clock_timestamp() FOR UPDATE`;
     if (!receipt)
       throw new WishlistSelectionError(
         "This removal is no longer available to undo.",

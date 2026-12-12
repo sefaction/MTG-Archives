@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Papa from "papaparse";
 import {
   applyWishlistChange,
@@ -19,14 +19,23 @@ export function WishlistBulkActions({
   setSelection,
   totalRows,
   query,
-  lastRemoval,
+  lastRemoval: receipt,
 }: {
   selection: Map<string, WishlistSelectionRow>;
   setSelection: (next: Map<string, WishlistSelectionRow>) => void;
   totalRows: number;
   query: Record<string, string | undefined>;
-  lastRemoval?: { token: string; count: number };
+  lastRemoval?: { token: string; count: number; remainingMs: number };
 }) {
+  const [expiredToken, setExpiredToken] = useState("");
+  const token = receipt?.token;
+  const remainingMs = receipt?.remainingMs;
+  useEffect(() => {
+    if (!token || remainingMs === undefined) return;
+    const timer = setTimeout(() => setExpiredToken(token), Math.max(0, remainingMs));
+    return () => clearTimeout(timer);
+  }, [token, remainingMs]);
+  const lastRemoval = receipt?.token === expiredToken ? undefined : receipt;
   const [priority, setPriority] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [message, setMessage] = useState("");
@@ -194,12 +203,12 @@ export function WishlistBulkActions({
             run(async () => {
               const result = await restoreRemovedWishes(lastRemoval.token);
               setMessage(
-                result.error || `Restored ${lastRemoval.count} manual wishes.`,
+                result.error || `Restored ${lastRemoval.count} manual ${lastRemoval.count === 1 ? "wish" : "wishes"}.`,
               );
             })
           }
         >
-          Undo removal of {lastRemoval.count} manual wishes
+          Undo removal of {lastRemoval.count} manual {lastRemoval.count === 1 ? "wish" : "wishes"}
         </button>
       )}
       <p role="status">{pending ? "Working…" : message}</p>

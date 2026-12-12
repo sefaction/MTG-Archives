@@ -1,3 +1,7 @@
+## Current - manual Wishlist removal undo, December 11, 2026
+
+Sole laptop worker on `feature/1167-single-wish-undo`, stacked on [#1187](https://github.com/sefaction/MTG-Archives/pull/1187), for [#1167](https://github.com/sefaction/MTG-Archives/issues/1167). Both owner removal forms use the selected wish revision and the same actor-scoped receipt. The server enforces a five-minute window for single and bulk undo. Check the PR for exact-head CI, cumulative browser evidence and prerequisite merge state. Storage moves are separately under review in [#1213](https://github.com/sefaction/MTG-Archives/pull/1213). Deck moves and other removals remain open.
+
 ## Current - Wishlist bulk actions, December 11, 2026
 
 The laptop queue worker holds [#1160](https://github.com/sefaction/MTG-Archives/issues/1160#issuecomment-7635933835) on `feature/1160-wishlist-bulk` from `2c596fcc`. Scope covers filtered selection across pages, manual priority and quantity, confirmed removal with undo, and CSV export. Deck-derived needs retain their decklist source. The latest removal is recoverable across reloads through an owner-scoped receipt. The 12 focused Wishlist checks pass. PostgreSQL, desktop and phone review, and exact-head CI are next.

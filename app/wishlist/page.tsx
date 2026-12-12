@@ -141,9 +141,10 @@ export default async function WishlistPage({
   const page = Math.max(1, asNumber(params.page, 1));
   const [view, removal] = await Promise.all([
     getWishlistView(prisma, user.id, user.playerId, reason),
-    prisma.$queryRaw<{ token: string; count: number }[]>`
-      SELECT token, jsonb_array_length(items) AS count FROM "WishlistRemoval"
-      WHERE "ownerUserId" = ${user.id}`,
+    prisma.$queryRaw<{ token: string; count: number; remainingMs: number }[]>`
+      SELECT token, jsonb_array_length(items) AS count,
+        (1000 * extract(epoch FROM ("expiresAt" - clock_timestamp())))::integer AS "remainingMs"
+      FROM "WishlistRemoval" WHERE "ownerUserId" = ${user.id} AND "expiresAt" > clock_timestamp()`,
   ]);
 
   const groups = sortGroups(filterWishlistGroups(view.groups, params), sort);
