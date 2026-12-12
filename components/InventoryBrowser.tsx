@@ -1894,6 +1894,7 @@ export function InventoryBrowser({
   const [deletePhrase, setDeletePhrase] = useState("");
   const deleteDecision = useRef<((confirmed: boolean) => void) | null>(null);
   const deleteDialog = useInventoryModal(Boolean(deleteReview));
+  const confirmedDeleteForm = useRef<HTMLFormElement | null>(null);
   useEffect(() => () => deleteDecision.current?.(false), []);
   const confirmRemoval = useCallback((subject: string, typed = false, canUndo = false) => {
     if (deleteDecision.current) return Promise.resolve(false);
@@ -4574,9 +4575,22 @@ export function InventoryBrowser({
                     <div>Condition: {editing.condition || "-"}</div>
                   </div>
                   <form
+                    onSubmit={async event => {
+                      const form = event.currentTarget;
+                      if (confirmedDeleteForm.current === form) {
+                        confirmedDeleteForm.current = null;
+                        return;
+                      }
+                      // Open the review before starting the form action. Its transition
+                      // cannot wait on a dialog that is itself part of that transition.
+                      event.preventDefault();
+                      if (await confirmRemoval(`${editing.cardName} from inventory`, false, true) && form.isConnected) {
+                        confirmedDeleteForm.current = form;
+                        form.requestSubmit();
+                      }
+                    }}
                     action={async (fd) => {
                       try {
-                        if (!(await confirmRemoval(`${editing.cardName} from inventory`, false, true))) return;
                         await onDeleteInventoryItem(fd);
                         setMessage("Inventory item deleted.");
                         setEditing(null);
