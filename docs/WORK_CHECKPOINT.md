@@ -1,6 +1,6 @@
 ## Current - Wishlist collection-scale reads, December 12, 2026
 
-Sole laptop worker on perf/1136-wishlist-queries from 2c596fcc for #1136. PostgreSQL aggregates commitments by printing and deck before loading missing deck rows. Inventory counts are limited to wanted printings, oracle equivalents and legacy name matches. Actual stack IDs are returned only for available deck commit options. The archive connector shares the same reader. Output equivalence, target-size timings, runtime and current-head CI are pending. Individual merge approval is pending.
+Sole laptop worker on perf/1136-wishlist-queries from 2c596fcc for #1136. PostgreSQL aggregates commitments by printing and deck before loading missing deck rows. Inventory counts are limited to wanted printings, oracle equivalents and legacy name matches. Actual stack IDs are returned only for available deck commit options. The archive connector shares the same reader. The actual PostgreSQL views matched the original reader in 24 manual, deck, and combined comparisons plus both no-player views. At 15,000 and 150,000 copies, warm median full-page HTTP time went from 461 to 76 ms and from 4,569 to 58 ms respectively (three warm samples per size, two manual wishes, one ordinary deck). Desktop and phone displayed the expected wanted card at both sizes on cumulative build c6c4661c. The standalone changes passed all ten hosted checks at e964676e. PR #1239 tracks the final checkpoint head. Individual merge approval is pending.
 
 ## Current - Commander League 2027, December 10, 2026
 
