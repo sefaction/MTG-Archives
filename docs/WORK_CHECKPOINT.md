@@ -1,6 +1,6 @@
 ## Current - Publish complete backup archives, December 12, 2026
 
-Sole laptop worker on `fix/1100-publish-complete-backups` based on #1185 at `e10de6f6`. Issue #1100 covers atomic publication and exclusion of incomplete historical backups from listing, download and retention. The 43 focused tests include a readable leading manifest in a truncated archive and a failed replacement upload. The feature PR tracks the filesystem, browser and hosted checks. The separate age and count semantics remain on #1117. Individual merge approval is pending.
+Sole laptop worker on `fix/1100-publish-complete-backups` based on #1185 at `e10de6f6`. Issue #1100 covers atomic publication and exclusion of incomplete historical backups from listing, download and retention. The 44 focused tests include a readable leading manifest in a truncated archive and a failed replacement upload. PR #1221 tracks the filesystem, browser and hosted checks. The first hosted recovery drill rejected a filename with a UUID suffix. An exclusive directory now reserves a canonical timestamped filename, including when two writers start together. The separate age and count semantics remain on #1117. Individual merge approval is pending.
 
 ## Current - Backup creation on the backup share, December 11, 2026
 

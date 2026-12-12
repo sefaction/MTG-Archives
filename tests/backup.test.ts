@@ -8,6 +8,7 @@ import {
   getApplicationBackupDir,
   getBackupDir,
   applyRetention,
+  reserveBackupWorkspace,
   getCompletedBackup,
   saveUploadedBackupArchive,
   getBackupPathForFilename,
@@ -57,6 +58,20 @@ function completeBundle() {
     tarEntry("database.dump", randomBytes(256 * 1024)), Buffer.alloc(1024),
   ]));
 }
+
+test("simultaneous backup starts reserve distinct canonical names without touching an existing archive", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "backup-collision-"));
+  try {
+    const now = new Date("2026-12-12T00:00:00Z");
+    const original = join(dir, "mtg-archives-backup-20261212-000000.tar.gz");
+    await writeFile(original, "keep");
+    const reservations = await Promise.all([reserveBackupWorkspace(dir, now), reserveBackupWorkspace(dir, now)]);
+    assert.deepEqual(reservations.map(row => row.finalPath).sort(), [
+      join(dir, "mtg-archives-backup-20261212-000001.tar.gz"), join(dir, "mtg-archives-backup-20261212-000002.tar.gz"),
+    ]);
+    assert.equal(await readFile(original, "utf8"), "keep");
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
 
 test("partial archives stay out of listing, download, upload replacement and retention", async () => {
   const root = await mkdtemp(join(tmpdir(), "backup-publish-"));

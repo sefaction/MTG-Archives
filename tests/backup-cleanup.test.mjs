@@ -21,10 +21,10 @@ async function exercise(faults = new Map()) {
     loadEnvFile() {}, parseDatabaseUrl: () => ({ schema: 'public' }), buildPgEnv: () => ({}),
     assertMatchingDumpClient: async () => step('client'),
     resolve: x => x, getApplicationBackupDir: () => '/owned-backups',
-    mkdir: async () => {}, timestampForFilename: () => 'fixed', randomUUID: () => 'fixture',
-    mkdtemp: async prefix => {
-      assert.equal(prefix, '/owned-backups/.creating-');
-      return '/owned-workspace';
+    mkdir: async () => {},
+    reserveBackupWorkspace: async directory => {
+      assert.equal(directory, '/owned-backups');
+      return { workspace: '/owned-workspace', finalPath: '/owned-backups/backup-fixed.tar.gz' };
     }, join: path.posix.join,
     beginCorrectionBackup: async () => { step('guard'); return { release: async () => step('release') }; },
     runCommand: async (name, args) => {
@@ -33,7 +33,7 @@ async function exercise(faults = new Map()) {
     },
     rename: async (staged, published) => {
       assert.equal(staged, '/owned-workspace/archive.tar.gz');
-      assert.equal(published, '/owned-backups/backup-fixed-fixture.tar.gz');
+      assert.equal(published, '/owned-backups/backup-fixed.tar.gz');
       step('publish');
     },
     rememberPublishedArchive: async () => step('record'),
@@ -99,7 +99,7 @@ for (const falsy of [undefined, null, false, 0, '']) {
 test('actual successful backup returns the same completed archive only after both cleanup actions', async () => {
   const result = await exercise();
   assert.equal(result.failed, false);
-  assert.equal(result.value.path, '/owned-backups/backup-fixed-fixture.tar.gz');
+  assert.equal(result.value.path, '/owned-backups/backup-fixed.tar.gz');
   assert.equal(result.value.sizeBytes, 42);
   assert.equal(result.value.manifest, result.manifest);
   assert.deepEqual(result.calls, ['client', 'guard', 'pg_dump', 'appdata', 'tar', 'publish', 'record', 'retention', 'release', 'workspace']);

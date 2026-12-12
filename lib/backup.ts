@@ -9,6 +9,7 @@ import {
   open,
   mkdtemp,
   readdir,
+  rmdir,
   readFile,
   rename,
   rm,
@@ -206,6 +207,24 @@ export function sanitizeManifest(manifest: BackupManifest) {
   return JSON.stringify(manifest);
 }
 
+// Claim the timestamp on the backup share before writing. All creators use the
+// canonical filename accepted by restore tools, including simultaneous requests.
+export async function reserveBackupWorkspace(directory: string, started = new Date()) {
+  for (let time = started.getTime(); ; time += 1000) {
+    const stamp = timestampForFilename(new Date(time));
+    const finalPath = join(directory, `${BACKUP_PREFIX}${stamp}${BACKUP_SUFFIX}`);
+    const workspace = join(directory, ".creating-" + stamp);
+    try {
+      await mkdir(workspace, { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw error;
+    }
+    if (!existsSync(finalPath)) return { workspace, finalPath };
+    await rmdir(workspace);
+  }
+}
+
 export async function createBackup() {
   loadEnvFile();
   const databaseUrl = process.env.DATABASE_URL;
@@ -216,8 +235,7 @@ export async function createBackup() {
   const backupDir = resolve(getApplicationBackupDir());
   await mkdir(backupDir, { recursive: true });
 
-  const timestamp = timestampForFilename();
-  const workspace = await mkdtemp(join(backupDir, ".creating-"));
+  const { workspace, finalPath } = await reserveBackupWorkspace(backupDir);
   let protection: Awaited<ReturnType<typeof beginCorrectionBackup>> | undefined;
   const failures: unknown[] = [];
   let result!: { path: string; sizeBytes: number; manifest: BackupManifest };
@@ -251,10 +269,6 @@ export async function createBackup() {
     );
     await writeFile(join(bundleRoot, RESTORE_README_FILENAME), restoreReadme());
 
-    const finalPath = join(
-      backupDir,
-      `${BACKUP_PREFIX}${timestamp}-${randomUUID()}${BACKUP_SUFFIX}`,
-    );
     const stagedPath = join(workspace, "archive.tar.gz");
     await runCommand("tar", [
       "-czf",
