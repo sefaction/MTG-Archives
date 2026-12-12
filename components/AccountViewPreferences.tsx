@@ -87,5 +87,5 @@ export function ImportBrowserViewPreferences() {
   if (!keys.length) return null;
   return <button type="button" className="rounded border px-3 py-2" onClick={() => {
     for (const key of keys) save(key, legacy[key]);
-  }}>Copy this browser?s previous view choices to my account</button>;
+  }}>Copy this browser&apos;s previous view choices to my account</button>;
 }
