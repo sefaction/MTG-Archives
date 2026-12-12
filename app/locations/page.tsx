@@ -1819,6 +1819,7 @@ export default async function LocationsPage({
                                   pendingLabel="Deleting..."
                                   className={filterDangerButtonClass}
                                   disabled={!canDeleteLocation}
+                                  confirmMessage={`Delete the unused location ?${location.name}??`}
                                 >
                                   Delete unused location
                                 </SubmitButton>

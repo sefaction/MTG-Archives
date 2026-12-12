@@ -90,10 +90,10 @@ export async function restoreUnusedLocation(tx: Tx, access: Access, token: strin
   if (!receipt) throw new LocationDeletionError(unavailable);
   const { location, links, leagues } = receipt;
   if (location.parentLocationId) {
-    const parent = await tx.$queryRaw`SELECT id FROM "InventoryLocation" WHERE id=${location.parentLocationId}
+    const parent = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "InventoryLocation" WHERE id=${location.parentLocationId}
       AND "ownerPlayerId"=${location.ownerPlayerId} AND active AND kind='NORMAL' AND NOT "systemManaged"
       AND "normalizedName"<>'unassigned' FOR SHARE`;
-    if (!Array.isArray(parent) || !parent.length) throw new LocationDeletionError("The original parent is unavailable.");
+    if (!parent.length) throw new LocationDeletionError("The original parent is unavailable.");
   }
   const inserted = await tx.$executeRaw`INSERT INTO "InventoryLocation"
     SELECT * FROM jsonb_populate_record(NULL::"InventoryLocation", ${JSON.stringify(location)}::jsonb)
