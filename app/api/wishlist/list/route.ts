@@ -14,13 +14,6 @@ export async function GET(request: Request) {
   const source = params.reason ?? params.tab;
   const reason = source === "manual" || source === "decks" ? source : "combined";
   const view = await getWishlistView(prisma, user.id, user.playerId, reason);
-  if (params.kind === "cardName") {
-    const name = (params.q ?? "").trim().slice(0, 120).toLowerCase();
-    const matches = name ? filterWishlistGroups(view.groups, { ...params, q: params.searchText, cardName: name }) : [];
-    const names = [...new Set(matches.map(group => group.card.name))].sort((a, b) => a.localeCompare(b));
-    return Response.json({ suggestions: names.slice(0, 12).map(value => ({ value, label: value })) },
-      { headers: { "Cache-Control": "private, no-store" } });
-  }
   const groups = orderedWishes(filterWishlistGroups(view.groups, params), params.sort, params.sortDir);
   const { page, pageSize: size } = wishlistPagination(params);
   const end = page * size;

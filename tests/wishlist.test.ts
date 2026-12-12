@@ -4,6 +4,7 @@ import test from "node:test";
 import { DeckSection, InventoryLocationKind } from "@prisma/client";
 import { buildWishlistView } from "../lib/wishlist";
 
+import { matchingCardNames } from "../lib/card-name-suggestions";
 import { orderedWishes, wishlistPagination } from "../lib/owner-wishlist-sort";
 import { ownerWishlistRow, ownerWishFromRow } from "../lib/owner-wishlist-row";
 import { wishlistSelectionRow } from "../lib/wishlist-selection";
@@ -530,4 +531,12 @@ test("owner browser keeps order, scoped searches and selection revisions across 
     assert.deepEqual(selection, wishlistSelectionRow(group));
     assert.equal(selection.wishes[0].revision, stamp.toISOString());
   }
+});
+
+test("keyboard suggestions use bounded matches from the supplied filtered owner names", () => {
+  const names = Array.from({ length: 18 }, (_, i) => "Card " + i);
+  assert.equal(matchingCardNames(names, " CARD ").length, 12);
+  assert.deepEqual(matchingCardNames(names, "17"), [{ value: "Card 17", label: "Card 17" }]);
+  assert.deepEqual(matchingCardNames([], "Card"), []);
+  assert.deepEqual(matchingCardNames(names, "  "), []);
 });

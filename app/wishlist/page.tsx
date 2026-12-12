@@ -102,7 +102,12 @@ export default async function WishlistPage({
       FROM "WishlistRemoval" WHERE "ownerUserId" = ${user.id} AND "expiresAt" > clock_timestamp()`,
   ]);
 
-  const groups = orderedWishes(filterWishlistGroups(view.groups, params), sort, params.sortDir);
+  // Reuse this request's owner-scoped projection for autocomplete. Keep the
+  // other filters active when replacing an existing card-name search.
+  const searchGroups = filterWishlistGroups(view.groups, { ...params, cardName: undefined });
+  const suggestionNames = [...new Set(searchGroups.map(group => group.card.name))].sort((a, b) => a.localeCompare(b));
+  const matching = params.cardName ? filterWishlistGroups(searchGroups, { cardName: params.cardName }) : searchGroups;
+  const groups = orderedWishes(matching, sort, params.sortDir);
   const totalRows = groups.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -159,7 +164,7 @@ export default async function WishlistPage({
       </section>
 
       <InventoryQuickCardNameSearch actionPath="/wishlist" params={params}
-        suggestionsEndpoint={"/api/wishlist/list?" + new URLSearchParams({ searchText: params.q ?? "" }).toString()} />
+        suggestionNames={suggestionNames} />
       <form className="space-y-3 rounded border border-zinc-800 p-4">
         <input type="hidden" name="reason" value={reason} />
         <div className="flex flex-wrap items-end gap-3">
