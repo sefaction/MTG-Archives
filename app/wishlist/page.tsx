@@ -158,6 +158,9 @@ export default async function WishlistPage({
 
   return (
     <main className="space-y-6 p-4 sm:p-8">
+      {params.undo === "restored" && <p role="status">Wishlist removal undone.</p>}
+      {params.undo === "conflict" && <p role="alert">A removed printing was added again. Its current wish has been preserved.</p>}
+      {params.undo === "expired" && <p role="status">This removal is no longer available to undo.</p>}
       {heading}
       <h2 className="text-xl font-semibold">
         {reason === "combined" ? "Manual wishes and deck needs" : selectedReason.label}

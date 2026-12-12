@@ -5,7 +5,6 @@ import Papa from "papaparse";
 import {
   applyWishlistChange,
   getMatchingWishes,
-  restoreRemovedWishes,
 } from "@/app/wishlist/bulk-actions";
 import type {
   WishlistChange,
@@ -40,6 +39,10 @@ export function WishlistBulkActions({
   const [quantity, setQuantity] = useState("1");
   const [message, setMessage] = useState("");
   const [pending, start] = useTransition();
+  const undoQuery = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value && key !== "undo") undoQuery.set(key, value);
+  }
   const rows = Array.from(selection.values());
   const wishes = rows.flatMap((row) => row.wishes);
 
@@ -197,19 +200,12 @@ export function WishlistBulkActions({
         </>
       )}
       {lastRemoval && (
-        <button
-          className={filterButtonClass}
-          onClick={() =>
-            run(async () => {
-              const result = await restoreRemovedWishes(lastRemoval.token);
-              setMessage(
-                result.error || `Restored ${lastRemoval.count} manual ${lastRemoval.count === 1 ? "wish" : "wishes"}.`,
-              );
-            })
-          }
-        >
-          Undo removal of {lastRemoval.count} manual {lastRemoval.count === 1 ? "wish" : "wishes"}
-        </button>
+        <form method="post" action={`/wishlist/undo?${undoQuery.toString()}`}>
+          <input type="hidden" name="token" value={lastRemoval.token} />
+          <button type="submit" className={filterButtonClass}>
+            Undo removal of {lastRemoval.count} manual {lastRemoval.count === 1 ? "wish" : "wishes"}
+          </button>
+        </form>
       )}
       <p role="status">{pending ? "Working…" : message}</p>
     </fieldset>

@@ -3,6 +3,12 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import type { WishlistChange, WishlistTarget } from "./wishlist-selection";
 
 export class WishlistSelectionError extends Error {}
+export class WishlistUndoError extends WishlistSelectionError {
+  constructor(readonly conflict: boolean) {
+    super(conflict ? "A removed printing was added again. Its current wish has been preserved."
+      : "This removal is no longer available to undo.");
+  }
+}
 
 export async function changeWishlistSelection(
   db: PrismaClient,
@@ -78,9 +84,7 @@ export async function undoWishlistRemoval(
       SELECT jsonb_array_length(items) AS count FROM "WishlistRemoval"
       WHERE "ownerUserId" = ${owner} AND token = ${token} AND "expiresAt" > clock_timestamp() FOR UPDATE`;
     if (!receipt)
-      throw new WishlistSelectionError(
-        "This removal is no longer available to undo.",
-      );
+      throw new WishlistUndoError(false);
     const restored = await tx.$executeRaw`
       INSERT INTO "WishlistItem"
       SELECT w.* FROM "WishlistRemoval" r, LATERAL jsonb_array_elements(r.items) AS original(item),
@@ -90,9 +94,7 @@ export async function undoWishlistRemoval(
       WHERE r."ownerUserId" = ${owner} AND r.token = ${token} AND w."ownerUserId" = ${owner}
       ON CONFLICT DO NOTHING`;
     if (restored !== receipt.count) {
-      throw new WishlistSelectionError(
-        "A removed printing was added again. Its current wish has been preserved.",
-      );
+      throw new WishlistUndoError(true);
     }
     await tx.$executeRaw`DELETE FROM "WishlistRemoval" WHERE "ownerUserId" = ${owner} AND token = ${token}`;
   });
