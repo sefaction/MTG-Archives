@@ -948,7 +948,6 @@ export default async function LocationsPage({
   return (
     <main className="locations-page">
       <Nav />
-      <LocationParentUndoForm key={parentMove?.token} receipt={parentMove ?? null} action={restoreParentAction} />
       <header className="locations-heading">
         <div>
           <h1 className="text-2xl font-bold">Locations</h1>
@@ -1324,6 +1323,7 @@ export default async function LocationsPage({
           aria-label="Normal locations"
         >
           <h2 className="sr-only">Normal locations</h2>
+          <LocationParentUndoForm key={parentMove?.token} receipt={parentMove ?? null} action={restoreParentAction} />
           <LocationBrowseFilters
             key="storage"
             params={browseParams}
