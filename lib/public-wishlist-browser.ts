@@ -1,3 +1,4 @@
+import { foldCardName } from "./card-name-search";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { InventoryRow } from "../components/InventoryBrowser";
 import { getPublicWishlistReferences, publicWishlistCategories, type PublicWishReference } from "./public-wishlist";
@@ -69,8 +70,8 @@ export async function getPublicWishlistBrowse(db: PrismaClient, username: string
   const categoryCounts = Object.fromEntries(view.categories.map(category => [category, view.wishes.filter(wish => wish.category === category).length]));
   const wishes = view.wishes.filter(wish => !params.category || params.category === "all" || wish.category === params.category);
   const metadata = await catalogMetadata(db, wishes, !view.hidePricing && params.sort === "preferredPriceLabel");
-  const query = params.cardName.toLocaleLowerCase();
-  const filtered = metadata.filter(({ wish, card }) => !query || [wish.name, wish.printing, card.setName, card.typeLine].some(value => String(value ?? "").toLocaleLowerCase().includes(query)));
+  const query = foldCardName(params.cardName);
+  const filtered = metadata.filter(({ wish, card }) => !query || [wish.name, wish.printing, card.setName, card.typeLine].some(value => foldCardName(String(value ?? "")).includes(query)));
   const price = (row: typeof metadata[number]) => publicWishlistPrice(row.card.prices, row.wish.preferredFinish, provider);
   const sortValue = (row: typeof metadata[number]) => {
     if (params.sort === "cardName") return { kind: "string", value: row.wish.name };

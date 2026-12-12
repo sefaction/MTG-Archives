@@ -462,6 +462,7 @@ model Card {
   mtgoId                       Int?
   arenaId                      Int?
   name                         String
+  searchName                   String?                           @default(dbgenerated())
   printedName                  String?
   lang                         String?
   releasedAt                   DateTime?

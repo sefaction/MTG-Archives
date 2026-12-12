@@ -1,5 +1,7 @@
 "use client";
 
+import { CardNameSearch, inventoryNameSearchUrl, useCardSearch } from "./CardNameSearch";
+
 import type { FormEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -337,6 +339,18 @@ function AutocompleteSuggestionList({
       ) : null}
     </div>
   );
+}
+
+function CardNameFilter({ initial, endpoint, options }: { initial: string; endpoint: string; options: AutocompleteOption[] }) {
+  const [value, setValue] = useState(initial);
+  const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  const { data } = useCardSearch<{ suggestions: AutocompleteOption[] }>(value.trim()
+    ? inventoryNameSearchUrl(endpoint, value, params) : null);
+  return <label className={filterLabelClass}>Card name
+    <CardNameSearch name="cardName" className={filterInputClass} placeholder="Sol Ring" value={value} onValue={setValue} onPick={setValue}
+      options={(data?.suggestions ?? options.filter(row => row.label.toLowerCase().includes(value.toLowerCase())).slice(0, 12))
+        .map(row => ({ key: row.value, label: row.label, item: row.value }))} />
+  </label>;
 }
 
 function AutocompleteInput({
@@ -1389,15 +1403,7 @@ export function InventoryAdvancedSearch({
                     value={workspace.cardName}
                   />
                 ) : (
-                  <AutocompleteInput
-                    label="Card name"
-                    name="cardName"
-                    initialValue={first(params, "cardName")}
-                    placeholder="Sol Ring"
-                    options={cardOptions}
-                    suggestionsEndpoint={suggestionsEndpoint}
-                    suggestionKind="cardName"
-                  />
+                  <CardNameFilter initial={first(params, "cardName")} endpoint={suggestionsEndpoint} options={cardOptions} />
                 )}
                 <TokenAutocompleteInput
                   label="Type line"

@@ -1,3 +1,4 @@
+import { cardNameContains } from "./card-name-search";
 import { Prisma, type Card } from "@prisma/client";
 
 // Filter a narrow projection before ordering. With a full bulk catalog,
@@ -48,7 +49,7 @@ export async function searchLocalCardCatalog(
   const matches = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
     WITH matched AS MATERIALIZED (
       SELECT id, name, "releasedAt" FROM "Card"
-      WHERE (name ILIKE ${pattern}
+      WHERE ("searchName" LIKE ${"%" + cardNameContains(input.query).searchName.contains + "%"}
         OR "setCode" ILIKE ${input.setCode}
         OR "collectorNumber" = ${input.query}) ${paperFilter} ${externalFilter} ${layoutFilter} ${filters}
     )
