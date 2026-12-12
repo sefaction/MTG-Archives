@@ -95,6 +95,7 @@ export function browseLocations<T extends BrowsableLocation>(
     page,
     treePage,
     total: matches.length,
+    matches,
     pages: Math.max(1, Math.ceil(matches.length / LOCATION_PAGE_SIZE)),
     treeTotal: treeNodes.length,
     treePages: Math.max(1, Math.ceil(treeNodes.length / LOCATION_PAGE_SIZE)),

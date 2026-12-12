@@ -23,7 +23,7 @@ public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
 | Confirm before destructive actions | `SubmitButton` `confirmMessage` | Every delete or irreversible action | `window.confirm` in `DeckWorkspace`, `PlaytestSandbox`, `StorageLayoutFields`; Wishlist remove has no confirm |
 | Undo after a change | in-place undo in `AcquisitionCapture` | Moves and deletes in Inventory, decks, Wishlist, Locations | Only scanning has undo |
 | Loading state | `feedback/BrowseLoading` + route `loading.tsx` | Every page that queries data | Missing on Wishlist, Trades, Locations, Imports, Card Hunt, Collector, public wishlist, Notifications |
-| CSV export | `InventoryExportForm`, `/api/inventory/export` | Inventory, Wishlist, trade history, Locations | Only Inventory and decks |
+| CSV export | `buildCsv` in `lib/list-csv.ts` | Inventory, owner Wishlist, trade history, Locations | Filtered and selected exports share CSV quoting and formula protection. Decks also offers an importable text decklist. |
 | Phone layout | `InventoryWorkspace` + phone column defaults | Every key workflow | Wishlist, deck editor, Trades and Locations rely on breakpoints only; not checked on a phone |
 
 Intentional differences: public pages never show private stock, prices the
