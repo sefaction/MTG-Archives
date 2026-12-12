@@ -299,7 +299,7 @@ function conflictingPrinting(
     card: null,
     method: "SET_COLLECTOR",
     confidence: 0,
-    message: `${setCode.toUpperCase()} #${collectorNumber} is ?${catalogName}?. The supplied name is ?${name}?. Review the printing before importing.`,
+    message: `${setCode.toUpperCase()} #${collectorNumber} is "${catalogName}". The supplied name is "${name}". Review the printing before importing.`,
   }, { requestsMade, cacheHit: requestsMade === 0 });
 }
 
