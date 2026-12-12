@@ -28,6 +28,9 @@ import { Nav } from "@/components/Nav";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { getAccessScope, getCurrentUser, requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { LocationEditForm, LocationParentUndoForm } from "@/components/LocationParentUndoForm";
+import { latestLocationParentMove, lockLocationForEdit, LocationParentUndoError,
+  rememberLocationParent, undoLocationParent } from "@/lib/location-parent-undo";
 import { moveInventoryStorageBatch } from "@/lib/inventory-storage-move";
 import { storageSections, isVault } from "@/lib/storage-sections";
 import { VaultSectionMap } from "@/components/VaultSectionMap";
@@ -43,6 +46,7 @@ import {
   visibilityLabel,
 } from "@/lib/visibility";
 import {
+  Prisma,
   DefaultCollectionVisibility,
   InventoryLocationKind,
   Visibility,
@@ -134,6 +138,7 @@ export default async function LocationsPage({
   }
   const accessScope = await getAccessScope(user);
   const adminModeActive = accessScope?.mode === "admin";
+  const parentMove = await latestLocationParentMove(prisma, { user, playerId: user.playerId, admin: adminModeActive });
   const owners = adminModeActive
     ? await prisma.player.findMany({ orderBy: { displayName: "asc" } })
     : user.player
@@ -493,36 +498,59 @@ export default async function LocationsPage({
     "use server";
     const ctx = await getActionContext();
     const id = String(fd.get("locationId") || "");
-    const before = await prisma.inventoryLocation.findUnique({ where: { id } });
-    if (!before) throw new Error("Location not found.");
-    if (!ctx.admin && before.ownerPlayerId !== ctx.playerId)
-      throw new Error("Not authorized for this location.");
-    const updated = await updateLocation(prisma, {
-      id,
-      ownerPlayerId: before.ownerPlayerId,
-      name: String(fd.get("name") || ""),
-      parentLocationId: String(fd.get("parentLocationId") || "") || null,
-      description: String(fd.get("description") || "") || null,
-      type: await locationTypeNameFromForm(prisma, fd, {
-        createdByUserId: ctx.user.id,
-      }),
-      storageLayout: storageLayoutFromForm(fd),
-      active: fd.get("active") === "on",
-      visibility: parseVisibility(fd.get("visibility")),
-    });
-    await prisma.inventoryAuditLog.create({
-      data: {
-        changedByUserId: ctx.user.id,
-        changeType: updated.active
-          ? "location_updated"
-          : "location_deactivated",
-        beforeJson: before as any,
-        afterJson: updated as any,
-        reason: "Location updated.",
-      },
+    const moved = await prisma.$transaction(async tx => {
+      const before = await lockLocationForEdit(tx, id, ctx);
+      const updated = await updateLocation(tx, {
+        id,
+        ownerPlayerId: before.ownerPlayerId,
+        name: String(fd.get("name") || ""),
+        parentLocationId: String(fd.get("parentLocationId") || "") || null,
+        description: String(fd.get("description") || "") || null,
+        type: await locationTypeNameFromForm(tx, fd, {
+          createdByUserId: ctx.user.id,
+        }),
+        storageLayout: storageLayoutFromForm(fd),
+        active: fd.get("active") === "on",
+        visibility: parseVisibility(fd.get("visibility")),
+      });
+      await tx.inventoryAuditLog.create({
+        data: {
+          changedByUserId: ctx.user.id,
+          changeType: updated.active
+            ? "location_updated"
+            : "location_deactivated",
+          beforeJson: before as any,
+          afterJson: updated as any,
+          reason: "Location updated.",
+        },
+      });
+      await rememberLocationParent(tx, ctx.user.id, before, updated);
+      return before.parentLocationId !== updated.parentLocationId;
     });
     revalidatePath("/locations");
     revalidatePath("/inventory");
+    if (moved) {
+      const browse = locationBrowseHref(browseParams, { edit: undefined, selected: id, panel: undefined });
+      return browse.split("#")[0] + "#location-parent-change";
+    }
+    return null;
+  }
+
+  async function restoreParentAction(form: FormData) {
+    "use server";
+    const ctx = await getActionContext();
+    try {
+      await prisma.$transaction(tx => undoLocationParent(tx, ctx, String(form.get("token") ?? "")));
+    } catch (error) {
+      if (error instanceof LocationParentUndoError) return error.message;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2003", "P2025", "P2034"].includes(error.code)) {
+        return "The location or its original parent changed. Refresh Locations before trying again.";
+      }
+      throw error;
+    }
+    revalidatePath("/locations");
+    revalidatePath("/inventory");
+    return "";
   }
 
   async function moveLocationAction(fd: FormData) {
@@ -1299,6 +1327,7 @@ export default async function LocationsPage({
           aria-label="Normal locations"
         >
           <h2 className="sr-only">Normal locations</h2>
+          <LocationParentUndoForm key={parentMove?.token} receipt={parentMove ?? null} action={restoreParentAction} />
           <LocationBrowseFilters
             key="storage"
             params={browseParams}
@@ -1660,10 +1689,7 @@ export default async function LocationsPage({
                       {location.ownerPlayerId === user.playerId && !location.systemManaged && location.normalizedName !== "unassigned" && <BulkBoxToggle inheritedBulk={!!location.parentLocationId && locationIsBulk(location.parentLocationId,new Map(locations.map(row=>[row.id,row])))} location={{id:location.id,name:location.name,isBulk:location.isBulk,revision:location.capacityRevision}} />}
                       {browseParams.edit === location.id ? (
                         <div className="mt-3 w-full space-y-4 border-t border-zinc-800 pt-3">
-                          <form
-                            action={updateLocationAction}
-                            className="grid gap-3 md:grid-cols-2"
-                          >
+                          <LocationEditForm action={updateLocationAction}>
                             <input
                               type="hidden"
                               name="locationId"
@@ -1785,7 +1811,7 @@ export default async function LocationsPage({
                             >
                               Save location
                             </SubmitButton>
-                          </form>
+                          </LocationEditForm>
                           <details className="rounded border border-red-950/70 bg-red-950/10 p-3">
                             <summary className="cursor-pointer text-sm font-semibold text-red-100">
                               Danger zone
