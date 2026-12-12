@@ -23,10 +23,15 @@ export async function readInventoryGroupPageInApplication(db: PrismaClient, opti
     if (grouping === "owner") keyFields.unshift("currentOwnerId");
     keyFields.push("condition", "language");
   }
-  const orderFields = ["cardId", "currentOwnerId", "foilStatus", "condition", "language"] as const;
+  const orderBy = [
+    { cardId: "asc" as const },
+    ...(keyFields.includes("currentOwnerId") ? [{ currentOwnerId: "asc" as const }] : []),
+    { foilStatus: "asc" as const },
+    ...(keyFields.includes("condition") ? [{ condition: "asc" as const }, { language: "asc" as const }] : []),
+  ];
   const groups = await db.inventoryItem.groupBy({
     by: keyFields, where, _sum: { quantity: true }, _count: { _all: true },
-    orderBy: orderFields.filter(field => keyFields.includes(field)).map(field => ({ [field]: "asc" as const })),
+    orderBy,
   });
   const located = isInventoryLocationSort(sort)
     ? await enrichInventoryGroupsForLocationSort(db, groups, where, keyFields) : groups;
