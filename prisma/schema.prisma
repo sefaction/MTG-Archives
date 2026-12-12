@@ -1170,6 +1170,8 @@ model ImportResolutionJob {
   scryfallRequestsMade   Int         @default(0)
   scryfallRateLimitWaits Int         @default(0)
   currentChunk           Int         @default(0)
+  lastRowNumber          Int?
+  lastRowId              String?
   currentMessage         String?
   startedAt              DateTime?
   lastHeartbeatAt        DateTime?
@@ -1209,6 +1211,7 @@ model ImportBatchItem {
   resolutionAttempts           ImportResolutionAttempt[]
 
   @@index([inventoryItemId])
+  @@index([importBatchId, rowNumber, id])
 }
 
 model ImportResolutionAttempt {

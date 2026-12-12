@@ -29,7 +29,7 @@ import { InventoryExportForm } from "@/components/InventoryExportForm";
 import { calculateImportProgress } from "@/lib/import-progress";
 import {
   filterImportReviewItems,
-  finalImportStatuses,
+  importRowParseError,
   getImportReviewBucket,
   getImportReviewSummary,
   importReviewFilters,
@@ -290,25 +290,15 @@ async function recalculateBatchCounts(batchId: string) {
   const items = await prisma.importBatchItem.findMany({
     where: { importBatchId: batchId },
   });
-  const matchedRows = items.filter((item) =>
-    finalImportStatuses.includes(item.status),
-  ).length;
-  const skippedRows = items.filter((item) => item.status === "skipped").length;
-  const warningRows = items.filter((item) =>
-    Boolean(
-      item.message?.toLowerCase().includes("warning") ||
-      (item.parsedRowJson as ParsedRow).warning,
-    ),
-  ).length;
-  const errorRows = items.filter(
-    (item) =>
-      item.status === "unmatched" ||
-      item.status === "ambiguous" ||
-      item.status === "error",
-  ).length;
+  const counts = getImportReviewSummary(items);
   await prisma.importBatch.update({
     where: { id: batchId },
-    data: { matchedRows, skippedRows, warningRows, errorRows },
+    data: {
+      matchedRows: counts.resolved + counts.committed,
+      skippedRows: counts.skipped,
+      warningRows: counts.warnings,
+      errorRows: counts.failed + counts.needsReview + counts.unresolved,
+    },
   });
 }
 
@@ -379,6 +369,7 @@ async function retryOneImportItem(
   mode: "normal_retry" | "deep_resolve",
 ) {
   const parsedRow = item.parsedRowJson as ParsedRow;
+  if (importRowParseError(parsedRow)) return;
   const queryUsed = buildResolverQuery(parsedRow);
   try {
     const match = await findOrImportCard(parsedRow);
@@ -609,6 +600,7 @@ export default async function ImportsPage({
     const parsed = item.parsedRowJson as ParsedRow;
     const nextParsed: ParsedRow = {
       ...parsed,
+      error: parsed.name?.trim() ? undefined : `Row ${item.rowNumber}: Name is required.`,
       quantity,
       foilStatus: foilStatusRaw as FoilStatus,
       condition: parseCondition(String(fd.get("condition") || "NM")),
@@ -616,8 +608,18 @@ export default async function ImportsPage({
       notes: String(fd.get("notes") || "") || undefined,
       warning: String(fd.get("rowNote") || parsed.warning || "") || undefined,
     };
-    const nextStatus =
-      item.status === "error" && item.cardPrintingId ? "resolved" : item.status;
+    const corrected = Boolean(importRowParseError(parsed)) && !nextParsed.error;
+    let nextStatus = item.status;
+    let message = nextParsed.warning ? `Warning: ${nextParsed.warning}` : item.message;
+    if (nextStatus !== "skipped" && nextStatus !== "imported") {
+      if (nextParsed.error) {
+        nextStatus = "error";
+        message = nextParsed.error;
+      } else if (corrected) {
+        nextStatus = item.cardPrintingId ? "resolved" : "unmatched";
+        message = item.cardPrintingId ? "Row corrected." : "Row corrected. Ready for matching.";
+      }
+    }
     await prisma.importBatchItem.update({
       where: { id: item.id },
       data: {
@@ -625,9 +627,7 @@ export default async function ImportsPage({
         parsedFoilStatus: nextParsed.foilStatus,
         parsedCondition: nextParsed.condition,
         status: nextStatus,
-        message: nextParsed.warning
-          ? `Warning: ${nextParsed.warning}`
-          : item.message,
+        message,
       },
     });
     await recalculateBatchCounts(item.importBatchId);
@@ -664,6 +664,11 @@ export default async function ImportsPage({
       item.importBatch.selectedPlayerId !== actionUserWithPlayer?.playerId
     )
       throw new Error("Not authorized for this import row.");
+    if (importRowParseError(item.parsedRowJson)) {
+      redirect(buildImportReviewUrl(item.importBatchId, {
+        ...getReturnReviewOptions(fd), resolveItemId: item.id,
+      }));
+    }
     let card = await prisma.card.findUnique({ where: { scryfallId } });
     if (!card) {
       const cardResult = await getCardByScryfallIdResult(scryfallId);
@@ -713,8 +718,9 @@ export default async function ImportsPage({
     )
       throw new Error("Not authorized for this import row.");
     const unskip = fd.get("unskip") === "true";
+    const parseError = importRowParseError(item.parsedRowJson);
     const nextStatus = unskip
-      ? item.cardPrintingId
+      ? parseError ? "error" : item.cardPrintingId
         ? "resolved"
         : "unmatched"
       : "skipped";
@@ -723,7 +729,7 @@ export default async function ImportsPage({
       data: {
         status: nextStatus,
         message: unskip
-          ? "Row restored for review."
+          ? parseError ?? "Row restored for review."
           : "Row skipped by reviewer.",
       },
     });
@@ -2047,6 +2053,9 @@ export default async function ImportsPage({
               <tbody>
                 {filteredItems.map((item) => {
                   const parsed = item.parsedRowJson as ParsedRow;
+                  const parseError = ["skipped", "imported"].includes(item.status)
+                    ? null : importRowParseError(parsed);
+                  const displayStatus = parseError ? "error" : item.status;
                   const img = cardImage(item.cardPrinting);
                   const actionLabel =
                     item.status === "ambiguous"
@@ -2100,13 +2109,13 @@ export default async function ImportsPage({
                       </td>
                       <td>
                         <span
-                          className={`inline-block rounded border px-2 py-1 text-xs ${statusBadgeClass(item.status)}`}
+                          className={`inline-block rounded border px-2 py-1 text-xs ${statusBadgeClass(displayStatus)}`}
                         >
-                          {item.status}
+                          {displayStatus}
                         </span>
                       </td>
                       <td className="max-w-xs">
-                        {item.message ?? parsed.warning ?? ""}
+                        {parseError ?? item.message ?? parsed.warning ?? ""}
                       </td>
                       <td className="space-y-1">
                         <a
@@ -2371,6 +2380,14 @@ export default async function ImportsPage({
           <div className="grid md:grid-cols-2 gap-3 text-sm">
             <div className="border border-[var(--app-border)] rounded p-3 space-y-1">
               <h3 className="font-semibold">Imported Row</h3>
+              {importRowParseError(resolverParsed) && (
+                <p role="status">
+                  {importRowParseError(resolverParsed)}{" "}
+                  {resolverParsed.name?.trim()
+                    ? "Save a positive whole quantity before matching this row."
+                    : "Supply the missing name in the CSV and upload it again."}
+                </p>
+              )}
               <p>Quantity: {resolverParsed.quantity}</p>
               <p>Foil: {resolverParsed.foilStatus}</p>
               <p>Condition: {resolverItem.parsedCondition}</p>
