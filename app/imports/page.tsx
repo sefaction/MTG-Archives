@@ -1072,7 +1072,6 @@ export default async function ImportsPage({
           <form
             action="/api/imports/preview"
             method="post"
-            encType="multipart/form-data"
             className="grid gap-3 lg:grid-cols-[minmax(180px,0.8fr)_minmax(220px,1fr)_minmax(220px,1.1fr)_auto] lg:items-end"
             encType="multipart/form-data"
           >
