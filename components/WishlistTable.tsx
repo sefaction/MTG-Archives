@@ -1,5 +1,7 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { useViewPreference } from "./AccountViewPreferences";
 import { CardViewSwitch, useCardView } from "./WorkflowDefaults";
 
 import { CardDetailDrawer } from "./CardDetailDrawer";
@@ -708,6 +710,11 @@ function Metric({ label, value }: { label: string; value: string | number }) {
   );
 }
 
+export function WishlistCardSizeField() {
+  const explicitSize = useSearchParams().get("cardSize");
+  return explicitSize ? <input type="hidden" name="cardSize" value={normalizeCollectionCardSize(explicitSize)} /> : null;
+}
+
 export function WishlistTable({
   groups,
   totalRows,
@@ -724,23 +731,12 @@ export function WishlistTable({
   query: Record<string, string | undefined>;
 }) {
   const [activeViewMode, setActiveViewMode] = useCardView("wishlistViewMode");
-  const [cardSize, setCardSize] = useState<CollectionCardSize>(() =>
-    typeof window !== "undefined"
-      ? normalizeCollectionCardSize(
-          localStorage.getItem("wishlistCardSize") || initialCardSize,
-        )
-      : initialCardSize,
-  );
+  const explicitSize = useSearchParams().get("cardSize");
+  const [savedSize, saveSize] = useViewPreference("wishlistCardSize");
+  const cardSize = explicitSize ? normalizeCollectionCardSize(explicitSize) : savedSize ?? initialCardSize;
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
-    () => {
-      if (typeof window === "undefined") return defaultVisibility;
-      return (
-        JSON.parse(localStorage.getItem("wishlistColumns") || "null") ||
-        defaultVisibility
-      );
-    },
-  );
+  const [savedColumns, setColumnVisibility] = useViewPreference("wishlistColumns");
+  const columnVisibility = savedColumns ?? defaultVisibility;
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [detailRow, setDetailRow] = useState<WishlistTableRow | null>(null);
 
@@ -917,11 +913,7 @@ export function WishlistTable({
     state: { sorting, columnVisibility },
     onSortingChange: setSorting,
     onColumnVisibilityChange: (updater) => {
-      setColumnVisibility((current) => {
-        const next = typeof updater === "function" ? updater(current) : updater;
-        localStorage.setItem("wishlistColumns", JSON.stringify(next));
-        return next;
-      });
+      setColumnVisibility(typeof updater === "function" ? updater(columnVisibility) : updater);
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -958,8 +950,12 @@ export function WishlistTable({
                   type="button"
                   className={`border px-2 py-1 capitalize ${cardSize === size ? "bg-zinc-800" : ""}`}
                   onClick={() => {
-                    setCardSize(size);
-                    localStorage.setItem("wishlistCardSize", size);
+                    saveSize(size);
+                    if (explicitSize) {
+                      const url = new URL(window.location.href);
+                      url.searchParams.set("cardSize", size);
+                      window.history.replaceState(null, "", url);
+                    }
                   }}
                 >
                   {size[0].toUpperCase() + size.slice(1)}

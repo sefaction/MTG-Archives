@@ -16,8 +16,8 @@ public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
 | Card detail drawer | `components/CardDetailDrawer.tsx` | Card lists | Only Wishlist and Trades; Inventory uses its own dialogs; deck editor, Card Hunt, Pull, Collector have none |
 | Printing / edition picker | none shared yet | Deck rows, Card Hunt, league, scan review, Wishlist | Four separate pickers |
 | Pagination and page size | `ServerListPagination`, `ListPagination` | Every long list | Five implementations; page size only adjustable in Inventory; three inline copies in `app/locations/page.tsx` |
-| View modes (Compact / Table / Binder) | `CardViewSwitch`, `useCardView` (`WorkflowDefaults.tsx`) | Card lists | Deck editor has its own four modes and ignores the account default; Card Hunt, Trades, Collector have no switch |
-| Saved per-account display choices | `WorkflowDefaultsProvider` | Columns, card size, layouts, default views | Columns, card size, Hunt layout and deck view are browser-only (localStorage) |
+| View modes (Compact / Table / Binder) | `CardViewSwitch`, `useCardView` (`WorkflowDefaults.tsx`) | Card lists | Deck editor maps the account default to its equivalent view and offers a separate spoiler view; Card Hunt, Trades, Collector have no switch |
+| Saved per-account display choices | `AccountViewPreferences` and `WorkflowDefaultsProvider` | Columns, card size, layouts, default views | Inventory and Wishlist columns and card sizes, Hunt layout and deck view follow the signed-in viewer. Settings can import previous browser choices. |
 | Finish / foil display | `InventoryBrowser` | Every card surface | Wishlist ignores finish |
 | Price formatting | `money()` in `lib/pricing-analytics.ts` | Everywhere a price shows | Local copies in Wishlist; about 19 inline `toFixed(2)` |
 | Confirm before destructive actions | `SubmitButton` `confirmMessage` | Every delete or irreversible action | `window.confirm` in `DeckWorkspace`, `PlaytestSandbox`, `StorageLayoutFields`; Wishlist remove has no confirm |
