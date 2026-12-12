@@ -710,6 +710,11 @@ function Metric({ label, value }: { label: string; value: string | number }) {
   );
 }
 
+export function WishlistCardSizeField() {
+  const explicitSize = useSearchParams().get("cardSize");
+  return explicitSize ? <input type="hidden" name="cardSize" value={normalizeCollectionCardSize(explicitSize)} /> : null;
+}
+
 export function WishlistTable({
   groups,
   totalRows,
