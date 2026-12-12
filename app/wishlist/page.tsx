@@ -1,3 +1,4 @@
+import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
@@ -347,7 +348,7 @@ export default async function WishlistPage({
             </select>
           </label>
           <input type="hidden" name="page" value="1" />
-          <button className={filterPrimaryButtonClass}>Apply</button>
+          <BrowseSubmitButton className={filterPrimaryButtonClass} pendingLabel="Applying filters...">Apply</BrowseSubmitButton>
           <a href={selectedReason.href} className={filterButtonClass}>
             Clear Filters
           </a>
