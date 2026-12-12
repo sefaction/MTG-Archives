@@ -163,6 +163,8 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
           Admin mode is active. This workspace includes decks across users.
         </p>
       ) : null}
+      {folderUndo === "moved" && <p role="status">Folder move saved.</p>}
+      {folderUndo === "deleted" && <p role="status">Folder deleted.</p>}
       {folderUndo === "restored" && <p role="status">Folder change undone.</p>}
       {folderUndo === "changed" && <p role="alert">This folder change could not be undone. Check the current folder, deck memberships and reservations.</p>}
       {folderUndo === "unavailable" && <p role="alert">This folder undo is no longer available.</p>}

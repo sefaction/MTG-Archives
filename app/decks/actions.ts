@@ -209,6 +209,12 @@ export async function renameDeckFolder(fd: FormData) {
   revalidatePath("/decks");
 }
 
+function returnToDeckLibrary(fd: FormData, outcome: string) {
+  const params = new URLSearchParams(formString(fd, "libraryQuery"));
+  params.set("folderUndo", outcome);
+  redirect(`/decks?${params}`);
+}
+
 export async function moveDeckFolder(fd: FormData) {
   const folderId = formString(fd, "folderId");
   const { user, folder } = await requireManagedFolder(folderId);
@@ -217,6 +223,7 @@ export async function moveDeckFolder(fd: FormData) {
     type: "move", parentId: !parentId || parentId === DECK_FOLDER_ROOT_VALUE ? null : parentId,
   }));
   revalidatePath("/decks");
+  if (fd.has("libraryQuery")) returnToDeckLibrary(fd, "moved");
 }
 
 export async function deleteDeckFolder(fd: FormData) {
@@ -224,6 +231,7 @@ export async function deleteDeckFolder(fd: FormData) {
   const { user, folder } = await requireManagedFolder(folderId);
   await prisma.$transaction(tx => changeDeckFolder(tx, user.id, folder.ownerUserId, folderId, { type: "delete" }));
   revalidatePath("/decks");
+  if (fd.has("libraryQuery")) returnToDeckLibrary(fd, "deleted");
 }
 
 export async function undoDeckFolderChange(fd: FormData) {
@@ -238,7 +246,7 @@ export async function undoDeckFolderChange(fd: FormData) {
     else throw error;
   }
   revalidatePath("/decks");
-  redirect(`/decks?folderUndo=${result}`);
+  returnToDeckLibrary(fd, result);
 }
 
 export async function moveDeckToFolder(fd: FormData) {

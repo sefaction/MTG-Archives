@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ColorIdentitySymbols } from "@/components/mtg/ColorIdentitySymbols";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { DeckWorkspaceDialog } from "@/components/DeckWorkspaceDialog";
@@ -351,6 +351,7 @@ export function DeckWorkspace({
   children?: React.ReactNode;
 }) {
   const router = useRouter();
+  const libraryQuery = useSearchParams().toString();
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   function updatedDate(iso: string) {
     return <time dateTime={iso}>{hydrated ? new Date(iso).toLocaleDateString() : iso.slice(0, 10)}</time>;
@@ -1127,6 +1128,7 @@ export function DeckWorkspace({
                           </SubmitButton>
                         </form>
                         <form action={moveDeckFolder} className="flex flex-wrap gap-2" key={managedFolder.id + (managedFolder.parentId ?? "")}>
+                          <input type="hidden" name="libraryQuery" value={libraryQuery} />
                           <input type="hidden" name="folderId" value={managedFolder.id} />
                           <label className="w-full text-xs text-zinc-400" htmlFor="move-folder-parent">Move folder to</label>
                           <select id="move-folder-parent" name="parentId" defaultValue={managedFolder.parentId ?? ""} className={cn(filterSelectClass, "min-w-0 flex-1 text-sm")}>
@@ -1136,6 +1138,7 @@ export function DeckWorkspace({
                           <SubmitButton pendingLabel="Moving..." className="rounded border border-zinc-700 px-2 text-xs hover:bg-zinc-900">Move folder</SubmitButton>
                         </form>
                         <form action={deleteDeckFolder}>
+                          <input type="hidden" name="libraryQuery" value={libraryQuery} />
                           <input
                             type="hidden"
                             name="folderId"
