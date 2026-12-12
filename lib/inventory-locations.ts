@@ -12,7 +12,7 @@ import {
   equivalentInventoryConditions,
   normalizeInventoryCondition,
 } from "./inventory-condition";
-import { bulkReservations } from "./bulk-cleanup-service";
+import { bulkReservations } from "./inventory-reservations";
 import { mergeInventoryFacts, inventoryFactLabels, type InventorySortFacts } from "./inventory-row-facts";
 import { validateStorageLayout, type StorageLayout } from "./storage-layout";
 
