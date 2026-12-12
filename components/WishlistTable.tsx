@@ -405,6 +405,7 @@ function WishlistDetailDrawer({
                 </SubmitButton>
                 <SubmitButton
                   formAction={removeManualWishlistItem}
+                    confirmMessage={`Remove the manual wish for ${row.card.name}?`}
                   pendingLabel="Removing…"
                   className="rounded border border-red-800 px-3 py-2 text-red-200"
                 >
