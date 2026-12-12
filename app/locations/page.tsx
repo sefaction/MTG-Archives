@@ -1,3 +1,5 @@
+import { LocationActionForm } from "@/components/LocationActionForm";
+import { locationFormError, LocationValidationError } from "@/lib/location-validation";
 export const dynamic = "force-dynamic";
 
 import { revalidatePath } from "next/cache";
@@ -493,36 +495,43 @@ export default async function LocationsPage({
     "use server";
     const ctx = await getActionContext();
     const id = String(fd.get("locationId") || "");
-    const before = await prisma.inventoryLocation.findUnique({ where: { id } });
-    if (!before) throw new Error("Location not found.");
-    if (!ctx.admin && before.ownerPlayerId !== ctx.playerId)
-      throw new Error("Not authorized for this location.");
-    const updated = await updateLocation(prisma, {
-      id,
-      ownerPlayerId: before.ownerPlayerId,
-      name: String(fd.get("name") || ""),
-      parentLocationId: String(fd.get("parentLocationId") || "") || null,
-      description: String(fd.get("description") || "") || null,
-      type: await locationTypeNameFromForm(prisma, fd, {
-        createdByUserId: ctx.user.id,
-      }),
-      storageLayout: storageLayoutFromForm(fd),
-      active: fd.get("active") === "on",
-      visibility: parseVisibility(fd.get("visibility")),
-    });
-    await prisma.inventoryAuditLog.create({
-      data: {
-        changedByUserId: ctx.user.id,
-        changeType: updated.active
-          ? "location_updated"
-          : "location_deactivated",
-        beforeJson: before as any,
-        afterJson: updated as any,
-        reason: "Location updated.",
-      },
-    });
+    try {
+      await prisma.$transaction(async tx => {
+        const before = await tx.inventoryLocation.findUnique({ where: { id } });
+        if (!before) throw new LocationValidationError("Location not found.");
+        if (!ctx.admin && before.ownerPlayerId !== ctx.playerId)
+          throw new LocationValidationError("Not authorized for this location.");
+        const updated = await updateLocation(tx, {
+          id,
+          ownerPlayerId: before.ownerPlayerId,
+          name: String(fd.get("name") || ""),
+          parentLocationId: String(fd.get("parentLocationId") || "") || null,
+          description: String(fd.get("description") || "") || null,
+          type: await locationTypeNameFromForm(tx, fd, {
+            createdByUserId: ctx.user.id,
+          }),
+          storageLayout: storageLayoutFromForm(fd),
+          active: fd.get("active") === "on",
+          visibility: parseVisibility(fd.get("visibility")),
+        });
+        await tx.inventoryAuditLog.create({
+          data: {
+            changedByUserId: ctx.user.id,
+            changeType: updated.active
+              ? "location_updated"
+              : "location_deactivated",
+            beforeJson: before as any,
+            afterJson: updated as any,
+            reason: "Location updated.",
+          },
+        });
+      });
+    } catch (error) {
+      return locationFormError(error, "Could not save the location. Check the settings and try again.");
+    }
     revalidatePath("/locations");
     revalidatePath("/inventory");
+    return { message: "Location saved." };
   }
 
   async function moveLocationAction(fd: FormData) {
@@ -530,37 +539,41 @@ export default async function LocationsPage({
     const ctx = await getActionContext();
     const sourceLocationId = String(fd.get("sourceLocationId") || "");
     const destinationLocationId = String(fd.get("destinationLocationId") || "");
-    if (fd.get("confirmMove") !== "on") {
-      throw new Error("Confirm the full-location move before applying it.");
+    try {
+      if (fd.get("confirmMove") !== "on") {
+        throw new LocationValidationError("Confirm the full-location move before applying it.");
+      }
+      if (!sourceLocationId || !destinationLocationId) {
+        throw new LocationValidationError("Choose both source and destination locations.");
+      }
+      if (sourceLocationId === destinationLocationId) {
+        throw new LocationValidationError("Source and destination locations must be different.");
+      }
+      const source = await prisma.inventoryLocation.findUnique({
+        where: { id: sourceLocationId },
+      });
+      const destination = await prisma.inventoryLocation.findUnique({
+        where: { id: destinationLocationId },
+      });
+      if (
+        !source ||
+        !destination ||
+        source.ownerPlayerId !== destination.ownerPlayerId
+      )
+        throw new LocationValidationError("Source and destination must belong to the same owner.");
+      if (source.kind !== "NORMAL" || source.systemManaged)
+        throw new LocationValidationError("Use the deck return workflow for committed inventory.");
+      await moveInventoryStorageBatch(prisma, {
+        actorUserId: ctx.user.id,
+        destinationLocationId,
+        sourceLocationId,
+        where: { locationId: sourceLocationId },
+        allowedOwnerId: ctx.admin ? undefined : ctx.playerId || undefined,
+        reason: "Move all inventory from one location to another.",
+      });
+    } catch (error) {
+      return locationFormError(error, "Could not move these cards. Refresh the locations and try again.");
     }
-    if (!sourceLocationId || !destinationLocationId) {
-      throw new Error("Choose both source and destination locations.");
-    }
-    if (sourceLocationId === destinationLocationId) {
-      throw new Error("Source and destination locations must be different.");
-    }
-    const source = await prisma.inventoryLocation.findUnique({
-      where: { id: sourceLocationId },
-    });
-    const destination = await prisma.inventoryLocation.findUnique({
-      where: { id: destinationLocationId },
-    });
-    if (
-      !source ||
-      !destination ||
-      source.ownerPlayerId !== destination.ownerPlayerId
-    )
-      throw new Error("Source and destination must belong to the same owner.");
-    if (source.kind !== "NORMAL" || source.systemManaged)
-      throw new Error("Use the deck return workflow for committed inventory.");
-    await moveInventoryStorageBatch(prisma, {
-      actorUserId: ctx.user.id,
-      destinationLocationId,
-      sourceLocationId,
-      where: { locationId: sourceLocationId },
-      allowedOwnerId: ctx.admin ? undefined : ctx.playerId || undefined,
-      reason: "Move all inventory from one location to another.",
-    });
     revalidatePath("/locations");
     revalidatePath("/inventory");
     redirect(
@@ -1660,7 +1673,8 @@ export default async function LocationsPage({
                       {location.ownerPlayerId === user.playerId && !location.systemManaged && location.normalizedName !== "unassigned" && <BulkBoxToggle inheritedBulk={!!location.parentLocationId && locationIsBulk(location.parentLocationId,new Map(locations.map(row=>[row.id,row])))} location={{id:location.id,name:location.name,isBulk:location.isBulk,revision:location.capacityRevision}} />}
                       {browseParams.edit === location.id ? (
                         <div className="mt-3 w-full space-y-4 border-t border-zinc-800 pt-3">
-                          <form
+                          <LocationActionForm
+                            label="Edit location"
                             action={updateLocationAction}
                             className="grid gap-3 md:grid-cols-2"
                           >
@@ -1785,7 +1799,7 @@ export default async function LocationsPage({
                             >
                               Save location
                             </SubmitButton>
-                          </form>
+                          </LocationActionForm>
                           <details className="rounded border border-red-950/70 bg-red-950/10 p-3">
                             <summary className="cursor-pointer text-sm font-semibold text-red-100">
                               Danger zone
