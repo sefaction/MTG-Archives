@@ -1,3 +1,7 @@
+## Current - Deck Library folder undo, December 11, 2026
+
+Sole laptop worker resumed #1167 on `feature/1167-deck-folder-undo` from `2c596fcc`. This batch covers folder moves and deletions including their direct deck and child-folder memberships. PR #1219 records exact CI and local desktop and phone qualification. Its first PostgreSQL run caught an invalid test snapshot digest. The capture job also hit the hosted package mirror failure tracked in #1210. The branch includes the shared bootstrap from #1211. Local PostgreSQL and both browser sizes restored original memberships. One phone run committed a move but missed its undo control until reload. The Deck Library also reproduced the date hydration error tracked in #1138. This branch renders a stable initial date and formats it in the browser after hydration. Inventory deletion and whole-deck changes remain open on #1167. Merge requires individual approval.
+
 ## Current - PostgreSQL recovery CI setup, December 11, 2026
 
 Laptop branch `fix/1210-ci-postgres-client` owns #1210. Two #1208 recovery-job attempts failed before the drill on an unrelated APT index. The recovery and import jobs check all three PostgreSQL 16 client binaries before installing and use the signed Ubuntu archive when installation is necessary. The issue-linked PR records exact-head recovery runs and package setup evidence.

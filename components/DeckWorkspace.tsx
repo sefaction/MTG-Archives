@@ -8,9 +8,10 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ColorIdentitySymbols } from "@/components/mtg/ColorIdentitySymbols";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { DeckWorkspaceDialog } from "@/components/DeckWorkspaceDialog";
@@ -34,6 +35,7 @@ import {
   updateDeckFromIndex,
 } from "@/app/decks/actions";
 
+const subscribeHydration = () => () => {};
 const ALL_FOLDERS = "all";
 const UNCATEGORIZED = "__uncategorized__";
 type Option = { value: string; label: string };
@@ -42,6 +44,7 @@ export type DeckWorkspaceFolder = {
   id: string;
   name: string;
   parentId?: string | null;
+  ownerUserId?: string;
   depth: number;
   path: string;
 };
@@ -348,6 +351,11 @@ export function DeckWorkspace({
   children?: React.ReactNode;
 }) {
   const router = useRouter();
+  const libraryQuery = useSearchParams().toString();
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
+  function updatedDate(iso: string) {
+    return <time dateTime={iso}>{hydrated ? new Date(iso).toLocaleDateString() : iso.slice(0, 10)}</time>;
+  }
   const { browse, setter } = useDeckLibraryBrowse();
   const viewMode = browse.view,
     setViewMode = setter("view");
@@ -683,6 +691,18 @@ export function DeckWorkspace({
   }
 
   const managedFolder = folderById.get(managedFolderId) ?? null;
+  const moveDestinations = useMemo(() => {
+    if (!managedFolder || !organizationUnlocked) return [];
+    const descendants = new Set<string>();
+    const pending = [managedFolder.id];
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (descendants.has(id)) continue;
+      descendants.add(id);
+      for (const child of foldersByParent.get(id) ?? []) pending.push(child.id);
+    }
+    return folders.filter(folder => folder.ownerUserId === managedFolder.ownerUserId && !descendants.has(folder.id));
+  }, [folders, foldersByParent, managedFolder, organizationUnlocked]);
 
   return (
     <div className="space-y-4">
@@ -1066,9 +1086,10 @@ export function DeckWorkspace({
                 {folders.length ? (
                   <div className="space-y-2 border-t border-zinc-800 pt-3">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                      Rename or delete
+                      Manage folder
                     </h3>
                     <select
+                      aria-label="Folder to manage"
                       value={managedFolderId}
                       onChange={(event) =>
                         setManagedFolderId(event.target.value)
@@ -1106,7 +1127,18 @@ export function DeckWorkspace({
                             Rename
                           </SubmitButton>
                         </form>
+                        <form action={moveDeckFolder} className="flex flex-wrap gap-2" key={managedFolder.id + (managedFolder.parentId ?? "")}>
+                          <input type="hidden" name="libraryQuery" value={libraryQuery} />
+                          <input type="hidden" name="folderId" value={managedFolder.id} />
+                          <label className="w-full text-xs text-zinc-400" htmlFor="move-folder-parent">Move folder to</label>
+                          <select id="move-folder-parent" name="parentId" defaultValue={managedFolder.parentId ?? ""} className={cn(filterSelectClass, "min-w-0 flex-1 text-sm")}>
+                            <option value="">Top level</option>
+                            {moveDestinations.map(folder => <option key={folder.id} value={folder.id}>{folder.path}</option>)}
+                          </select>
+                          <SubmitButton pendingLabel="Moving..." className="rounded border border-zinc-700 px-2 text-xs hover:bg-zinc-900">Move folder</SubmitButton>
+                        </form>
                         <form action={deleteDeckFolder}>
+                          <input type="hidden" name="libraryQuery" value={libraryQuery} />
                           <input
                             type="hidden"
                             name="folderId"
@@ -1288,7 +1320,7 @@ export function DeckWorkspace({
                         {deck.cardCount}
                       </td>
                       <td className="whitespace-nowrap p-3 text-zinc-400">
-                        {new Date(deck.updatedAt).toLocaleDateString()}
+                        {updatedDate(deck.updatedAt)}
                       </td>
                       <td className="p-3">
                         <div className="flex justify-end gap-1.5">
@@ -1454,7 +1486,7 @@ export function DeckWorkspace({
                         </span>
                         <span className="rounded-md bg-black/35 px-2 py-1 backdrop-blur-[2px]">
                           Updated{" "}
-                          {new Date(deck.updatedAt).toLocaleDateString()}
+                          {updatedDate(deck.updatedAt)}
                         </span>
                       </div>
                       {deck.leagueEntry ? (
