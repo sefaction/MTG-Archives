@@ -1,6 +1,6 @@
-## Current - Inventory deletion undo, December 11, 2026
+## Current - Inventory deletion undo, December 12, 2026
 
-Sole laptop worker on `feature/1167-inventory-delete-undo` based on #1211. This portion of #1167 covers the single-stack Inventory form, including restoration of the original lot, import, trade, wish and audit links. Bulk deletions and deck removal remain open. PR #1220 covers the Inventory item editor. The card detail delete shortcut uses the existing bulk deletion path and remains in the bulk scope. The PR records the current head, database drill and local browser review. Individual merge approval is pending.
+Sole laptop worker on `feature/1167-inventory-delete-undo`. [PR #1220](https://github.com/sefaction/MTG-Archives/pull/1220), based on #1211, implements the individual Inventory editor portion of #1167. Product head `c8cb7cfd` is in the cumulative local Docker review `93bb2b92` at http://127.0.0.1:13821/inventory. Both 1366px and 390px binder-to-editor paths cancelled a deletion, confirmed it, verified account isolation and restored the exact three-copy lot and audit history with the original filter. The isolated PostgreSQL drill also verified reference conservation, intervening edits, reservations, concurrent replay and expiry. The first browser passes exposed a confirmation and a stale result that kept the editor open. The PR preserves that evidence and tracks required CI and individual merge approval. The card detail deletion shortcut and location-wide and bulk removals still use the bulk path. They and whole-deck removals remain on [#1167](https://github.com/sefaction/MTG-Archives/issues/1167).
 
 ## Current - PostgreSQL recovery CI setup, December 11, 2026
 
