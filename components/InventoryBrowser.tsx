@@ -1,4 +1,5 @@
 "use client";
+import { storageSectionKey } from "@/lib/storage-layout";
 
 import { LeagueStockActions, type LeagueStockActionsProps } from "./league/LeagueStockActions";
 
@@ -2063,11 +2064,11 @@ export function InventoryBrowser({
   const alreadyInDestination = selectedCardsCount - movableSelectedCopies;
   const destinationRoom = liveStorageLocations
     .find((l) => l.id === bulkDestinationLocationId)
-    ?.sections.find((s) => s.name === bulkSection)?.capacity;
+    ?.sections.find((s) => storageSectionKey(s.name) === storageSectionKey(bulkSection))?.capacity;
   const currentOccupancy =
     liveStorageLocations
       .find((l) => l.id === bulkDestinationLocationId)
-      ?.sections.find((s) => s.name === bulkSection)?.quantity ?? 0;
+      ?.sections.find((s) => storageSectionKey(s.name) === storageSectionKey(bulkSection))?.quantity ?? 0;
   const moveDestination = liveStorageLocations.find(
     (location) => location.id === bulkDestinationLocationId,
   );
