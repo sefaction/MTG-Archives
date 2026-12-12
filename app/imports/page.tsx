@@ -1013,7 +1013,7 @@ export default async function ImportsPage({
     } catch (error) {
       if (!(error instanceof ImportLocationReviewRequired)) throw error;
       revalidatePath("/imports");
-      redirect(`${url}&locationReview=1#import-commit`);
+      redirect(`${url}&locationReview=1`);
     }
     revalidatePath("/imports");
     revalidatePath("/inventory");
