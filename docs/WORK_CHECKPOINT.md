@@ -1,6 +1,6 @@
 ## Current - Undo a location parent change, December 12, 2026
 
-The laptop worker owns the Locations editor portion of [#1167](https://github.com/sefaction/MTG-Archives/issues/1167) on `feature/1167-location-parent-undo`. A five-minute actor-specific undo restores the previous parent while retaining sibling, ownership, hierarchy and audit protections. #1213 covers physical card moves. The feature PR tracks the PostgreSQL and browser checks, including changing the parent alongside other metadata.
+The laptop worker completed the Locations editor portion of [#1167](https://github.com/sefaction/MTG-Archives/issues/1167) on `feature/1167-location-parent-undo`. [PR #1223](https://github.com/sefaction/MTG-Archives/pull/1223) records CI and the PostgreSQL ownership, hierarchy and concurrent replay checks. Product revision `56600f0a` passed 58 focused checks. Local cumulative revision `73b871d3` serves [Locations](http://127.0.0.1:13821/locations). At widths 1366 and 390, the owner moved and restored a location with the entire undo button visible after saving. Another account saw no receipt. The description, nested location, search filter and audit survived undo. Earlier builds restored the parent but left the action offscreen. The browser-tested build uses direct navigation after a parent change. The runtime lock is released and the verified web and database are retained. Individual merge approval is pending. Stock deletion and whole-deck removal remain on the parent issue.
 
 ## Current - PostgreSQL recovery CI setup, December 11, 2026
 
