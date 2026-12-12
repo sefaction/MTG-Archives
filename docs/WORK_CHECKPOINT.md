@@ -1,6 +1,6 @@
 ## Current - Backups during scan photo expiry, December 12, 2026
 
-The laptop worker owns [#1101](https://github.com/sefaction/MTG-Archives/issues/1101) on `fix/1101-backup-live-scan-files` from `2c596fcc`. Creation skips in-progress scan files and continues when an enumerated photo disappears during its copy. Other storage failures must still stop the operation. The PR tracks an actual race, restore evidence and hosted checks. #1099 covers share-local staging and #1100 covers archive publication.
+The laptop worker owns [#1101](https://github.com/sefaction/MTG-Archives/issues/1101) and [PR #1222](https://github.com/sefaction/MTG-Archives/pull/1222) on `fix/1101-backup-live-scan-files` from main. Product head `f399ccae` passed 42 focused Windows checks. The cumulative build `b813ef39` at http://127.0.0.1:13824/admin/backups passed 46 Linux checks. The earlier copier failed when a photo disappeared. The corrected writer finished while the real acquisition purge removed two enumerated files. An isolated restore recovered the database marker, byte-identical retained images and an ordinary upload ending in .part. Desktop and phone users in admin mode could create or download the completed archives. The scratch restore database was retired and the runtime lock released. The PR tracks exact-head checks and individual merge approval. #1099 and #1100 cover share-local staging and archive publication.
 
 ## Current - Commander League 2027, December 10, 2026
 
