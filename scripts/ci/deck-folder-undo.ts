@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { changeDeckFolder, lastDeckFolderChange, restoreDeckFolder } from "../../lib/deck-folder-undo";
 
@@ -56,7 +56,7 @@ async function run() {
   await assert.rejects(undo(receipt), /unique/);
   await db.deckFolder.delete({ where: { id: clash.id } });
   const trade = await db.trade.create({ data: { proposerPlayerId: owner, receiverPlayerId: admin, createdByUserId: owner,
-    status: "PROPOSED", deckBundles: { create: { deckId: member.id, side: "PROPOSER", snapshotJson: {}, snapshotDigest: "fixture" } } } });
+    status: "PROPOSED", deckBundles: { create: { deckId: member.id, side: "PROPOSER", snapshotJson: {}, snapshotDigest: createHash("sha256").update("{}").digest("hex") } } } });
   await assert.rejects(undo(receipt), /reserved/);
   assert.equal(await getFolder(original.id), null);
   assert.equal((await getFolder(child.id))?.parentId, home.id);

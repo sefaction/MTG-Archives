@@ -1,6 +1,6 @@
 ## Current - Deck Library folder undo, December 11, 2026
 
-Sole laptop worker resumed #1167 on `feature/1167-deck-folder-undo` from `2c596fcc`. This batch covers folder moves and deletions including their direct deck and child-folder memberships. The feature PR records exact CI and local desktop and phone qualification. Inventory deletion and whole-deck changes remain open on #1167. Merge requires individual approval.
+Sole laptop worker resumed #1167 on `feature/1167-deck-folder-undo` from `2c596fcc`. This batch covers folder moves and deletions including their direct deck and child-folder memberships. PR #1219 records exact CI and local desktop and phone qualification. Its first PostgreSQL run caught an invalid test snapshot digest. The capture job also hit the hosted package mirror failure tracked in #1210. The branch includes the shared bootstrap from #1211. Inventory deletion and whole-deck changes remain open on #1167. Merge requires individual approval.
 
 ## Current - Commander League 2027, December 10, 2026
 
