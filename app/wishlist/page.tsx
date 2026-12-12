@@ -158,13 +158,14 @@ export default async function WishlistPage({
       </section>
     </>
   );
+  const pageSize = listPageSize(params.pageSize, user.listPageSize ?? 25);
   if (reason === "members" || reason === "sets") {
     return (
       <main className="task-workspace space-y-6 p-4 sm:p-8">
         {heading}
         {reason === "members"
-          ? <MemberWishlist ownerUserId={user.id} viewerPlayerId={user.playerId} page={params.memberPage} />
-          : <SetCompletionWishlist ownerUserId={user.id} page={params.setPage} />}
+          ? <MemberWishlist ownerUserId={user.id} viewerPlayerId={user.playerId} page={params.memberPage} size={pageSize} />
+          : <SetCompletionWishlist ownerUserId={user.id} page={params.setPage} size={pageSize} />}
       </main>
     );
   }
@@ -180,7 +181,6 @@ export default async function WishlistPage({
   const sort = params.sort || "need";
   const viewMode = params.viewMode;
   const cardSize = normalizeCollectionCardSize(params.cardSize);
-  const pageSize = listPageSize(params.pageSize, user.listPageSize ?? 25);
   const page = Math.max(1, asNumber(params.page, 1));
   const view = await getWishlistView(prisma, user.id, user.playerId, reason);
 
