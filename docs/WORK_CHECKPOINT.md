@@ -6,12 +6,12 @@ Partial #1111. Branch `perf/1111-inventory-sql-pages` from `2c596fcc`. [Sole wor
 
 Full HTML responses were timed after one warm-up, with three measured requests each. Authentication used the normal login, public requests were anonymous. Times are medians in milliseconds on synthetic data.
 
-| Page | 15k copies before ? after | 150k copies before ? after |
+| Page | 15k copies before / after | 150k copies before / after |
 | --- | ---: | ---: |
-| Owner, name | 232 ? 225 | 854 ? 265 |
-| Owner, quantity | 188 ? 130 | 1,090 ? 232 |
-| Public, name | 233 ? 236 | 4,931 ? 310 |
-| Public, quantity | 260 ? 164 | 1,618 ? 298 |
+| Owner, name | 232 to 225 | 854 to 265 |
+| Owner, quantity | 188 to 130 | 1,090 to 232 |
+| Public, name | 233 to 236 | 4,931 to 310 |
+| Public, quantity | 260 to 164 | 1,618 to 298 |
 
 The large public name baseline ranged from 1,469 to 9,253 ms. Exact totals still aggregate matching lots. Grouped-card and price views use the application path. Keep #1111 open to address those views and measure the remaining collection-size and cold-cache cost. At widths of 1,366 and 390 pixels, the real owner and public routes displayed the filtered second page. The cumulative production build `61f27015` is running on the laptop at port 13821. Integrated name search uses the folded column from #1190. Main and this branch work without that column.
 
