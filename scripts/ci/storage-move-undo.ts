@@ -187,6 +187,16 @@ async function verify() {
   console.log(
     "Intervening edits, inactive origin, opt-in scope, replacement and expiry passed.",
   );
+  await db.$transaction([
+    db.inventoryAuditLog.deleteMany({ where: { changedByUserId: account.id } }),
+    db.inventoryItem.deleteMany({ where: { cardId: card.id, currentOwnerId: owner.id } }),
+    db.inventoryLocation.deleteMany({ where: { id: { in: [origin.id, destination.id] } } }),
+    db.card.delete({ where: { id: card.id } }),
+    db.user.delete({ where: { id: account.id } }),
+    db.player.deleteMany({ where: { id: { in: [owner.id, other.id] } } }),
+  ]);
+  assert.equal(await db.inventoryItem.count({ where: { cardId: card.id } }), 0);
+  console.log("Removed the storage undo fixture before the next inventory drill.");
 }
 verify()
   .catch((error) => {
