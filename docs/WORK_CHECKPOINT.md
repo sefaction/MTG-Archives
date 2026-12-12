@@ -1,3 +1,7 @@
+## Current - filtered list CSV, December 11, 2026
+
+Sole laptop worker on `feature/1168-list-csv`, based on [#1187](https://github.com/sefaction/MTG-Archives/pull/1187). Covers the CSV portion of [#1168](https://github.com/sefaction/MTG-Archives/issues/1168). The owner Wishlist, participant-scoped trade history, and managed Locations export matching rows across pages. Shared formatting also serves Inventory and Wishlist selection. See the PR for local review and CI evidence. Shared prices are in [#1215](https://github.com/sefaction/MTG-Archives/pull/1215).
+
 ## Current - Wishlist bulk actions, December 11, 2026
 
 The laptop queue worker holds [#1160](https://github.com/sefaction/MTG-Archives/issues/1160#issuecomment-7635933835) on `feature/1160-wishlist-bulk` from `2c596fcc`. Scope covers filtered selection across pages, manual priority and quantity, confirmed removal with undo, and CSV export. Deck-derived needs retain their decklist source. The latest removal is recoverable across reloads through an owner-scoped receipt. The 12 focused Wishlist checks pass. PostgreSQL, desktop and phone review, and exact-head CI are next.
