@@ -1,3 +1,7 @@
+## Current - Publish complete backup archives, December 12, 2026
+
+Sole laptop worker on `fix/1100-publish-complete-backups` based on #1185 at `e10de6f6`. Issue #1100 covers atomic publication and exclusion of incomplete historical backups from listing, download and retention. The 43 focused tests include a readable leading manifest in a truncated archive and a failed replacement upload. The feature PR tracks the filesystem, browser and hosted checks. The separate age and count semantics remain on #1117. Individual merge approval is pending.
+
 ## Current - Backup creation on the backup share, December 11, 2026
 
 The laptop queue worker owns [urgent issue #1099](https://github.com/sefaction/MTG-Archives/issues/1099#issuecomment-7632278412) on `fix/1099-backup-staging`. Implementation `3d1e7ef8` stages creation under the configured backup share and reports creation errors in Admin Backups. All 40 focused tests passed. The local read-only container created a real PostgreSQL backup with 1 MiB of temp space and a 6 MiB random upload. The extracted upload matched byte for byte, the dump contained the fixture table, and the archive excluded nested backups and temporary correction files. The fixture containers and network were retired and the runtime lock released. CI and desktop/phone admin review are next. The production incident cause and deployment remain unverified.

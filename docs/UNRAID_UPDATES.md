@@ -56,3 +56,7 @@ special repair script or manual image-hash edit is part of subsequent updates.
 Changes that introduce future deployment requirements must ship a normal upgrade
 path and disclose any exceptional prerequisite before asking Brian to update.
 Never describe a successful source push as an installed production update.
+
+### Existing application backup archives
+
+The ordinary update publishes each newly created application backup only after the archive is complete. On first listing or downloading an older archive, the application reads through it to verify completion. This can take time on a large backup share. A small hidden completion record allows subsequent listings to use the fast manifest reader. Copying or changing an archive triggers verification again. The same stop, pull and start workflow applies. Incomplete files stay on disk for diagnosis and are excluded from the backup list and retention count.

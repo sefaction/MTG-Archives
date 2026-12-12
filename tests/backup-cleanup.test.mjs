@@ -21,13 +21,22 @@ async function exercise(faults = new Map()) {
     loadEnvFile() {}, parseDatabaseUrl: () => ({ schema: 'public' }), buildPgEnv: () => ({}),
     assertMatchingDumpClient: async () => step('client'),
     resolve: x => x, getApplicationBackupDir: () => '/owned-backups',
-    mkdir: async () => {}, timestampForFilename: () => 'fixed',
+    mkdir: async () => {}, timestampForFilename: () => 'fixed', randomUUID: () => 'fixture',
     mkdtemp: async prefix => {
       assert.equal(prefix, '/owned-backups/.creating-');
       return '/owned-workspace';
     }, join: path.posix.join,
     beginCorrectionBackup: async () => { step('guard'); return { release: async () => step('release') }; },
-    runCommand: async name => step(name),
+    runCommand: async (name, args) => {
+      if (name === 'tar') assert.equal(args[1], '/owned-workspace/archive.tar.gz');
+      step(name);
+    },
+    rename: async (staged, published) => {
+      assert.equal(staged, '/owned-workspace/archive.tar.gz');
+      assert.equal(published, '/owned-backups/backup-fixed-fixture.tar.gz');
+      step('publish');
+    },
+    rememberPublishedArchive: async () => step('record'),
     prepareAppdataArchive: async () => { step('appdata'); return []; },
     buildManifest: async () => manifest, writeFile: async () => {}, restoreReadme: () => 'fixed',
     stat: async () => ({ size: 42 }), applyRetention: async () => step('retention'),
@@ -53,7 +62,7 @@ test('actual backup retains workflow, guard release and workspace failure in ord
   assert.deepEqual(result.calls, ['client', 'guard', 'pg_dump', 'release', 'workspace']);
 });
 
-for (const failedStep of ['guard', 'pg_dump', 'appdata', 'tar', 'retention', 'release', 'workspace']) {
+for (const failedStep of ['guard', 'pg_dump', 'appdata', 'tar', 'publish', 'record', 'retention', 'release', 'workspace']) {
   test('actual backup preserves a lone ' + failedStep + ' failure identity and attempts remaining cleanup', async () => {
     const failure = Error(failedStep), result = await exercise(new Map([[failedStep, failure]]));
     assert.equal(result.failed, true);
@@ -90,8 +99,8 @@ for (const falsy of [undefined, null, false, 0, '']) {
 test('actual successful backup returns the same completed archive only after both cleanup actions', async () => {
   const result = await exercise();
   assert.equal(result.failed, false);
-  assert.equal(result.value.path, '/owned-backups/backup-fixed.tar.gz');
+  assert.equal(result.value.path, '/owned-backups/backup-fixed-fixture.tar.gz');
   assert.equal(result.value.sizeBytes, 42);
   assert.equal(result.value.manifest, result.manifest);
-  assert.deepEqual(result.calls, ['client', 'guard', 'pg_dump', 'appdata', 'tar', 'retention', 'release', 'workspace']);
+  assert.deepEqual(result.calls, ['client', 'guard', 'pg_dump', 'appdata', 'tar', 'publish', 'record', 'retention', 'release', 'workspace']);
 });
