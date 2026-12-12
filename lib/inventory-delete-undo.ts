@@ -24,8 +24,14 @@ async function destinationState(tx: Tx, locationId: string | null) {
   return state ?? null;
 }
 
-export async function rememberDeletedLot(tx: Tx, actorId: string, lot: InventoryItem, cardName: string) {
+export async function prepareDeletedLotUndo(tx: Tx, actorId: string, lot: InventoryItem, cardName: string) {
   const links = await captureInventoryLinks(tx, lot.id);
+  // Deleting can update storage counters. Compare future undo attempts with
+  // the destination after deletion, while preserving the links from before it.
+  return () => rememberDeletedLot(tx, actorId, lot, cardName, links);
+}
+
+async function rememberDeletedLot(tx: Tx, actorId: string, lot: InventoryItem, cardName: string, links: DetachedLinks) {
   const destination = await destinationState(tx, lot.locationId);
   await tx.$executeRaw`INSERT INTO "InventoryDeleteUndo" ("actorId",token,"ownerId","cardName",lot,links,destination,"expiresAt")
     VALUES (${actorId},${randomUUID()},${lot.currentOwnerId},${cardName},${JSON.stringify(lot)}::jsonb,

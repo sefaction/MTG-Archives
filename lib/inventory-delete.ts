@@ -4,7 +4,7 @@ import {
   assertInventoryDeckWritable,
 } from "./deck-write-fence";
 
-import { rememberDeletedLot } from "./inventory-delete-undo";
+import { prepareDeletedLotUndo } from "./inventory-delete-undo";
 
 const activeTradeStatuses: TradeStatus[] = [
   TradeStatus.PROPOSED,
@@ -70,9 +70,8 @@ export async function deleteInventoryStack(
       afterJson: { ...beforeJson, deleted: true },
     },
   });
-  if (options.offerUndo) {
-    const { card, currentOwner: _owner, ...lot } = item;
-    await rememberDeletedLot(tx, actor.id, lot, card.name);
-  }
+  const { card, currentOwner: _owner, ...lot } = item;
+  const saveUndo = options.offerUndo ? await prepareDeletedLotUndo(tx, actor.id, lot, card.name) : undefined;
   await tx.inventoryItem.delete({ where: { id: item.id } });
+  await saveUndo?.();
 }

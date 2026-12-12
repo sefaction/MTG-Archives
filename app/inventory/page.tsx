@@ -31,7 +31,7 @@ import {
 import { formatScryfallError, getCardByScryfallIdResult } from "@/lib/scryfall";
 import { revalidatePath } from "next/cache";
 import { InventoryDeleteUndoNotice } from "@/components/InventoryDeleteUndoNotice";
-import { rememberDeletedLot } from "@/lib/inventory-delete-undo";
+import { prepareDeletedLotUndo } from "@/lib/inventory-delete-undo";
 import { cleanupZeroQuantityInventory, deleteInventoryItem } from "./actions";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { InventoryAdvancedSearch } from "@/components/InventoryAdvancedSearch";
@@ -775,7 +775,7 @@ export default async function InventoryPage({
         };
       }
       const result = await bulkDeleteInventoryItems(prisma, {
-        rememberSelectedStack: rememberDeletedLot,
+        prepareSelectedStackUndo: prepareDeletedLotUndo,
         actorUserId: actionUser.id,
         itemIds: selectionMode === "all" ? undefined : itemIds,
         where: selectionMode === "all" ? matchingWhere : undefined,

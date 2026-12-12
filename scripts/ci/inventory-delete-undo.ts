@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { deleteInventoryStack } from "../../lib/inventory-delete";
 import { bulkDeleteInventoryItems } from "../../lib/inventory-locations";
-import { latestDeletedLot, rememberDeletedLot, restoreDeletedLot } from "../../lib/inventory-delete-undo";
+import { latestDeletedLot, prepareDeletedLotUndo, restoreDeletedLot } from "../../lib/inventory-delete-undo";
 
 assert.ok(["/inventory_delete_fixture", "/inventory_delete_undo_fixture"].includes(new URL(process.env.DATABASE_URL!).pathname));
 const db = new PrismaClient(), owner = randomUUID(), other = randomUUID(), cardId = randomUUID();
@@ -57,7 +57,7 @@ async function run() {
   assert.equal((await db.trade.findUniqueOrThrow({ where: { id: tradeId } })).offeredInventoryItemId, itemId);
   assert.equal(await db.inventoryAuditLog.count({ where: { inventoryItemId: itemId, changeType: "inventory_delete_undone" } }), 1);
   const selectedStack = { actorUserId: owner, allowedOwnerId: owner, itemIds: [itemId],
-    scope: "selected" as const, reason: "Delete selected card", rememberSelectedStack: rememberDeletedLot };
+    scope: "selected" as const, reason: "Delete selected card", prepareSelectedStackUndo: prepareDeletedLotUndo };
   await assert.rejects(bulkDeleteInventoryItems(db, { ...selectedStack, allowedOwnerId: other }));
   assert.deepEqual(await lot(), before);
   const shortcut = await bulkDeleteInventoryItems(db, { ...selectedStack, sourceLocationId: loc });
