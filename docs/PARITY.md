@@ -19,7 +19,7 @@ public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
 | View modes (Compact / Table / Binder) | `CardViewSwitch`, `useCardView` (`WorkflowDefaults.tsx`) | Card lists | Deck editor has its own four modes and ignores the account default; Card Hunt, Trades, Collector have no switch |
 | Saved per-account display choices | `WorkflowDefaultsProvider` | Columns, card size, layouts, default views | Columns, card size, Hunt layout and deck view are browser-only (localStorage) |
 | Finish / foil display | `InventoryBrowser` | Every card surface | Wishlist ignores finish |
-| Price formatting | `money()` in `lib/pricing-analytics.ts` | Everywhere a price shows | Local copies in Wishlist; about 19 inline `toFixed(2)` |
+| Price formatting | `formatMoney` in `lib/format-money.ts` | Everywhere a price shows | Shared across Dashboard, Wishlist, Decks, Pricing, Inventory, public card lists, Trades and pricing notifications. |
 | Confirm before destructive actions | `SubmitButton` `confirmMessage` | Every delete or irreversible action | `window.confirm` in `DeckWorkspace`, `PlaytestSandbox`, `StorageLayoutFields`; Wishlist remove has no confirm |
 | Undo after a change | in-place undo in `AcquisitionCapture` | Moves and deletes in Inventory, decks, Wishlist, Locations | Only scanning has undo |
 | Loading state | `feedback/BrowseLoading` + route `loading.tsx` | Every page that queries data | Missing on Wishlist, Trades, Locations, Imports, Card Hunt, Collector, public wishlist, Notifications |

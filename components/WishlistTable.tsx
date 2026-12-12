@@ -1,5 +1,7 @@
 "use client";
 
+import { formatMoney } from "@/lib/format-money";
+
 import { CardViewSwitch, useCardView } from "./WorkflowDefaults";
 
 import { CardDetailDrawer } from "./CardDetailDrawer";
@@ -77,10 +79,6 @@ const defaultVisibility: VisibilityState = {
   notes: false,
   actions: true,
 };
-
-function money(value: number | null) {
-  return value === null ? "—" : `$${value.toFixed(2)}`;
-}
 
 function colorIdentityLabel(value: unknown) {
   if (Array.isArray(value)) return value.join("") || "Colorless";
@@ -766,7 +764,7 @@ export function WishlistTable({
           colorIdentityLabel: colorIdentityLabel(
             (group.card as any).colorIdentity,
           ),
-          priceLabel: money(group.estimatedPrice),
+          priceLabel: formatMoney(group.estimatedPrice),
           setLabel: `${group.card.setCode.toUpperCase()} #${group.card.collectorNumber}`,
         };
       }),

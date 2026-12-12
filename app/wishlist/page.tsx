@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format-money";
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
@@ -18,10 +19,6 @@ import {
   filterPrimaryButtonClass,
   filterSelectClass,
 } from "@/components/filterStyles";
-
-function money(value: number | null) {
-  return value === null ? "—" : `$${value.toFixed(2)}`;
-}
 
 function asNumber(value: string | undefined, fallback: number) {
   const parsed = Number(value);
@@ -280,7 +277,7 @@ export default async function WishlistPage({
             Estimated cost to get
           </div>
           <div className="text-2xl font-semibold text-emerald-100">
-            {money(view.summary.estimatedGetCost)}
+            {formatMoney(view.summary.estimatedGetCost)}
           </div>
         </div>
       </section>
