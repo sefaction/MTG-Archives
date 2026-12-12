@@ -30,6 +30,8 @@ import {
 } from "@/lib/card-import";
 import { formatScryfallError, getCardByScryfallIdResult } from "@/lib/scryfall";
 import { revalidatePath } from "next/cache";
+import { InventoryDeleteUndoNotice } from "@/components/InventoryDeleteUndoNotice";
+import { prepareDeletedLotUndo } from "@/lib/inventory-delete-undo";
 import { cleanupZeroQuantityInventory, deleteInventoryItem } from "./actions";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { InventoryAdvancedSearch } from "@/components/InventoryAdvancedSearch";
@@ -773,6 +775,7 @@ export default async function InventoryPage({
         };
       }
       const result = await bulkDeleteInventoryItems(prisma, {
+        prepareSelectedStackUndo: prepareDeletedLotUndo,
         actorUserId: actionUser.id,
         itemIds: selectionMode === "all" ? undefined : itemIds,
         where: selectionMode === "all" ? matchingWhere : undefined,
@@ -1074,6 +1077,7 @@ export default async function InventoryPage({
   return (
     <main className="inventory-pilot p-8 space-y-4">
       <Nav />
+      {user && <InventoryDeleteUndoNotice actorId={user.id} ownerId={adminModeActive ? null : user.playerId ?? ""} />}
       <div className="inventory-page-heading">
         <div>
           <h1 className="text-3xl font-bold">Inventory</h1>
