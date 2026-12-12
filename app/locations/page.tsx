@@ -17,6 +17,7 @@ import {
   readStorageLayout,
   remainingStorageSpace,
   storageLayoutFromForm,
+  storageSectionName,
 } from "@/lib/storage-layout";
 import { vaultSectionHref } from "@/lib/vault-navigation";
 import {
@@ -224,17 +225,18 @@ export default async function LocationsPage({
     current.quantity += row._sum.quantity ?? 0;
     current.entries += row._count;
     quantityByLocation[locationId] = current;
-    if (row.locationSection) {
+    const name = storageSectionName(row.locationSection);
+    if (name) {
       const sections = sectionsByLocation.get(locationId) ?? [];
       sections.push({
-        name: row.locationSection,
+        name,
         quantity: row._sum.quantity ?? 0,
       });
-      sections.sort((a, b) =>
-        a.name.localeCompare(b.name, undefined, { numeric: true }),
-      );
       sectionsByLocation.set(locationId, sections);
     }
+  }
+  for (const [id, rows] of sectionsByLocation) {
+    sectionsByLocation.set(id, storageSections(null, rows));
   }
   const locationsWithPaths = withLocationPaths(locations).map((location) => {
     const layout = readStorageLayout(location.storageLayout, location.type);
