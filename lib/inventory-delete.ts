@@ -4,6 +4,9 @@ import {
   assertInventoryDeckWritable,
 } from "./deck-write-fence";
 
+import { captureInventoryLinks } from "./inventory-delete-links";
+import { rememberDeletedLot } from "./inventory-delete-undo";
+
 const activeTradeStatuses: TradeStatus[] = [
   TradeStatus.PROPOSED,
   TradeStatus.ACCEPTED_PENDING_EXCHANGE,
@@ -37,6 +40,7 @@ export async function deleteInventoryStack(
   actionIsAdmin: boolean,
   inventoryItemId: string,
   reason: string,
+  options: { offerUndo?: boolean } = {},
 ) {
   if (!reason.trim()) throw new Error("A delete reason is required.");
   const lockedDeckIds = await lockInventoryDeckSources(tx, [inventoryItemId]);
@@ -67,5 +71,10 @@ export async function deleteInventoryStack(
       afterJson: { ...beforeJson, deleted: true },
     },
   });
+  const links = options.offerUndo ? await captureInventoryLinks(tx, item.id) : null;
   await tx.inventoryItem.delete({ where: { id: item.id } });
+  if (links) {
+    const { card, currentOwner: _owner, ...lot } = item;
+    await rememberDeletedLot(tx, actor.id, lot, card.name, links);
+  }
 }

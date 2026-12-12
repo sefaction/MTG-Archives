@@ -1,3 +1,7 @@
+## Current - Inventory deletion undo, December 11, 2026
+
+Sole laptop worker on `feature/1167-inventory-delete-undo` based on #1211. This portion of #1167 covers the single-stack Inventory form, including restoration of the original lot, import, trade, wish and audit links. Bulk deletions and deck removal remain open. The feature PR records the current head, database drill and local browser review. Individual merge approval is pending.
+
 ## Current - PostgreSQL recovery CI setup, December 11, 2026
 
 Laptop branch `fix/1210-ci-postgres-client` owns #1210. Two #1208 recovery-job attempts failed before the drill on an unrelated APT index. The recovery and import jobs check all three PostgreSQL 16 client binaries before installing and use the signed Ubuntu archive when installation is necessary. The issue-linked PR records exact-head recovery runs and package setup evidence.
