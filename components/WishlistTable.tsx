@@ -366,7 +366,7 @@ function WishlistDetailDrawer({
               <form
                 key={item.id}
                 action={updateManualWishlistItem}
-                className="grid gap-2 rounded border border-zinc-800 p-3 md:grid-cols-[90px_130px_1fr_auto_auto]"
+                className="grid gap-2 rounded border border-zinc-800 p-3 sm:grid-cols-2 lg:grid-cols-3"
               >
                 <input type="hidden" name="wishlistItemId" value={item.id} />
                 <label className={cn(filterFieldClass, "text-zinc-400")}>
@@ -397,6 +397,16 @@ function WishlistDetailDrawer({
                     className={cn(filterInputClass, "mt-1 w-full")}
                   />
                 </label>
+                {([
+                  ["desiredFinish", "Finish"],
+                  ["desiredCondition", "Condition"],
+                  ["desiredLanguage", "Language"],
+                ] as const).map(([field, label]) => (
+                  <label key={field} className={cn(filterFieldClass, "text-zinc-400")}>
+                    {label}
+                    <input name={field} defaultValue={item[field] ?? ""} className={cn(filterInputClass, "mt-1 w-full")} />
+                  </label>
+                ))}
                 <SubmitButton
                   pendingLabel="Saving…"
                   className="rounded border px-3 py-2"
