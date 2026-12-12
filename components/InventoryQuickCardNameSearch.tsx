@@ -74,7 +74,7 @@ export function InventoryQuickCardNameSearch({
     key: string;
     options: AutocompleteOption[];
   } | null>(null);
-  const suggestions = suggestionNames ? matchingCardNames(suggestionNames, value) :
+  const suggestions: AutocompleteOption[] = suggestionNames ? matchingCardNames(suggestionNames, value) :
     value.trim() && suggestionResult?.key === suggestionKey
       ? suggestionResult.options
       : [];
