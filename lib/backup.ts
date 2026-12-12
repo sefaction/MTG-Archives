@@ -729,12 +729,9 @@ async function prepareAppdataArchive(bundleRoot: string) {
     await mkdir(dirname(join(bundleRoot, entry.archivePath)), {
       recursive: true,
     });
-    await cp(sourcePath, join(bundleRoot, entry.archivePath), {
-      recursive: true,
-      dereference: false,
-      filter: (source) => !isInsidePath(source, resolve(getBackupDir())) &&
-        !(process.env.UPLOADS_DATA_PATH && isInsidePath(source, resolve(process.env.UPLOADS_DATA_PATH, "correction-library-v1")) && basename(source) === "temporary"),
-    });
+    await copyBackupAppdata(sourcePath, join(bundleRoot, entry.archivePath), process.env.UPLOADS_DATA_PATH,
+      source => !isInsidePath(source, resolve(getBackupDir())) &&
+        !(process.env.UPLOADS_DATA_PATH && isInsidePath(source, resolve(process.env.UPLOADS_DATA_PATH, "correction-library-v1")) && basename(source) === "temporary"));
     existing.push({ ...entry, sourcePath });
   }
   if (existing.length === 0) return [];
@@ -747,6 +744,42 @@ async function prepareAppdataArchive(bundleRoot: string) {
   ]);
   await rm(stagingRoot, { recursive: true, force: true });
   return existing;
+}
+
+// Acquisition publishes immutable originals and previews and independently expires them.
+// Copy that directory one entry at a time so an expired photo cannot abort its siblings.
+export async function copyBackupAppdata(source: string, destination: string, uploadsRoot: string | undefined,
+  include: (path: string) => boolean) {
+  const photos = uploadsRoot ? resolve(uploadsRoot, "acquisition-v1") : null;
+  let photoDestination: string | undefined;
+  await cp(source, destination, {
+    recursive: true, dereference: false,
+    filter: (path, target) => {
+      if (!include(path)) return false;
+      if (path !== photos) return true;
+      photoDestination = target;
+      return false;
+    },
+  });
+  if (!photos || !photoDestination) return;
+  if (!(await lstat(photos)).isDirectory()) throw new Error("Private photo storage must be a directory.");
+  await mkdir(photoDestination, { recursive: true });
+  for (const name of await readdir(photos)) {
+    if (name.endsWith(".part")) continue;
+    const path = join(photos, name);
+    try {
+      await cp(path, join(photoDestination, name), { recursive: true, dereference: false, filter: include });
+    } catch (error) {
+      // A missing destination or an unrelated I/O error must still fail the backup.
+      const cause = error as NodeJS.ErrnoException;
+      if (cause.code !== "ENOENT" || cause.path !== path) throw error;
+      try { await lstat(path); } catch (check) {
+        if ((check as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw check;
+      }
+      throw error;
+    }
+  }
 }
 
 type RestoreAppdataEntry = { sourcePath: string; targetPath: string };
