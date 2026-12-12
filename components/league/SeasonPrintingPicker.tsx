@@ -1,4 +1,5 @@
 "use client";
+import { PrintingPicker } from "../PrintingPicker";
 import { useEffect, useState } from "react";
 
 type Printing = {
@@ -7,6 +8,7 @@ type Printing = {
   setCode: string;
   collectorNumber: string;
   lang: string | null;
+  imageUri?: string | null;
 };
 export const printingLabel = (card: Printing) =>
   `${card.name} · ${card.setCode.toUpperCase()} #${card.collectorNumber} · ${card.lang ?? "EN"}`;
@@ -70,27 +72,18 @@ export function SeasonPrintingPicker({
       {selected && <p>{printingLabel(selected)}</p>}
       <input type="hidden" name={name} value={selected?.id ?? ""} />
       {status && <p role="status">{status}</p>}
-      {!!cards.length && (
-        <ul className="max-h-52 space-y-1 overflow-auto rounded border p-2">
-          {cards.map((card) => (
-            <li key={card.id}>
-              <button
-                type="button"
-                className="text-left underline"
-                onClick={() => {
-                  if (onPick) {
-                    onPick(card);
-                    setQuery("");
-                  } else setSelected(card);
-                  setCards([]);
-                }}
-              >
-                {printingLabel(card)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PrintingPicker label="Season printings" selectedKey={selected?.id} stock={{ scope: "season", leagueId }}
+        onChoose={card => {
+          if (onPick) {
+            onPick(card);
+            setQuery("");
+          } else setSelected(card);
+          setCards([]);
+        }}
+        options={cards.map(card => ({
+          key: card.id, cardId: card.id, item: card, name: card.name, setCode: card.setCode,
+          number: card.collectorNumber, language: card.lang, image: card.imageUri,
+        }))} />
     </div>
   );
 }
