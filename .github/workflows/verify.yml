@@ -430,6 +430,8 @@ jobs:
       - run: npx prisma generate
       - run: npx prisma migrate deploy
       - run: npx tsx scripts/ci/inventory-delete-reservations.ts
+      - name: Wishlist details survive quick-add and partial edits
+        run: npx tsx scripts/ci/manual-wishlist-details.ts
       - name: Deck commits respect active trade reservations and concurrent commits
         run: npx tsx scripts/ci/deck-commit-reservations.ts
       - name: Immediate card handoff ownership, stock, replay and rollback
