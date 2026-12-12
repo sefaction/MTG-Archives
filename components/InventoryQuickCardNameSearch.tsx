@@ -3,7 +3,6 @@
 import type { FormEvent } from "react";
 import { useEffect, useId, useState } from "react";
 import { CardNameSearch, inventoryNameSearchUrl, useCardSearch } from "./CardNameSearch";
-import { useRouter } from "next/navigation";
 import { useInventoryWorkspace } from "./InventoryWorkspace";
 import {
   cn,
@@ -52,7 +51,6 @@ export function InventoryQuickCardNameSearch({
     ? "/api/public/inventory/filter-suggestions"
     : "/api/inventory/filter-suggestions",
 }: InventoryQuickCardNameSearchProps) {
-  const router = useRouter();
   const inputId = useId();
   const entries = paramEntries(params);
   const cardName = first(params, "cardName");
@@ -98,8 +96,9 @@ export function InventoryQuickCardNameSearch({
       INVENTORY_SCROLL_STORAGE_KEY,
       String(window.scrollY),
     );
-    if (workspace) router.push(buildUrl(nextCardName), { scroll: false });
-    else router.replace(buildUrl(nextCardName), { scroll: false });
+    const href = buildUrl(nextCardName);
+    if (workspace) window.location.assign(href);
+    else window.location.replace(href);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
