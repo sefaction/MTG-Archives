@@ -1,3 +1,7 @@
+## Current - owner Wishlist browsing, December 11, 2026
+
+Sole laptop worker resumed #1169 on `feature/1169-owner-shared-browser`, based on #1214. The owner Wishlist now uses the public Wishlist browser with private editing, scoped keyboard suggestions, and real infinite loading. #1217 covers printing selection separately. The PR tracks exact-head CI and desktop, phone and privacy verification. The approved synthetic review installation uses port 13821.
+
 ## Current - manual Wishlist removal undo, December 11, 2026
 
 Sole laptop worker on `feature/1167-single-wish-undo`, stacked on [#1187](https://github.com/sefaction/MTG-Archives/pull/1187), for [#1167](https://github.com/sefaction/MTG-Archives/issues/1167). Both owner removal forms use the selected wish revision and the same actor-scoped receipt. The server enforces a five-minute window for single and bulk undo. Check the PR for exact-head CI, cumulative browser evidence and prerequisite merge state. Storage moves are separately under review in [#1213](https://github.com/sefaction/MTG-Archives/pull/1213). Deck moves and other removals remain open.

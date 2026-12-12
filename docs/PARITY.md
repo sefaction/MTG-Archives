@@ -11,7 +11,7 @@ public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
 |---|---|---|---|
 | Bulk select and actions | `components/InventoryBrowser.tsx` selection bar, "select all matching" | Card lists the owner can edit | Owner Wishlist supports selection across pages, editing manual wishes, removal with undo and export. Deck editor has its own copy. Trades, Card Hunt and Collector have none. |
 | Filter panel synced to the URL | `InventoryAdvancedSearch` + `InventoryWorkspace`, `updateBrowseQuery` | Card lists, deck library, Locations | Three URL-sync implementations (`updateBrowseQuery`, `useBrowseQuery`, `LocationBrowseFilters`); owner Wishlist and Trades use plain forms |
-| Server-side sort | `inventorySortNavigation` | Card lists, deck library, Trades | Wishlist header sort only reorders one page; deck library sorts on the client; Trades has no sort |
+| Server-side sort | `inventorySortNavigation` | Card lists, deck library, Trades | Owner Wishlist uses the shared browser with server-side sort in table and binder. Deck library sorts on the client and Trades has no sort. |
 | Card-name search with keyboard list | `InventoryQuickCardNameSearch` | Every card-name input | Wishlist add and single-card add search only on submit; deck, trade and league pickers use separate debounced boxes and endpoints |
 | Card detail drawer | `components/CardDetailDrawer.tsx` | Card lists | Only Wishlist and Trades; Inventory uses its own dialogs; deck editor, Card Hunt, Pull, Collector have none |
 | Printing / edition picker | none shared yet | Deck rows, Card Hunt, league, scan review, Wishlist | Four separate pickers |
