@@ -56,3 +56,18 @@ special repair script or manual image-hash edit is part of subsequent updates.
 Changes that introduce future deployment requirements must ship a normal upgrade
 path and disclose any exceptional prerequisite before asking Brian to update.
 Never describe a successful source push as an installed production update.
+
+
+## Inventory quantities after an ordinary update
+
+The normal web startup migrations add a database check that rejects negative Inventory quantities. Zero remains valid. If older rows already have negative quantities, startup continues and leaves their values intact. PostgreSQL logs a warning with the count and up to ten example row IDs. To list every affected row before or after updating, run this read-only query against the installation's application database.
+
+```sql
+SELECT id, quantity FROM "InventoryItem" WHERE quantity < 0 ORDER BY id;
+```
+
+Reconcile those rows against physical stock and their history before making any corrections. Once the query returns no rows, the installation administrator can mark the check validated with the command below. New writes are protected throughout.
+
+```sql
+ALTER TABLE "InventoryItem" VALIDATE CONSTRAINT "InventoryItem_quantity_nonnegative";
+```
