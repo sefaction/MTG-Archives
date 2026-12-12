@@ -1,5 +1,8 @@
 "use client";
 
+import { ServerListPagination } from "./ServerListPagination";
+import { listPageInfo } from "@/lib/list-browse";
+
 import { CardViewSwitch, useCardView } from "./WorkflowDefaults";
 
 import { CardDetailDrawer } from "./CardDetailDrawer";
@@ -927,20 +930,6 @@ export function WishlistTable({
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
-  function hrefFor(next: Record<string, string | number>) {
-    const params = new URLSearchParams();
-    Object.entries(query).forEach(([key, value]) => {
-      if (value) params.set(key, value);
-    });
-    params.set("viewMode", activeViewMode);
-    params.set("cardSize", cardSize);
-    Object.entries(next).forEach(([key, value]) =>
-      params.set(key, String(value)),
-    );
-    return `/wishlist?${params.toString()}`;
-  }
-
   const sizeClass = collectionCardGridClass(cardSize);
 
   return (
@@ -1100,29 +1089,9 @@ export function WishlistTable({
           ) : null}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-zinc-800 p-3 text-sm">
-        <span>
-          Page {page} of {totalPages}
-        </span>
-        <div className="flex gap-2">
-          <a
-            href={hrefFor({ page: Math.max(1, page - 1) })}
-            className={`rounded border px-3 py-1 ${page <= 1 ? "pointer-events-none opacity-50" : ""}`}
-          >
-            Previous
-          </a>
-          <a
-            href={hrefFor({ page: Math.min(totalPages, page + 1) })}
-            className={`rounded border px-3 py-1 ${page >= totalPages ? "pointer-events-none opacity-50" : ""}`}
-          >
-            Next
-          </a>
-        </div>
-      </div>
-      <div className="rounded border border-dashed border-zinc-800 p-3 text-sm text-zinc-500">
-        Infinite scroll sentinel: paginated mode is active; use Next to load the
-        next wishlist page without duplicate rows.
-      </div>
+      <ServerListPagination label="Wishlist" path="/wishlist" rememberSize clientNavigation
+        page={listPageInfo(totalRows, page, pageSize)}
+        query={{ ...query, viewMode: activeViewMode, cardSize }} />
       {detailRow ? (
         <WishlistDetailDrawer
           row={detailRow}
