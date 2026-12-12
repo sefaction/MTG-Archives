@@ -1,5 +1,7 @@
 "use client";
 
+import { CatalogCardNameInput } from "./CatalogCardNameInput";
+
 import { LeagueStockActions, type LeagueStockActionsProps } from "./league/LeagueStockActions";
 
 import { TradeWishlistOwnership } from "./TradeWishlistOwnership";
@@ -3816,7 +3818,7 @@ export function InventoryBrowser({
                     {editing.collectorNumber || "-"}
                   </div>
                   <div className="flex gap-2">
-                    <input
+                    <CatalogCardNameInput
                       id="stackPrintingQuery"
                       name="stackPrintingQuery"
                       className={cn(filterInputClass, "flex-1")}
@@ -4465,7 +4467,7 @@ export function InventoryBrowser({
                         Change Printing
                       </div>
                       <div className="flex gap-2">
-                        <input
+                        <CatalogCardNameInput
                           id="printingQuery"
                           name="printingQuery"
                           className={cn(filterInputClass, "flex-1")}
