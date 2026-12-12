@@ -2,7 +2,18 @@
 
 Partial #1111. Branch `perf/1111-inventory-sql-pages` from `2c596fcc`. [Sole worker claim](https://github.com/sefaction/MTG-Archives/issues/1111#issuecomment-7649020384). The initial owner page, list API and public reader now share a selector. Exact-printing name, quantity, set and release-date pages can filter, order and limit group keys in PostgreSQL. The application path still handles grouped cards, price/JSON filters, other sorts, unsupported access predicates and PostgreSQL without ICU. Private, admin and public hydration retain their original scope. Normal startup installs the optional ICU collation.
 
-288 PostgreSQL page comparisons matched the established totals, ordering and ownership/visibility across scopes. 155 focused tests passed. In the 100,000-lot / 150,000-copy synthetic fixture, warm median group selection fell from 651 to 81 ms for owner name order and from 898 to 140 ms for public name order. The initial public SQL plan took 980 ms. Its correlated user check triggered expensive PostgreSQL JIT compilation, and an equivalent set-membership query removed that bottleneck without changing global server settings. The query still aggregates matching lots for exact totals. Full HTTP timings, comparable small/large measurements, production build, layout review and CI are pending. Local synthetic datasets and temporary loopback web are owned under the recorded runtime claim. Keep #1111 open pending scale evidence and remaining sorts.
+288 PostgreSQL page comparisons matched the established totals, ordering and ownership/visibility across scopes. 155 focused tests passed. In the 100,000-lot / 150,000-copy synthetic fixture, warm median group selection fell from 651 to 81 ms for owner name order and from 898 to 140 ms for public name order. The initial public SQL plan took 980 ms. Its correlated user check triggered expensive PostgreSQL JIT compilation, and an equivalent set-membership query removed that bottleneck without changing global server settings. The query still aggregates matching lots for exact totals. Product head `69f22e21` passed all ten CI checks. [PR #1231](https://github.com/sefaction/MTG-Archives/pull/1231) awaits individual approval. The temporary HTTP app stopped and its exact-owner lock was released.
+
+Full HTML responses were timed after one warm-up, with three measured requests each. Authentication used the normal login, public requests were anonymous. Times are medians in milliseconds on synthetic data.
+
+| Page | 15k copies before ? after | 150k copies before ? after |
+| --- | ---: | ---: |
+| Owner, name | 232 ? 225 | 854 ? 265 |
+| Owner, quantity | 188 ? 130 | 1,090 ? 232 |
+| Public, name | 233 ? 236 | 4,931 ? 310 |
+| Public, quantity | 260 ? 164 | 1,618 ? 298 |
+
+The large public name baseline ranged from 1,469 to 9,253 ms. Exact totals still aggregate matching lots. Grouped-card and price views use the application path. Keep #1111 open to address those views and measure the remaining collection-size and cold-cache cost. At widths of 1,366 and 390 pixels, the real owner and public routes displayed the filtered second page. The cumulative production build `61f27015` is running on the laptop at port 13821. Integrated name search uses the folded column from #1190. Main and this branch work without that column.
 
 ## Current - Commander League 2027, December 10, 2026
 
