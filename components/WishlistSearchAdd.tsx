@@ -1,5 +1,7 @@
 "use client";
 
+import { SubmitButton } from "./feedback/SubmitButton";
+
 import { useRef, useState, useTransition } from "react";
 import type {
   DeckCardSearchResponse,
@@ -187,7 +189,8 @@ export function WishlistSearchAdd() {
                 className={filterInputClass}
               />
             </div>
-            <button
+            <SubmitButton
+              pendingLabel="Adding to wishlist..."
               disabled={!selected}
               className={cn(
                 filterPrimaryButtonClass,
@@ -195,7 +198,7 @@ export function WishlistSearchAdd() {
               )}
             >
               Add wishlist
-            </button>
+            </SubmitButton>
             {selected ? (
               <div className="text-xs text-zinc-400 lg:col-span-5">
                 {selected.setName} · {selected.rarity} · finishes:{" "}

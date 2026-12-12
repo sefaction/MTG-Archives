@@ -1,3 +1,4 @@
+import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
 import { undoInventoryImport } from "@/lib/import-undo";
 import { commitImportBatch } from "@/lib/import-commit";
 export const dynamic = "force-dynamic";
@@ -1972,7 +1973,7 @@ export default async function ImportsPage({
                   className="mt-1 w-full border p-2 bg-[var(--app-surface-2)]"
                 />
               </label>
-              <button className="border px-3 py-2">Search</button>
+              <BrowseSubmitButton className="border px-3 py-2" pendingLabel="Searching rows...">Search</BrowseSubmitButton>
               {reviewSearch ? (
                 <a
                   className="border px-3 py-2"
@@ -2523,7 +2524,7 @@ export default async function ImportsPage({
               className="min-w-0 flex-1 border p-2 bg-[var(--app-surface-2)]"
               placeholder="Card name or Scryfall query, e.g. command tower set:c20"
             />
-            <button className="border px-3">Search</button>
+            <BrowseSubmitButton className="border px-3" pendingLabel="Searching history...">Search</BrowseSubmitButton>
           </form>
           <div className="space-y-2">
             <h3 className="font-semibold">Card Printing Results</h3>
