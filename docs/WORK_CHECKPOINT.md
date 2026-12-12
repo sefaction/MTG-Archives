@@ -1,6 +1,6 @@
 ## Current - Inventory deletion undo, December 11, 2026
 
-Sole laptop worker on `feature/1167-inventory-delete-undo` based on #1211. This portion of #1167 covers the single-stack Inventory form, including restoration of the original lot, import, trade, wish and audit links. Bulk deletions and deck removal remain open. The feature PR records the current head, database drill and local browser review. Individual merge approval is pending.
+Sole laptop worker on `feature/1167-inventory-delete-undo` based on #1211. This portion of #1167 covers the single-stack Inventory form, including restoration of the original lot, import, trade, wish and audit links. Bulk deletions and deck removal remain open. PR #1220 covers the Inventory item editor. The card detail delete shortcut uses the existing bulk deletion path and remains in the bulk scope. The PR records the current head, database drill and local browser review. Individual merge approval is pending.
 
 ## Current - PostgreSQL recovery CI setup, December 11, 2026
 

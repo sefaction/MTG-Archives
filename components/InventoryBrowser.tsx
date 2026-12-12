@@ -1890,17 +1890,17 @@ export function InventoryBrowser({
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveError, setMoveError] = useState("");
   const selectionAnchor = useRef<string | null>(null);
-  const [deleteReview, setDeleteReview] = useState<{ subject: string; typed: boolean } | null>(null);
+  const [deleteReview, setDeleteReview] = useState<{ subject: string; typed: boolean; canUndo: boolean } | null>(null);
   const [deletePhrase, setDeletePhrase] = useState("");
   const deleteDecision = useRef<((confirmed: boolean) => void) | null>(null);
   const deleteDialog = useInventoryModal(Boolean(deleteReview));
   useEffect(() => () => deleteDecision.current?.(false), []);
-  const confirmRemoval = useCallback((subject: string, typed = false) => {
+  const confirmRemoval = useCallback((subject: string, typed = false, canUndo = false) => {
     if (deleteDecision.current) return Promise.resolve(false);
     return new Promise<boolean>(resolve => {
       deleteDecision.current = resolve;
       setDeletePhrase("");
-      setDeleteReview({ subject, typed });
+      setDeleteReview({ subject, typed, canUndo });
     });
   }, []);
   function finishRemovalReview(confirmed: boolean) {
@@ -2745,7 +2745,7 @@ export function InventoryBrowser({
         <dialog ref={deleteDialog} aria-label="Review inventory deletion" className="action-review-dialog space-y-4"
           onCancel={event => { event.preventDefault(); finishRemovalReview(false); }}>
           <h2 className="text-xl font-semibold">Delete inventory?</h2>
-          <p>This permanently removes {deleteReview.subject}.</p>
+          <p>{deleteReview.canUndo ? `Remove ${deleteReview.subject}? You can undo your latest individual deletion for five minutes.` : `This permanently removes ${deleteReview.subject}.`}</p>
           {deleteReview.typed && <label className="block">Type DELETE to confirm
             <input className={cn(filterInputClass, "mt-1 block w-full")} value={deletePhrase} autoComplete="off"
               onChange={event => setDeletePhrase(event.target.value)} />
@@ -4576,7 +4576,7 @@ export function InventoryBrowser({
                   <form
                     action={async (fd) => {
                       try {
-                        if (!(await confirmRemoval(`${editing.cardName} from inventory`))) return;
+                        if (!(await confirmRemoval(`${editing.cardName} from inventory`, false, true))) return;
                         await onDeleteInventoryItem(fd);
                         setMessage("Inventory item deleted.");
                         setEditing(null);
