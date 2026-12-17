@@ -2,6 +2,7 @@ import { readInventoryGroupPage } from "@/lib/read-inventory-group-page";
 import { listPageSize } from "./list-browse";
 import type { InventoryRow } from "@/components/InventoryBrowser";
 import { inventoryRowFacts } from "@/lib/inventory-row-facts";
+import { inventoryCollectrLinks } from "@/lib/collectr";
 import { selectInventoryCardPrice } from "@/lib/inventory-price";
 import { inventoryPageScopeWhere } from "@/lib/inventory-page-groups";
 import type { LeagueInventoryScope } from "./league-inventory-scope";
@@ -166,6 +167,7 @@ function rowsFromDisplayItems({
           "",
         imageSmall: (i.card.imageUris as any)?.small ?? "",
         scryfallUri: i.card.scryfallUri ?? "",
+        collectrLinks: inventoryCollectrLinks(displayMode === "grouped" ? entry.printings : [i]),
         auditHistory: [],
       };
     })

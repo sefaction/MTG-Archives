@@ -258,6 +258,7 @@ export type InventoryRow = {
   imageUri?: string;
   imageSmall?: string;
   scryfallUri?: string;
+  collectrLinks?: { href: string; label: string; printing: string }[];
   condition?: string;
   displayMode?: "exact" | "grouped";
   rollupPrinting?: boolean;
@@ -859,6 +860,12 @@ function InventoryDetailPanel({
           {showPricing ? <div>
             <div className="text-xs uppercase app-muted">Price</div>
             {priceLabel}
+            {row.collectrLinks?.map((link) => (
+              <a key={link.printing} href={link.href} target="_blank" rel="noreferrer"
+                className="block w-fit text-xs underline">
+                {link.label}{row.displayMode === "grouped" ? ` (${link.printing})` : ""}
+              </a>
+            ))}
           </div> : null}
           {!row.rollupPrinting ? (
             <div>

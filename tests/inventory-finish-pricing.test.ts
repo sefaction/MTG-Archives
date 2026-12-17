@@ -6,6 +6,25 @@ import { prepareInventoryPageGroups, inventoryPageScopeWhere } from "../lib/inve
 import { inventoryCardMatchesPostFilters, parseInventoryFilters, constrainInventoryWhereToPostFilters } from "../lib/inventory-filters";
 import { inventoryRowFacts } from "../lib/inventory-row-facts";
 import { selectInventoryCardPrice } from "../lib/inventory-price";
+import { collectrLink, inventoryCollectrLinks } from "../lib/collectr";
+
+test("Collectr links distinguish owned finishes and use a search for unmapped printings", () => {
+  const card = {
+    name: "Queen Marchesa", collectorNumber: "2688", setCode: "sld",
+    rawScryfallJson: { tcgplayer_id: 695481, tcgplayer_etched_id: 123 },
+  };
+  const links = inventoryCollectrLinks(["FOIL", "FOIL", "NONFOIL", "ETCHED"].map(foilStatus => ({ card, foilStatus })));
+  assert.deepEqual(links.map(link => link.href), [
+    "https://app.getcollectr.com/explore/product/695481?subtype=Foil",
+    "https://app.getcollectr.com/explore/product/695481?subtype=Normal",
+    "https://app.getcollectr.com/explore/product/123?subtype=Foil",
+  ]);
+  for (const raw of [null, { tcgplayer_id: 695481 }, { tcgplayer_etched_id: -1 }]) {
+    const link = collectrLink({ ...card, name: "A & B", rawScryfallJson: raw }, "etched");
+    assert.equal(link.label, "Search on Collectr");
+    assert.equal(new URL(link.href).searchParams.get("query"), "A & B 2688");
+  }
+});
 
 const prices = { usd: "1", usd_foil: "9", usd_etched: "4", mtgjson: { tcgplayer: {
   normal: { retail: { USD: { amount: 3 } } }, foil: { retail: { USD: { amount: 30 } } }, etched: { retail: { USD: { amount: 7 } } },
