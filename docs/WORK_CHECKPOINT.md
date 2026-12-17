@@ -1,3 +1,12 @@
+## Current - Owned card links to Collectr, December 17, 2026
+
+Brian requested a free outbound link for owned cards. The laptop branch
+`feature/view-on-collectr` starts at `287cc5e0`. Inventory and card pricing
+use the cached printing identifiers and selected finish. The
+[feature PR](https://github.com/sefaction/MTG-Archives/pulls?q=is%3Apr+head%3Afeature%2Fview-on-collectr)
+records the revision, focused tests, browser checks, runtime handoff and CI.
+Individual merge approval is pending.
+
 ## Current - Scanner credential loss after START, December 16, 2026
 
 [PR #1342](https://github.com/sefaction/MTG-Archives/pull/1342) on `fix/scanner-credential-recovery` from `d91dd471` covers #1148. An owner can approve a replacement connection on the original computer to finish transferring saved images, close an interrupted run with a durable missing-image receipt, or confirm an observed empty feed. Exact revision, database, browser and Windows fixture evidence are tracked on the PR. Local Docker is offline. Review is the next handoff. Brian requested pausing the issue queue after this issue reaches review.

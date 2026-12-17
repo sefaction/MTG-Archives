@@ -7,6 +7,10 @@ Update this file when a PR adds a reusable pattern or closes a gap.
 **Card lists** means: Inventory, league inventory, public inventory, Wishlist,
 public wishlist, deck editor, Card Hunt, Pull, Collector and Trades.
 
+Owned-card price comparisons link to Collectr from the Inventory and league
+Inventory drawers and the signed-in card pricing page. An unmapped printing
+offers a search. Public lists and Wishlist are outside this owned-card workflow.
+
 | Pattern | Reference implementation | Should be on | Known gaps (December 10, 2026) |
 |---|---|---|---|
 | Bulk select and actions | `components/InventoryBrowser.tsx` selection bar, "select all matching" | Card lists the owner can edit | Owner Wishlist supports selection across pages, editing manual wishes, removal with undo and export. Deck editor has its own copy. Trades, Card Hunt and Collector have none. |

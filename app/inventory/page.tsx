@@ -1,5 +1,6 @@
 import { readInventoryGroupPage } from "@/lib/read-inventory-group-page";
 import { inventoryRowFacts } from "@/lib/inventory-row-facts";
+import { inventoryCollectrLinks } from "@/lib/collectr";
 import { selectInventoryCardPrice } from "@/lib/inventory-price";
 import { inventoryPageScopeWhere } from "@/lib/inventory-page-groups";
 export const dynamic = "force-dynamic";
@@ -983,6 +984,7 @@ export default async function InventoryPage({
           "",
         imageSmall: (i.card.imageUris as any)?.small ?? "",
         scryfallUri: i.card.scryfallUri ?? "",
+        collectrLinks: inventoryCollectrLinks(displayMode === "grouped" ? entry.printings : [i]),
         auditHistory: [],
       };
     })

@@ -11,6 +11,7 @@ import {
   type CardPriceHistoryPoint,
 } from "@/lib/pricing-worker-store";
 import { prisma } from "@/lib/prisma";
+import { collectrLink } from "@/lib/collectr";
 
 function token(value: string | undefined, fallback: string) {
   return value && /^[a-zA-Z0-9_-]+$/.test(value) ? value : fallback;
@@ -75,6 +76,7 @@ export default async function CardPricingPage({
       name: true,
       setCode: true,
       collectorNumber: true,
+      rawScryfallJson: true,
       mtgjsonUuid: true,
     },
   });
@@ -93,6 +95,7 @@ export default async function CardPricingPage({
   }
   const provider = token(query.provider, "tcgplayer");
   const finish = token(query.finish, "normal");
+  const collectr = collectrLink(card, finish);
   const priceType = token(query.priceType, "retail");
   const currency = currencyCode(query.currency);
   const range = normalizePriceHistoryRange(query.range);
@@ -134,6 +137,9 @@ export default async function CardPricingPage({
           Exact-printing observations from {provider} / {finish} / {priceType} /{" "}
           {currency}. Dates without observations are left blank.
         </p>
+        <a href={collectr.href} target="_blank" rel="noreferrer" className="text-sm text-sky-200 underline">
+          {collectr.label}
+        </a>
         <nav
           aria-label="Card price history range"
           className="flex flex-wrap gap-2"
