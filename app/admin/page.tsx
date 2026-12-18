@@ -1,5 +1,11 @@
 import { AdminAccountForm } from "@/components/AdminAccountForm";
-import { ensureOwnerForUser, updateAdminAccount } from "@/lib/admin-account-update";
+import { updateAdminAccount } from "@/lib/admin-account-update";
+import { createAdminAccount } from "@/lib/admin-account-create";
+import {
+  normalizeDisplayName,
+  normalizeEmail,
+  normalizeUsername,
+} from "@/lib/account-names";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { AcquisitionRerunControl } from "@/components/AcquisitionRerunControl";
 export const dynamic = "force-dynamic";
@@ -7,7 +13,7 @@ import { hashPassword, requireAdminMode } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { Nav } from "@/components/Nav";
-import { Prisma, UserRole } from "@prisma/client";
+import { UserRole } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import {
   getScryfallRuntimeStatus,
@@ -209,60 +215,28 @@ export default async function Page({
                   <span className={buttonClass}>New User</span>
                 </span>
               </summary>
-              <form
-                action={async (fd) => {
+              <AdminAccountForm
+                action={async (_previous, fd) => {
                   "use server";
                   await requireAdminMode();
-                  const password = String(fd.get("password") || "");
-                  const confirm = String(fd.get("confirmPassword") || "");
-                  if (password !== confirm)
-                    throw new Error("Temporary passwords must match.");
-                  const username = String(fd.get("username")).trim();
-                  if (!username) throw new Error("Username is required.");
-                  const email =
-                    String(fd.get("email") || "")
-                      .trim()
-                      .toLowerCase() || null;
-                  const duplicateFilters: Prisma.UserWhereInput[] = [
-                    { username: { equals: username, mode: "insensitive" } },
-                  ];
-                  if (email) {
-                    duplicateFilters.push({
-                      email: { equals: email, mode: "insensitive" },
-                    });
-                  }
-                  const duplicateUser = await prisma.user.findFirst({
-                    where: {
-                      OR: duplicateFilters,
-                    },
-                  });
-                  if (duplicateUser) {
-                    throw new Error(
-                      "A user with that username or email already exists.",
-                    );
-                  }
-                  const displayName = String(
-                    fd.get("displayName") || username,
-                  ).trim();
-                  const passwordHash = await hashPassword(password);
-                  const playerId = await ensureOwnerForUser(prisma, displayName);
-                  await prisma.user.create({
-                    data: {
-                      username,
-                      email,
-                      displayName,
-                      passwordHash,
-                      role:
-                        String(fd.get("role")) === "ADMIN"
-                          ? UserRole.ADMIN
-                          : UserRole.PLAYER,
-                      playerId,
+                  const result = await createAdminAccount(
+                    prisma,
+                    {
+                      username: fd.get("username"),
+                      email: fd.get("email"),
+                      displayName: fd.get("displayName"),
+                      password: fd.get("password"),
+                      confirmPassword: fd.get("confirmPassword"),
+                      role: fd.get("role"),
                       forcePasswordChange:
                         fd.get("forcePasswordChange") === "on",
                       isActive: fd.get("isActive") === "on",
                     },
-                  });
+                    hashPassword,
+                  );
+                  if (result) return result;
                   await refresh();
+                  return "";
                 }}
                 className="grid gap-3 p-4 md:grid-cols-4"
               >
@@ -330,7 +304,7 @@ export default async function Page({
                 >
                   Create User
                 </SubmitButton>
-              </form>
+              </AdminAccountForm>
             </details>
           </section>
 
@@ -419,9 +393,12 @@ export default async function Page({
                           "use server";
                           const actor = await requireAdminMode();
                           const result = await updateAdminAccount(prisma, actor.id, u.id, {
-                            username: String(fd.get("username") ?? "").trim(),
-                            displayName: String(fd.get("displayName") || fd.get("username") || "").trim(),
-                            email: String(fd.get("email") || "").trim().toLowerCase() || null,
+                            username: normalizeUsername(fd.get("username")),
+                            displayName: normalizeDisplayName(
+                              fd.get("displayName"),
+                              fd.get("username"),
+                            ),
+                            email: normalizeEmail(fd.get("email")),
                             role: fd.get("role") === "ADMIN" ? UserRole.ADMIN : UserRole.PLAYER,
                             isActive: fd.get("isActive") === "on",
                             forcePasswordChange: fd.get("forcePasswordChange") === "on",
