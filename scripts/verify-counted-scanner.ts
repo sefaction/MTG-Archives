@@ -12,6 +12,9 @@ import { createScannerBatch, claimScannerRun, receiveScannerImage, finishScanner
   refillScannerBatch, endScannerBatch, stopScannerBatch, stopScannerSeries, getScannerBatch, pollScannerRun } from "../lib/scanner-runs";
 import { readScannerCapacity, readScannerCapacitySnapshot } from "../lib/scanner-capacity";
 import { scannerContinuation, currentScannerContinuation } from "../lib/scanner-continuation";
+import { getAcquisitionBatchDashboard } from "../lib/acquisition-batch-dashboard";
+import { getBulkContext } from "../lib/bulk-cleanup-service";
+import { findScannerBatchCreation } from "../lib/scanner-runs";
 import { getAcquisitionSession, saveAcquisitionReview, getAcquisitionCardReview } from "../lib/acquisition-store";
 import { previewAcquisitionCommit, commitAcquisitionCards } from "../lib/acquisition-commit-service";
 import { manageAcquisitionBatch } from "../lib/acquisition-batch-lifecycle";
@@ -50,8 +53,8 @@ export async function verifyCountedScanner(db: PrismaClient) {
       const id=tag+"-box-"+createdLocations.length; createdLocations.push(id);
       await db.inventoryLocation.create({data:{id,name:id,normalizedName:id,ownerPlayerId:tag,type:"Box",storageLayout:{capacity:total,sections}}}); return id;
     }
-    async function enroll() {
-      const pair=await createScannerPairing(db,tag),agentId=randomUUID(),secret=scannerSecret();
+    async function enroll(operator = tag) {
+      const pair=await createScannerPairing(db,operator),agentId=randomUUID(),secret=scannerSecret();
       await claimScannerPairing(db,{version:1,pairCode:pair.code,agentId,secret,name:"Counted fixture"});
       const token="Bearer "+agentId+"."+secret;
       const pulse=(devices=[source])=>recordScannerPulse(db,token,{version:1,agentVersion:"fixture",devices});
@@ -592,6 +595,56 @@ export async function verifyCountedScanner(db: PrismaClient) {
     assert.equal((await capacity(reviewBox,"A")).remaining,0);
     const countCorrections=await db.acquisitionCountCorrection.findMany({where:{runId:savedRun.id}});
     assert.equal(countCorrections.length,6);assert(countCorrections.every(c=>c.action==="CONFIRM_COUNT"));
+    // Delegate the collection, never the operator's pairing or member login.
+    const admin = { userId: foreign, adminMode: true };
+    const operator = await enroll(foreign);
+    const memberBox = await location(1, [{ name: "A", capacity: 1 }]);
+    const delegated = { ...setup(operator, memberBox), ownerPlayerId: tag };
+    await assert.rejects(createScannerBatch(db, admin, delegated, epoch)); // forged mode, PLAYER role
+    await db.user.update({ where: { id: foreign }, data: { role: "ADMIN" } });
+    const personal = { userId: foreign, adminMode: false };
+    await assert.rejects(createScannerBatch(db, personal, delegated, epoch));
+    await assert.rejects(createScannerBatch(db, admin, { ...delegated, ownerPlayerId: foreign }, epoch));
+    await assert.rejects(createScannerBatch(db, admin, { ...delegated, agentId: first.agentId }, epoch));
+    await db.user.update({ where: { id: tag }, data: { isActive: false } });
+    await assert.rejects(createScannerBatch(db, admin, delegated, epoch));
+    await db.user.update({ where: { id: tag }, data: { isActive: true, bulkCleanupEnabled: true } });
+    await operator.pulse();
+    const scan = await createScannerBatch(db, admin, delegated, epoch);
+    assert.equal((await capacity(memberBox)).remaining, 0);
+    assert.equal((await findScannerBatchCreation(db, admin, scan.runId))?.session.id, scan.sessionId);
+    await assert.rejects(getScannerBatch(db, foreign, scan.runId));
+    await assert.rejects(stopScannerBatch(db, tag, scan.runId));
+    await assert.rejects(getAcquisitionSession(db, personal, scan.sessionId));
+    const pending = await getAcquisitionBatchDashboard(db, actor, { view: "pending", q: memberBox });
+    assert.equal(pending.rows[0]?.id, scan.sessionId);
+    assert.equal(pending.rows[0]?.owner, tag);
+    assert.equal((await getAcquisitionBatchDashboard(db, personal, { q: memberBox })).total, 0);
+    await db.user.update({ where: { id: foreign }, data: { role: "PLAYER" } });
+    await assert.rejects(claimScannerRun(db, operator.token, {
+      version: 1, runId: scan.runId, epoch, executionId: randomUUID(),
+    }, epoch));
+    await db.user.update({ where: { id: foreign }, data: { role: "ADMIN" } });
+    const delegatedClaim = await claim(operator, scan.runId);
+    const [image] = await images(operator, delegatedClaim, 1);
+    await finish(operator, delegatedClaim, 1, false);
+    assert.equal((await scannerContinuation(db, foreign, scan.runId, true)).ownerPlayerId, tag);
+    const memberReview = await getAcquisitionCardReview(db, actor, scan.sessionId, image.ack.photoId);
+    await saveAcquisitionReview(db, actor, scan.sessionId, {
+      action: "accept", photoId: memberReview.photoId, revision: memberReview.revision, decision,
+    });
+    const plan = await getBulkContext(db, foreign, { batchId: scan.sessionId }, true);
+    assert.equal(plan.enabled, true);
+    assert.equal(plan.settings.stamp, (await getBulkContext(db, tag, { batchId: scan.sessionId })).settings.stamp);
+    assert.equal((await getBulkContext(db, foreign, {}, true)).enabled, false);
+    const pick = { photoIds: [memberReview.photoId], locationId: memberBox, section: "A" };
+    const delegatedPreview = await previewAcquisitionCommit(db, admin, scan.sessionId, pick);
+    await commitAcquisitionCards(db, admin, scan.sessionId, {
+      ...pick, requestKey: randomUUID(), previewToken: delegatedPreview.token, overfillReason: null,
+    });
+    assert.equal((await db.inventoryItem.findFirstOrThrow({ where: { locationId: memberBox } })).currentOwnerId, tag);
+    assert.equal((await getAcquisitionBatchDashboard(db, actor, { view: "pending", q: memberBox })).total, 0);
+    console.log("PASS: delegated scanner, member dashboard and review, owner bulk policy and Inventory");
     console.log("PASS: review-before-finish/refill/reload preserves selected printing and attributes; identical reacceptance, later printing/identity edits, stale edits/previews, explicit commit/replay and uncommitted/pending cards; physical feeds=0");
     console.log("PASS: counted 83-image allocation, hopper remainder observation, pending/commit capacity conservation, concurrent parent limits, fresh no-START guard, same-batch refill segments and old-segment replay with saved review; physical feeds=0");
   } finally {
@@ -612,7 +665,7 @@ export async function verifyCountedScanner(db: PrismaClient) {
     await db.acquisitionRun.deleteMany({where:{session:{createdByUserId:{in:[tag,foreign]}}}});
     await db.acquisitionSession.deleteMany({where:{createdByUserId:{in:[tag,foreign]}}});
     await db.scannerPairing.deleteMany({where:{userId:{in:[tag,foreign]}}});await db.scannerAgent.deleteMany({where:{userId:{in:[tag,foreign]}}});
-    await db.inventoryAuditLog.deleteMany({where:{changedByUserId:tag}});await db.inventoryItem.deleteMany({where:{currentOwnerId:tag}});
+    await db.inventoryAuditLog.deleteMany({where:{changedByUserId:{in:[tag,foreign]}}});await db.inventoryItem.deleteMany({where:{currentOwnerId:tag}});
     await db.card.deleteMany({where:{scryfallId:{in:[tag,tag+"-chosen",tag+"-alternate"]}}});await db.inventoryLocation.deleteMany({where:{id:{in:createdLocations}}});
     await db.user.deleteMany({where:{id:{in:[tag,foreign]}}});await db.player.deleteMany({where:{id:{in:[tag,foreign]}}});
     if(oldRoot===undefined)delete process.env.UPLOADS_DATA_PATH;else process.env.UPLOADS_DATA_PATH=oldRoot;

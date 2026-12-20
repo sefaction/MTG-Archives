@@ -13,6 +13,7 @@ import {
 } from "./bulk-cleanup-policy";
 import {
   bulkOwner,
+  scanBulkOwner,
   bulkSettings,
   bulkStock,
   bulkScans,
@@ -174,15 +175,16 @@ export async function performBulkActionInTransaction(
   userId: string,
   input: BulkActionInput,
   hash: string,
+  adminMode = false,
 ): Promise<BulkResult> {
   await gate(tx, userId, input.requestId);
-  const actor = await bulkOwner(tx, userId),
+  const actor = await scanBulkOwner(tx, userId, adminMode, "batchId" in input ? input.batchId : undefined),
     previous = await receipt(tx, userId, actor.playerId, input, hash);
   if (previous) return previous;
   const settings = bulkSettings(actor);
   if (!settings.enabled || settings.stamp !== input.policyStamp)
     throw changed();
-  await lockDeckOwners(tx, [userId]);
+  await lockDeckOwners(tx, [actor.id]);
   let destination: string | undefined;
   let acquisitionCommitId: string | undefined;
   if (input.action === "IGNORE_SCANS" || input.action === "MOVE_SCANS") {
@@ -240,7 +242,7 @@ export async function performBulkActionInTransaction(
   if (input.action === "MOVE_SCANS") {
     const target = await bulkDestination(tx, actor.playerId, input, quantity);
     destination = target.destination;
-    const acquisitionActor = { userId, adminMode: false };
+    const acquisitionActor = { userId, adminMode };
     const selection = {
       photoIds: picked.map((row) => row.id),
       locationId: target.targetId,
@@ -447,10 +449,10 @@ export async function performBulkActionInTransaction(
   });
 }
 export async function rejectBulkActionInTransaction(
-  tx: BulkTx, userId: string, input: Pick<BulkActionInput, "requestId" | "action">, hash: string, message: string,
+  tx: BulkTx, userId: string, input: Pick<BulkActionInput, "requestId" | "action"> & { batchId?: string }, hash: string, message: string, adminMode = false,
 ) {
   await gate(tx, userId, input.requestId);
-  const actor = await bulkOwner(tx, userId);
+  const actor = await scanBulkOwner(tx, userId, adminMode, input.batchId);
   const previous = await receipt(tx, userId, actor.playerId, input, hash);
   return previous ?? save(tx, userId, actor.playerId, input, hash, {
     requestId: input.requestId, action: input.action, status: "REJECTED", quantity: 0, items: [], message,
@@ -461,12 +463,13 @@ export async function performBulkAction(
   db: PrismaClient,
   userId: string,
   raw: unknown,
+  adminMode = false,
 ): Promise<BulkResult> {
   const input = bulkActionInput.parse(raw),
     hash = handoffHash(input);
   for (let attempt = 0; ; attempt++) {
     try {
-      return await db.$transaction((tx) => performBulkActionInTransaction(tx, userId, input, hash), {
+      return await db.$transaction((tx) => performBulkActionInTransaction(tx, userId, input, hash, adminMode), {
         isolationLevel: "Serializable",
         timeout: 60000,
         maxWait: 10000,
@@ -492,7 +495,7 @@ export async function performBulkAction(
       // earlier success first. A late response cannot apply a canceled intent.
       const message = error.message;
       return db.$transaction(
-        (tx) => rejectBulkActionInTransaction(tx, userId, input, hash, message),
+        (tx) => rejectBulkActionInTransaction(tx, userId, input, hash, message, adminMode),
         { timeout: 20000 },
       );
     }

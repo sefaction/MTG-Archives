@@ -24,7 +24,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
     const actor = await acquisitionActor(request), params = new URL(request.url).searchParams;
-    if (params.has("recovery")) return Response.json(await inspectRecovery(prisma, actor.userId, z.string().uuid().parse(params.get("recovery"))),
+    if (params.has("recovery")) return Response.json(await inspectRecovery(prisma, actor.userId, z.string().uuid().parse(params.get("recovery")), actor.adminMode),
       { headers: { "Cache-Control": "no-store" } });
     if (params.has("request")) {
       const state = await findScannerBatchCreation(prisma, actor, z.string().uuid().parse(params.get("request")));
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
         { headers: { "Cache-Control": "no-store" } });
     }
     const runId = z.string().uuid().parse(params.get("run"));
-    return Response.json(await getScannerBatch(prisma, actor.userId, runId), { headers: { "Cache-Control": "no-store" } });
+    return Response.json(await getScannerBatch(prisma, actor.userId, runId, actor.adminMode), { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return acquisitionError(error); }
 }
 export async function POST(request: Request) {
@@ -50,14 +50,14 @@ export async function POST(request: Request) {
       return Response.json(acquisitionProgressDto(await getAcquisitionProgress(prisma, actor, run.sessionId)),
         { headers: { "Cache-Control": "no-store" } });
     }
-    const result = action === "approve-recovery" ? await approveTransferRecovery(prisma, actor.userId, value) :
-      action === "close-interrupted" ? await closeInterruptedRun(prisma, actor.userId, value) :
-      action === "settle-no-feed" ? await settleScannerNoFeed(prisma, actor.userId, value) :
-      action === "stop-series" ? await stopScannerSeries(prisma, actor.userId, input.runId) :
-      action === "refill" ? await refillScannerBatch(prisma, actor.userId, value, await scannerSiteEpoch()) :
-      action === "end" ? await endScannerBatch(prisma, actor.userId, input.runId) :
-      action === "stop" ? await stopScannerBatch(prisma, actor.userId, input.runId) :
-      await reconcileScannerBatch(prisma, actor.userId, value);
+    const result = action === "approve-recovery" ? await approveTransferRecovery(prisma, actor.userId, value, actor.adminMode) :
+      action === "close-interrupted" ? await closeInterruptedRun(prisma, actor.userId, value, actor.adminMode) :
+      action === "settle-no-feed" ? await settleScannerNoFeed(prisma, actor.userId, value, actor.adminMode) :
+      action === "stop-series" ? await stopScannerSeries(prisma, actor.userId, input.runId, actor.adminMode) :
+      action === "refill" ? await refillScannerBatch(prisma, actor.userId, value, await scannerSiteEpoch(), actor.adminMode) :
+      action === "end" ? await endScannerBatch(prisma, actor.userId, input.runId, actor.adminMode) :
+      action === "stop" ? await stopScannerBatch(prisma, actor.userId, input.runId, actor.adminMode) :
+      await reconcileScannerBatch(prisma, actor.userId, value, actor.adminMode);
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return acquisitionError(error); }
 }

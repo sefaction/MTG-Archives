@@ -104,6 +104,8 @@ async function request<T>(url: string, value?: unknown, signal?: AbortSignal): P
 }
 export function AcquisitionCapture({
   userId,
+  canOperate = true,
+  scanAs,
   bulkCleanupEnabled = false,
   locations,
   initialBatch,
@@ -116,6 +118,8 @@ export function AcquisitionCapture({
   openerChoices = [],
 }: {
   userId: string;
+  canOperate?: boolean;
+  scanAs?: { ownerPlayerId: string; ownerName?: string; self: string | null; choices: { id: string; displayName: string }[] };
   bulkCleanupEnabled?: boolean;
   locations: StorageLocation[];
   initialBatch: string;
@@ -127,6 +131,9 @@ export function AcquisitionCapture({
   setupMessage?: string;
   openerChoices?: AcquisitionOpenerChoice[];
 }) {
+  const ownerPlayerId = scanAs?.ownerPlayerId;
+  const ownerParam = ownerPlayerId ? "&scanAs=" + encodeURIComponent(ownerPlayerId) : "";
+  const setupUrl = "/imports/scan?input=" + (photoInput ?? "scanner");
   const [locationId, setLocationId] = useState(initialSetup?.locationId ?? "");
   const [section, setSection] = useState(initialSetup?.section ?? "");
   const router = useRouter(), [refreshingCapacity, refreshCapacity] = useTransition();
@@ -425,6 +432,14 @@ export function AcquisitionCapture({
         if (initialBatch || photoInput) return;
         const intent = readScannerStart(sessionStorage, userId);
         if (!intent) return;
+        if ((intent.ownerPlayerId ?? scanAs?.self) !== (ownerPlayerId ?? scanAs?.self)) {
+          setStartStorageError(true);
+          const previousOwner = scanAs?.choices.find(choice => choice.id === (intent.ownerPlayerId ?? scanAs.self));
+          setError(previousOwner
+            ? `Choose ${previousOwner.displayName} in Scan as to recover or cancel the previous Start before starting again.`
+            : "A previous Start belongs to another collection. Check Admin mode and the scan owner's account to recover it.");
+          return;
+        }
         pendingStart.current = intent; createKey.current = intent.requestKey;
         setPendingScanner(intent); setScannerEnabled(true);
         setLocationId(intent.locationId); setSection(intent.section);
@@ -442,7 +457,7 @@ export function AcquisitionCapture({
       } finally { if (active) setCheckingStart(false); }
     })();
     return () => { active = false; };
-  }, [userId, initialBatch, initialScanner, photoInput, recoverScanner]);
+  }, [userId, initialBatch, initialScanner, photoInput, recoverScanner, ownerPlayerId, scanAs?.self]);
   const displayLocations = (countedScanner || capacityFilter) && scannerCapacity?.locationId === locationId && scannerCapacity.destination && !capacityError
     ? locations.map(location => location.id === locationId ? scannerCapacity.destination! : location) : locations;
   const destination = displayLocations.find((l) => l.id === locationId);
@@ -462,12 +477,12 @@ export function AcquisitionCapture({
     if ((!countedScanner && !capacityFilter) || batchId || !locationId) return;
     let active = true;
     const poller = createVisiblePoller(async signal => { try {
-      const value = await request<NonNullable<typeof scannerCapacity>>("/api/scanners/capacity?location="+encodeURIComponent(locationId)+"&section="+encodeURIComponent(section), undefined, signal);
+      const value = await request<NonNullable<typeof scannerCapacity>>("/api/scanners/capacity?location="+encodeURIComponent(locationId)+"&section="+encodeURIComponent(section) + (ownerPlayerId ? "&ownerPlayerId=" + encodeURIComponent(ownerPlayerId) : ""), undefined, signal);
       if (active && !signal.aborted) { setScannerCapacity(value); setCapacityError(""); }
     } catch (e) { if (active && !signal.aborted) setCapacityError((e as Error).message); } }, () => 5000);
     void poller.refresh();
     return ()=>{active=false;poller.stop();};
-  }, [countedScanner, capacityFilter, batchId, locationId, section, capacityRevision]);
+  }, [countedScanner, capacityFilter, batchId, locationId, section, capacityRevision, ownerPlayerId]);
   useEffect(() => {
     if (!customLimit) setQuantity(remaining ?? 1);
   }, [locationId, section, remaining, customLimit]);
@@ -580,6 +595,7 @@ export function AcquisitionCapture({
       const value = {
         ...(scannerChoice ? { ...scannerChoice, action: "create" } : {}),
         defaults: {...setupDefaults, language:newLanguage, openerPlayerId: newOpenerPlayerId},
+        ...(ownerPlayerId && ownerPlayerId !== scanAs?.self ? { ownerPlayerId } : {}),
         requestKey: createKey.current,
         locationId,
         section,
@@ -872,9 +888,10 @@ export function AcquisitionCapture({
   }
   const batchCounts = acquisitionBatchCounts(progress?.slots ?? [], hasDraft);
   const scannerBatch = progress?.providerId === SCANNER_CAPTURE_PROVIDER;
-  const batchProgress = progress ? acquisitionBatchProgress({ phase: progress.phase, scanner: scannerBatch, counts: batchCounts, excess: excessPlan?.total ?? 0 }) : null;
-  const newBatchHref = photoInput ? `/imports/scan?input=${photoInput}`
-    : scannerBatch && progress ? `/imports/scan?input=scanner&continue=${encodeURIComponent(progress.runId)}#new-scan-batch` : "/imports/scan";
+  const batchProgress = progress ? acquisitionBatchProgress({ phase: progress.phase, scanner: scannerBatch, canOperate, counts: batchCounts, excess: excessPlan?.total ?? 0 }) : null;
+  const newBatchHref = scannerBatch && progress && canOperate
+    ? `/imports/scan?input=scanner${ownerParam}&continue=${encodeURIComponent(progress.runId)}#new-scan-batch`
+    : setupUrl + ownerParam;
   function showCards(filter: AcquisitionReviewFilter) {
     setReviewFilter(filter);
     setFocusedSlotId(null);
@@ -911,6 +928,26 @@ export function AcquisitionCapture({
     uploads.length < pendingPhotoLimit;
   return (
     <div ref={captureRoot} className="scan-workspace space-y-4 min-w-0" style={{"--scan-review-scale": reviewScale / 100} as CSSProperties}>
+      {scanAs && (batchId || continuingSeries ? (
+        <p>Batch owner <strong>{scanAs.ownerName}</strong></p>
+      ) : (
+        <div id="new-scan-batch" tabIndex={-1} className={panel + " scroll-mt-4 flex flex-wrap items-center gap-3"}>
+          <label className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
+            Scan as
+            <select className={input + " max-w-full"} value={ownerPlayerId} disabled={busy || checkingStart || !!pendingScanner}
+              onChange={event => window.location.assign(setupUrl + "&scanAs=" + encodeURIComponent(event.target.value))}>
+              {!ownerPlayerId && <option value="">Choose an account</option>}
+              {scanAs.choices.map(choice => <option key={choice.id} value={choice.id}>
+                {choice.displayName}{choice.id === scanAs.self ? " (you)" : ""}
+              </option>)}
+            </select>
+          </label>
+          {ownerPlayerId && <p className="text-sm">
+            {ownerPlayerId === scanAs.self ? "You" : scanAs.ownerName} will own this batch and see it in Scan batches.
+            {!locations.length && " Add an active storage location for this account before starting."}
+          </p>}
+        </div>
+      ))}
       {progress?.correctionLibrary && progress.correctionLibrary.pendingCount > 0 && (
         <div role="status" className={panel}>
           <p className="font-medium">Correction photos waiting to be preserved: {progress.correctionLibrary.pendingCount}</p>
@@ -957,7 +994,7 @@ export function AcquisitionCapture({
           </div>
         }>
           <ScanGroup label="Destination" status={destinationStatus}>
-            <section id="new-scan-batch" tabIndex={-1} className={panel + " scroll-mt-4"} aria-label="New scan batch">
+            <section id={scanAs && !continuingSeries ? undefined : "new-scan-batch"} tabIndex={-1} className={panel + " scroll-mt-4"} aria-label="New scan batch">
               <h2 className="text-xl font-semibold mb-3">
                 {photoInput ? "Choose a photo destination" : "Choose a scan destination"}
               </h2>
@@ -1113,7 +1150,10 @@ export function AcquisitionCapture({
             <ScanGroup label="Capture">
               <section id="scan-capture" tabIndex={-1} aria-label="Capture controls">
               <div className="mt-3">
-              {progress.providerId === SCANNER_CAPTURE_PROVIDER ? <ScannerRunControls runId={progress.runId} savedImages={readyPhotos} refresh={refresh} /> : <section className={panel} aria-label="Card camera">
+              {progress.providerId === SCANNER_CAPTURE_PROVIDER ? (
+                canOperate ? <ScannerRunControls runId={progress.runId} savedImages={readyPhotos} refresh={refresh} />
+                  : <p role="status">The person who started this scan controls the scanner. You can review saved cards here.</p>
+              ) : <section className={panel} aria-label="Card camera">
                 <p className="mb-2">
                   Photograph one card at a time, with the whole front visible and as
                   little glare as possible.
@@ -1206,7 +1246,7 @@ export function AcquisitionCapture({
                       Stop capture
                     </button>
                   )}
-                  <a className={button} href={photoInput ? `/imports/scan?input=${photoInput}` : "/imports/scan"}>
+                  <a className={button} href={newBatchHref}>
                     New batch
                   </a>
                 </div>
@@ -1443,7 +1483,7 @@ export function AcquisitionCapture({
               </a>}
               <div id="scan-inventory" tabIndex={-1} className="scroll-mt-[var(--scan-scroll-offset,14rem)]">
                 <button className={button + " mb-2"} onClick={() => { setTools(null); requestAnimationFrame(() => scrollScanTarget(document.getElementById("scan-review"))); }}>Back to matches</button>
-                <AcquisitionCommitControls key={`commit:${batchId}`} progress={progress} locations={locations}
+                <AcquisitionCommitControls canOperate={canOperate} key={`commit:${batchId}`} progress={progress} locations={locations}
                   blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
                   previewRequest={inventoryPreviewRequest} onDestinationChange={updateInventoryDestination}
                   selected={selectedPhotos} onSelect={setSelectedPhotos} refresh={refresh}

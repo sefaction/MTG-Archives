@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, isAdminModeEnabled } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   handoffActor,
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const result = await getBulkContext(prisma, user.id, {
       batchId: query.get("batchId") || undefined,
       page: Number(query.get("page")) || 1,
-    });
+    }, await isAdminModeEnabled(user));
     return Response.json(result, {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
           })
         : raw?.action === "SETTINGS"
           ? await saveBulkSettings(prisma, actor.userId, raw)
-          : await performBulkAction(prisma, actor.userId, raw);
+          : await performBulkAction(prisma, actor.userId, raw, actor.adminMode);
     if (raw?.action !== "PLAN")
       for (const path of [
         "/settings",

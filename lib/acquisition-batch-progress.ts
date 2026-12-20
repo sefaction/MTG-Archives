@@ -51,12 +51,18 @@ export function acquisitionBatchCounts<T extends Slot>(slots: T[], hasDraft: (sl
 export function acquisitionBatchProgress(input: {
   phase: string;
   scanner: boolean;
+  canOperate?: boolean;
   counts: AcquisitionBatchCounts;
   /** Confirmed scans beyond the keep limit, from the batch's Excess scans plan. */
   excess?: number;
 }): { stage: AcquisitionBatchStage; paused: boolean; next: AcquisitionNextStep } {
   const { phase, scanner, counts } = input;
   const excess = input.excess ?? 0;
+  if (scanner && input.canOperate === false && (phase === "PAUSED" || counts.countUncertain && !counts.toReview)) {
+    return { stage: "capture", paused: phase === "PAUSED", next: counts.toReview
+      ? { kind: "review", label: "Review next card", detail: "You can review saved cards while the scanner operator handles the pause." }
+      : { kind: "capture", label: "Show scanner status", detail: "Waiting for the scanner operator to finish this batch." } };
+  }
   if (phase === "PAUSED") return { stage: "capture", paused: true, next: { kind: "paused", label: "Refill or end the batch",
     detail: "The hopper emptied before the batch finished. Refill and resume, or end the batch to add its saved cards." } };
   if (phase === "DRAFT" || phase === "CAPTURING") {

@@ -1,3 +1,4 @@
+import { isAdminUser } from "./auth-policy";
 import { ordinaryTradeStock, ordinaryStockLocation, outsideSeasonStorage } from "./trade-inventory";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { handoffHash, handoffStamp } from "./card-handoff-policy";
@@ -42,6 +43,27 @@ export async function bulkOwner(tx: BulkTx, userId: string) {
   )
     throw new HandoffError("Sign in with an active inventory account.", 403);
   return { ...user, playerId: user.playerId };
+}
+// Only the operator of a delegated scan may use its owner's scan cleanup
+// settings. Personal inventory cleanup and settings always stay with the login.
+export async function scanBulkOwner(tx: BulkTx, userId: string, adminMode: boolean, batchId?: string) {
+  const operator = await bulkOwner(tx, userId);
+  if (!batchId || !adminMode || !isAdminUser(operator)) return operator;
+  const batch = await tx.acquisitionSession.findFirst({
+    where: { id: batchId, createdByUserId: userId, run: {
+      providerId: { in: ["phone-photo-v1", "windows-scanner-simplex-v1"] },
+    } },
+    select: { ownerPlayerId: true },
+  });
+  if (!batch || batch.ownerPlayerId === operator.playerId) return operator;
+  const account = await tx.user.findFirst({
+    where: { playerId: batch.ownerPlayerId, isActive: true },
+    orderBy: { id: "asc" }, select: { id: true },
+  });
+  if (!account) throw new HandoffError("Scan owner unavailable.", 403);
+  const owner = await bulkOwner(tx, account.id);
+  if (owner.playerId !== batch.ownerPlayerId) throw new HandoffError("Scan owner changed.", 403);
+  return owner;
 }
 export type BulkOwner = Awaited<ReturnType<typeof bulkOwner>>;
 export function bulkSettings(user: BulkOwner): BulkSettings {
@@ -541,11 +563,12 @@ export function getBulkContext(
   db: PrismaClient,
   userId: string,
   input: BulkPlanInput = {},
+  adminMode = false,
 ): Promise<BulkContext> {
   return db.$transaction(
     async (tx) => {
-      const actor = await bulkOwner(tx, userId);
-      const context = await readBulkPlan(tx, actor, input);
+      const actor = await scanBulkOwner(tx, userId, adminMode, input.batchId);
+      const context = { ...await readBulkPlan(tx, actor, input), actorId: userId };
       if (!context.enabled) return context;
       const [history, recipients] = input.batchId
         ? [[], []]

@@ -19,6 +19,7 @@ export const scannerSettingsSchema = z.object({
   autoCrop: z.literal(false), deskew: z.literal(false), removeBlank: z.literal(false),
 }).strict();
 export const scannerBatchSchema = z.object({
+  ownerPlayerId: z.string().min(1).max(200).optional(),
   requestKey: z.string().uuid(), agentId: z.string().uuid(),
   deviceId: z.string().min(1).max(256),
   locationId: z.string().min(1).max(200), section: z.string().max(100),

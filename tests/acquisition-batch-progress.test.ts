@@ -23,6 +23,16 @@ test("counts separate cards to review from confirmed cards held by the batch", (
 const counts = (over: Partial<ReturnType<typeof acquisitionBatchCounts>> = {}) =>
   ({ toReview: 0, waiting: 0, ready: 0, added: 0, ignored: 0, countUncertain: 0, ...over });
 
+test("members review a paused delegated batch without operator instructions", () => {
+  const input = { phase: "PAUSED", scanner: true, canOperate: false };
+  assert.equal(acquisitionBatchProgress({ ...input, counts: counts({ toReview: 1 }) }).next.kind, "review");
+  const waiting = acquisitionBatchProgress({ ...input, counts: counts({ ready: 1 }) });
+  assert.equal(waiting.paused, true);
+  assert.equal(waiting.next.kind, "capture");
+  assert.match(waiting.next.detail, /scanner operator/);
+  assert.equal(acquisitionBatchProgress({ ...input, phase: "COMPLETE", counts: counts({ ready: 1 }) }).next.kind, "inventory");
+});
+
 test("next step follows the batch from capture to Inventory to done", () => {
   assert.equal(acquisitionBatchProgress({ phase: "PAUSED", scanner: true, counts: counts({ ready: 3 }) }).next.kind, "paused");
   assert.equal(acquisitionBatchProgress({ phase: "CAPTURING", scanner: true, counts: counts() }).next.kind, "capture");

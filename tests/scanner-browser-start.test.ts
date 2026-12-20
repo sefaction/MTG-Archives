@@ -7,6 +7,16 @@ const intent = (): PendingScannerStart => ({ requestKey: randomUUID(), agentId: 
   settings: { dpi: 600, widthInches: 2.6, heightInches: 3.6, horizontalPlacement: "Start", duplex: false,
     color: "RGB", autoCrop: false, deskew: false, removeBlank: false } });
 
+test("delegated Start retains the member separately from the operator and opener", () => {
+  const cache = storage();
+  const request = { ...intent(), ownerPlayerId: "member", defaults: {
+    finish: "NONFOIL" as const, condition: "NM" as const, openerPlayerId: "another-player",
+  } };
+  saveScannerStart(cache, "operator", request);
+  assert.deepEqual(readScannerStart(cache, "operator"), request);
+  assert.equal(readScannerStart(cache, "member"), null);
+});
+
 test("pending scanner start retains the explicitly chosen original opener across reload", () => {
   const cache=storage(),request={...intent(),defaults:{finish:"NONFOIL" as const,condition:"NM" as const,openerPlayerId:"chosen-person"}};
   saveScannerStart(cache,"owner",request);
