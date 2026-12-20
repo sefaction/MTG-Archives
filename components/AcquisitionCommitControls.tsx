@@ -45,7 +45,9 @@ export function AcquisitionCommitControls({
   previewRequest,
   onDestinationChange,
   onStopCapture,
+  canOperate = true,
 }: {
+  canOperate?: boolean;
   progress: Progress;
   locations: StorageLocation[];
   selected: string[];
@@ -119,7 +121,10 @@ export function AcquisitionCommitControls({
     try { await onStopCapture(); } finally { setBusy(false); }
   }
   const requirements: ActionRequirement[] = [];
-  if (!stopped) requirements.push(progress.phase === "PAUSED"
+  if (!stopped) requirements.push(scannerBatch && !canOperate
+    ? { key: "batch", state: "waiting", label: "Waiting for the scanner operator",
+        detail: "The person who started this scan must finish the batch before you can add cards to Inventory." }
+    : progress.phase === "PAUSED"
     ? { key: "batch", state: "blocked", label: "This batch is paused", summary: "End this paused batch to add its cards to Inventory.",
       detail: "The hopper emptied before the batch finished. End the batch to add its saved cards, or refill and resume scanning from the capture controls.",
       fix: { label: busy ? "Ending batch…" : "End batch with saved cards", disabled: busy || retrying, onClick: () => void endPausedBatch() } }

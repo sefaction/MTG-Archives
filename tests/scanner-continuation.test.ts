@@ -4,7 +4,7 @@ import { currentScannerContinuation, type ScannerContinuation } from "../lib/sca
 import { newScanBatchDefaults, type AcquisitionDefaults } from "../lib/acquisition-review";
 import type { StorageLocation } from "../lib/storage-sections";
 
-const previous: ScannerContinuation = { locationId: "box", section: "A", defaults: { finish: "NONFOIL", condition: "NM" },
+const previous: ScannerContinuation = { ownerPlayerId: "owner", locationId: "box", section: "A", defaults: { finish: "NONFOIL", condition: "NM" },
   scanner: { agentId: "fixture", deviceId: "fixture", loadedCount: null, operatorLoadedSimplexFronts: true,
     settings: { dpi: 600, widthInches: 2.6, heightInches: 3.6, horizontalPlacement: "Start", duplex: false,
       color: "RGB", autoCrop: false, deskew: false, removeBlank: false } } };

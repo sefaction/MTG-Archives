@@ -101,6 +101,7 @@ export async function recoverPairedScan(
     const before: unknown[] = [];
     let revision: number | undefined;
     if (input.action === "settle") {
+      if (row.createdByUserId !== actor.userId) throw Error("Only the scanner operator can confirm the transport is clear.");
       // A transport acknowledgement releases the device, never asserts an image count.
       await tx.scannerRun.update({
         where: { id: scanner.id },

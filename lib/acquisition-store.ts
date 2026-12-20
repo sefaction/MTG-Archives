@@ -58,7 +58,12 @@ import {
 
 // Server-only context: derive from the authenticated session and Admin Mode,
 // never from a request body's user/admin fields. Live role/owner checks repeat here.
-export type AcquisitionActor = { userId: string; adminMode: boolean };
+export type AcquisitionActor = {
+  userId: string;
+  adminMode: boolean;
+  /** Only set by agentRun after matching the pairing, operator and saved run. */
+  scannerSessionId?: string;
+};
 const usesPhotoSlots = (provider: string) => ["phone-photo-v1", SCANNER_CAPTURE_PROVIDER].includes(provider);
 type Tx = Prisma.TransactionClient;
 const identity = z
@@ -163,6 +168,7 @@ async function authorize(
   tx: Tx,
   actor: AcquisitionActor,
   ownerPlayerId: string,
+  sessionId?: string,
 ) {
   identity.parse(actor.userId);
   const user = await tx.user.findUnique({
@@ -173,7 +179,7 @@ async function authorize(
     !user?.isActive ||
     user.forcePasswordChange ||
     !(
-      (actor.adminMode && isAdminUser(user)) ||
+      ((actor.adminMode || (sessionId && actor.scannerSessionId === sessionId)) && isAdminUser(user)) ||
       (user.playerId === ownerPlayerId && user.player?.active)
     )
   )
@@ -295,7 +301,7 @@ async function read(tx: Tx, actor: AcquisitionActor, sessionId: string, photoSco
     include: scoped,
   });
   if (!row) throw new Error("Capture session unavailable");
-  await authorize(tx, actor, row.ownerPlayerId);
+  await authorize(tx, actor, row.ownerPlayerId, row.id);
   if (photoScope && row.run) {
     // Resolve from the already selected candidates. A correlated EXISTS over
     // every artifact can choose a quadratic plan after unrelated batches grow.

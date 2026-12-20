@@ -1,3 +1,4 @@
+import { scanOwner } from "./scan-owner";
 import { pendingRecoveryRun, transferGrant } from "./scanner-transfer-recovery";
 import { scannerPairingLost } from "./scanner-credential-loss";
 import { storageSectionKey } from "./storage-layout";
@@ -79,8 +80,9 @@ async function agentRun(tx: Tx, authorization: string | null, input: { runId: st
     } else if (grant) throw denied();
   }
   // Repeat current owner/role checks, never trust the enrollment snapshot alone.
-  await readAcquisitionRow(tx, auth.actor, run.acquisitionRun.sessionId, {});
-  return { ...auth, run };
+  const actor = { ...auth.actor, scannerSessionId: run.acquisitionRun.sessionId };
+  await readAcquisitionRow(tx, actor, run.acquisitionRun.sessionId, {});
+  return { ...auth, actor, run };
 }
 function command(run: { id: string; epoch: string; deviceId: string; loadedCount: number | null; settings: Prisma.JsonValue;
   physicalTarget: number | null; sequenceOffset: number; segment: number; counted: boolean;
@@ -93,10 +95,10 @@ function command(run: { id: string; epoch: string; deviceId: string; loadedCount
 }
 export async function createScannerBatch(db: PrismaClient, actor: AcquisitionActor, value: unknown, epoch: string) {
   z.string().uuid().parse(epoch);
-  const input = scannerBatchSchema.parse(value), scoped = { userId: actor.userId, adminMode: false };
+  const input = scannerBatchSchema.parse(value);
   if (await scannerStartRetired(input.requestKey))
     throw new ScannerRunConflict("Cannot retry this Start: it was cancelled. Change setup and start a new batch.");
-  const helper = (await listScannerAgents(db, scoped.userId)).find(a => a.id === input.agentId);
+  const helper = (await listScannerAgents(db, actor.userId)).find(a => a.id === input.agentId);
   const device = helper?.devices.find(d => d.id === input.deviceId);
   if (!helper?.online || !device || device.qualification === "Unsupported") throw denied();
   const counted = isCountedScannerDevice(device);
@@ -119,14 +121,18 @@ export async function createScannerBatch(db: PrismaClient, actor: AcquisitionAct
     throw new ScannerRunConflict("Choose a section before starting a count controlled scanner batch");
   const guard = (tx: Tx) => guardScannerCreation(tx, input.requestKey);
   return scannerTransaction(db, async tx => {
+    const ownerPlayerId = await scanOwner(tx, actor, input.ownerPlayerId);
+    if (ownerPlayerId !== location.ownerPlayerId) throw denied();
     let seriesRootId = input.continuous ? input.requestKey : null, seriesOrdinal = 0;
     if (input.continueFrom) {
       const prior = await tx.scannerRun.findUnique({ where: { id: input.continueFrom }, include });
-      if (!prior?.seriesRootId || prior.acquisitionRun.session.createdByUserId !== actor.userId) throw denied();
+      if (!prior?.seriesRootId || prior.acquisitionRun.session.ownerPlayerId !== ownerPlayerId ||
+          prior.acquisitionRun.session.createdByUserId !== actor.userId) throw denied();
       const { root, latest } = await lockScannerSeries(tx, prior.seriesRootId, actor.userId);
       const replay = await tx.scannerRun.findUnique({ where: { id: input.requestKey }, include });
       if (replay) {
-        if (replay.requestPayload !== scannerCanonical(input) || replay.epoch !== epoch) throw denied();
+        if (replay.seriesRootId !== prior.seriesRootId || replay.acquisitionRun.session.ownerPlayerId !== ownerPlayerId ||
+            replay.requestPayload !== scannerCanonical(input) || replay.epoch !== epoch) throw denied();
         return command(replay);
       }
       requireRunningScannerSeries(root.seriesStoppedAt);
@@ -141,13 +147,13 @@ export async function createScannerBatch(db: PrismaClient, actor: AcquisitionAct
       seriesRootId = root.id; seriesOrdinal = prior.seriesOrdinal + 1;
     }
     // Refused or concurrent Starts must not leave an orphan capacity reservation.
-    const capture = await createAcquisitionSession(tx, scoped, scannerCaptureInput(input, location.ownerPlayerId), guard,
+    const capture = await createAcquisitionSession(tx, actor, scannerCaptureInput(input, location.ownerPlayerId), guard,
       counted ? inner => readScannerCapacity(inner, { locationId: location.id, ownerPlayerId: location.ownerPlayerId, section: input.section }) : undefined);
     if (!counted && capture.session.target !== null && input.loadedCount !== null && input.loadedCount > capture.session.target)
       throw new ScannerRunConflict("Choose a loaded batch within the selected remaining capacity");
-    await executeAcquisitionCommand(tx, scoped, capture.session.id, { requestKey: "initial-start", revision: 0, command: "START" }, guard);
+    await executeAcquisitionCommand(tx, actor, capture.session.id, { requestKey: "initial-start", revision: 0, command: "START" }, guard);
     await guard(tx);
-    const row = await readAcquisitionRow(tx, scoped, capture.session.id);
+    const row = await readAcquisitionRow(tx, actor, capture.session.id);
     const old = await tx.scannerRun.findUnique({ where: { id: input.requestKey }, include });
     if (old) {
       if (old.agentId !== helper.id || old.requestPayload !== scannerCanonical(input) || old.epoch !== epoch) throw denied();
@@ -435,13 +441,13 @@ export async function finishScannerRun(db: PrismaClient, authorization: string |
     return { version: 1, runId: run.id, status, physicalCount: reconciled || run.reconciliation ? "ASSUMED_FROM_IMAGES" : "UNCONFIRMED" };
   });
 }
-export async function getScannerBatch(db: PrismaClient, userId: string, runId: string) {
+export async function getScannerBatch(db: PrismaClient, userId: string, runId: string, adminMode = false) {
   const state = await scannerTransaction(db, async tx => {
     const requested = await tx.scannerRun.findUnique({ where: { id: runId }, include });
     if (!requested || requested.acquisitionRun.session.createdByUserId !== userId) throw denied();
     const run = await tx.scannerRun.findFirstOrThrow({ where: { acquisitionRunId: requested.acquisitionRunId }, include, orderBy: { segment: "desc" } });
     requireVisibleAcquisitionBatch(run.acquisitionRun.session);
-    await readAcquisitionRow(tx, { userId, adminMode: false }, run.acquisitionRun.sessionId, {});
+    await readAcquisitionRow(tx, { userId, adminMode }, run.acquisitionRun.sessionId, {});
     const series = run.seriesRootId ? await lockScannerSeries(tx, run.seriesRootId, userId) : null;
     const policy = run.acquisitionRun.session.policy as unknown as TargetPolicy;
     const pairingLost = (run.status === "STARTED" || ["ERROR","DRAINED"].includes(run.status) && !run.reconciliation && !!await transferGrant(tx, run.id)) && await scannerPairingLost(tx, userId, run.agentId);
@@ -463,11 +469,11 @@ export async function findScannerBatchCreation(db: PrismaClient, actor: Acquisit
   if (!run) return null;
   // Recover already accepted runs even if the helper is now offline or space
   // has changed. Current ownership/roles still apply; this never authorizes START.
-  const owned = await getScannerBatch(db, actor.userId, run.id);
-  return getAcquisitionProgress(db, { userId: actor.userId, adminMode: false }, owned.sessionId);
+  const owned = await getScannerBatch(db, actor.userId, run.id, actor.adminMode);
+  return getAcquisitionProgress(db, actor, owned.sessionId);
 }
 export async function retireScannerBatchCreation(db: PrismaClient, actor: AcquisitionActor, value: unknown) {
-  const input = scannerBatchSchema.parse(value), scoped = { userId: actor.userId, adminMode: false };
+  const input = scannerBatchSchema.parse(value);
   // Read committed observes a creator that finished while this lock waited.
   // Atomic admission and retirement both use this same creation lock.
   return db.$transaction(async tx => {
@@ -478,7 +484,7 @@ export async function retireScannerBatchCreation(db: PrismaClient, actor: Acquis
     const accepted = await tx.scannerRun.findUnique({ where: { id: input.requestKey }, include });
     if (accepted) {
       if (accepted.agentId !== input.agentId || accepted.requestPayload !== scannerCanonical(input)) throw denied();
-      await readAcquisitionRow(tx, scoped, accepted.acquisitionRun.sessionId);
+      await readAcquisitionRow(tx, actor, accepted.acquisitionRun.sessionId);
       return { retired: false as const, sessionId: accepted.acquisitionRun.sessionId };
     }
     if (await scannerStartMarkerExists(input.requestKey))
@@ -489,7 +495,7 @@ export async function retireScannerBatchCreation(db: PrismaClient, actor: Acquis
     let phase = existing?.phase;
     if (existing) {
       await tx.$queryRaw`SELECT id FROM "AcquisitionSession" WHERE id = ${existing.id} FOR UPDATE`;
-      const row = await readAcquisitionRow(tx, scoped, existing.id);
+      const row = await readAcquisitionRow(tx, actor, existing.id);
       phase = row.phase;
       if (row.requestPayload !== canonicalAcquisitionCreation(scannerCaptureInput(input, row.ownerPlayerId)) ||
         !["DRAFT", "CAPTURING", "CANCELLED"].includes(row.phase) || !row.run ||
@@ -514,7 +520,7 @@ export async function retireScannerBatchCreation(db: PrismaClient, actor: Acquis
     return { retired: true as const, partialBatchId: existing?.id ?? null };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 10000, timeout: 30000 });
 }
-export async function stopScannerBatch(db: PrismaClient, userId: string, runId: string) {
+export async function stopScannerBatch(db: PrismaClient, userId: string, runId: string, adminMode = false) {
   return scannerTransaction(db, async tx => {
     await tx.$queryRaw`SELECT id FROM "ScannerRun" WHERE id = ${runId} FOR UPDATE`;
     const requested = await tx.scannerRun.findUniqueOrThrow({ where: { id: runId }, include });
@@ -522,7 +528,7 @@ export async function stopScannerBatch(db: PrismaClient, userId: string, runId: 
     await tx.$queryRaw`SELECT id FROM "ScannerRun" WHERE id = ${run.id} FOR UPDATE`;
     runId = run.id;
     if (run.acquisitionRun.session.createdByUserId !== userId || !["QUEUED", "STARTED", "CANCELLED_BEFORE_START"].includes(run.status)) throw denied();
-    const state = await getStartState(tx, { userId, adminMode: false }, run.acquisitionRun.sessionId);
+    const state = await getStartState(tx, { userId, adminMode }, run.acquisitionRun.sessionId);
     if (run.status === "CANCELLED_BEFORE_START" && run.reconciliation) return {
       version: 1, runId, stopGuarantee: "Cancellation already recorded", replay: true,
     };
@@ -548,8 +554,8 @@ export async function stopScannerBatch(db: PrismaClient, userId: string, runId: 
     return { version: 1, runId, stopGuarantee: beforeStart ? "No START authorized; no physical count required" : "UNSUPPORTED; current feeder run drains" };
   });
 }
-export async function reconcileScannerBatch(db: PrismaClient, userId: string, value: unknown) {
-  const input = scannerReconcileSchema.parse(value), actor = { userId, adminMode: false };
+export async function reconcileScannerBatch(db: PrismaClient, userId: string, value: unknown, adminMode = false) {
+  const input = scannerReconcileSchema.parse(value), actor = { userId, adminMode };
   return scannerTransaction(db, async tx => {
     await tx.$queryRaw`SELECT id FROM "ScannerRun" WHERE id = ${input.runId} FOR UPDATE`;
     const run = await tx.scannerRun.findUnique({ where: { id: input.runId }, include });
@@ -598,8 +604,8 @@ export async function reconcileScannerBatch(db: PrismaClient, userId: string, va
 
 /** Explicit new feed authorization within the same unfinished logical batch.
  * Recovery of an old segment never enters this function or opens the device. */
-export async function refillScannerBatch(db: PrismaClient, userId: string, value: unknown, epoch: string) {
-  const input = scannerRefillSchema.parse(value), actor = { userId, adminMode: false };
+export async function refillScannerBatch(db: PrismaClient, userId: string, value: unknown, epoch: string, adminMode = false) {
+  const input = scannerRefillSchema.parse(value), actor = { userId, adminMode };
   return scannerTransaction(db, async tx => {
     await guardScannerCreation(tx, input.requestKey);
     const prior = await tx.scannerRun.findUnique({ where: { id: input.runId }, include });
@@ -645,11 +651,11 @@ export async function refillScannerBatch(db: PrismaClient, userId: string, value
   });
 }
 
-export async function endScannerBatch(db: PrismaClient, userId: string, runId: string) {
+export async function endScannerBatch(db: PrismaClient, userId: string, runId: string, adminMode = false) {
   return scannerTransaction(db, async tx => {
     const prior = await tx.scannerRun.findUnique({ where: { id: runId }, include });
     if (!prior || !prior.counted || prior.acquisitionRun.session.createdByUserId !== userId) throw denied();
-    const state = await getStartState(tx, { userId, adminMode: false }, prior.acquisitionRun.sessionId);
+    const state = await getStartState(tx, { userId, adminMode }, prior.acquisitionRun.sessionId);
     const latest = await tx.scannerRun.findFirstOrThrow({ where: { acquisitionRunId: prior.acquisitionRunId }, orderBy: { segment: "desc" } });
     if (latest.id !== prior.id || !prior.reconciliation || !prior.outcome || !["DRAINED", "ERROR"].includes(prior.status) ||
       !["PAUSED", "STOPPING", "COMPLETE"].includes(state.session.phase)) throw denied();
@@ -662,17 +668,17 @@ export async function endScannerBatch(db: PrismaClient, userId: string, runId: s
 
 /** Durable Stop first blocks future section/refill admission. Settling the
  * current physical segment uses the existing conservative cancellation rules. */
-export async function stopScannerSeries(db: PrismaClient, userId: string, runId: string) {
+export async function stopScannerSeries(db: PrismaClient, userId: string, runId: string, adminMode = false) {
   const latestId = await scannerTransaction(db, async tx => {
     const requested = await tx.scannerRun.findUnique({ where: { id: runId }, include });
     if (!requested?.seriesRootId || requested.acquisitionRun.session.createdByUserId !== userId) throw denied();
-    await readAcquisitionRow(tx, { userId, adminMode: false }, requested.acquisitionRun.sessionId);
+    await readAcquisitionRow(tx, { userId, adminMode }, requested.acquisitionRun.sessionId);
     const { root, latest } = await lockScannerSeries(tx, requested.seriesRootId, userId);
     await tx.scannerRun.update({ where: { id: root.id }, data: { seriesStoppedAt: root.seriesStoppedAt ?? new Date() } });
     return latest.id;
   });
-  const current = await getScannerBatch(db, userId, latestId);
-  if (["QUEUED", "STARTED"].includes(current.status)) await stopScannerBatch(db, userId, current.runId);
-  else if (current.reconciliation && ["PAUSED", "STOPPING"].includes(current.phase)) await endScannerBatch(db, userId, current.runId);
+  const current = await getScannerBatch(db, userId, latestId, adminMode);
+  if (["QUEUED", "STARTED"].includes(current.status)) await stopScannerBatch(db, userId, current.runId, adminMode);
+  else if (current.reconciliation && ["PAUSED", "STOPPING"].includes(current.phase)) await endScannerBatch(db, userId, current.runId, adminMode);
   return { version: 1, stopped: true, runId: current.runId };
 }

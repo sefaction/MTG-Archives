@@ -12,14 +12,39 @@ export const dynamic = "force-dynamic";
 export default async function ScanPage({
   searchParams,
 }: {
-  searchParams: Promise<{ batch?: string; input?: string; continue?: string }>;
+  searchParams: Promise<{ batch?: string; input?: string; continue?: string; scanAs?: string }>;
 }) {
   const user = await requireLogin(),
     scope = await getAccessScope(user);
-  const owner =
-    scope?.mode === "admin"
-      ? {}
-      : { ownerPlayerId: user.playerId ?? "__no_owner__" };
+  const params = await searchParams;
+  const admin = scope?.mode === "admin";
+  const photoInput = params.input === "camera" || params.input === "photos" ? params.input : undefined;
+  const initialBatch = params.batch ?? "";
+  const batch = initialBatch ? await prisma.acquisitionSession.findFirst({
+    where: { id: initialBatch, trashedAt: null, deletedAt: null,
+      ...(!admin && { ownerPlayerId: user.playerId ?? "__no_owner__" }) },
+    select: { id: true, scanProfile: true, ownerPlayerId: true, createdByUserId: true },
+  }) : null;
+  const canOperate = !initialBatch || batch?.createdByUserId === user.id;
+  const choices = admin ? await prisma.player.findMany({
+    where: { active: true, users: { some: { isActive: true } } },
+    select: { id: true, displayName: true },
+    orderBy: { displayName: "asc" },
+  }) : [];
+  let previous: ScannerContinuation | null = null, setupMessage = "";
+  if (!initialBatch && !photoInput && params.continue) {
+    try {
+      previous = await scannerContinuation(prisma, user.id, params.continue, admin);
+    } catch {
+      setupMessage = "Previous batch settings could not be reused. Choose a destination and scanner below.";
+    }
+  }
+  // A saved batch or section series always takes precedence over a URL preference.
+  const selected = batch?.ownerPlayerId ?? previous?.ownerPlayerId ?? params.scanAs ?? user.playerId;
+  const unavailable = !initialBatch && selected && selected !== user.playerId &&
+    !choices.some(choice => choice.id === selected);
+  const ownerPlayerId = unavailable ? "" : selected ?? "";
+  const owner = { ownerPlayerId: ownerPlayerId || "__no_owner__" };
   const [locations, recent, openerChoices] = await Promise.all([
     prisma.inventoryLocation.findMany({
       where: { ...owner, active: true, systemManaged: false, kind: "NORMAL" },
@@ -33,23 +58,26 @@ export default async function ScanPage({
     }),
     prisma.player.findMany({select: {id: true, displayName: true}, orderBy: {displayName: "asc"}}),
   ]);
-  const params = await searchParams;
-  const photoInput = params.input === "camera" || params.input === "photos" ? params.input : undefined;
-  const initialBatch = params.batch ?? "";
-  const pairedBatch = initialBatch ? await prisma.acquisitionSession.findFirst({where:{id:initialBatch,...owner,trashedAt:null,deletedAt:null,scanProfile:{in:["TOKEN","ART"]}},select:{id:true}}) : null;
+  const pairedBatch = batch && ["TOKEN", "ART"].includes(batch.scanProfile) ? batch : null;
   const destinations = await getStorageLocations(prisma, locations);
   const storage = await scannerCapacityDestinations(prisma, destinations);
-  let initialSetup: ScannerContinuation | null = null, setupMessage = "";
-  if (!initialBatch && !photoInput && params.continue) {
-    try {
-      const current = currentScannerContinuation(await scannerContinuation(prisma, user.id, params.continue), storage);
-      initialSetup = current.setup; setupMessage = current.message;
-    } catch { setupMessage = "Previous batch settings could not be reused. Choose a destination and scanner below."; }
-  }
+  const current = previous && currentScannerContinuation(previous, storage);
+  const initialSetup = current?.setup ?? null;
+  if (current) setupMessage = current.message;
+  if (unavailable) setupMessage = "This scan owner is unavailable. Check Admin mode and choose an active account.";
+  const delegated = ownerPlayerId && ownerPlayerId !== user.playerId;
+  const ownerName = openerChoices.find(choice => choice.id === ownerPlayerId)?.displayName;
+  const bulkCleanupEnabled = delegated
+    ? canOperate && !!(await prisma.user.findFirst({
+        where: { playerId: ownerPlayerId, isActive: true },
+        orderBy: { id: "asc" }, select: { bulkCleanupEnabled: true },
+      }))?.bulkCleanupEnabled
+    : user.bulkCleanupEnabled;
+  const scanUrl = "/imports/scan?input=scanner" + (delegated ? "&scanAs=" + encodeURIComponent(ownerPlayerId) : "");
   const connection = !photoInput && (
     <section id="scanner-connection" tabIndex={-1} aria-label="Scanner connection and setup">
           <p role="note" className="text-sm">Ordinary scanning uses the Cards profile with Pre-Pick Off. Token and art-card duplex profiles require helper 0.5.0 or later.</p>
-          <ScannerConnections newBatchHref="/imports/scan?input=scanner#new-scan-batch" sourceHref={initialBatch ? "/imports/scan?input=scanner#scanner-source" : "#scanner-source"} />
+          <ScannerConnections newBatchHref={scanUrl + "#new-scan-batch"} sourceHref={initialBatch ? scanUrl + "#scanner-source" : "#scanner-source"} />
       </section>
   );
   return (
@@ -59,11 +87,14 @@ export default async function ScanPage({
       <div>
         <h1 className="collection-heading">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
       </div>
-      {pairedBatch ? <PairedScanReview connection={connection} batchId={pairedBatch.id} userId={user.id} locations={storage} openerChoices={openerChoices} bulkCleanupEnabled={user.bulkCleanupEnabled}/> : <AcquisitionCapture
+      {pairedBatch && admin && <p>Batch owner <strong>{ownerName}</strong></p>}
+      {pairedBatch ? <PairedScanReview canOperate={canOperate} connection={connection} batchId={pairedBatch.id} userId={user.id} locations={storage} openerChoices={openerChoices} bulkCleanupEnabled={bulkCleanupEnabled}/> : <AcquisitionCapture
         connection={connection}
-        key={initialBatch || initialSetup?.continueFrom || photoInput || "new"}
+        key={ownerPlayerId + ":" + (initialBatch || initialSetup?.continueFrom || photoInput || "new")}
+        canOperate={canOperate}
+        scanAs={admin ? { ownerPlayerId, ownerName, choices, self: user.playerId } : undefined}
         userId={user.id}
-        bulkCleanupEnabled={user.bulkCleanupEnabled}
+        bulkCleanupEnabled={bulkCleanupEnabled}
         locations={storage}
         openerChoices={openerChoices}
         initialSetup={initialSetup}

@@ -1,3 +1,4 @@
+import { scanOwner } from "@/lib/scan-owner";
 import { prisma } from "@/lib/prisma";
 import {
   acquisitionActor,
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
     const input = z
       .object({
         requestKey: z.string().uuid(),
+        ownerPlayerId: z.string().min(1).max(200).optional(),
         locationId: z.string().min(1),
         section: z.string().max(100),
         quantity: z.number().int().min(1).max(2147483647).nullable(),
@@ -24,14 +26,11 @@ export async function POST(request: Request) {
       })
       .strict()
       .parse(await request.json());
-    const location = await prisma.inventoryLocation.findUnique({
-      where: { id: input.locationId },
-    });
-    if (!location) throw new Error("Capture destination unavailable");
+    const ownerPlayerId = await scanOwner(prisma, actor, input.ownerPlayerId);
     const capture = await createAcquisitionSession(prisma, actor, {
       requestKey: input.requestKey,
-      ownerPlayerId: location.ownerPlayerId,
-      locationId: location.id,
+      ownerPlayerId,
+      locationId: input.locationId,
       section: input.section,
       ...(input.defaults ? {defaults: input.defaults} : {}),
       policy:
@@ -44,7 +43,7 @@ export async function POST(request: Request) {
         enforcement: "EXACT_BEFORE_NEXT_ITEM",
         controls: ["STOP", "CANCEL", "PAUSE", "RESUME"],
       },
-    });
+    }, async tx => { await scanOwner(tx, actor, ownerPlayerId); });
     await executeAcquisitionCommand(prisma, actor, capture.session.id, {
       requestKey: "initial-start",
       revision: 0,

@@ -12,7 +12,7 @@ export const noFeedObservation = z.object({
   helperStoppedAndSpoolEmpty: z.literal(true),
 }).strict();
 
-export async function settleScannerNoFeed(db: PrismaClient, userId: string, value: unknown) {
+export async function settleScannerNoFeed(db: PrismaClient, userId: string, value: unknown, adminMode = false) {
   const observation = noFeedObservation.parse(value);
   return scannerTransaction(db, async tx => {
     await tx.$queryRaw`SELECT id FROM "ScannerRun" WHERE id = ${observation.runId} FOR UPDATE`;
@@ -20,7 +20,7 @@ export async function settleScannerNoFeed(db: PrismaClient, userId: string, valu
       include: { acquisitionRun: { include: { session: true } } } });
     if (!run || run.acquisitionRun.session.createdByUserId !== userId) throw new ScannerRunConflict("Capture run unavailable.");
     const session = run.acquisitionRun.session;
-    await readAcquisitionRow(tx, { userId, adminMode: false }, session.id, { slotIds: [] });
+    await readAcquisitionRow(tx, { userId, adminMode }, session.id, { slotIds: [] });
     const saved = run.reconciliation as { mode?: string } | null;
     if (run.status === "DRAINED" && saved?.mode === "OPERATOR_OBSERVED_NO_FEED")
       return { runId: run.id, settled: true, replay: true };

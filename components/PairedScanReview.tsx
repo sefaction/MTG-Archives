@@ -99,12 +99,14 @@ export function PairedScanReview({
   openerChoices,
   bulkCleanupEnabled,
   connection,
+  canOperate = true,
 }: {
   batchId: string;
   userId: string;
   locations: StorageLocation[];
   openerChoices: AcquisitionOpenerChoice[];
   bulkCleanupEnabled: boolean;
+  canOperate?: boolean;
   connection?: React.ReactNode;
 }) {
   const prefix = `mtg-paired:${userId}:${batchId}:`,
@@ -402,7 +404,7 @@ export function PairedScanReview({
       <ScanToolbar active={tools} onChange={setTools} footer={<>
         <AcquisitionBatchProgress {...steps} counts={counts} filter={progressFilter}
           waitingFilter={{ active: filter === "waiting", select: () => showFilter(filter === "waiting" ? "all" : "waiting") }}
-          pages={1} scanner nextHref={`/imports/scan?input=scanner${scanner ? "&continue=" + scanner.id : ""}#new-scan-batch`}
+          pages={1} scanner nextHref={`/imports/scan?input=scanner${scanner && canOperate ? "&continue=" + scanner.id : ""}#new-scan-batch`}
           onNext={followStep} onFilter={value => showFilter(value === "awaiting" ? "pending" : value === "ready" ? "confirmed" : value)}
           excess={excess} onBulk={() => setTools("Send to bulk")} onInventory={() => setTools("Inventory")} />
         {pending && (
@@ -447,7 +449,7 @@ export function PairedScanReview({
                   Scanner {scanner.status.toLowerCase()}. Review waits until capture
                   finishes.
                 </p>
-                <button
+                {canOperate && <button
                   className={button}
                   disabled={busy}
                   onClick={async () => {
@@ -463,10 +465,11 @@ export function PairedScanReview({
                   }}
                 >
                   Stop scanner batch
-                </button>
+                </button>}
               </>
             )}
-            {!feeding && !settled && (
+            {!settled && !canOperate && <p>Waiting for the scanner operator to finish capture.</p>}
+            {!feeding && !settled && canOperate && (
               <TransportClear
                 busy={busy || !!pending}
                 onConfirm={(reason) =>
@@ -482,7 +485,7 @@ export function PairedScanReview({
             {settled && (
               <a
                 className={button}
-                href={`/imports/scan?input=scanner&continue=${scanner!.id}#new-scan-batch`}
+                href={canOperate ? `/imports/scan?input=scanner&continue=${scanner!.id}#new-scan-batch` : "/imports/scan?input=scanner"}
               >
                 New scanner batch
               </a>

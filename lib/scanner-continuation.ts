@@ -11,8 +11,9 @@ export async function scannerContinuation(
   db: PrismaClient,
   userId: string,
   runId: string,
+  adminMode = false,
 ) {
-  const run = await getScannerBatch(db, userId, runId);
+  const run = await getScannerBatch(db, userId, runId, adminMode);
   if (run.series && (run.series.stopped || !run.series.current))
     throw new Error("This section series is stopped or has a newer batch");
   if (
@@ -26,10 +27,11 @@ export async function scannerContinuation(
     );
   const state = await getAcquisitionSession(
     db,
-    { userId, adminMode: false },
+    { userId, adminMode },
     run.sessionId,
   );
   return {
+    ownerPlayerId: state.session.placement.ownerPlayerId,
     locationId: state.session.placement.locationId,
     section: state.session.placement.section,
     defaults: newScanBatchDefaults(state.defaults),

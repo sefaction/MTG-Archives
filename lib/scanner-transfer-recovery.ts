@@ -26,14 +26,14 @@ export async function pendingRecoveryRun(tx: Tx, agentId: string, epoch: string)
       AND r."executionId"=g."executionId" AND r.outcome IS NULL ORDER BY g."approvedAt",r.id LIMIT 1`;
   return row?.id;
 }
-async function ownedRun(tx: Tx, userId: string, runId: string) {
+async function ownedRun(tx: Tx, userId: string, runId: string, adminMode = false) {
   await tx.$queryRaw`SELECT id FROM "ScannerRun" WHERE id=${runId} FOR UPDATE`;
   const run = await tx.scannerRun.findUnique({ where: { id: runId }, include: { acquisitionRun: { include: { session: true } } } });
   if (!run || run.acquisitionRun.session.createdByUserId !== userId || !run.executionId)
     throw conflict("Scanner recovery is unavailable.");
   const session = run.acquisitionRun.session;
   await tx.$queryRaw`SELECT id FROM "AcquisitionSession" WHERE id=${session.id} FOR UPDATE`;
-  await readAcquisitionRow(tx, { userId, adminMode: false }, session.id, { slotIds: [] });
+  await readAcquisitionRow(tx, { userId, adminMode }, session.id, { slotIds: [] });
   const grant = await transferGrant(tx, runId);
   if (grant?.receipt) return { run, session, grant };
   const latest = await tx.scannerRun.findFirstOrThrow({ where: { acquisitionRunId: run.acquisitionRunId }, orderBy: { segment: "desc" }, select: { id: true } });
@@ -57,9 +57,9 @@ async function evidence(tx: Tx, run: { id: string; acquisitionRunId: string; seq
   return { received, pending: photos.filter(p => !p.ready).length,
     revision: createHash("sha256").update(JSON.stringify([photos, slots])).digest("hex") };
 }
-export async function inspectRecovery(db: PrismaClient, userId: string, runId: string) {
+export async function inspectRecovery(db: PrismaClient, userId: string, runId: string, adminMode = false) {
   return scannerTransaction(db, async tx => {
-    const { run, session, grant } = await ownedRun(tx, userId, runId);
+    const { run, session, grant } = await ownedRun(tx, userId, runId, adminMode);
     if (grant?.receipt) return { closed: grant.receipt };
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
     const agents = await tx.$queryRaw<{ id: string; name: string }[]>`SELECT agent.id,agent.name FROM "ScannerAgent" agent
@@ -68,10 +68,10 @@ export async function inspectRecovery(db: PrismaClient, userId: string, runId: s
       paired: session.scanProfile !== "STANDARD" };
   });
 }
-export async function approveTransferRecovery(db: PrismaClient, userId: string, value: unknown) {
+export async function approveTransferRecovery(db: PrismaClient, userId: string, value: unknown, adminMode = false) {
   const input = approveRecovery.parse(value);
   return scannerTransaction(db, async tx => {
-    const { run, grant } = await ownedRun(tx, userId, input.runId);
+    const { run, grant } = await ownedRun(tx, userId, input.runId, adminMode);
     const replacement = await tx.scannerAgent.findFirst({ where: { id: input.agentId, userId, createdAt: { gte: run.createdAt } }, select: { id: true } });
     if (grant?.receipt || run.status !== "STARTED" || !replacement || replacement.id === run.agentId || await scannerPairingLost(tx, userId, replacement.id))
       throw conflict("Choose a current pairing for the computer holding the saved images.");
@@ -82,10 +82,10 @@ export async function approveTransferRecovery(db: PrismaClient, userId: string, 
     return { runId: run.id, approvedId: replacement.id };
   });
 }
-export async function closeInterruptedRun(db: PrismaClient, userId: string, value: unknown) {
+export async function closeInterruptedRun(db: PrismaClient, userId: string, value: unknown, adminMode = false) {
   const input = closeRecovery.parse(value);
   return scannerTransaction(db, async tx => {
-    const { run, session, grant } = await ownedRun(tx, userId, input.runId);
+    const { run, session, grant } = await ownedRun(tx, userId, input.runId, adminMode);
     if (grant?.receipt) return grant.receipt;
     const current = await evidence(tx, run);
     if (current.revision !== input.revision) throw conflict("Cannot close because the received images changed. Refresh the recovery details.");

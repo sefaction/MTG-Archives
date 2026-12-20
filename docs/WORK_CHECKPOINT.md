@@ -1,4 +1,15 @@
-## Current - Owned card links to Collectr, December 17, 2026
+## Current - Admin scan ownership, December 20, 2026
+
+Brian requested scanning for another member, including their destinations and
+pending batches. Laptop branch `feature/admin-scan-as` starts at `83219ef4`.
+The selected player owns the batch and stock. The signed-in operator retains
+their helper, recovery permissions and audit identity. The
+[feature PR](https://github.com/sefaction/MTG-Archives/pulls?q=is%3Apr+head%3Afeature%2Fadmin-scan-as)
+tracks the head revision, synthetic scanner and browser checks, isolated Docker
+review and CI. No physical operation, production rollout or merge authorized.
+Next step is individual review after qualification. The wider queue remains paused.
+
+## History - Owned card links to Collectr, December 17, 2026
 
 Brian requested a free outbound link for owned cards. The laptop branch
 `feature/view-on-collectr` starts at `287cc5e0`. Inventory and card pricing
