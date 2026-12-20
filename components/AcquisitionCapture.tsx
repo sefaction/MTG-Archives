@@ -434,7 +434,10 @@ export function AcquisitionCapture({
         if (!intent) return;
         if ((intent.ownerPlayerId ?? scanAs?.self) !== (ownerPlayerId ?? scanAs?.self)) {
           setStartStorageError(true);
-          setError("A previous Start belongs to another collection. Return to that account in Scan as to recover or cancel it before starting again.");
+          const previousOwner = scanAs?.choices.find(choice => choice.id === (intent.ownerPlayerId ?? scanAs.self));
+          setError(previousOwner
+            ? `Choose ${previousOwner.displayName} in Scan as to recover or cancel the previous Start before starting again.`
+            : "A previous Start belongs to another collection. Check Admin mode and the scan owner's account to recover it.");
           return;
         }
         pendingStart.current = intent; createKey.current = intent.requestKey;
@@ -885,7 +888,7 @@ export function AcquisitionCapture({
   }
   const batchCounts = acquisitionBatchCounts(progress?.slots ?? [], hasDraft);
   const scannerBatch = progress?.providerId === SCANNER_CAPTURE_PROVIDER;
-  const batchProgress = progress ? acquisitionBatchProgress({ phase: progress.phase, scanner: scannerBatch, counts: batchCounts, excess: excessPlan?.total ?? 0 }) : null;
+  const batchProgress = progress ? acquisitionBatchProgress({ phase: progress.phase, scanner: scannerBatch, canOperate, counts: batchCounts, excess: excessPlan?.total ?? 0 }) : null;
   const newBatchHref = scannerBatch && progress && canOperate
     ? `/imports/scan?input=scanner${ownerParam}&continue=${encodeURIComponent(progress.runId)}#new-scan-batch`
     : setupUrl + ownerParam;
@@ -928,7 +931,7 @@ export function AcquisitionCapture({
       {scanAs && (batchId || continuingSeries ? (
         <p>Batch owner <strong>{scanAs.ownerName}</strong></p>
       ) : (
-        <div className={panel + " flex flex-wrap items-center gap-3"}>
+        <div id="new-scan-batch" tabIndex={-1} className={panel + " scroll-mt-4 flex flex-wrap items-center gap-3"}>
           <label className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
             Scan as
             <select className={input + " max-w-full"} value={ownerPlayerId} disabled={busy || checkingStart || !!pendingScanner}
@@ -991,7 +994,7 @@ export function AcquisitionCapture({
           </div>
         }>
           <ScanGroup label="Destination" status={destinationStatus}>
-            <section id="new-scan-batch" tabIndex={-1} className={panel + " scroll-mt-4"} aria-label="New scan batch">
+            <section id={scanAs && !continuingSeries ? undefined : "new-scan-batch"} tabIndex={-1} className={panel + " scroll-mt-4"} aria-label="New scan batch">
               <h2 className="text-xl font-semibold mb-3">
                 {photoInput ? "Choose a photo destination" : "Choose a scan destination"}
               </h2>

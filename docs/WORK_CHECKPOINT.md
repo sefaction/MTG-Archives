@@ -3,10 +3,12 @@
 Brian requested scanning for another member, including their destinations and
 pending batches. Laptop branch `feature/admin-scan-as` starts at `83219ef4`.
 The selected player owns the batch and stock. The signed-in operator retains
-their helper, recovery permissions and audit identity. The
-[feature PR](https://github.com/sefaction/MTG-Archives/pulls?q=is%3Apr+head%3Afeature%2Fadmin-scan-as)
-tracks the head revision, synthetic scanner and browser checks, isolated Docker
-review and CI. No physical operation, production rollout or merge authorized.
+their helper, recovery permissions and audit identity. [PR #1346](https://github.com/sefaction/MTG-Archives/pull/1346)
+tracks the latest head, review image and CI. At `a231f574` the isolated Docker
+build, synthetic scanner, PostgreSQL ownership handoff, desktop and phone
+checks passed. The follow-up clarifies paused batches and saved Starts.
+All 33 focused tests passed. Temporary fixtures belong to run
+`admin-scan-as-20261220` and are retired after review. No physical operation, production rollout or merge authorized.
 Next step is individual review after qualification. The wider queue remains paused.
 
 ## History - Owned card links to Collectr, December 17, 2026

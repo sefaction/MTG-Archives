@@ -344,7 +344,7 @@ export function PairedScanReview({
   const steps = acquisitionBatchProgress({ phase: "REVIEW", scanner: true, counts, excess });
   if (!settled) {
     steps.stage = "capture";
-    steps.next = { kind: "capture", label: feeding ? "Show scanner status" : "Settle interrupted capture",
+    steps.next = { kind: "capture", label: feeding || !canOperate ? "Show scanner status" : "Settle interrupted capture",
       detail: "Paired reviews can be saved after the helper finishes and the transport is clear." };
   } else if (state.unresolvedImages) {
     steps.stage = "review";
