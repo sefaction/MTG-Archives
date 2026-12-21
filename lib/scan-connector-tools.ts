@@ -1,5 +1,6 @@
 import {Prisma,type PrismaClient} from "@prisma/client";
 import sharp from "sharp";
+import {registerAdminProcessingTool} from "./admin-connector-processing";
 import {registerAdminDeliveryTools} from "./admin-connector-deliveries";
 import {registerAdminDirectoryTool} from "./admin-connector-directory";
 import {registerArchiveTools} from "./archive-connector-tools";
@@ -123,5 +124,6 @@ export function createScanConnectorServer(db:PrismaClient,token:string){
   registerArchiveTools(server, db, token);
   registerAdminDirectoryTool(server, db, token);
   registerAdminDeliveryTools(server, db, token);
+  registerAdminProcessingTool(server, db, token);
   return server;
 }

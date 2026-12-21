@@ -2,7 +2,7 @@ import {createHash, randomBytes} from "node:crypto";
 import {z} from "zod";
 
 export const CONNECTOR_CLIENT_ID = "mtg-archives-chatgpt";
-export const connectorScopes = ["scans:read", "scans:confirm", "scans:all-users", "archive:read", "archive:write", "admin:users:read", "admin:deliveries:read"] as const;
+export const connectorScopes = ["scans:read", "scans:confirm", "scans:all-users", "archive:read", "archive:write", "admin:users:read", "admin:deliveries:read", "admin:processing:read"] as const;
 export const opaqueCredential = () => randomBytes(32).toString("base64url");
 export const credentialDigest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 export const pkceChallenge = (value: string) => createHash("sha256").update(value).digest("base64url");

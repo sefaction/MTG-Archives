@@ -79,6 +79,12 @@ The queue tools require `archive:read` and `admin:deliveries:read`. The counts c
 
 Ask ChatGPT to export one of your decks or a published deck by name. The download uses the same text as the deck page and preserves sections, quantities, names and known printings. Ordinary lists also appear in chat. Large lists use the complete download link. Open a private download while signed in as its owner.
 
+## Administrator processing health
+
+Ask how many scan jobs are waiting or running by stage, or how far the latest catalog refresh got. The archive reports counts of retained jobs and the most recent update in each group. Multiple jobs can describe one scan. An empty queue cannot tell you whether a worker is running. A missing catalog refresh is returned as null.
+
+The standard database migration adds `admin:processing:read`. To use `get_admin_processing_health`, request that permission with `archive:read`, enable Admin Mode and check processing health on the consent screen. Existing connections acquire no new access. Review or revoke the grant in Settings > Connections. The tool exposes aggregate counts and refresh progress only. It cannot read photos, job inputs or diagnostic messages, control workers or run a refresh.
+
 ## Organizing a deck library
 
 ChatGPT can read an owned ordinary deck's assigned tags and bracket, current decklist revision, installed Commander bracket rules and matching Game Changers. Match results include quantities and deck sections so sideboard and maybeboard cards can be treated appropriately. Empty rules metadata or an unresolved printing calls for additional evidence. Use the full decklist and the owner's play intent when making a recommendation.

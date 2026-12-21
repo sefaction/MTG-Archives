@@ -22,7 +22,7 @@ async function connect(
   userId: string,
   scope: string,
   write: boolean,
-  admin: { adminMode: boolean; userDirectory?: boolean; deliveryHealth?: boolean } = { adminMode: false },
+  admin: { adminMode: boolean; userDirectory?: boolean; deliveryHealth?: boolean; processingHealth?: boolean } = { adminMode: false },
 ) {
   const verifier = randomUUID() + randomUUID();
   const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
@@ -344,6 +344,42 @@ export async function verifyMemberConnector(db: PrismaClient) {
       const earlier = await health.call("list_admin_delivery_attempts", { jobId: failed.id, beforeAttempt: attempts.nextBeforeAttempt });
       assert.deepEqual(earlier.rows.map((row: { attemptNumber: number }) => row.attemptNumber), [1]);
       assert.equal(earlier.nextBeforeAttempt, null);
+      const processingTool = "get_admin_processing_health";
+      const processingScopes = "archive:read admin:processing:read";
+      const processingOptIn = { adminMode: true, processingHealth: true };
+      await assert.rejects(connect(db, ids[0], processingScopes, false, processingOptIn));
+      await assert.rejects(connect(db, adminId, processingScopes, false, { ...processingOptIn, adminMode: false }));
+      await assert.rejects(connect(db, adminId, healthScopes, false, processingOptIn));
+      const noProcessing = await connect(db, adminId, processingScopes, false);
+      connections.push(noProcessing);
+      for (const denied of [reader, directory, health, noProcessing]) {
+        await assert.rejects(denied.call(processingTool), /administrator/);
+      }
+      const processing = await connect(db, adminId, processingScopes, false, processingOptIn);
+      connections.push(processing);
+      assert.equal(processing.scopes, processingScopes);
+      await assert.rejects(processing.call("list_admin_accounts"), /administrator/);
+      await assert.rejects(processing.call("get_admin_delivery_health"), /administrator/);
+      await assert.rejects(processing.call("list_all_open_batches"));
+      await db.acquisitionCatalogRefresh.create({ data: {
+        id: tag, sourceDigest: tag, sourceType: "fixture", requestedByUserId: adminId, sourceBytes: BigInt(100),
+        sourceUpdatedAt: new Date(), expectedRows: 12, processedRows: 5, createdCards: 5,
+        createdAt: new Date("2099-01-01T00:00:00Z"), status: "FAILED", errorCode: "private fixture",
+      } });
+      const snapshot = await processing.call(processingTool);
+      assert.equal(snapshot.latestCatalogRefresh.processedRows, 5);
+      assert.equal(snapshot.latestCatalogRefresh.expectedRows, 12);
+      assert.equal(snapshot.totalJobs, await db.acquisitionProcessingJob.count());
+      for (const field of ["sourceDigest", "requestedByUserId", "errorCode", "sourceType", "id"]) {
+        assert.ok(!(field in snapshot.latestCatalogRefresh));
+      }
+      for (const group of snapshot.jobs) {
+        assert.deepEqual(Object.keys(group).sort(), ["count", "lastUpdated", "stage", "status"]);
+      }
+      const revokeProcessing = await connect(db, adminId, processingScopes, false, processingOptIn);
+      connections.push(revokeProcessing);
+      await revokeConnectorToken(db, revokeProcessing.token);
+      await assert.rejects(revokeProcessing.call(processingTool), /administrator/);
       const revocable = await connect(db, adminId, healthScopes, false, healthOptIn);
       connections.push(revocable);
       await revokeConnectorToken(db, revocable.token);
@@ -351,7 +387,9 @@ export async function verifyMemberConnector(db: PrismaClient) {
       await db.user.update({ where: { id: adminId }, data: { role: "PLAYER" } });
       await assert.rejects(directory.call("list_admin_accounts"), /administrator/);
       await assert.rejects(health.call("get_admin_delivery_health"), /administrator/);
+      await assert.rejects(processing.call(processingTool), /administrator/);
     } finally {
+      await db.acquisitionCatalogRefresh.deleteMany({ where: { id: tag, requestedByUserId: adminId } });
       await db.notificationDeliveryJob.deleteMany({ where: { transport: tag, sourceId: tag } });
       await db.user.deleteMany({ where: { id: adminId } });
     }
