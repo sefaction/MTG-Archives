@@ -17,6 +17,9 @@ import { readPriceDigest } from "./price-digest-detail";
 import { sampleHandInput, sampleDeckHand, openingOddsInput, openingHandOdds } from "./connector-sample-hands";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
 import { deckLabelContext } from "./connector-deck-labels";
+import {
+  historyInput, eventsInput, memberTradeHistory, memberTradeEvents, memberImportProgress,
+} from "./connector-member-history";
 import { inboxCutoff, markInboxReadBefore } from "./notifications";
 import { cardRequestCounts, listCardRequests, getCardRequestDetail, setCardRequestStatus, CARD_REQUEST_STATUS_ERRORS } from "./card-request-inbox";
 import { listActiveCollectorWishes } from "./active-collector-wishes";
@@ -389,6 +392,14 @@ export function registerArchiveTools(
       ),
   );
   server.registerTool(
+    "get_import_progress",
+    {
+      ...tool("Compare reported and stored row totals for one of your imports, grouped by current status. Latest resolution counters cover that pass only. Use list_import_rows for row messages."),
+      inputSchema: { batchId: id },
+    },
+    input => run(false, (tx, user) => memberImportProgress(tx, player(user), input.batchId)),
+  );
+  server.registerTool(
     "list_import_rows",
     {
       ...tool(
@@ -741,6 +752,22 @@ export function registerArchiveTools(
           input,
         ),
       ),
+  );
+  server.registerTool(
+    "search_trade_history",
+    {
+      ...tool("Search your completed, declined and cancelled trades by ID, message or partner name. Exact total and newest proposals first. Pass nextBefore as before to continue."),
+      inputSchema: historyInput,
+    },
+    input => run(false, (tx, user) => memberTradeHistory(tx, player(user), input)),
+  );
+  server.registerTool(
+    "list_trade_events",
+    {
+      ...tool("Read recorded events for one of your active or past trades, oldest first. Pass nextAfter as after. A missing actor or event is not proof of who acted."),
+      inputSchema: eventsInput,
+    },
+    input => run(false, (tx, user) => memberTradeEvents(tx, player(user), input)),
   );
   server.registerTool(
     "list_trades",
