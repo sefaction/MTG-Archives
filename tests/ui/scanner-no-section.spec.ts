@@ -1,3 +1,4 @@
+import { openCardSelection, openScanTools } from "./scan-tools";
 import { expect, test } from "@playwright/test";
 import { cleanupCorrectionFixture } from "./correction-fixture";
 import { execFileSync } from "node:child_process";
@@ -14,6 +15,7 @@ function database(body: string) {
 for (const width of [1366, 320]) test(`No section starts and continues a single counted batch at ${width}px`, async ({ page, baseURL }) => {
   test.skip(process.env.MTG_LOCAL_PILOT_TEST !== "1", "Owned simulated protocol fixture; no helper or hardware");
   expect(baseURL).toBe("http://127.0.0.1:13001"); test.setTimeout(120000);
+  page.setDefaultTimeout(20_000);
   await page.setViewportSize({ width, height: 900 });
   const tag="ui-scanner-no-section-"+randomUUID(), password=randomUUID(), agentId=randomUUID(), secret=randomBytes(32).toString("base64url");
   const auth={authorization:"Bearer "+agentId+"."+secret}, origin={origin:baseURL!};
@@ -32,7 +34,7 @@ for (const width of [1366, 320]) test(`No section starts and continues a single 
     expect((await page.request.post("/api/scanner-agent/pair",{data:{version:1,pairCode:(await pairing.json()).code,agentId,secret,name:"Simulated counted source"}})).ok()).toBe(true);
     const pulse=async()=>expect((await page.request.post("/api/scanner-agent/pulse",{headers:auth,data:{version:1,agentVersion:"0.3.0-native",devices:[source]}})).ok()).toBe(true);
     await pulse();await page.goto("/imports/scan?input=scanner");
-    const setup=page.getByRole("region",{name:"New scan batch"}), scanner=page.getByRole("region",{name:"Scanner batch"});
+    const setup=page.getByRole("region",{name:"Scan setup",exact:true}), scanner=page.getByRole("region",{name:"Scanner batch"});
     await page.getByTestId("storage-destination").getByRole("combobox").fill(tag);
     await page.getByRole("option").first().click();
     await setup.getByRole("button",{name:"No section",exact:true}).click();
@@ -83,13 +85,15 @@ for (const width of [1366, 320]) test(`No section starts and continues a single 
     expect(await capacity()).toMatchObject({remaining:0,pendingSection:2});
     await page.goto(`/imports/scan?batch=${reviewFixture.batch}`);
     // Reaching the counted target already completes capture.
+    await openScanTools(page, "Capture");
     await expect(scanner).toContainText("Image count recorded automatically.");
     await expect(page.getByRole("button",{name:"Stop capture",exact:true})).toHaveCount(0);
+    await (await openScanTools(page, "Review")).getByRole("button", { name: "2 columns", exact: true }).click();
     for(let index=1;index<=2;index++) {
       const card=page.getByTestId(`capture-card-${index}`);await card.scrollIntoViewIfNeeded();
       await card.getByRole("checkbox",{name:`Select card ${index} for Inventory`,exact:true}).check();
     }
-    await page.getByRole("link",{name:"Go to Inventory confirmation",exact:true}).click();
+    await openCardSelection(page);
     const inventory=page.getByRole("region",{name:"Add reviewed cards to Inventory",exact:true});
     await inventory.getByRole("button",{name:"Preview selected cards",exact:true}).click();
     const confirm=inventory.getByLabel("Confirm Inventory addition",{exact:true});
@@ -116,6 +120,7 @@ for (const width of [1366, 320]) test(`No section starts and continues a single 
     for(let index=1;index<=2;index++) {const card=page.getByTestId(`capture-card-${index}`);await card.scrollIntoViewIfNeeded();await expect(card).toContainText("Added to Inventory");}
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:`test-results/scanner-no-section-inventory-${width}.png`});
+    await openScanTools(page, "Capture");
     await scanner.getByRole("link",{name:"New scanner batch",exact:true}).click();
     await expect(setup.getByRole("button",{name:"No section",exact:true})).toHaveAttribute("aria-pressed","true");
     await expect(setup).toContainText("0 spaces available after pending cards");

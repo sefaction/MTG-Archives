@@ -1,4 +1,4 @@
-import { openScanTools } from "./scan-tools";
+import { openScanTools, stopFixtureCapture } from "./scan-tools";
 import { cleanupOwnedPhotoFixtureFiles } from "./owned-fixture-files";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -17,21 +17,23 @@ async function clearTarget(page: Page, target: Locator, stage: string) {
   await expect(target).toBeVisible();
   // React updates and deferred jumps settle on animation frames. Keep the
   // strict geometry requirement while allowing those real frames to finish.
-  await expect.poll(() => target.evaluate(element => {
-    const summary = document.querySelector('[aria-label="Batch progress"]')!;
-    const box = element.getBoundingClientRect();
-    return box.top >= summary.getBoundingClientRect().bottom + 8 && box.top < innerHeight - 40;
-  }), { message: `${stage} must land visibly below the real sticky summary` }).toBe(true);
-  const bounds = await target.evaluate(element => {
-    const summary = document.querySelector('[aria-label="Batch progress"]')!;
-    const targetBox = element.getBoundingClientRect(), summaryBox = summary.getBoundingClientRect();
-    return { targetTop: targetBox.top, summaryBottom: summaryBox.bottom, summaryHeight: summaryBox.height,
-      margin: getComputedStyle(element).scrollMarginTop, width: innerWidth, height: innerHeight };
+  const bounds = () => target.evaluate(element => {
+    const toolbar = document.querySelector(".scan-workspace-toolbar")!.getBoundingClientRect();
+    const panel = element.closest(".scan-tool-panel")?.getBoundingClientRect();
+    const top = element.getBoundingClientRect().top;
+    // Inventory and Capture live inside the scrolling toolbar. Card jumps
+    // close that panel and must clear the remaining sticky controls.
+    const minimum = panel ? Math.max(0, toolbar.top, panel.top) : toolbar.bottom + 8;
+    const maximum = Math.min(innerHeight, panel?.bottom ?? Infinity, panel ? toolbar.bottom : Infinity);
+    return { top, minimum, maximum, width: innerWidth };
   });
-  console.log("Owned scan target bounds:", JSON.stringify({ stage, ...bounds }));
-  await page.screenshot({ path: test.info().outputPath(`scan-scroll-${stage}-${bounds.width}.png`) });
-  expect(bounds.targetTop, `${stage} must clear the real sticky summary`).toBeGreaterThanOrEqual(bounds.summaryBottom + 8);
-  expect(bounds.targetTop, `${stage} must be in the viewport`).toBeLessThan(bounds.height - 40);
+  await expect.poll(async () => {
+    const { top, minimum, maximum } = await bounds();
+    return top >= minimum && top < maximum - 40;
+  }, { message: `${stage} must clear the sticky controls and remain in view` }).toBe(true);
+  const result = await bounds();
+  console.log("Owned scan target bounds:", JSON.stringify({ stage, ...result }));
+  await page.screenshot({ path: test.info().outputPath(`scan-scroll-${stage}-${result.width}.png`) });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
@@ -75,9 +77,14 @@ for (const width of [1366, 320]) test(`scan jumps clear changing sticky progress
       } catch (error) { if (!closing && epoch === navigation && !cancelled.has(request)) throw error; }
     });
     await page.goto(`/imports/scan?batch=${batch}`);
+    await stopFixtureCapture(page);
     await (await openScanTools(page, "Review")).getByRole("button", {name: "2 columns", exact: true}).click();
     await page.evaluate(() => document.fonts.ready);
-    const summary = page.getByRole("region", { name: "Batch progress", exact: true });
+    await expect(page.getByRole("region", { name: "Batch progress", exact: true })).toBeVisible();
+    const showConfirmed = async () => {
+      const tools = await openScanTools(page, "Inventory");
+      await tools.getByRole("link", { name: "Add all confirmed cards to Inventory", exact: true }).click();
+    };
     await openScanTools(page, "Review");
     const bulk = page.getByRole("region", { name: "Bulk match review", exact: true });
     await bulk.getByRole("button", { name: "Bulk Confirm Match", exact: true }).click();
@@ -85,41 +92,39 @@ for (const width of [1366, 320]) test(`scan jumps clear changing sticky progress
     await bulk.getByRole("checkbox", { name: /^Card 4:/ }).uncheck();
     await bulk.getByRole("button", { name: "Confirm 2 selected matches", exact: true }).click();
     const inventory = page.locator("#scan-inventory"), review = page.locator("#scan-review"), capture = page.locator("#scan-capture");
+    await expect.poll(savedCounts).toEqual({ inventory: 0, commits: 0, reviews: 3 });
+    await expect(inventory).toBeHidden();
+    await showConfirmed();
     await expect(inventory).toBeFocused();
-    const atHandoff = savedCounts();
-    console.log("Owned scan handoff result:", JSON.stringify(atHandoff));
-    expect(atHandoff).toEqual({ inventory: 0, commits: 0, reviews: 3 });
     await clearTarget(page, inventory, "bulk-inventory");
     await inventory.getByRole("button", { name: "Back to matches", exact: true }).click();
     await clearTarget(page, review, "back-matches");
     await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards", exact: true }).click();
-    await clearTarget(page, review, "review-link");
     const card = page.getByTestId("capture-card-1"), pending = page.getByTestId("capture-card-4");
+    await clearTarget(page, card, "review-link");
     await card.getByRole("button", { name: "Next awaiting review", exact: true }).click();
     await expect(pending).toBeFocused(); await clearTarget(page, pending, "next-card");
     const handoff = card.getByRole("button", { name: "Continue to Inventory", exact: true });
     await handoff.focus(); await page.keyboard.press("Enter");
     await expect(inventory).toBeFocused(); await clearTarget(page, inventory, "keyboard-inventory");
-    await inventory.getByRole("link", { name: "Go to capture controls", exact: true }).click();
+    await openScanTools(page, "Capture");
     await clearTarget(page, capture, "capture-link");
     for (const resized of [width === 320 ? 1366 : 320, 375, width]) {
       await page.setViewportSize({ width: resized, height: 900 });
-      await summary.getByRole("link", { name: /^Add 3 confirmed cards to Inventory$/ }).click();
+      await showConfirmed();
       await clearTarget(page, inventory, "resize-inventory");
     }
-    // A real blocked handoff adds a wrapping alert to the sticky summary.
+    // A real blocked handoff inserts an alert outside the sticky toolbar.
     await page.setViewportSize({ width: 320, height: 900 });
     await inventory.getByRole("button", { name: "Back to matches", exact: true }).click();
-    const beforeHeight = await summary.evaluate(element => element.getBoundingClientRect().height);
     await handoff.evaluate((button, key) => {
       localStorage.setItem(key, "controlled unreadable correction"); (button as HTMLButtonElement).click(); localStorage.removeItem(key);
     }, acquisitionDraftKey({ userId: tag, batchId: batch, photoId: photos[0] }));
-    await expect(summary.getByRole("alert")).toContainText("Save or cancel this correction");
-    expect(await summary.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThan(beforeHeight);
+    await expect(page.getByRole("alert").filter({ hasText: "Save or cancel this correction" })).toBeVisible();
     await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards", exact: true }).click();
-    await clearTarget(page, review, "draft-alert-summary");
+    await clearTarget(page, page.locator('[data-testid^="capture-card-"]:focus'), "draft-alert-card");
     await handoff.focus(); await page.keyboard.press("Enter");
-    await clearTarget(page, inventory, "grown-summary");
+    await clearTarget(page, inventory, "after-alert");
     await page.reload(); await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards", exact: true }).click();
     await card.getByRole("button", { name: "Continue to Inventory", exact: true }).click();
     await clearTarget(page, inventory, "reload-inventory");

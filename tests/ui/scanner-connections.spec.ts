@@ -1,3 +1,4 @@
+import { openScanTools } from "./scan-tools";
 import { expect, test } from "@playwright/test";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -80,12 +81,13 @@ test("paired Windows helper reports real sources in website; revocation blocks i
     const batch = page.getByRole("region", { name: "New scan batch" });
     await expect(batch.getByRole("heading", { name: "Choose a scan destination" })).toBeVisible();
     await expect(batch.getByLabel("Scan from a connected scanner")).toBeChecked();
-    const start = batch.getByRole("button", { name: "Start scanner batch" });
+    const setup = page.getByRole("region", { name: "Scan setup", exact: true });
+    const start = setup.getByRole("button", { name: "Start scanner batch" });
     await expect(start).toBeDisabled();
-    await expect(batch.getByText("Choose a destination to start.")).toBeVisible();
+    await expect(setup.getByText("Choose a destination to start.")).toBeVisible();
     await page.getByTestId("storage-destination").getByRole("combobox").fill(tag);
     await page.getByRole("option", { name: new RegExp(tag) }).first().click();
-    const source = batch.getByRole("combobox", { name: "Scanner source" });
+    const source = (await openScanTools(page, "Scan settings", "Scan setup")).getByRole("combobox", { name: "Scanner source" });
     await expect(source.locator("option").nth(1)).toBeAttached();
     await source.selectOption({ index: 1 });
     await expect(start).toBeEnabled(); // Do not click: this would start the scanner motor.

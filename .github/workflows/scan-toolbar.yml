@@ -1,0 +1,87 @@
+name: Scan toolbar
+on:
+  pull_request:
+    paths:
+      - .github/workflows/scan-toolbar.yml
+      - tests/ui/scan-tools.ts
+      - tests/ui/scanner-counted.spec.ts
+      - tests/ui/scanner-no-section.spec.ts
+      - tests/ui/scanner-preflight.spec.ts
+      - tests/ui/acquisition-inventory-handoff.spec.ts
+      - tests/ui/acquisition-scroll-targets.spec.ts
+      - tests/ui/acquisition-draft-actions.spec.ts
+      - tests/ui/acquisition-review-navigation.spec.ts
+      - components/ScanToolbar.tsx
+      - components/AcquisitionCapture.tsx
+      - components/AcquisitionCommitControls.tsx
+      - components/AcquisitionBulkReview.tsx
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Scan toolbar with simulated capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: scan_toolbar_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d scan_toolbar_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/scan_toolbar_fixture?schema=public
+      NEXT_TELEMETRY_DISABLED: "1"
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:13001
+      MTG_LOCAL_PILOT_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx playwright install chromium
+      - name: Start the isolated local web fixture
+        run: |
+          # These specs use docker exec to seed private players and inspect receipts.
+          # Only the web service runs. No scanner helper or recognition workers.
+          docker run -d --name mtg-archives-web-1 --network host \
+            -e DATABASE_URL -e NEXT_TELEMETRY_DISABLED -e MTG_LOCAL_PILOT_TEST \
+            -e UPLOADS_DATA_PATH=/tmp/scan-uploads -e APP_BASE_URL="$PLAYWRIGHT_BASE_URL" \
+            -v "$GITHUB_WORKSPACE:/app" -w /app node:22-bookworm \
+            node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p 13001
+          docker exec mtg-archives-web-1 mkdir -p /tmp/scan-uploads
+          # The counted fixture needs one catalog entry for its existing copies.
+          docker exec -i mtg-archives-web-1 node <<'JS'
+          const p = new (require('@prisma/client').PrismaClient)();
+          p.card.create({ data: {
+            id: "existing", scryfallId: require("node:crypto").randomUUID(), name: "Existing card",
+            typeLine: "Land", setCode: "tst", collectorNumber: "1", rarity: "common"
+          }}).finally(() => p.$disconnect());
+          JS
+          curl -fsS --retry 12 --retry-delay 2 --retry-connrefused "$PLAYWRIGHT_BASE_URL/login" >/dev/null
+      - name: Exercise scan, review and Inventory on desktop and phones
+        run: >-
+          npx playwright test --workers=1 --reporter=list
+          tests/ui/scanner-counted.spec.ts
+          tests/ui/scanner-no-section.spec.ts
+          tests/ui/scanner-preflight.spec.ts
+          tests/ui/acquisition-inventory-handoff.spec.ts
+          tests/ui/acquisition-scroll-targets.spec.ts
+          tests/ui/acquisition-draft-actions.spec.ts
+          tests/ui/acquisition-review-navigation.spec.ts
+      - if: failure()
+        run: docker logs --tail 80 mtg-archives-web-1

@@ -1,3 +1,4 @@
+import { openCardSelection, openScanTools, stopFixtureCapture } from "./scan-tools";
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -62,6 +63,7 @@ for (const width of [1366, 320]) test(`saved card exposes explicit Inventory han
       }
     });
     await page.goto(`/imports/scan?batch=${batch}`);
+    await (await openScanTools(page, "Review")).getByRole("button", { name: "2 columns", exact: true }).click();
     await page.getByRole("button",{name:"Simple",exact:true}).click();
     const first=page.getByTestId("capture-card-1"), second=page.getByTestId("capture-card-2"), third=page.getByTestId("capture-card-3");
     await first.scrollIntoViewIfNeeded();
@@ -71,11 +73,13 @@ for (const width of [1366, 320]) test(`saved card exposes explicit Inventory han
     await expect(second.getByRole("button",{name:"Continue to Inventory",exact:true})).toHaveCount(0);
     await expect(third.getByRole("checkbox",{name:"Select card 3 for Inventory",exact:true})).toBeDisabled();
     const inventory=page.getByRole("region",{name:"Add reviewed cards to Inventory",exact:true});
-    await page.getByRole("link",{name:"Go to Inventory confirmation",exact:true}).click();
+    await openCardSelection(page);
     await expect(inventory.getByRole("button",{name:"Preview selected cards",exact:true})).toBeDisabled();
     expect(database(`console.log(await p.inventoryItem.count({where:{currentOwnerId:${JSON.stringify(tag)}}}));`)).toBe(0);
     await inventory.getByRole("link",{name:"Go to capture controls",exact:true}).click();
-    await page.getByRole("button",{name:"Stop capture",exact:true}).click();
+    await expect(page.locator("#scan-capture")).toBeVisible();
+    await stopFixtureCapture(page);
+    await openScanTools(page, "Inventory");
     await page.getByRole("button",{name:"Back to matches",exact:true}).click();
     await first.scrollIntoViewIfNeeded(); await expect(next).toBeEnabled();
     // No storage event/render occurs between this new correction and the click.
@@ -98,10 +102,12 @@ for (const width of [1366, 320]) test(`saved card exposes explicit Inventory han
     await expect(page.locator("#scan-inventory")).toBeFocused();
     expect(database(`console.log(await p.inventoryItem.count({where:{currentOwnerId:${JSON.stringify(tag)}}}));`)).toBe(0);
     // Stopping must keep the route back to count/reconciliation controls available.
-    await expect(inventory.getByRole("link",{name:"Go to capture controls",exact:true})).toBeVisible();
-    await inventory.getByRole("link",{name:"Go to capture controls",exact:true}).click();
-    await expect(page).toHaveURL(/#scan-capture$/);
+    await openScanTools(page, "Capture");
+    await expect(page.locator("#scan-capture")).toBeVisible();
+    await openScanTools(page, "Inventory");
+    await page.getByRole("button",{name:"Back to matches",exact:true}).click();
     await first.scrollIntoViewIfNeeded(); await next.click();
+    await openCardSelection(page);
     await inventory.getByRole("button",{name:"Preview selected cards",exact:true}).click();
     const confirm=inventory.getByLabel("Confirm Inventory addition",{exact:true});
     await expect(confirm).toContainText("Add 2 copies");
