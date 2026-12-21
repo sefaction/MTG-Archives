@@ -12,9 +12,12 @@ import type { CollectionCardSize } from "./cardGrid";
 import { cn, filterButtonClass, filterDangerButtonClass } from "./filterStyles";
 import { cancelTradeWishlistItem } from "@/app/trades/actions";
 import { removeSetCompletionWish, updateSetCompletionPreferences } from "@/app/wishlist/set-completion-actions";
-import { OWNER_CATEGORY_SORT_FIELDS, type OwnerCategoryWish } from "@/lib/owner-wish-category-fields";
+import { matchTradeHref, OWNER_CATEGORY_SORT_FIELDS, type OwnerCategoryWish } from "@/lib/owner-wish-category-fields";
+import { MatchRequestForm } from "./MatchRequestForm";
 
-type Category = "members" | "sets";
+type Category = "members" | "sets" | "matches";
+type MatchWish = Extract<OwnerCategoryWish, { kind: "matches" }>;
+const reasonText = (wish: MatchWish) => wish.reasons.map(reason => `${reason.label} × ${reason.quantity}`).join(" · ");
 const menuItem = "block w-full rounded px-3 py-2 text-left text-sm hover:bg-zinc-800";
 
 function wishOf(row: InventoryRow) {
@@ -25,7 +28,25 @@ function wishOf(row: InventoryRow) {
 const tradeDeskHref = (wish: Extract<OwnerCategoryWish, { kind: "members" }>) =>
   `/trades?${new URLSearchParams({ receiverId: wish.memberPlayerId })}`;
 
+function MatchActions({ wish, cardName, className }: { wish: MatchWish; cardName: string; className: string }) {
+  const trade = matchTradeHref(wish);
+  return <>
+    {wish.direction === "want" && wish.memberPlayerId ? wish.requested
+      ? <p className={cn(className, "text-[var(--app-muted)]")}>Already requested from {wish.member}</p>
+      : <MatchRequestForm className={className} label={`Request ${wish.suggested} from ${wish.member}`}
+        requests={[{ inventoryItemId: wish.inventoryItemId, quantity: wish.suggested }]}
+        confirmMessage={`Ask ${wish.member} for ${wish.suggested} × ${cardName}? They will see it as a member wish.`} /> : null}
+    {trade ? <Link className={className} href={trade}>
+      {wish.direction === "want" ? `Start a trade with ${wish.member}` : `Offer in a trade to ${wish.member}`}
+    </Link> : null}
+    <Link className={className} prefetch={false} href={wish.inventoryHref}>
+      {wish.direction === "want" ? `View in ${wish.member}'s inventory` : "View in your inventory"}
+    </Link>
+  </>;
+}
+
 function RemoveWishForm({ wish, cardName, className }: { wish: OwnerCategoryWish; cardName: string; className: string }) {
+  if (wish.kind === "matches") return null;
   return wish.kind === "members"
     ? <form action={cancelTradeWishlistItem}>
       <input type="hidden" name="tradeWishlistItemId" value={wish.id} />
@@ -50,7 +71,8 @@ function RowActions({ row, onDetails }: { row: InventoryRow; onDetails: () => vo
       </button>
       {wish.kind === "members"
         ? <Link className={menuItem} href={tradeDeskHref(wish)}>Open trade desk with {wish.memberName}</Link>
-        : <Link className={menuItem} href={wish.collectorHref}>Open in Collector</Link>}
+        : wish.kind === "sets" ? <Link className={menuItem} href={wish.collectorHref}>Open in Collector</Link>
+        : <MatchActions wish={wish} cardName={row.cardName} className={menuItem} />}
       <RemoveWishForm wish={wish} cardName={row.cardName} className={cn(menuItem, "text-red-200 hover:bg-red-950/40")} />
     </div>
   </details>;
@@ -63,7 +85,9 @@ function CategoryDrawer({ row, onClose }: { row: InventoryRow; onClose: () => vo
       <div>
         <h2 className="text-xl font-bold">{row.cardName}</h2>
         <p className="text-sm text-[var(--app-muted)]">
-          {wish.kind === "members" ? `Wanted ${wish.quantity} from ${wish.memberName}` : `Set Completion · ${wish.preferenceLabel}`}
+          {wish.kind === "members" ? `Wanted ${wish.quantity} from ${wish.memberName}`
+            : wish.kind === "matches" ? `${wish.available} available ${wish.direction === "want" ? "from" : "for"} ${wish.member}`
+            : `Set Completion · ${wish.preferenceLabel}`}
         </p>
       </div>
       <button type="button" onClick={onClose} className={filterButtonClass}>Close</button>
@@ -79,6 +103,7 @@ function CategoryDrawer({ row, onClose }: { row: InventoryRow; onClose: () => vo
         {row.manaCost ? <p><b>Mana cost:</b> <CardManaCost card={row} showFaceNames /></p> : null}
         <p><b>Price:</b> {row.preferredPriceLabel}</p>
         {wish.kind === "members" && wish.notes ? <p><b>Notes:</b> {wish.notes}</p> : null}
+        {wish.kind === "matches" ? <p><b>{wish.direction === "want" ? "You want it for" : `${wish.member} wants it for`}:</b> {reasonText(wish)}</p> : null}
         {wish.kind === "members" ? <TradeWishlistOwnership warning={wish.ownedWarning} /> : null}
       </div>
     </section>
@@ -92,21 +117,24 @@ function CategoryDrawer({ row, onClose }: { row: InventoryRow; onClose: () => vo
     <div className="mt-4 flex flex-wrap gap-2">
       {wish.kind === "members"
         ? <Link className={filterButtonClass} href={tradeDeskHref(wish)}>Open trade desk with {wish.memberName}</Link>
-        : <Link className={filterButtonClass} href={wish.collectorHref}>Open in Collector</Link>}
+        : wish.kind === "sets" ? <Link className={filterButtonClass} href={wish.collectorHref}>Open in Collector</Link>
+        : <MatchActions wish={wish} cardName={row.cardName} className={filterButtonClass} />}
       <RemoveWishForm wish={wish} cardName={row.cardName} className={filterDangerButtonClass} />
     </div>
   </CardDetailDrawer>;
 }
 
 const visibility = (category: Category): VisibilityState => ({
-  cardName: true, quantity: true, member: category === "members", printingPreference: true, preference: category === "sets",
+  cardName: true, quantity: category !== "matches", member: category !== "sets", available: category === "matches",
+  reasons: category === "matches", printingPreference: true, preference: category === "sets",
   setCode: false, rarity: false, manaCost: false, typeLine: false, colorIdentity: false, preferredPriceLabel: true,
   notes: false, actions: true,
 });
 
 export function WishCategoryTable({ category, rows, totalRows, totalCards, page, totalPages, pageSize, cardSize, query,
-  sortField, sortDirection }: {
+  sortField, sortDirection, label }: {
   category: Category;
+  label?: string;
   rows: InventoryRow[];
   totalRows: number;
   totalCards: number;
@@ -119,13 +147,22 @@ export function WishCategoryTable({ category, rows, totalRows, totalCards, page,
   sortDirection: "asc" | "desc";
 }) {
   const [detail, setDetail] = useState<InventoryRow | null>(null);
+  const direction = query.direction === "have" ? "have" : "want";
   const columns = useMemo<ColumnDef<InventoryRow>[]>(() => [
     { id: "cardName", accessorFn: row => row.cardName, header: "Card Name",
       cell: ({ row }) => <button type="button" className="inventory-card-title" onClick={() => setDetail(row.original)}>{row.original.cardName}</button> },
     { id: "quantity", accessorFn: row => row.quantity, header: "Wanted" },
-    { id: "member", accessorFn: row => { const wish = wishOf(row); return wish.kind === "members" ? wish.memberName : ""; }, header: "Member",
+    { id: "member", accessorFn: row => { const wish = wishOf(row);
+      return wish.kind === "members" ? wish.memberName : wish.kind === "matches" ? wish.member : ""; },
+      header: category === "matches" ? (direction === "have" ? "Wanted by" : "Available from") : "Member",
       cell: ({ row }) => { const wish = wishOf(row.original); return wish.kind === "members"
-        ? <span>{wish.memberName}<TradeWishlistOwnership warning={wish.ownedWarning} /></span> : null; } },
+        ? <span>{wish.memberName}<TradeWishlistOwnership warning={wish.ownedWarning} /></span>
+        : wish.kind === "matches" ? <span>{wish.member}</span> : null; } },
+    { id: "available", accessorFn: row => { const wish = wishOf(row); return wish.kind === "matches" ? wish.available : 0; },
+      header: "Available", cell: ({ row }) => { const wish = wishOf(row.original);
+        return wish.kind === "matches" ? <span className="whitespace-nowrap">{wish.available} available</span> : null; } },
+    { id: "reasons", accessorFn: row => { const wish = wishOf(row); return wish.kind === "matches" ? reasonText(wish) : ""; },
+      header: "Wanted for", enableSorting: false },
     { id: "printingPreference", accessorFn: row => wishOf(row).printingLabel, header: "Printing" },
     { id: "preference", accessorFn: row => { const wish = wishOf(row); return wish.kind === "sets" ? wish.preferenceLabel : ""; },
       header: "Accepts", enableSorting: false },
@@ -141,12 +178,12 @@ export function WishCategoryTable({ category, rows, totalRows, totalCards, page,
       header: "Notes", enableSorting: false },
     { id: "actions", header: "Actions", enableSorting: false,
       cell: ({ row }) => <RowActions row={row.original} onDetails={() => setDetail(row.original)} /> },
-  ], []);
+  ], [category, direction]);
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) if (value && key !== "page") search.set(key, value);
   search.set("pageSize", String(pageSize));
   const defaults = visibility(category);
-  return <section className="space-y-3">
+  return <section className="space-y-3" aria-label={label}>
     <InventoryBrowser rows={rows} collectionKind="wishlist" collectionPilot uiMode="owner-editable" displayMode="exact"
       isAdmin={false} players={[]} locations={[]} cardLabels={{}}
       totalMatchingCount={totalRows} totalMatchingCards={totalCards} currentPage={page} totalPages={totalPages}
@@ -161,7 +198,8 @@ export function WishCategoryTable({ category, rows, totalRows, totalCards, page,
         binderActions: row => {
           const wish = wishOf(row);
           return <div className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm">
-            <span>{wish.kind === "members" ? `${wish.quantity} from ${wish.memberName}` : wish.preferenceLabel}
+            <span>{wish.kind === "members" ? `${wish.quantity} from ${wish.memberName}`
+              : wish.kind === "matches" ? `${wish.member} · ${wish.available} available · ${reasonText(wish)}` : wish.preferenceLabel}
               {wish.kind === "members" ? <TradeWishlistOwnership warning={wish.ownedWarning} /> : null}</span>
             <RowActions row={row} onDetails={() => setDetail(row)} />
           </div>;

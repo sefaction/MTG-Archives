@@ -14,7 +14,13 @@ passed; two `backup.test.ts` archive-listing tests fail locally on Windows and
 touch no changed file. Docker Desktop is stopped with about 2.3 GB free, so the
 production build and desktop/phone review run in CI and the local Docker
 review is pending. No runtime, production or merge authority is claimed.
-Next: PR 2, trade info and actions on the Wishlist.
+PR 1 is [#1376](https://github.com/sefaction/MTG-Archives/pull/1376). Its first CI run
+caught a client crash (a server-only module in the browser bundle), fixed at `e6170716`.
+PR 2 is `feature/wishlist-trade-actions`, stacked on PR 1: Matches uses the
+shared browser with Request, Start a trade and a per-member Request all;
+Wishlist rows link to Matches ("Find who has spare"); the public Wishlist
+shows "I can fill this" to signed-in members. Requests reuse member wishes.
+Next: PR 3, fillable wishes on the trade desk with multi-card prefill.
 
 ## Current - December 21 review queue
 

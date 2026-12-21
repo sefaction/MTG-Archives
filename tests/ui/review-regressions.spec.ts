@@ -307,8 +307,14 @@ test("Wishlist matches all reasons in both directions without exposing private s
 
   await signIn(context, seeker);
   await page.goto("/wishlist?reason=matches");
-  const matches = page.getByRole("list", { name: "Matching cards" });
-  await expect(matches.getByRole("listitem")).toHaveCount(1);
+  const matches = page.getByRole("region", { name: "Matching cards" });
+  await expect(page.getByText(/^1 match from 1 member/)).toBeVisible();
+  await page.getByRole("button", { name: "Table View", exact: true }).click();
+  await matches.getByLabel(/^Actions for /).first().click();
+  // The open member wish targets this supplier, so the row offers a trade instead of a second request.
+  await expect(matches.getByText("Already requested from " + supplier.displayName)).toBeVisible();
+  await expect(matches.getByRole("link", { name: "Start a trade with " + supplier.displayName }))
+    .toHaveAttribute("href", /receiverId=.+&requestedInventoryItemId=/);
   for (const text of [supplier.displayName, "2 available", "Manual wishes × 2", "Deck needs × 3", "From members × 1", "Set Completion × 1"]) {
     await expect(matches).toContainText(text);
   }
@@ -374,7 +380,7 @@ test("Matches subtracts the requester's spare copies once across decks in both d
     lines: { create: { inventoryItemId: stack.id, side: "PROPOSER", quantity: 1, snapshotJson: {} } } } });
 
   // Five slots, one committed, three free and one reserved. Both members see one missing.
-  const matches = page.getByRole("list", { name: "Matching cards" });
+  const matches = page.getByRole("region", { name: "Matching cards" });
   await signIn(context, seeker);
   await page.goto("/wishlist?reason=matches");
   await expect(matches).toContainText("Deck needs × 1");
@@ -393,6 +399,16 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   await page.reload();
   await expect(matches).toContainText("Manual wishes × 2");
   await expect(matches).not.toContainText("Deck needs");
+  // Request straight from Matches: a member wish for the supplier, never a stock move.
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Table View", exact: true }).click();
+  await matches.getByLabel(/^Actions for /).first().click();
+  await matches.getByRole("button", { name: "Request 2 from " + supplier.displayName }).click();
+  await expect.poll(() => db.tradeWishlistItem.findFirst({ where: { ownerUserId, cardId, targetOwnerPlayerId: supplier.playerId!,
+    status: "OPEN" }, select: { quantity: true } })).toEqual({ quantity: 2 });
+  await page.reload();
+  await matches.getByLabel(/^Actions for /).first().click();
+  await expect(matches.getByText("Already requested from " + supplier.displayName)).toBeVisible();
 });
 
 test("hidden pricing ignores price predicates on public member pages and list requests", async ({ page }) => {
@@ -447,7 +463,7 @@ test("Matches handles 22,000 grouped set wishes and overlapping variants in both
     await signIn(context, user);
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/wishlist?reason=matches" + (direction === "have" ? "&direction=have" : ""));
-    const rows = page.getByRole("list", { name: "Matching cards" }).getByRole("listitem");
+    const rows = page.getByRole("region", { name: "Matching cards" }).getByRole("listitem");
     await expect(rows).toHaveCount(2);
     for (const n of [21999, 22000]) {
       const row = rows.filter({ hasText: "Scale " + n });

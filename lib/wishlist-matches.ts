@@ -145,6 +145,8 @@ export type WishlistMatch = {
   finish: string;
   available: number;
   reasons: { label: string; quantity: number }[];
+  /** For trade and request actions. One representative copy per grouped row. */
+  trade?: { cardId: string; inventoryItemId: string; memberPlayerId: string | null };
 };
 
 async function matchStock(db: Reader, supplier: Member, requester: Member, mine: boolean, targets: Target[]) {
@@ -173,6 +175,7 @@ async function matchStock(db: Reader, supplier: Member, requester: Member, mine:
       inventoryPath: mine ? "/inventory" : publicInventoryLink(supplier.username),
       ...item.card, finish, available: free, reasons,
       member: mine ? requester.username : supplier.publicDisplayName || supplier.displayName,
+      trade: { cardId: item.cardId, inventoryItemId: item.id, memberPlayerId: mine ? requester.playerId : supplier.playerId },
     });
   }
   return [...results.values()];

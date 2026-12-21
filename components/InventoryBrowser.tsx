@@ -392,6 +392,12 @@ const collectionDefaults: VisibilityState = {
 
 const phoneCollectionDefaults = { ...collectionDefaults, preferredPriceLabel: false };
 const phonePublicDefaults = { ...phoneCollectionDefaults, currentOwner: false, printingCount: false, locationCount: false };
+function WishFillLink({ base, cardName }: { base: string; cardName: string }) {
+  return <a className={cn(filterButtonClass, "inline-flex min-h-9 whitespace-nowrap px-3 py-1")}
+    href={`${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams({ cardName })}`}
+    aria-label={`I can fill ${cardName}`}>I can fill this</a>;
+}
+
 const wishlistDefaults = { ...collectionDefaults, wishCategory: true, printingPreference: false };
 const phoneWishlistDefaults = { ...wishlistDefaults, preferredPriceLabel: false };
 
@@ -1755,7 +1761,10 @@ export function InventoryBrowser({
   collectionKind = "inventory",
   ownerWishlist,
   cardRequests = false,
+  fillHrefBase,
 }: {
+  /** Public Wishlist for a signed-in member: link each wish to the viewer's matching copies (cardName is appended). */
+  fillHrefBase?: string;
   /** Show Add controls for a guest card request (inside a CardRequestProvider). */
   cardRequests?: boolean;
   collectionKind?: "inventory" | "wishlist";
@@ -2499,6 +2508,13 @@ export function InventoryBrowser({
           </button>
         ),
       },
+      ...(wishlistMode && fillHrefBase ? [{
+        id: "fill",
+        enableHiding: false,
+        enableSorting: false,
+        header: () => <span className="sr-only">Fill</span>,
+        cell: ({ row }: any) => <WishFillLink base={fillHrefBase} cardName={row.original.cardName} />,
+      } satisfies ColumnDef<InventoryRow>] : []),
       ...(cardRequests ? [{
         id: "cardRequest",
         enableHiding: false,
@@ -2699,6 +2715,7 @@ export function InventoryBrowser({
       deletingBulk,
       submitBulkDelete,
       cardRequests,
+      fillHrefBase,
     ],
   );
 
@@ -3633,6 +3650,7 @@ export function InventoryBrowser({
                 </button>
                 {wishEditor?.binderActions(row)}
                 {cardRequests ? <div className="mt-1"><CardRequestRowControl row={row} wide /></div> : null}
+                {wishlistMode && fillHrefBase ? <div className="mt-1"><WishFillLink base={fillHrefBase} cardName={row.cardName} /></div> : null}
               </div>
             );
           })}

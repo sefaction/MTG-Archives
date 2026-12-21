@@ -106,3 +106,46 @@ test("the client category browser never loads server-only Wishlist queries", asy
   const fields = readFileSync("lib/owner-wish-category-fields.ts", "utf8");
   assert.doesNotMatch(fields, /^import(?! type)/m);
 });
+
+test("match requests are deduplicated, clamped and keep the larger quantity", async () => {
+  const { parseMatchRequests } = await import("../lib/wishlist-match-requests");
+  assert.deepEqual(parseMatchRequests(["a:2", "b:0", "a:5", "c:abc", ":3", "d:5000", null]), [
+    { inventoryItemId: "a", quantity: 5 }, { inventoryItemId: "b", quantity: 1 },
+    { inventoryItemId: "c", quantity: 1 }, { inventoryItemId: "d", quantity: 999 },
+  ]);
+  assert.equal(parseMatchRequests(Array.from({ length: 250 }, (_, i) => `id${i}:1`)).length, 200);
+});
+
+test("match trade links put the copy on the correct side of the trade desk", async () => {
+  const { matchDirection, matchTradeHref } = await import("../lib/owner-wish-category-fields");
+  const base = { kind: "matches" as const, id: "x", member: "Ana", memberPlayerId: "p1", inventoryItemId: "i1",
+    available: 2, reasons: [], suggested: 1, finish: "nonfoil", printingLabel: "", inventoryHref: "", requested: false };
+  assert.equal(matchTradeHref({ ...base, direction: "want" }), "/trades?receiverId=p1&requestedInventoryItemId=i1");
+  assert.equal(matchTradeHref({ ...base, direction: "have" }), "/trades?receiverId=p1&offeredInventoryItemId=i1");
+  // An account with no inventory owner can share wishes but cannot trade.
+  assert.equal(matchTradeHref({ ...base, direction: "have", memberPlayerId: null }), null);
+  assert.equal(matchDirection("have"), "have");
+  assert.equal(matchDirection("anything"), "want");
+});
+
+test("the Matches member filter shows as a removable chip and counts as a filter", () => {
+  const params = { reason: "matches", direction: "want", member: "Ana" };
+  const chip = wishlistFilterChips("/wishlist", params).find(entry => entry.key === "member");
+  assert.deepEqual(chip && { label: chip.label, value: chip.value, href: chip.href },
+    { label: "Member", value: "Ana", href: "/wishlist?reason=matches&direction=want" });
+  assert.equal(hasWishlistFilters(params), true);
+});
+
+test("Matches rows offer requests, trades and a bulk request without leaving the Wishlist", async () => {
+  const { readFileSync } = await import("node:fs");
+  const table = readFileSync("components/WishCategoryTable.tsx", "utf8");
+  for (const text of ["Request ${wish.suggested} from ${wish.member}", "Already requested from", "Start a trade with",
+    "Offer in a trade to"]) assert.ok(table.includes(text), text);
+  const page = readFileSync("app/wishlist/page.tsx", "utf8");
+  assert.match(page, /Request all \$\{result\.requestable\.length\} from/);
+  assert.match(page, /label=\{reason === "matches" \? "Matching cards"/);
+  assert.doesNotMatch(page, /WishlistMatches/);
+  const action = readFileSync("app/wishlist/match-actions.ts", "utf8");
+  // Requests reuse the member-wish path (notification included) and never lower a quantity.
+  assert.match(action, /savePublicTradeWish\(tx, user, item\.id, Math\.max\(open, request\.quantity\)/);
+});

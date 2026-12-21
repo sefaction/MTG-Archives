@@ -6,7 +6,7 @@ import { flatWishlistParams, ownerWishlistReason } from "@/lib/wishlist-browse";
 
 const headers = { "Cache-Control": "private, no-store" };
 
-// Infinite browsing for the From members and Set Completion tabs.
+// Infinite browsing for the From members, Set Completion and Matches tabs.
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user || user.forcePasswordChange) {
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   }
   const params = flatWishlistParams(new URL(request.url).searchParams);
   const reason = ownerWishlistReason(params);
-  if (reason !== "members" && reason !== "sets") return Response.json({ error: "Choose a Wishlist category." }, { status: 400, headers });
+  if (reason !== "members" && reason !== "sets" && reason !== "matches") return Response.json({ error: "Choose a Wishlist category." }, { status: 400, headers });
   const size = listPageSize(params.pageSize, user.listPageSize ?? 25);
   const result = await getOwnerCategoryWishes(prisma, user, reason, params, size);
   return Response.json({ rows: result.rows, totalMatchingCount: result.totalMatchingCount,
