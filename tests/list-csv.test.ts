@@ -1,7 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import Papa from "papaparse";
-import { buildCsv, csvDownload } from "../lib/list-csv";
+import { buildCsv, csvDownload, encodeCsvRows } from "../lib/list-csv";
+
+test("streaming full inventory preserves signed abilities and plain dash notes but guards other cells", () => {
+  const columns = ["Oracle Text", "Notes", "Owner"];
+  const ability = "+2: Draw a card.\n-1: Discard a card.";
+  const csv = encodeCsvRows([columns]) + encodeCsvRows([
+    [ability, "- Keep for trade", "+SUM(1,2)"],
+    ["-3: Draw two cards.", "-SUM(A1:A2)", "Owner"],
+    ["=formula", "@formula", "-1"],
+  ], columns);
+  assert.deepEqual(Papa.parse(csv, { skipEmptyLines: true }).data, [
+    columns,
+    [ability, "- Keep for trade", "'+SUM(1,2)"],
+    ["-3: Draw two cards.", "'-SUM(A1:A2)", "Owner"],
+    ["'=formula", "'@formula", "'-1"],
+  ]);
+});
 import { wishlistCsv } from "../lib/wishlist-csv";
 
 test("CSV quotes separators, line breaks and quotes while preserving numbers and literal text", () => {
