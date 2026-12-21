@@ -126,11 +126,12 @@ for (const width of [1366, 320]) test(`No section starts and continues a single 
     await expect(setup).toContainText("0 spaces available after pending cards");
     await expect(setup).not.toContainText("held by other batches directly in this location");
     await expect(start).toBeDisabled();
-    // A location without sections or capacity uses an explicit bounded count.
+    // An unbounded location supports continuous capture or an explicit limit.
     await page.getByTestId("storage-destination").getByRole("button",{name:"Change",exact:true}).click();
     await page.getByTestId("storage-destination").getByRole("combobox").fill(tag+"-unbounded");
     await page.getByRole("option").first().click();
-    await expect(setup).toContainText("Choose a card count for this batch.");await expect(start).toBeDisabled();
+    await expect(setup).toContainText("No destination capacity set. Scanning continues until you stop");
+    await expect(start).toBeEnabled();
     await setup.getByLabel("Set a batch limit (optional)").check();await setup.getByLabel("Cards in this batch").fill("1");
     await pulse();await expect(start).toBeEnabled();await start.click();await expect(scanner).toContainText("Waiting for the Windows helper to start.");
     const final=JSON.parse(database(`const n=${JSON.stringify(tag)};console.log(JSON.stringify({sessions:await p.acquisitionSession.findMany({where:{createdByUserId:n},select:{section:true,target:true}}),stock:await p.inventoryItem.aggregate({where:{currentOwnerId:n},_sum:{quantity:true}})}));`));

@@ -85,7 +85,10 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     await expect(page.getByTestId("scan-review-summary")).toContainText("0 ready to add");
     await page.reload(); await first.scrollIntoViewIfNeeded();
     await expect(first).toContainText("Unsaved correction restored from this browser");
-    await expect(page.getByTestId("capture-card-14")).toContainText("Unsaved correction restored from this browser");
+    const restored = page.getByTestId("capture-card-14");
+    await expect(restored).toContainText("Save or cancel this correction before adding");
+    await restored.scrollIntoViewIfNeeded();
+    await expect(restored).toContainText("Unsaved correction restored from this browser");
     await expect(page.getByTestId("scan-review-summary")).toContainText("0 ready to add");
     await openScanTools(page, "Review");
     const bulk = page.getByRole("region", { name: "Bulk match review", exact: true });

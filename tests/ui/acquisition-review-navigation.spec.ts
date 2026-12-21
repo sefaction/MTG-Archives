@@ -89,7 +89,8 @@ for (const {width,count} of cases) test(`filtered ${count}-card review reaches a
     // A manual filter change still returns to bounded paging. Inspecting a bulk
     // proposal must independently reveal the same off-page physical card.
     await openScanTools(page, "Review"); await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
-    await expect(target).toHaveCount(0);
+    // Visited editors stay mounted so changing a filter cannot discard edits.
+    await expect(target).toBeHidden();
     await openScanTools(page, "Review");
     const bulk = page.getByRole("region", {name: "Bulk match review", exact: true});
     await bulk.getByRole("button", {name: "Bulk Confirm Match", exact: true}).click();

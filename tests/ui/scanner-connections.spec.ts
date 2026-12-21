@@ -32,6 +32,7 @@ test("paired Windows helper reports real sources in website; revocation blocks i
     await page.getByRole("button", { name: /^log in$/i }).click();
     await page.waitForURL(/\/dashboard/);
     await page.goto("/imports/scan");
+    await openScanTools(page, "Connection", "Scan setup");
     const panel = page.getByRole("region", { name: "Scanner connections" });
     await panel.getByRole("button", { name: "Connect a scanner", exact: true }).click();
     await expect(panel.getByText("No scanner helpers connected yet.")).toBeVisible();
@@ -75,23 +76,27 @@ test("paired Windows helper reports real sources in website; revocation blocks i
     await expect(panel.locator("code")).toHaveCount(0); // Secrets omitted from screenshots.
     await panel.getByRole("link", { name: "Set up a new scanner batch" }).click();
     await expect(page).toHaveURL(/\/imports\/scan\?input=scanner#new-scan-batch$/);
+    const batch = page.getByRole("region", { name: "New scan batch" });
+    await expect(batch.getByRole("heading", { name: "Choose a scan destination" })).toBeVisible();
+    await openScanTools(page, "Connection", "Scan setup");
     await panel.getByRole("button", { name: "Scanner connected" }).click();
     await expect(panel.getByRole("link", { name: "Update Windows scanner helper" })).toBeVisible();
     await expect(panel.getByText(`Version ${installerInfo.version}`, { exact: true })).toBeVisible();
-    const batch = page.getByRole("region", { name: "New scan batch" });
-    await expect(batch.getByRole("heading", { name: "Choose a scan destination" })).toBeVisible();
-    await expect(batch.getByLabel("Scan from a connected scanner")).toBeChecked();
     const setup = page.getByRole("region", { name: "Scan setup", exact: true });
     const start = setup.getByRole("button", { name: "Start scanner batch" });
     await expect(start).toBeDisabled();
     await expect(setup.getByText("Choose a destination to start.")).toBeVisible();
+    await openScanTools(page, "Destination", "Scan setup");
     await page.getByTestId("storage-destination").getByRole("combobox").fill(tag);
     await page.getByRole("option", { name: new RegExp(tag) }).first().click();
-    const source = (await openScanTools(page, "Scan settings", "Scan setup")).getByRole("combobox", { name: "Scanner source" });
+    const settings = await openScanTools(page, "Scan settings", "Scan setup");
+    await expect(settings.getByLabel("Scan from a connected scanner")).toBeChecked();
+    const source = settings.getByRole("combobox", { name: "Scanner source" });
     await expect(source.locator("option").nth(1)).toBeAttached();
     await source.selectOption({ index: 1 });
     await expect(start).toBeEnabled(); // Do not click: this would start the scanner motor.
-    await expect(batch.getByRole("spinbutton", { name: /cards.*loaded/i })).toHaveCount(0);
+    await expect(settings.getByRole("spinbutton", { name: /cards.*loaded/i })).toHaveCount(0);
+    await openScanTools(page, "Connection", "Scan setup");
     for (const width of [1366, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(panel.getByRole("button", { name: "Disconnect Windows scanner", exact: true })).toBeVisible();
