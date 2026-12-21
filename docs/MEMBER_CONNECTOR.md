@@ -57,6 +57,14 @@ For trade actions, partner wishlist activity, gifts, deck commitments and invent
 
 The MCP client presents the summary and collects the chat reply. The server checks the grant, the permitted participant, the signed preview and current records before applying the change. **Settings → Connections → Revoke access** ends that connection.
 
+## Checking a trade or an import
+
+Ask which trades you cancelled with a partner last month or what happened before a specific exchange. `search_trade_history` uses the Trades history search and status filters. It returns your completed, declined and cancelled trades in proposal order. To answer date questions, follow all pages and check the relevant dates. `list_trade_events` returns the recorded timeline for one of your active or past trades. It omits internal event metadata. Gaps in the timeline and missing actor names are unknowns.
+
+For an import into your inventory, use `get_import_progress` with a batch ID from `list_imports`. It distinguishes the reported file size in rows, actual stored rows by status and counters from the latest resolution pass. A missing pass is reported as null. Use `list_import_rows` to inspect individual messages. The original opener of a card has no additional access to the batch.
+
+These reads require archive read access and a linked player. Administrator privileges do not expand the results.
+
 ## Administrator account directory
 
 An administrator can ask which accounts are active or disabled, which have the administrator role, or which player is linked to an account. ChatGPT requests `archive:read` and `admin:users:read` for `list_admin_accounts`. Enable Admin Mode in the archive and check the directory permission on the consent page. Settings ? Connections shows the grant and its revocation control. The directory returns usernames, display names, roles, active status and linked players. Separate permissions govern personal archive changes and all-user scan review.

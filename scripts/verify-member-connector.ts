@@ -114,6 +114,63 @@ export async function verifyMemberConnector(db: PrismaClient) {
       reader = await member(ids[0], "archive:read archive:write");
     const owner = await member(ids[0], "archive:read archive:write", true),
       other = await member(ids[1], "archive:read archive:write", true);
+    const outsider = tag + "-history-outsider";
+    const timelineId = tag + "-history-a";
+    try {
+      await db.player.create({ data: { id: outsider, name: outsider, displayName: outsider } });
+      const proposedAt = new Date();
+      await db.trade.createMany({ data: [
+        { id: timelineId, proposerPlayerId: ids[0], receiverPlayerId: outsider, status: "CANCELLED", proposedAt },
+        { id: tag + "-history-b", proposerPlayerId: outsider, receiverPlayerId: ids[0], status: "CANCELED", proposedAt },
+      ] });
+      await db.tradeEvent.createMany({ data: ["a", "b"].map(suffix => ({
+        id: timelineId + suffix, tradeId: timelineId, createdAt: proposedAt, eventType: "fixture",
+        actorPlayerId: outsider, metadataJson: { privateMarker: true },
+      })) });
+      const filter = { query: outsider, status: "CANCELLED", limit: 1 };
+      const first = await reader.call("search_trade_history", filter);
+      assert.equal(first.total, 2);
+      assert.equal(first.rows.length, 1);
+      const second = await owner.call("search_trade_history", { ...filter, before: first.nextBefore });
+      assert.equal(second.total, 2);
+      assert.equal(second.nextBefore, null);
+      assert.equal(second.rows[0].id, timelineId);
+      assert.notEqual(second.rows[0].id, first.rows[0].id);
+      assert.equal((await other.call("search_trade_history", filter)).total, 0);
+      const eventPage = { tradeId: timelineId, limit: 1 };
+      const events = await reader.call("list_trade_events", eventPage);
+      assert.equal(events.total, 2);
+      assert.equal(events.rows[0].actorPlayer.displayName, outsider);
+      assert(!JSON.stringify(events).includes("privateMarker"));
+      const tail = await reader.call("list_trade_events", { ...eventPage, after: events.nextAfter });
+      assert.notEqual(events.rows[0].id, tail.rows[0].id);
+      assert.equal(tail.nextAfter, null);
+      await assert.rejects(other.call("list_trade_events", eventPage), /unavailable/);
+      await assert.rejects(old.call("list_trade_events", eventPage), /authorized/);
+      const batchId = tag + "-history";
+      await db.importBatch.create({ data: {
+        id: batchId, selectedPlayerId: ids[0], selectedOriginalOpenerId: ids[1],
+        status: "PENDING", importType: "fixture", filename: "fixture.csv", totalRows: 4,
+        items: { create: ["ERROR", "ERROR", "MATCHED"].map((status, rowNumber) => ({
+          rowNumber: rowNumber + 1, status, rawRowJson: { privateMarker: true }, parsedRowJson: {},
+        })) },
+        resolutionJobs: { create: { status: "RUNNING", processedRows: 1, errorSummary: "privateMarker" } },
+      } });
+      const progress = await reader.call("get_import_progress", { batchId });
+      assert.equal(progress.reportedRows, 4);
+      assert.equal(progress.storedRows, 3);
+      assert.deepEqual(progress.byStatus, [{ status: "ERROR", count: 2 }, { status: "MATCHED", count: 1 }]);
+      assert.equal(progress.latestResolution.processedRows, 1);
+      assert(!JSON.stringify(progress).includes("privateMarker"));
+      await assert.rejects(other.call("get_import_progress", { batchId }), /unavailable/);
+      await assert.rejects(old.call("get_import_progress", { batchId }), /authorized/);
+    } finally {
+      await db.importBatchItem.deleteMany({ where: { importBatchId: tag + "-history" } });
+      await db.importBatch.deleteMany({ where: { id: tag + "-history" } });
+      await db.tradeEvent.deleteMany({ where: { tradeId: timelineId } });
+      await db.trade.deleteMany({ where: { id: { in: [timelineId, tag + "-history-b"] } } });
+      await db.player.deleteMany({ where: { id: outsider } });
+    }
     const directoryScopes = "archive:read admin:users:read";
     const notification = { category: "test", type: "test", title: "Inbox fixture", createdAt: new Date(0) };
     await db.notification.createMany({ data: [ids[0], ids[0], ids[1]].map(recipientUserId => ({ ...notification, recipientUserId })) });
