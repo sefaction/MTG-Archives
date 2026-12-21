@@ -1,3 +1,18 @@
+## Current - Wishlist matches, December 21, 2026
+
+Brian requested two-way matches across every wishlist reason, excluding deck
+copies. The laptop Codex session owns `feature/wishlist-matches` from main
+`a647db99` in its isolated worktree. Scope is the signed-in Wishlist, using
+existing sharing rules. Brian's follow-up limits Deck needs in both match
+directions to the shortage after available pulls. Each free copy covers one
+slot across eligible decks. Manual wishes, member requests and Set Completion
+stay independent. No stock moves or reservations are made.
+The 100 focused tests and scoped typecheck passed. [PR #1348](https://github.com/sefaction/MTG-Archives/pull/1348)
+tracks the latest head and desktop/phone CI. The [earlier checks](https://github.com/sefaction/MTG-Archives/actions/runs/50820961392)
+on `9ebdfa3a` predate the shortage calculation. Docker Desktop is stopped with
+insufficient memory for the local stack and build together. Local review and
+individual merge approval remain pending. No runtime or production resources claimed.
+
 ## Current - Admin scan ownership, December 20, 2026
 
 Brian requested scanning for another member, including their destinations and

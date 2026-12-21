@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
 import { MemberWishlist } from "@/components/MemberWishlist";
+import { WishlistMatches } from "@/components/WishlistMatches";
 import { SetCompletionWishlist } from "@/components/SetCompletionWishlist";
 import { WishlistSearchAdd } from "@/components/WishlistSearchAdd";
 import { WishlistCardSizeField, WishlistTable } from "@/components/WishlistTable";
@@ -32,6 +33,7 @@ const wishlistReasons = [
   { value: "members", label: "From members", href: "/wishlist?reason=members" },
   { value: "sets", label: "Set Completion", href: "/wishlist?reason=sets" },
   { value: "manual", label: "Manual wishes", href: "/wishlist?reason=manual" },
+  { value: "matches", label: "Matches", href: "/wishlist?reason=matches" },
 ] as const;
 
 export default async function WishlistPage({
@@ -75,11 +77,19 @@ export default async function WishlistPage({
       } />
       <section className="space-y-2">
         <h1 className="text-3xl font-bold">Wishlist</h1>
-        <p className="text-zinc-400">Browse the cards you want by reason.</p>
+        {reason !== "matches" && <p className="text-zinc-400">Browse the cards you want by reason.</p>}
       </section>
     </>
   );
   const pageSize = listPageSize(params.pageSize, user.listPageSize ?? 25);
+  if (reason === "matches") {
+    return (
+      <main className="task-workspace space-y-6 p-4 sm:p-8">
+        {heading}
+        <WishlistMatches viewerId={user.id} params={params} pageSize={pageSize} />
+      </main>
+    );
+  }
   if (reason === "members" || reason === "sets") {
     return (
       <main className="task-workspace space-y-6 p-4 sm:p-8">
