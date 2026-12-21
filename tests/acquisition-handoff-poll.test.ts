@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { PrismaClient } from "@prisma/client";
+import { createHandoffPoll } from "../lib/acquisition-handoff-poll";
+
+test("idle discovery resumes on work, version, writer, timer, restart and error", async () => {
+  let clock = 0, scans = 0, leaseChecks = 0, added = 0;
+  let signal: string | null = "1";
+  const db = { $queryRaw: async () => [{ signal }] } as unknown as PrismaClient;
+  const make = () => createHandoffPoll(db, () => clock);
+  const poll = make();
+  const scan = async () => { scans++; return added; };
+  await poll("a", scan);
+  for (; clock < 30000; clock += 1000) await poll("a", scan, async () => leaseChecks++);
+  assert.equal(scans, 1);
+  assert.equal(leaseChecks, 30);
+  await poll("a", scan);
+  await poll("b", scan);
+  assert.equal(scans, 3);
+  signal = null;
+  await poll("b", scan);
+  signal = "2";
+  added = 1;
+  assert.equal(await poll("b", scan), 1);
+  added = 0;
+  await poll("b", scan);
+  assert.equal(scans, 6);
+  await make()("b", scan);
+  signal = "3";
+  await assert.rejects(poll("b", async () => { throw Error("database"); }));
+  await poll("b", scan);
+  assert.equal(scans, 8);
+});

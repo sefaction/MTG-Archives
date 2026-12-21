@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { createHandoffPoll } from "../lib/acquisition-handoff-poll";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
@@ -38,6 +39,7 @@ async function main() {
   if (process.platform !== "linux" || process.getuid?.() !== 0)
     throw new Error("Use the isolated Linux printing runtime with privilege separation");
   const workerId = `printing-${randomUUID()}`;
+  const poll = createHandoffPoll(db);
   do {
     enterPhase("REFRESH_GENERATION");
     await generation.refresh();
@@ -48,7 +50,7 @@ async function main() {
     }
     const {descriptor, native} = generation.current;
     enterPhase("ADMISSION");
-    await enqueueReadyPrinting(db, descriptor.digest);
+    await poll(descriptor.digest, () => enqueueReadyPrinting(db, descriptor.digest));
     let inferenceRequests = 0, reuseHits = 0;
     enterPhase("PROCESSING");
     const result = await runAcquisitionJobsOnce(db, {

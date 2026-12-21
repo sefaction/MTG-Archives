@@ -18,6 +18,7 @@ async function run(options:Options={}) {
  const check=(phase:string)=>{events.push(phase);if(options.fail===phase)throw error;};
  const processMock={platform:options.privileged===false ? "win32":"linux",getuid:()=>0,argv:options.once===false ? []:["--once"],exitCode:undefined,on:()=>{}};
  const modules:Record<string,unknown>={
+  "../lib/acquisition-handoff-poll":{createHandoffPoll:()=> (_v:string, admit:()=>Promise<number>)=>admit()},
   "@prisma/client":{PrismaClient:class{async $disconnect(){events.push("disconnect");if(options.cleanupFailures || options.fail==="SHUTDOWN_DATABASE")throw error;}}},
   "node:crypto":{randomUUID:()=>"owned-test"},"node:perf_hooks":{performance:{now:()=>tick+=10}},
   "node:timers/promises":{setTimeout:async(ms:number)=>{calls.push({wait:ms});check(options.unavailable?"WAIT_GENERATION":"IDLE_WAIT");}},

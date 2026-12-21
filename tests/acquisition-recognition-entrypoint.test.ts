@@ -15,6 +15,7 @@ async function exercise(fault?:string,options:{refinement?:boolean,shutdown?:str
  const model='a'.repeat(64),snapshot={digest:'b'.repeat(64),index:{cards:1}};
  const processState={platform:fault==='PRIVILEGES'?'win32':'linux',getuid:()=>0,on:(name:string,handler:()=>void)=>handlers[name]=handler,env:options.refinement?{ACQUISITION_REFERENCE_REFINEMENT_ENABLED:'1'}:{},argv:options.continuous?[]:['--once'],exitCode:undefined as number|undefined};
  const dependencies:Record<string,unknown>={
+  "../lib/acquisition-handoff-poll":{createHandoffPoll:()=> (_v:string, admit:()=>Promise<number>)=>admit()},
   '../lib/acquisition-worker-diagnostics':{recognitionWorkerFailure},'@prisma/client':{PrismaClient:class{$disconnect=async()=>step('SHUTDOWN_DATABASE')}},'node:crypto':{randomUUID:()=> 'fixed-private-worker'},'node:timers/promises':{setTimeout:async()=>{step('IDLE_WAIT');handlers.SIGTERM?.()}},'zod':{z},
   '../lib/acquisition-native-process':{runAcquisitionNativeProcess:async()=>{step('DESCRIBE_MODEL');return {digest:model}}},
   '../lib/acquisition-native-stream':{AcquisitionNativeStream:class{prepare=async()=>{step(preparations++===0?'PREPARE_STARTUP':'PREPARE_LOOP')};close=()=>step('SHUTDOWN_NATIVE')}},
