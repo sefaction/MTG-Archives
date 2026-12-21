@@ -1,0 +1,28 @@
+name: Web image upgrade
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/web-upgrade.yml'
+      - '.github/workflows/docker-publish.yml'
+      - 'scripts/ci/web-image-upgrade.sh'
+      - 'Dockerfile'
+      - 'docker-entrypoint.sh'
+permissions:
+  contents: read
+  packages: read
+jobs:
+  upgrade:
+    name: Start the candidate on the previous schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker build --tag mtg-web:review .
+      - run: bash scripts/ci/web-image-upgrade.sh mtg-web:review
