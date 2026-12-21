@@ -2,7 +2,6 @@
 
 import { CardNameSearch } from "./CardNameSearch";
 import { useWishlistPrintingSearch } from "./PrintingSearch";
-import { useSearchParams } from "next/navigation";
 import { ManualWishlistForm } from "./ManualWishlistForm";
 import { BrowseSubmitButton } from "./feedback/BrowseSubmitButton";
 import { InventoryBrowser, type InventoryRow } from "./InventoryBrowser";
@@ -21,7 +20,7 @@ import type {
 } from "@/lib/deck-search";
 import type { WishlistGroup } from "@/lib/wishlist";
 import { CardManaCost, ColorIdentityIcons, SetSymbol } from "./mtg/CardSymbols";
-import { normalizeCollectionCardSize, type CollectionCardSize } from "./cardGrid";
+import type { CollectionCardSize } from "./cardGrid";
 import { SubmitButton } from "./feedback/SubmitButton";
 import { commitDeckCardToDeck } from "@/app/decks/actions";
 import {
@@ -666,10 +665,6 @@ function Metric({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-export function WishlistCardSizeField() {
-  const explicitSize = useSearchParams().get("cardSize");
-  return explicitSize ? <input type="hidden" name="cardSize" value={normalizeCollectionCardSize(explicitSize)} /> : null;
-}
 
 export function WishlistTable({
   lastRemoval,
