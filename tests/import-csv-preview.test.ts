@@ -33,7 +33,7 @@ test("structural errors preserve the logical row and leave other records availab
 
 test("source text has no UTF-8 punctuation misread as Windows-1252", () => {
   for (const dir of ["app", "components", "lib", "scripts", "tests"]) {
-    for (const file of readdirSync(dir, { recursive: true })) {
+    for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
       if (/\.[cm]?[jt]sx?$/.test(file))
         assert.doesNotMatch(readFileSync(join(dir, file), "utf8"), /\u00e2\u20ac/, file);
     }
