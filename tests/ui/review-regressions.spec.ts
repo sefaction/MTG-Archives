@@ -259,3 +259,43 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   await expect(matches).toContainText("Manual wishes × 2");
   await expect(matches).not.toContainText("Deck needs");
 });
+
+test("Matches handles 22,000 grouped set wishes and overlapping variants in both directions", async ({ context, page }) => {
+  const seeker = await account("Collector", "PLAYER");
+  const supplier = await account("Stockist", "PLAYER");
+  await db.user.update({ where: { id: seeker.id }, data: { publicWishlistCategories: ["sets"] } });
+  await db.user.update({ where: { id: supplier.id }, data: { inventoryDefaultVisibility: "PUBLIC" } });
+  // Many unfilled targets, just two stocked cards. The old correlated scan
+  // compared every grouped wish with the entire list inside the transaction.
+  await db.$executeRaw`
+    INSERT INTO "CollectorWishlistItem" (id, "ownerUserId", "cardName", "setCode", mode, "targetKey",
+      "preferredFinish", "allowOtherFinishes", "updatedAt")
+    SELECT ${seeker.id} || '-' || n, ${seeker.id}, 'Scale ' || n, 'tst', 'grouped', 'scale-' || n,
+      'nonfoil', true, now() FROM generate_series(1, 22000) n`;
+  for (const n of [21999, 22000]) {
+    const card = await db.card.create({ data: { name: "Scale " + n, oracleId: "scale-" + n, scryfallId: randomUUID(),
+      typeLine: "Artifact", setCode: "tst", collectorNumber: String(n), rarity: "rare" } });
+    await db.inventoryItem.create({ data: { currentOwnerId: supplier.playerId!, cardId: card.id, quantity: 2, condition: "NM" } });
+    if (n === 22000) {
+      // Both the oracle group and a legacy name group yield to this exact wish.
+      const common = { ownerUserId: seeker.id, cardName: card.name, setCode: "tst", preferredFinish: "nonfoil" };
+      await db.collectorWishlistItem.createMany({ data: [
+        { ...common, mode: "grouped", targetKey: "name:scale 22000" },
+        { ...common, mode: "variants", targetKey: card.scryfallId + ":nonfoil" },
+      ] });
+    }
+  }
+
+  for (const [user, direction, width] of [[seeker, "want", 1280], [supplier, "have", 390]] as const) {
+    await signIn(context, user);
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/wishlist?reason=matches" + (direction === "have" ? "&direction=have" : ""));
+    const rows = page.getByRole("list", { name: "Matching cards" }).getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    for (const n of [21999, 22000]) {
+      const row = rows.filter({ hasText: "Scale " + n });
+      await expect(row).toContainText("Set Completion × 1");
+      await expect(row).toContainText("2 available");
+    }
+  }
+});

@@ -70,7 +70,7 @@ export function deckShortages(demand: DeckDemand[], stock: ReadonlyMap<string, n
   return shortages;
 }
 
-async function targetsFor(db: Reader, owner: Member, viewer: Member) {
+async function targetsFor(db: Reader, owner: Member, viewer: Member, supplierIds: string[]) {
   const mine = owner.id === viewer.id;
   const visible = (category: PublicWishlistCategory) => mine || owner.publicWishlistCategories.includes(category);
   const targets: Target[] = [];
@@ -129,8 +129,8 @@ async function targetsFor(db: Reader, owner: Member, viewer: Member) {
       }
     }
   }
-  if (visible("sets")) {
-    const rows = await db.$queryRaw<{ cardId: string; finish: string }[]>(collectorMatchPrintings(owner.id));
+  if (visible("sets") && supplierIds.length) {
+    const rows = await db.$queryRaw<{ cardId: string; finish: string }[]>(collectorMatchPrintings(owner.id, supplierIds));
     for (const row of rows) targets.push({ category: "sets", cardId: row.cardId, finish: row.finish, englishOnly: true, quantity: 1 });
   }
   return targets;
@@ -193,7 +193,7 @@ export function getWishlistMatches(db: PrismaClient, viewerId: string, direction
     const matches: WishlistMatch[] = [];
     if (direction === "want") {
       const seen = new Set<string>();
-      const own = await targetsFor(tx, viewer, viewer);
+      const own = await targetsFor(tx, viewer, viewer, peers.flatMap(peer => peer.playerId ? [peer.playerId] : []));
       for (const peer of peers) {
         if (!peer.playerId || seen.has(peer.playerId)) continue;
         seen.add(peer.playerId);
@@ -201,7 +201,7 @@ export function getWishlistMatches(db: PrismaClient, viewerId: string, direction
       }
     } else {
       for (const peer of peers) {
-        const shared = await targetsFor(tx, peer, viewer);
+        const shared = await targetsFor(tx, peer, viewer, [viewer.playerId!]);
         matches.push(...await matchStock(tx, viewer, peer, true, shared));
       }
     }

@@ -1,4 +1,22 @@
-## Current - Wishlist matches, December 21, 2026
+## Current - Wishlist Matches timeout, December 21, 2026
+
+Laptop Codex owns [#1349](https://github.com/sefaction/MTG-Archives/issues/1349)
+on `fix/wishlist-matches-loading` from `c6dfae96` (merged #1348).
+Brian authorized read-only production diagnosis for this failure. The web logs
+showed two Wishlist P2028 errors after 57–58 seconds against a 30-second limit.
+No production changes. The fix avoids repeated scans of missing set wishes and
+limits candidate printings to stocked finishes. The timeout stays unchanged.
+
+On synthetic PostgreSQL with 150k copies and 22k wishes, both directions
+matched the extended-time control in 2.62s and 0.86s. The 100 focused tests
+and scoped typecheck passed. The fixture stopped and its lock was released.
+Host has 422 GiB free. Docker is stopped with insufficient memory for a local
+stack and build, so local Docker review remains pending. See the
+[branch PR](https://github.com/sefaction/MTG-Archives/pulls?q=head%3Afix%2Fwishlist-matches-loading)
+for the current head and desktop/phone CI. Verify CI, then obtain separate
+merge approval. Deployment and production verification remain separate.
+
+## History - Wishlist matches, December 21, 2026
 
 Brian requested two-way matches across every wishlist reason, excluding deck
 copies. The laptop Codex session owns `feature/wishlist-matches` from main
