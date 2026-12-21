@@ -66,11 +66,14 @@ export async function verifyBrowseScale() {
     const change = { where: { id: id + 1 }, data: { quantity: { increment: 1 } } };
     await assert.rejects(db.$transaction(async tx => {
       await tx.inventoryItem.update(change);
+      assert.equal(await inventoryBrowseRevision(prisma), null, "uncommitted changes prevent reuse");
       throw new Error("roll back");
     }), /roll back/);
-    assert.equal(await inventoryBrowseRevision(db), revision);
+    const rolledBack = await inventoryBrowseRevision(db);
+    assert.notEqual(rolledBack, revision, "a rollback conservatively invalidates the cache");
+    assert.equal((await readInventoryGroupPage(db, options)).totalCopies, 150000);
     await prisma.inventoryItem.update(change);
-    assert.notEqual(await inventoryBrowseRevision(db), revision);
+    assert.notEqual(await inventoryBrowseRevision(db), rolledBack);
     assert.equal((await readInventoryGroupPage(db, options)).totalCopies, 150001);
     assert.equal((await getBulkContext(db, id)).plan!.totalCopies, 50001);
   } finally {

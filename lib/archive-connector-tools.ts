@@ -1,4 +1,5 @@
 import { MAX_DECK_TAG_LENGTH, normalizeDeckTagName } from "./deck-tags";
+import { inventoryBrowseRevision } from "./inventory-browse-revision";
 import { bulkOwner, readBulkPlan } from "./bulk-cleanup-service";
 import { saveBulkSettingsInTransaction } from "./bulk-cleanup-actions";
 import { bulkSettingsInput } from "./bulk-cleanup-policy";
@@ -259,17 +260,20 @@ export function registerArchiveTools(
         browse: pullBrowseInput.optional(),
       },
     },
-    (input) => runBulk(false, async (tx, user) => {
-      if (input.batchId && (input.scope || input.browse))
-        throw new MemberInputError("Scan cleanup uses physical order. Supply a batch ID and page only.");
-      const context = await readBulkPlan(tx, await bulkOwner(tx, user.id), {
-        ...input,
-        browse: input.batchId ? undefined : pullBrowseInput.parse(input.browse ?? {}),
-      }, db);
-      if (input.batchId && context.settings.enabled && !context.enabled)
-        throw new MemberInputError("This cleanup batch is unavailable.");
-      return { enabled: context.enabled, settings: context.settings, plan: context.plan };
-    }),
+    async (input) => {
+      const version = input.batchId ? null : await inventoryBrowseRevision(db);
+      return runBulk(false, async (tx, user) => {
+        if (input.batchId && (input.scope || input.browse))
+          throw new MemberInputError("Scan cleanup uses physical order. Supply a batch ID and page only.");
+        const context = await readBulkPlan(tx, await bulkOwner(tx, user.id), {
+          ...input,
+          browse: input.batchId ? undefined : pullBrowseInput.parse(input.browse ?? {}),
+        }, { db, version });
+        if (input.batchId && context.settings.enabled && !context.enabled)
+          throw new MemberInputError("This cleanup batch is unavailable.");
+        return { enabled: context.enabled, settings: context.settings, plan: context.plan };
+      });
+    },
   );
   server.registerTool(
     "set_bulk_cleanup_settings",

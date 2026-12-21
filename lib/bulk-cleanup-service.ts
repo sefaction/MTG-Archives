@@ -1,5 +1,5 @@
 import { isAdminUser } from "./auth-policy";
-import { inventoryBrowseRevision } from "./inventory-browse-revision";
+import { inventoryBrowseRevision, matchesBrowseRevision } from "./inventory-browse-revision";
 import { ordinaryTradeStock, ordinaryStockLocation, outsideSeasonStorage } from "./trade-inventory";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { handoffHash, handoffStamp } from "./card-handoff-policy";
@@ -181,14 +181,15 @@ type BrowseStock = {
 // use this entry. Commands and scan previews always prepare fresh rows.
 const browseStock = new WeakMap<PrismaClient, BrowseStock>();
 
-async function browsePlan(db: PrismaClient, tx: BulkTx, actor: BulkOwner, scope?: BulkScope) {
-  const version = await inventoryBrowseRevision(tx);
+type BrowseProbe = { db: PrismaClient; version: string | null };
+async function browsePlan({ db, version }: BrowseProbe, tx: BulkTx, actor: BulkOwner, scope?: BulkScope) {
+  if (!version || !await matchesBrowseRevision(tx, version)) return bulkStock(tx, actor, undefined, scope);
   const key = JSON.stringify([actor.id, actor.playerId, bulkSettings(actor).stamp, version]);
   let entry = browseStock.get(db);
-  if (!version || entry?.key !== key || entry.expires <= Date.now()) {
+  if (entry?.key !== key || entry.expires <= Date.now()) {
     const prepared = await prepareBulkStock(tx, actor);
     entry = { key, prepared, expires: Date.now() + 60_000 };
-    if (version && prepared.stock.length <= 150_000) {
+    if (prepared.stock.length <= 150_000) {
       browseStock.set(db, entry);
       const expiry = entry.expires;
       setTimeout(() => {
@@ -528,7 +529,7 @@ export async function readBulkPlan(
   tx: BulkTx,
   actor: BulkOwner,
   input: BulkPlanInput,
-  browseDb?: PrismaClient,
+  browseDb?: BrowseProbe,
 ): Promise<Pick<BulkContext, "actorId" | "enabled" | "settings" | "scope" | "marked" | "plan">> {
   const settings = bulkSettings(actor);
   if (!settings.enabled)
@@ -598,16 +599,17 @@ export async function readBulkPlan(
   };
 }
 
-export function getBulkContext(
+export async function getBulkContext(
   db: PrismaClient,
   userId: string,
   input: BulkPlanInput = {},
   adminMode = false,
 ): Promise<BulkContext> {
+  const version = input.batchId ? null : await inventoryBrowseRevision(db);
   return db.$transaction(
     async (tx) => {
       const actor = await scanBulkOwner(tx, userId, adminMode, input.batchId);
-      const context = { ...await readBulkPlan(tx, actor, input, db), actorId: userId };
+      const context = { ...await readBulkPlan(tx, actor, input, { db, version }), actorId: userId };
       if (!context.enabled) return context;
       const [history, recipients] = input.batchId
         ? [[], []]
