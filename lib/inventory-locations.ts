@@ -272,8 +272,8 @@ export async function updateLocation(
     );
   }
   if (isDefaultInventoryLocation(existing)) {
-    if (name !== existing.name) throw new Error("The default Unassigned location cannot be renamed.");
-    if (input.active === false) throw new Error("The default Unassigned location must remain active.");
+    if (name !== existing.name) throw new LocationValidationError("The default Unassigned location cannot be renamed.");
+    if (input.active === false) throw new LocationValidationError("The default Unassigned location must remain active.");
   }
   if (input.active === false) {
     const activeChildCount = await prisma.inventoryLocation.count({

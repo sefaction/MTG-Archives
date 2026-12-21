@@ -1,3 +1,4 @@
+import { locationFormError } from "../lib/location-validation";
 import { storageSectionKey } from "../lib/storage-layout";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -1682,8 +1683,10 @@ test("Unassigned rejects rename and deactivation and preserves a legacy inactive
     },
   } };
   const input = { id: row.id, ownerPlayerId: row.ownerPlayerId, name: row.name };
-  await assert.rejects(updateLocation(db as any, { ...input, name: "Spare box" }), /cannot be renamed/);
-  await assert.rejects(updateLocation(db as any, { ...input, active: false }), /must remain active/);
+  await assert.rejects(updateLocation(db as any, { ...input, name: "Spare box" }), error =>
+    /cannot be renamed/.test(locationFormError(error, "hidden").error));
+  await assert.rejects(updateLocation(db as any, { ...input, active: false }), error =>
+    /must remain active/.test(locationFormError(error, "hidden").error));
   assert.equal(writes, 0);
   row.active = false;
   assert.equal((await ensureDefaultLocation(db as any, row.ownerPlayerId)).id, row.id);

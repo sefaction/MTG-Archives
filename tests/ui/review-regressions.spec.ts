@@ -76,6 +76,60 @@ test("unlinked member deletes their empty deck", async ({ context, page }) => {
   expect(await db.deck.count({ where: { id: memberDeck } })).toBe(1);
 });
 
+test("admin creates a missing default and reviews stock changes before merging", async ({ context, page }) => {
+  const user = await account("Storage", "PLAYER");
+  const ownerPlayerId = user.playerId!;
+  const prior = await db.inventoryLocation.create({ data: {
+    ownerPlayerId, name: "Previous default", normalizedName: "previous default", type: "Unassigned",
+  } });
+  const card = await db.card.create({ data: {
+    name: "Storage fixture " + tag, scryfallId: randomUUID(), oracleId: randomUUID(), typeLine: "Artifact",
+    setCode: "tst", collectorNumber: "1", rarity: "common",
+  } });
+  const stock = { currentOwnerId: ownerPlayerId, cardId: card.id, quantity: 2, condition: "NM" };
+  const lot = await db.inventoryItem.create({ data: { ...stock, locationId: prior.id, locationSection: "A3" } });
+  await signIn(context, admin);
+  await page.goto("/locations?review=defaults");
+  const create = page.getByRole("form", { name: "Create default for " + user.displayName });
+  await create.getByRole("checkbox").check();
+  await create.getByRole("button").click();
+  const where = { ownerPlayerId, normalizedName: "unassigned" };
+  await expect.poll(() => db.inventoryLocation.count({ where })).toBe(1);
+  const current = await db.inventoryLocation.findFirstOrThrow({ where });
+  await page.reload();
+  const merge = page.getByRole("form", { name: "Merge " + prior.name });
+  await merge.getByRole("checkbox").check();
+  await db.inventoryItem.update({ where: { id: lot.id }, data: { quantity: 3 } });
+  await merge.getByRole("button").click();
+  await expect(merge.getByRole("alert")).toContainText("Storage changed");
+  await page.reload();
+  await merge.getByRole("checkbox").check();
+  await merge.getByRole("button").click();
+  await expect.poll(() => db.inventoryLocation.count({ where: { id: prior.id, active: false } })).toBe(1);
+  expect(await db.inventoryItem.findUniqueOrThrow({ where: { id: lot.id } })).toMatchObject({
+    currentOwnerId: ownerPlayerId, quantity: 3, locationId: current.id, locationSection: "A3",
+  });
+
+  const box = await db.inventoryLocation.create({ data: { ownerPlayerId, name: "Box", normalizedName: "box" } });
+  const retired = await db.inventoryLocation.create({ data: {
+    ownerPlayerId, name: "Retired", normalizedName: "retired", active: false, parentLocationId: box.id,
+  } });
+  await db.inventoryItem.create({ data: { ...stock, locationId: retired.id } });
+  await context.clearCookies();
+  await signIn(context, user);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/locations?review=defaults&selected=" + box.id + "&edit=" + box.id);
+  await expect(page.getByRole("region", { name: "Unassigned review" })).toHaveCount(0);
+  const edit = page.getByRole("form", { name: "Edit location" });
+  await edit.getByLabel("New location type").fill("Vault");
+  await edit.getByRole("radio", { name: /Use the new type/ }).check();
+  await edit.getByRole("button", { name: "Save location", exact: true }).click();
+  await expect.poll(async () => (await db.inventoryLocation.findUniqueOrThrow({ where: { id: box.id } })).storageLayout)
+    .toEqual({ capacity: null, sections: Array.from({ length: 6 }, (_, i) => ({ name: "Sect " + i, capacity: 85 })) });
+  await page.goto("/inventory?locationId=" + retired.id);
+  await expect(page.getByRole("link", { name: /Remove Location: Box.*Retired.*Inactive/ }).first()).toBeVisible();
+});
+
 test("failed location rename retains submitted values and preserves the saved location", async ({ context, page }) => {
   await signIn(context, member);
   await page.goto("/locations?selected=" + editing + "&edit=" + editing);
