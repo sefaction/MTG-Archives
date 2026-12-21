@@ -365,7 +365,7 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   const cardId = card.id;
   await db.user.update({ where: { id: ownerUserId }, data: { publicWishlistCategories: ["manual", "decks"] } });
   await db.user.update({ where: { id: supplier.id }, data: { inventoryDefaultVisibility: "PUBLIC" } });
-  await db.inventoryItem.create({ data: { currentOwnerId: supplier.playerId!, cardId, condition: "NM", quantity: 5 } });
+  const spare = await db.inventoryItem.create({ data: { currentOwnerId: supplier.playerId!, cardId, condition: "NM", quantity: 5 } });
   const first = await db.deck.create({ data: { ownerUserId, name: "First", visibility: "PUBLIC",
     cards: { create: { cardId, cardName: name, oracleId, quantity: 3 } } } });
   await db.deck.create({ data: { ownerUserId, name: "Second", visibility: "PUBLIC",
@@ -385,6 +385,17 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   await page.goto("/wishlist?reason=matches");
   await expect(matches).toContainText("Deck needs × 1");
   await expect(matches).toContainText("5 available");
+  // The trade desk shows the same match for this partner and adds the shortage in one click.
+  await page.goto("/trades?receiverId=" + supplier.playerId);
+  const alsoWanted = page.getByRole("region", { name: "Also on your Wishlist" });
+  await expect(alsoWanted).toContainText(name);
+  await expect(alsoWanted).toContainText("Deck needs × 1");
+  await alsoWanted.getByRole("button", { name: "Add all 1 to the trade" }).click();
+  await expect(page.getByText("0 card lines + 0 decks offered / 1 card lines + 0 decks requested")).toBeVisible();
+  // Several copies can arrive prefilled from a link, with quantities.
+  await page.goto(`/trades?receiverId=${supplier.playerId}&request=${spare.id}:2`);
+  await expect(page.getByText("0 card lines + 0 decks offered / 1 card lines + 0 decks requested")).toBeVisible();
+  await expect(page.getByLabel("Qty").first()).toHaveValue("2");
   await signIn(context, supplier);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/wishlist?reason=matches&direction=have");

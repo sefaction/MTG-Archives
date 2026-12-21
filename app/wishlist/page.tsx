@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Nav } from "@/components/Nav";
 import { MatchRequestForm } from "@/components/MatchRequestForm";
 import { matchDirection } from "@/lib/owner-wish-category-fields";
+import { TRADE_PREFILL_LIMIT, tradePrefillParam } from "@/lib/trade-prefill";
 import { WishlistSearchAdd } from "@/components/WishlistSearchAdd";
 import { WishlistTable } from "@/components/WishlistTable";
 import { WishCategoryTable } from "@/components/WishCategoryTable";
@@ -140,16 +141,24 @@ export default async function WishlistPage({
               {result.totalMatchingCards.toLocaleString()} wanted {result.totalMatchingCards === 1 ? "copy" : "copies"}
               {reason === "members" ? " · Quantities are tracked apart from manual wishes and deck needs." : null}
             </p>}
-            {reason === "matches" && direction === "want" && result.totalMatchingCount > 0 ? <div className="flex flex-wrap items-center gap-2 text-sm">
+            {reason === "matches" && result.totalMatchingCount > 0 ? <div className="flex flex-wrap items-center gap-2 text-sm">
               {chosenMember?.playerId ? <>
-                {result.requestable.length ? <MatchRequestForm requests={result.requestable} className={filterPrimaryButtonClass}
+                {direction === "want" ? result.requestable.length ? <MatchRequestForm requests={result.requestable} className={filterPrimaryButtonClass}
                   label={`Request all ${result.requestable.length} from ${chosenMember.name}`}
                   confirmMessage={`Ask ${chosenMember.name} for ${result.requestable.length} ${result.requestable.length === 1 ? "card" : "cards"}? They will see them as member wishes.`} />
-                  : <span className="text-[var(--app-muted)]">Every match from {chosenMember.name} is already requested.</span>}
-                <Link className={filterButtonClass} href={`/trades?${new URLSearchParams({ receiverId: chosenMember.playerId })}`}>
-                  Open trade desk with {chosenMember.name}
+                  : <span className="text-[var(--app-muted)]">Every match from {chosenMember.name} is already requested.</span> : null}
+                <Link className={direction === "want" ? filterButtonClass : filterPrimaryButtonClass}
+                  href={`/trades?${new URLSearchParams({ receiverId: chosenMember.playerId,
+                    [direction === "want" ? "request" : "offer"]: tradePrefillParam(result.tradeLines) })}`}>
+                  {direction === "want" ? `Start a trade for ${Math.min(result.tradeLines.length, TRADE_PREFILL_LIMIT)} from ${chosenMember.name}`
+                    : `Offer ${Math.min(result.tradeLines.length, TRADE_PREFILL_LIMIT)} in a trade to ${chosenMember.name}`}
                 </Link>
-              </> : <span className="text-[var(--app-muted)]">Filter by member to request all of their matches at once.</span>}
+                {result.tradeLines.length > TRADE_PREFILL_LIMIT ? <span className="text-[var(--app-muted)]">
+                  A trade starts with the first {TRADE_PREFILL_LIMIT} matches; add more on the trade desk.</span> : null}
+              </> : <span className="text-[var(--app-muted)]">
+                {chosenMember ? `${chosenMember.name} has no linked inventory, so a trade is not available.`
+                  : direction === "want" ? "Filter by member to request or trade for all of their matches at once."
+                  : "Filter by member to offer all of your matching cards in one trade."}</span>}
             </div> : null}
             {reason === "sets" ? <p className="text-sm text-[var(--app-muted)]">
               {allSaved ? "Showing every saved Set Completion target, including ones you already own. "

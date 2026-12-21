@@ -86,14 +86,24 @@ function colorIdentityLabel(value: unknown) {
   return "C";
 }
 
+export function draftQuantity(item: Pick<TradeBuilderItem, "available">, requested = 1) {
+  const wanted = Number.isFinite(requested) ? Math.max(1, Math.trunc(requested)) : 1;
+  return item.available > 0 ? Math.min(wanted, item.available) : wanted;
+}
+
 function addTradeLine(
   setter: Dispatch<SetStateAction<TradeDraftLine[]>>,
   item: TradeBuilderItem,
   oneForOne = false,
+  requested = 1,
 ) {
   setter(current => {
     if (oneForOne) return [{ item, quantity: 1 }];
-    return current.some(line => line.item.id === item.id) ? current : [...current, { item, quantity: 1 }];
+    const quantity = draftQuantity(item, requested);
+    // Adding again never lowers a quantity already chosen in the draft.
+    return current.some(line => line.item.id === item.id)
+      ? current.map(line => line.item.id === item.id ? { ...line, quantity: Math.max(line.quantity, quantity) } : line)
+      : [...current, { item, quantity }];
   });
 }
 
@@ -421,6 +431,7 @@ export function TradeBuilder({
         payload.side === "offered" ? setOffered : setRequested,
         payload.item,
         Boolean(leagueSeason),
+        payload.quantity,
       );
     };
     window.addEventListener(TRADE_PAIRING_ADD_EVENT, handlePairingAdd);

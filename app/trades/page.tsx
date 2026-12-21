@@ -2,6 +2,9 @@ import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
 import { listExportHref } from "@/lib/list-csv";
 import { ViewerTime } from "@/components/ViewerTime";
 import { TradeViewTabs } from "@/components/TradeViewTabs";
+import { readTradePrefill } from "@/lib/trade-prefill";
+import { readTradeDeskMatches } from "@/lib/trade-desk-matches";
+import { TradeDeskMatches } from "@/components/TradeDeskMatches";
 import { toTradeBuilderItem } from "@/lib/trade-builder-item";
 import { ordinaryTradeStock } from "@/lib/trade-inventory";
 import { TradeWishlistOwnership } from "@/components/TradeWishlistOwnership";
@@ -74,6 +77,9 @@ type SearchParams = {
   receiverId?: string;
   offeredInventoryItemId?: string;
   requestedInventoryItemId?: string;
+  /** Several copies at once: "inventoryItemId:quantity" separated by commas. */
+  offer?: string;
+  request?: string;
   counterTradeId?: string;
   focusTrade?: string;
   offerDeckId?: string;
@@ -348,6 +354,7 @@ function TradeDeskLane({
   emptyMessage,
   actionLabel,
   pairingSide,
+  extra,
 }: {
   title: string;
   subtitle: string;
@@ -355,6 +362,8 @@ function TradeDeskLane({
   emptyMessage: string;
   actionLabel: string;
   pairingSide: TradePairingSide;
+  /** Wishlist matches shown under the member wishes. */
+  extra?: ReactNode;
 }) {
   return (
     <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/45">
@@ -436,6 +445,7 @@ function TradeDeskLane({
             <p>{emptyMessage}</p>
           </div>
         )}
+        {extra}
       </div>
     </section>
   );
@@ -833,6 +843,15 @@ export default async function TradesPage({
         })
       : Promise.resolve(null),
   ]);
+  const [offerPrefill, requestPrefill] = counter ? [[], []] : await Promise.all([
+    readTradePrefill(prisma, proposerId, params.offer),
+    receiverId ? readTradePrefill(prisma, receiverId, params.request) : Promise.resolve([]),
+  ]);
+  const prefillLines = (single: typeof initialOfferedItem, lines: typeof offerPrefill): TradeDraftLine[] | undefined => {
+    const all = [...(single ? [{ item: single, quantity: 1 }] : []), ...lines];
+    const unique = all.filter((line, index) => all.findIndex(other => other.item.id === line.item.id) === index);
+    return lines.length ? unique.map(line => ({ item: toTradeBuilderItem(line.item, user.preferredPriceProvider), quantity: line.quantity })) : undefined;
+  };
   const needsMyResponse = visibleTrades.filter(
     (t) =>
       t.status === TradeStatus.PROPOSED && t.receiverPlayerId === user.playerId,
@@ -987,6 +1006,14 @@ export default async function TradesPage({
   const partnerWantsFromMe = wantedFromMeRows.filter(
     (row) => row.personId === receiverId,
   );
+  // Every Wishlist reason, not only member wishes, for the partner on the desk.
+  // Matches describe the signed-in member, so an admin proposing for someone else sees none.
+  const deskMatches = tradeView === "desk" && receiverId && !counter && proposerId === user.playerId
+    ? await readTradeDeskMatches(prisma, user.id, receiverId, user.preferredPriceProvider, {
+      want: new Set(partnerWants.map(row => row.printingId)),
+      have: new Set(partnerWantsFromMe.map(row => row.printingId)),
+    })
+    : { want: [], have: [] };
 
   return (
     <main className="space-y-5 p-4 sm:p-6 xl:p-8">
@@ -1132,6 +1159,9 @@ export default async function TradesPage({
               emptyMessage={`You have no open wants from ${selectedPartner?.displayName || "this partner"}.`}
               actionLabel="Request"
               pairingSide="requested"
+              extra={<TradeDeskMatches side="requested" addLabel="Request" rows={deskMatches.want}
+                title="Also on your Wishlist"
+                description={`Spare copies ${selectedPartner?.displayName || "this partner"} has that match your Wishlist.`} />}
             />
             <div className="xl:sticky xl:top-3">
               {params.counterTradeId && !counter ? <p role="status" className="mb-2 rounded border border-amber-800 p-2 text-sm text-amber-200">This counter is unavailable. Open the current offer in Active Trades.</p> : null}
@@ -1144,14 +1174,16 @@ export default async function TradesPage({
                   params.offerDeckId ?? "",
                   initialOfferedItem?.id ?? "",
                   initialRequestedItem?.id ?? "",
+                  params.offer ?? "",
+                  params.request ?? "",
                 ].join(":")}
                 createTradeAction={createTrade}
                 proposerPlayerId={isAdmin ? proposerId : undefined}
                 proposerOwnerId={proposerId}
                 receiverPlayerId={receiverId}
                 counterTradeId={params.counterTradeId}
-                initialOfferedLines={counter ? counterLooseLines(TradeLineSide.RECEIVER) : undefined}
-                initialRequestedLines={counter ? counterLooseLines(TradeLineSide.PROPOSER) : undefined}
+                initialOfferedLines={counter ? counterLooseLines(TradeLineSide.RECEIVER) : prefillLines(initialOfferedItem, offerPrefill)}
+                initialRequestedLines={counter ? counterLooseLines(TradeLineSide.PROPOSER) : prefillLines(initialRequestedItem, requestPrefill)}
                 initialOfferedDecks={initialOfferedDecks}
                 initialRequestedDecks={initialRequestedDecks}
                 initialOfferedReviewDeckId={params.offerDeckId}
@@ -1189,6 +1221,9 @@ export default async function TradesPage({
               emptyMessage={`${selectedPartner?.displayName || "This partner"} has no open wants from your public inventory.`}
               actionLabel="Offer"
               pairingSide="offered"
+              extra={<TradeDeskMatches side="offered" addLabel="Offer" rows={deskMatches.have}
+                title={`Also on ${selectedPartner?.displayName || "their"}'s Wishlist`}
+                description="Your available copies that match their shared Wishlist." />}
             />
           </div>)}
         </section>

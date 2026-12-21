@@ -181,13 +181,16 @@ async function matchStock(db: Reader, supplier: Member, requester: Member, mine:
   return [...results.values()];
 }
 
-export function getWishlistMatches(db: PrismaClient, viewerId: string, direction: "want" | "have") {
-  return db.$transaction(tx => readWishlistMatches(tx, viewerId, direction),
+/** Limit matching to one trade partner (their inventory owner), as on the trade desk. */
+export type WishlistMatchScope = { partnerPlayerId?: string };
+
+export function getWishlistMatches(db: PrismaClient, viewerId: string, direction: "want" | "have", scope: WishlistMatchScope = {}) {
+  return db.$transaction(tx => readWishlistMatches(tx, viewerId, direction, scope),
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 }
 
 // Keep authorization, wishes and stock in the caller's repeatable-read snapshot.
-export async function readWishlistMatches(tx: Reader, viewerId: string, direction: "want" | "have") {
+export async function readWishlistMatches(tx: Reader, viewerId: string, direction: "want" | "have", scope: WishlistMatchScope = {}) {
   const viewer = await tx.user.findUnique({ where: { id: viewerId, isActive: true }, select: memberSelect });
   if (!viewer || (direction === "have" && !viewer.playerId)) return [];
   // Wishes belong to accounts, stock to players. An unlinked account can
@@ -195,6 +198,7 @@ export async function readWishlistMatches(tx: Reader, viewerId: string, directio
   const otherPlayer = { player: { active: true }, playerId: { not: viewer.playerId } };
   const peers = await tx.user.findMany({
     where: { isActive: true, id: { not: viewerId },
+      ...(scope.partnerPlayerId ? { AND: { playerId: scope.partnerPlayerId } } : {}),
       ...(direction === "want" ? otherPlayer : { OR: [otherPlayer, { playerId: null }] }) },
     select: memberSelect, orderBy: { createdAt: "asc" },
   });
