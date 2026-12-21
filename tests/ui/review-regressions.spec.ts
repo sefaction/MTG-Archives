@@ -474,7 +474,8 @@ test("Matches handles 22,000 grouped set wishes and overlapping variants in both
     await signIn(context, user);
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/wishlist?reason=matches" + (direction === "have" ? "&direction=have" : ""));
-    const rows = page.getByRole("region", { name: "Matching cards" }).getByRole("listitem");
+    await page.getByRole("button", { name: "Table View", exact: true }).click();
+    const rows = page.getByRole("region", { name: "Matching cards" }).getByRole("row").filter({ hasText: "Scale " });
     await expect(rows).toHaveCount(2);
     for (const n of [21999, 22000]) {
       const row = rows.filter({ hasText: "Scale " + n });
