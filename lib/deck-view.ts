@@ -90,11 +90,15 @@ export function ownershipStatus(row: DeckViewRow) {
   return "Missing";
 }
 
+function frontTypeLine(row: DeckViewRow) {
+  return row.card?.typeLine.split("//", 1)[0].toLowerCase() ?? "";
+}
+
 export function typeGroup(row: DeckViewRow) {
   if (row.section === DeckSection.COMMANDER) return "Commander";
   if (row.section === DeckSection.SIDEBOARD) return "Sideboard";
   if (row.section === DeckSection.MAYBEBOARD) return "Maybeboard";
-  const typeLine = row.card?.typeLine.toLowerCase() ?? "";
+  const typeLine = frontTypeLine(row);
   if (typeLine.includes("land")) return "Lands";
   if (typeLine.includes("creature")) return "Creatures";
   if (typeLine.includes("planeswalker")) return "Planeswalkers";
@@ -106,7 +110,7 @@ export function typeGroup(row: DeckViewRow) {
 }
 
 export function manaValueBucket(row: DeckViewRow) {
-  if (row.card?.typeLine.toLowerCase().includes("land")) return "Lands";
+  if (frontTypeLine(row).includes("land")) return "Lands";
   const value = Math.floor(cardManaValue(row));
   return value >= 6 ? "6+" : String(Math.max(0, value));
 }
