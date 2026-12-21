@@ -1,3 +1,5 @@
+import { deleteInventoryStack } from "../lib/inventory-delete";
+import { bulkDeleteInventoryItems, updateInventoryStack } from "../lib/inventory-locations";
 import { buildCardHunt } from "../lib/card-hunt-service";
 import { bulkOwner, bulkStock } from "../lib/bulk-cleanup-service";
 import { bulkDestinations } from "../lib/bulk-locations";
@@ -309,6 +311,18 @@ async function main() {
     assert.deepEqual(physicalCopies.sort(), copies.map(c => c.id).sort());
     assert.ok(!JSON.stringify(result.rows).includes("outside-League fixture"));
   }
+  const seasonLot = await prisma.inventoryItem.findUniqueOrThrow({ where: { id: owned(0)[0].inventoryItemId } });
+  await assert.rejects(prisma.$transaction(tx => deleteInventoryStack(tx, viewer, false, seasonLot.id, "protect League")), /League season/);
+  await assert.rejects(updateInventoryStack(prisma, { actorUserId: viewer.id, inventoryItemId: seasonLot.id,
+    allowedOwnerId: seasonLot.currentOwnerId, expectedUpdatedAt: seasonLot.updatedAt, expectedQuantity: seasonLot.quantity,
+    target: { ...seasonLot, locationId: seasonBox } }), /League season/);
+  const extra = await prisma.inventoryItem.create({ data: { currentOwnerId: seasonLot.currentOwnerId,
+    cardId: seasonLot.cardId, quantity: 3, condition: "NM" } });
+  const removed = await bulkDeleteInventoryItems(prisma, { actorUserId: viewer.id, itemIds: [seasonLot.id, extra.id],
+    skipProtectedStacks: true, allowedOwnerId: seasonLot.currentOwnerId });
+  assert.equal(removed.deletedCards, 3);
+  assert.equal(removed.protectedEntries, 1);
+  assert.deepEqual(await prisma.inventoryItem.findUnique({ where: { id: seasonLot.id } }), seasonLot);
   const ownInventory = await readInventoryList(new URLSearchParams({ownerId: users[1].playerId!}), viewer, false, seasonScope);
   assert.equal(ownInventory.totalMatchingCards, owned(1).length);
   assert.deepEqual(await leagueTradeStock(seasonScope,1,users[0].playerId!,{copyId:ordinary.id}), []);

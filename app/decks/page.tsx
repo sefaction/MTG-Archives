@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import { DeckFormat, DeckSection, Visibility } from "@prisma/client";
+import { DeckFormat, Visibility } from "@prisma/client";
 import { DeckFolderUndoButton } from "@/components/DeckFolderUndoButton";
 import { lastDeckFolderChange } from "@/lib/deck-folder-undo";
 import { DeckDeletionNotice } from "@/components/DeckDeletionNotice";
@@ -11,13 +11,14 @@ import {
   type DeckWorkspaceTag,
 } from "@/components/DeckWorkspace";
 import { getAccessScope, requireLogin } from "@/lib/auth";
-import { isBasicLandCard } from "@/lib/card-types";
 import {
   deckLibraryCardSelect,
+  deckLibraryCommittedCount,
+  deckLibraryStockSelect,
   deckLibraryCardDetails,
 } from "@/lib/deck-library-cards";
 import { prisma } from "@/lib/prisma";
-import { deckFormatLabel, summarizeEffectiveDeckCoverage } from "@/lib/decks";
+import { deckFormatLabel } from "@/lib/decks";
 import { bracketSelectOptions } from "@/lib/deck-brackets";
 import { buildDeckFolderOptions } from "@/lib/deck-folders";
 import { visibilityLabel } from "@/lib/visibility";
@@ -55,15 +56,8 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
       },
       include: {
         cards: { select: deckLibraryCardSelect },
-        deckLocation: {
-          select: {
-            inventoryItems: {
-              where: { quantity: { gt: 0 } },
-              select: { cardId: true, quantity: true },
-            },
-          },
-        },
-        ownerUser: { select: { displayName: true } },
+        deckLocation: { select: deckLibraryStockSelect },
+        ownerUser: { select: { displayName: true, playerId: true } },
         tags: {
           include: { tag: { select: { id: true, name: true } } },
           orderBy: { tag: { name: "asc" } },
@@ -84,41 +78,6 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
     ownerLabel: adminModeActive ? tag.ownerUser.displayName : undefined,
   }));
   const workspaceDecks: DeckWorkspaceDeck[] = decks.map((deck) => {
-    const primaryCards = deck.cards.filter(
-      (deckCard) =>
-        deckCard.section === DeckSection.MAINBOARD ||
-        deckCard.section === DeckSection.COMMANDER,
-    );
-    const requiredByCardId = new Map<
-      string,
-      { quantity: number; isBasicLand: boolean }
-    >();
-    for (const deckCard of primaryCards) {
-      if (!deckCard.cardId) continue;
-      const current = requiredByCardId.get(deckCard.cardId);
-      requiredByCardId.set(deckCard.cardId, {
-        quantity: (current?.quantity ?? 0) + deckCard.quantity,
-        isBasicLand:
-          Boolean(current?.isBasicLand) || isBasicLandCard(deckCard.card),
-      });
-    }
-    const committedByCardId = new Map<string, number>();
-    for (const item of deck.deckLocation?.inventoryItems ?? []) {
-      committedByCardId.set(
-        item.cardId,
-        (committedByCardId.get(item.cardId) ?? 0) + item.quantity,
-      );
-    }
-    const committedCardCount = summarizeEffectiveDeckCoverage(
-      [...requiredByCardId].map(([cardId, { quantity, isBasicLand }]) => ({
-        quantity,
-        exactOwned: 0,
-        otherOwned: 0,
-        committedToThisDeck: committedByCardId.get(cardId) ?? 0,
-        isBasicLand,
-      })),
-    ).effectiveCommitted;
-
     return {
       id: deck.id,
       name: deck.name,
@@ -134,7 +93,7 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
         : "Uncategorized",
       tags: deck.tags.map(({ tag }) => tag),
       ...deckLibraryCardDetails(deck.cards, deck.format),
-      committedCardCount,
+      committedCardCount: deckLibraryCommittedCount(deck),
       updatedAt: deck.updatedAt.toISOString(),
       ownerLabel: adminModeActive ? deck.ownerUser.displayName : undefined,
     };

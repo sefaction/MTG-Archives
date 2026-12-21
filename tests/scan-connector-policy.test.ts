@@ -49,6 +49,14 @@ test("assistant reviews retain distinct unverified provenance",()=>{
 });
 
 
+test("processing totals require archive read plus their own read scope", () => {
+  const scope = "admin:processing:read";
+  assert.deepEqual(parseConnectorScopes("archive:read " + scope), ["archive:read", scope]);
+  assert.throws(() => parseConnectorScopes(scope));
+  assert.throws(() => parseConnectorScopes("scans:read " + scope));
+  assert.throws(() => parseConnectorScopes("archive:read admin:processing:write"));
+});
+
 test("delivery health is a separate archive permission", () => {
   const read = "archive:read", health = "admin:deliveries:read";
   assert.deepEqual(parseConnectorScopes(read + " " + health), [read, health]);

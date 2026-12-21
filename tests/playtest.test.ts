@@ -23,7 +23,7 @@ function printing(
     name: overrides.name ?? "Test Card",
     manaCost: "manaCost" in overrides ? (overrides.manaCost ?? null) : "{2}{G}",
     manaValue: "manaValue" in overrides ? (overrides.manaValue ?? null) : 3,
-    typeLine: overrides.typeLine ?? "Creature â€” Test",
+    typeLine: overrides.typeLine ?? "Creature — Test",
     colors: overrides.colors ?? ["G"],
     colorIdentity: overrides.colorIdentity ?? ["G"],
     producedMana:

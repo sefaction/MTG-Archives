@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { unlinkSync } from "node:fs";
+import { protectBackupWorkspace, sweepBackupWorkspaces } from "../lib/backup-workspace";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import test from "node:test";
 
 import {
   copyBackupAppdata,
+  copyBackupDirectory,
   getApplicationBackupDir,
   getBackupDir,
   applyRetention,
@@ -73,6 +75,40 @@ test("simultaneous backup starts reserve distinct canonical names without touchi
     ]);
     assert.equal(await readFile(original, "utf8"), "keep");
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("only interrupted Linux backup workspaces with a released lock are reaped", { skip: process.platform !== "linux" }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "backup-lease-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const active = await reserveBackupWorkspace(dir);
+  const legacy = await reserveBackupWorkspace(dir);
+  const lock = await protectBackupWorkspace(active.workspace);
+  assert.ok(lock);
+  try {
+    await writeFile(join(active.workspace, "archive.tar.gz"), "staging");
+    await sweepBackupWorkspaces(dir);
+    assert.equal((await readdir(dir)).length, 2);
+  } finally { await lock.close(); }
+  await Promise.all([sweepBackupWorkspaces(dir), sweepBackupWorkspaces(dir)]);
+  assert.deepEqual(await readdir(dir), [legacy.workspace.split("/").at(-1)]);
+});
+
+test("backup skips only transient inventory exports before attempting to copy them", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "backup-exports-"));
+  const old = process.env.EXPORTS_DATA_PATH;
+  t.after(async () => {
+    if (old === undefined) delete process.env.EXPORTS_DATA_PATH;
+    else process.env.EXPORTS_DATA_PATH = old;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const source = join(dir, "source"), dest = join(dir, "dest");
+  const exports = process.env.EXPORTS_DATA_PATH = join(source, "exports");
+  await mkdir(exports, { recursive: true });
+  await writeFile(join(exports, ".inventory-export-d9d7be3a-ac44-4112-9719-54d19532b112.partial"), "writing");
+  await writeFile(join(exports, "notes.partial"), "keep");
+  await writeFile(join(exports, "finished.csv"), "complete");
+  await copyBackupDirectory(source, dest, join(dir, "backups"));
+  assert.deepEqual((await readdir(join(dest, "exports"))).sort(), ["finished.csv", "notes.partial"]);
 });
 
 test("partial archives stay out of listing, download, upload replacement and retention", async () => {

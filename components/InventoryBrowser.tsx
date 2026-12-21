@@ -476,7 +476,7 @@ function inventoryRowControlName(row: InventoryRow) {
 
 function skippedProtectedMessage(count = 0) {
   if (!count) return "";
-  return ` Skipped ${count} deck-committed or trade-reserved ${count === 1 ? "stack" : "stacks"}.`;
+  return ` Skipped ${count} deck-committed, League season or trade-reserved ${count === 1 ? "stack" : "stacks"}.`;
 }
 
 function selectionEntryLabel(count: number) {

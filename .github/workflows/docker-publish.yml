@@ -31,8 +31,8 @@ jobs:
     permissions:
       contents: read
 
-  web:
-    name: Build and publish ${{ matrix.component }} image
+  images:
+    name: Build and verify ${{ matrix.component }} image
     needs: [verify, scanner-installer]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/platform/')
     runs-on: ubuntu-latest
@@ -52,7 +52,7 @@ jobs:
             dockerfile: ./tools/acquisition-runtime/Dockerfile.visual
     permissions:
       contents: read
-      packages: write
+      packages: read
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -121,6 +121,12 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
+      - name: Verify the web upgrade from the published main image
+        if: steps.head.outputs.current == 'true' && matrix.component == 'web'
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ matrix.image }}
+        run: bash scripts/ci/web-image-upgrade.sh "$IMAGE:sha-${GITHUB_SHA:0:7}"
+
       - name: Verify persistent model initialization and offline recognition
         if: steps.head.outputs.current == 'true' && matrix.component == 'recognition'
         env:
@@ -142,6 +148,73 @@ jobs:
           tag="$(printf '%s\n' "$IMAGE_TAGS" | head -n 1)"
           docker run --rm --network none --user 65534:65534 --memory 1g --cpus 1 --entrypoint python "$tag" -c 'import sys; sys.path[:0] = ["/app/tools/acquisition-runtime", "/eval"]; import torch, torchvision, visual, printing_worker; from expansion_symbols import verified_assets, symbol_asset_root; verified_assets(symbol_asset_root()); assert not torch.cuda.is_available(); print("Offline CPU visual/printing imports and symbol assets verified")'
 
+      - name: Save the verified image by revision
+        if: steps.head.outputs.current == 'true'
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ matrix.image }}
+          COMPONENT: ${{ matrix.component }}
+          CHANNEL: ${{ steps.meta.outputs.version }}
+        shell: bash
+        run: |
+          docker save "$IMAGE:sha-${GITHUB_SHA:0:7}" | zstd -T2 -3 -o "$COMPONENT.tar.zst"
+          printf '%s\n' "$CHANNEL" > "$COMPONENT.channel"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.head.outputs.current == 'true'
+        with:
+          name: verified-${{ matrix.component }}
+          path: |
+            ${{ matrix.component }}.tar.zst
+            ${{ matrix.component }}.channel
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish verified release
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check for a superseding push
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.head.outputs.current == 'true'
+        with:
+          pattern: verified-*
+          merge-multiple: true
+
+      - name: Check all three images and their channel before any push
+        if: steps.head.outputs.current == 'true'
+        shell: bash
+        run: |
+          for component in recognition visual web; do
+            zstd -dc "$component.tar.zst" | docker load
+            rm "$component.tar.zst"
+            image="$REGISTRY/sefaction/mtg-archives-$component:sha-${GITHUB_SHA:0:7}"
+            test "$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")" = "$GITHUB_SHA"
+            cmp web.channel "$component.channel"
+          done
+          if [ "$GITHUB_REF_NAME" = main ]; then test "$(cat web.channel)" = main; fi
+
+      - uses: docker/login-action@v3
+        if: steps.head.outputs.current == 'true'
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Recheck branch head immediately before publication
         if: steps.head.outputs.current == 'true'
         id: fresh
@@ -156,11 +229,17 @@ jobs:
             echo "Branch advanced during build; image will not be published."
           fi
 
-      - name: Publish validated current image
+      - name: Publish revisions, then the channel with the migrating web image last
         if: steps.fresh.outputs.current == 'true'
-        env:
-          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        shell: bash
         run: |
-          while IFS= read -r tag; do
-            [ -z "$tag" ] || docker push "$tag"
-          done <<< "$IMAGE_TAGS"
+          revision="sha-${GITHUB_SHA:0:7}"
+          channel="$(cat web.channel)"
+          for component in recognition visual web; do
+            image="$REGISTRY/sefaction/mtg-archives-$component"
+            docker push "$image:$revision"
+            docker tag "$image:$revision" "$image:$channel"
+          done
+          for component in recognition visual web; do
+            docker push "$REGISTRY/sefaction/mtg-archives-$component:$channel"
+          done

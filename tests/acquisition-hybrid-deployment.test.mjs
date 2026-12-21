@@ -51,7 +51,7 @@ test('production inference uses only existing read-only assets and the isolated 
 
 test('the published visual image uses the canonical recipe and offline prepublication smoke gate', () => {
   const workflow = load(read('.github/workflows/docker-publish.yml'));
-  const job = workflow.jobs.web;
+  const job = workflow.jobs.images;
   const visual = job.strategy.matrix.include.find(row => row.component === 'visual');
   assert.equal(visual.image, 'sefaction/mtg-archives-visual');
   assert.equal(visual.dockerfile, './tools/acquisition-runtime/Dockerfile.visual');
@@ -61,5 +61,23 @@ test('the published visual image uses the canonical recipe and offline prepublic
   assert.match(job.steps[smokeIndex].run, /--network none --user 65534:65534/);
   assert.match(job.steps[smokeIndex].run, /import torch, torchvision, visual, printing_worker/);
   assert.match(job.steps[smokeIndex].run, /verified_assets\(symbol_asset_root\(\)\)/);
-  assert.ok(smokeIndex < job.steps.findIndex(step => step.name === 'Recheck branch head immediately before publication'));
+  assert.ok(smokeIndex < job.steps.findIndex(step => step.name === 'Save the verified image by revision'));
+});
+
+test('all three verified images reach one gated publisher with web last', () => {
+  const { images, publish } = load(read('.github/workflows/docker-publish.yml')).jobs;
+  assert.deepEqual(images.strategy.matrix.include.map(row => row.component).sort(), ['recognition', 'visual', 'web']);
+  assert.equal(images.permissions.packages, 'read');
+  assert.ok(images.steps.every(step => !step.run?.includes('docker push')));
+  const verify = images.steps.findIndex(step => step.run?.includes('web-image-upgrade.sh'));
+  assert.ok(verify > 0 && verify < images.steps.findIndex(step => step.uses?.includes('upload-artifact')));
+  assert.match(images.steps[verify].if, /matrix.component == 'web'/);
+  assert.equal(publish.needs, 'images');
+  assert.equal(publish.if, undefined);
+  assert.equal(publish.permissions.packages, 'write');
+  const push = publish.steps.at(-1);
+  assert.match(push.if, /fresh.outputs.current == 'true'/);
+  assert.match(push.run, /recognition visual web; do[\s\S]*docker push .*revision[\s\S]*recognition visual web; do[\s\S]*docker push .*channel/);
+  assert.match(publish.steps.at(-2).run, /GITHUB_SHA/);
+  assert.ok(publish.steps.some(step => step.run?.includes('org.opencontainers.image.revision')));
 });

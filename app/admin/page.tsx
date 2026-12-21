@@ -95,6 +95,7 @@ export default async function Page({
 
       {view === "overview" ? (
         <>
+          <a className={buttonClass} href="/locations?review=defaults">Review missing or duplicate Unassigned locations</a>
           <details className="app-panel p-4"><summary className="cursor-pointer font-semibold">Recognition tools for all accounts</summary><AcquisitionRerunControl scope="ALL" /></details>
           <section className="grid gap-3 md:grid-cols-4">
             {[

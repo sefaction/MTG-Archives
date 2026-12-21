@@ -1,3 +1,5 @@
+import { compileLocalScryfallQuery } from "./inventory-scryfall-query";
+
 export type PublicInventoryMember = {
   username: string;
   ownerPlayerId: string;
@@ -17,7 +19,15 @@ export function scopedPublicInventoryParams(params: PublicInventoryParams, membe
   if (member.hidePricing) {
     delete next.priceMin;
     delete next.priceMax;
-    if (["preferredPriceLabel", "priceUsd"].includes(String(next.sort))) {
+    // Ignore the entire expression if any branch depends on prices. Removing
+    // just one clause changes the meaning of OR and negation.
+    if (Array.isArray(next.scryfallQuery)) delete next.scryfallQuery;
+    else if (next.scryfallQuery) {
+      const parsed = compileLocalScryfallQuery(next.scryfallQuery);
+      if (parsed.ok && parsed.usesPricing) delete next.scryfallQuery;
+    }
+    const sorts = Array.isArray(next.sort) ? next.sort : [next.sort];
+    if (sorts.some(sort => sort === "preferredPriceLabel" || sort === "priceUsd")) {
       delete next.sort;
       delete next.sortDir;
     }

@@ -31,6 +31,12 @@ For deck questions, `list_deck_cards` can include rules text, face data, mana co
 
 The [plugin coverage tracker](https://github.com/sefaction/MTG-Archives/issues/1312) includes member workflows, explicitly authorized administrator workflows and verification in ChatGPT. Server tool discovery and the tools enabled in a particular ChatGPT workspace can differ. Workspace owners can check for tool changes in the plugin settings. [ChatGPT custom MCP server guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
+## Wishlist Matches
+
+Ask "Who has cards I still need?" or "Which of my cards do other members want?" With archive read access, `list_wishlist_matches` uses the same rules as Wishlist > Matches. Choose `want` for public stock other members can supply or `have` for your available inventory matched with shared wishes and requests sent to you. Filter by card name and follow `nextOffset` until it is null. The total counts matching rows. Several people or reasons can refer to the same copies.
+
+Cards in decks and reserved copies are excluded. Deck needs reflect the remaining shortage after the requester uses available copies. This lookup makes no offer or reservation.
+
 ## Personal Bulk Cleanup
 
 Ask which excess copies you can pull from the fewest sections or which high-numbered boxes to empty first. ChatGPT can page through the same cleanup plan as the site, exclude locations or sections, and read excess scans from your own batch in physical order. A write-enabled connection can change how many copies to keep and whether deck copies count. After pulling the cards, use the recording workflow below.
@@ -51,6 +57,14 @@ For trade actions, partner wishlist activity, gifts, deck commitments and invent
 
 The MCP client presents the summary and collects the chat reply. The server checks the grant, the permitted participant, the signed preview and current records before applying the change. **Settings → Connections → Revoke access** ends that connection.
 
+## Checking a trade or an import
+
+Ask which trades you cancelled with a partner last month or what happened before a specific exchange. `search_trade_history` uses the Trades history search and status filters. It returns your completed, declined and cancelled trades in proposal order. To answer date questions, follow all pages and check the relevant dates. `list_trade_events` returns the recorded timeline for one of your active or past trades. It omits internal event metadata. Gaps in the timeline and missing actor names are unknowns.
+
+For an import into your inventory, use `get_import_progress` with a batch ID from `list_imports`. It distinguishes the reported file size in rows, actual stored rows by status and counters from the latest resolution pass. A missing pass is reported as null. Use `list_import_rows` to inspect individual messages. The original opener of a card has no additional access to the batch.
+
+These reads require archive read access and a linked player. Administrator privileges do not expand the results.
+
 ## Administrator account directory
 
 An administrator can ask which accounts are active or disabled, which have the administrator role, or which player is linked to an account. ChatGPT requests `archive:read` and `admin:users:read` for `list_admin_accounts`. Enable Admin Mode in the archive and check the directory permission on the consent page. Settings ? Connections shows the grant and its revocation control. The directory returns usernames, display names, roles, active status and linked players. Separate permissions govern personal archive changes and all-user scan review.
@@ -64,6 +78,12 @@ The queue tools require `archive:read` and `admin:deliveries:read`. The counts c
 ## Exporting a decklist
 
 Ask ChatGPT to export one of your decks or a published deck by name. The download uses the same text as the deck page and preserves sections, quantities, names and known printings. Ordinary lists also appear in chat. Large lists use the complete download link. Open a private download while signed in as its owner.
+
+## Administrator processing health
+
+Ask how many scan jobs are waiting or running by stage, or how far the latest catalog refresh got. The archive reports counts of retained jobs and the most recent update in each group. Multiple jobs can describe one scan. An empty queue cannot tell you whether a worker is running. A missing catalog refresh is returned as null.
+
+The standard database migration adds `admin:processing:read`. To use `get_admin_processing_health`, request that permission with `archive:read`, enable Admin Mode and check processing health on the consent screen. Existing connections acquire no new access. Review or revoke the grant in Settings > Connections. The tool exposes aggregate counts and refresh progress only. It cannot read photos, job inputs or diagnostic messages, control workers or run a refresh.
 
 ## Organizing a deck library
 

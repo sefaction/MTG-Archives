@@ -22,7 +22,7 @@ async function connect(
   userId: string,
   scope: string,
   write: boolean,
-  admin: { adminMode: boolean; userDirectory?: boolean; deliveryHealth?: boolean } = { adminMode: false },
+  admin: { adminMode: boolean; userDirectory?: boolean; deliveryHealth?: boolean; processingHealth?: boolean } = { adminMode: false },
 ) {
   const verifier = randomUUID() + randomUUID();
   const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
@@ -114,6 +114,63 @@ export async function verifyMemberConnector(db: PrismaClient) {
       reader = await member(ids[0], "archive:read archive:write");
     const owner = await member(ids[0], "archive:read archive:write", true),
       other = await member(ids[1], "archive:read archive:write", true);
+    const outsider = tag + "-history-outsider";
+    const timelineId = tag + "-history-a";
+    try {
+      await db.player.create({ data: { id: outsider, name: outsider, displayName: outsider } });
+      const proposedAt = new Date();
+      await db.trade.createMany({ data: [
+        { id: timelineId, proposerPlayerId: ids[0], receiverPlayerId: outsider, status: "CANCELLED", proposedAt },
+        { id: tag + "-history-b", proposerPlayerId: outsider, receiverPlayerId: ids[0], status: "CANCELED", proposedAt },
+      ] });
+      await db.tradeEvent.createMany({ data: ["a", "b"].map(suffix => ({
+        id: timelineId + suffix, tradeId: timelineId, createdAt: proposedAt, eventType: "fixture",
+        actorPlayerId: outsider, metadataJson: { privateMarker: true },
+      })) });
+      const filter = { query: outsider, status: "CANCELLED", limit: 1 };
+      const first = await reader.call("search_trade_history", filter);
+      assert.equal(first.total, 2);
+      assert.equal(first.rows.length, 1);
+      const second = await owner.call("search_trade_history", { ...filter, before: first.nextBefore });
+      assert.equal(second.total, 2);
+      assert.equal(second.nextBefore, null);
+      assert.equal(second.rows[0].id, timelineId);
+      assert.notEqual(second.rows[0].id, first.rows[0].id);
+      assert.equal((await other.call("search_trade_history", filter)).total, 0);
+      const eventPage = { tradeId: timelineId, limit: 1 };
+      const events = await reader.call("list_trade_events", eventPage);
+      assert.equal(events.total, 2);
+      assert.equal(events.rows[0].actorPlayer.displayName, outsider);
+      assert(!JSON.stringify(events).includes("privateMarker"));
+      const tail = await reader.call("list_trade_events", { ...eventPage, after: events.nextAfter });
+      assert.notEqual(events.rows[0].id, tail.rows[0].id);
+      assert.equal(tail.nextAfter, null);
+      await assert.rejects(other.call("list_trade_events", eventPage), /unavailable/);
+      await assert.rejects(old.call("list_trade_events", eventPage), /authorized/);
+      const batchId = tag + "-history";
+      await db.importBatch.create({ data: {
+        id: batchId, selectedPlayerId: ids[0], selectedOriginalOpenerId: ids[1],
+        status: "PENDING", importType: "fixture", filename: "fixture.csv", totalRows: 4,
+        items: { create: ["ERROR", "ERROR", "MATCHED"].map((status, rowNumber) => ({
+          rowNumber: rowNumber + 1, status, rawRowJson: { privateMarker: true }, parsedRowJson: {},
+        })) },
+        resolutionJobs: { create: { status: "RUNNING", processedRows: 1, errorSummary: "privateMarker" } },
+      } });
+      const progress = await reader.call("get_import_progress", { batchId });
+      assert.equal(progress.reportedRows, 4);
+      assert.equal(progress.storedRows, 3);
+      assert.deepEqual(progress.byStatus, [{ status: "ERROR", count: 2 }, { status: "MATCHED", count: 1 }]);
+      assert.equal(progress.latestResolution.processedRows, 1);
+      assert(!JSON.stringify(progress).includes("privateMarker"));
+      await assert.rejects(other.call("get_import_progress", { batchId }), /unavailable/);
+      await assert.rejects(old.call("get_import_progress", { batchId }), /authorized/);
+    } finally {
+      await db.importBatchItem.deleteMany({ where: { importBatchId: tag + "-history" } });
+      await db.importBatch.deleteMany({ where: { id: tag + "-history" } });
+      await db.tradeEvent.deleteMany({ where: { tradeId: timelineId } });
+      await db.trade.deleteMany({ where: { id: { in: [timelineId, tag + "-history-b"] } } });
+      await db.player.deleteMany({ where: { id: outsider } });
+    }
     const directoryScopes = "archive:read admin:users:read";
     const notification = { category: "test", type: "test", title: "Inbox fixture", createdAt: new Date(0) };
     await db.notification.createMany({ data: [ids[0], ids[0], ids[1]].map(recipientUserId => ({ ...notification, recipientUserId })) });
@@ -195,11 +252,31 @@ export async function verifyMemberConnector(db: PrismaClient) {
       await db.inventoryItem.update({ where: { id: held.id }, data: { currentOwnerId: ids[1] } });
       assert.deepEqual(await mine(), [variant.id]);
       assert.equal((await shared()).rows[0].quantity, 1);
+      const matches = "list_wishlist_matches";
+      const search = { cardName: setCard.name.toUpperCase(), limit: 1 };
+      await assert.rejects(old.call(matches, search));
+      assert.equal((await reader.call(matches, search)).totalMatches, 0, "private stock stays hidden");
+      const reverse = await other.call(matches, { ...search, direction: "have" });
+      assert.equal(reverse.totalMatches, 2);
+      assert.equal(reverse.rows[0].member, ids[0]);
+      assert.deepEqual(reverse.rows[0].reasons, [{ label: "Set Completion", quantity: 1 }]);
+      await db.user.update({ where: { id: ids[0] }, data: { publicWishlistCategories: [] } });
+      assert.equal((await other.call(matches, { ...search, direction: "have" })).totalMatches, 0);
+      await db.user.update({ where: { id: ids[1] }, data: { inventoryDefaultVisibility: "PUBLIC" } });
+      const first = await reader.call(matches, search);
+      assert.equal(first.totalMatches, 2);
+      assert.equal(first.nextOffset, 1);
+      assert.equal(first.rows[0].member, ids[1]);
+      const second = await reader.call(matches, { ...search, offset: first.nextOffset });
+      assert.equal(second.nextOffset, null);
+      assert.notEqual(first.rows[0].setCode, second.rows[0].setCode);
+      assert.equal((await reader.call(matches, { cardName: tag + "-no-match" })).totalMatches, 0);
       const saved = await db.collectorWishlistItem.findUniqueOrThrow({ where: { id: variant.id } });
       assert.ok(saved.allowOtherSets && saved.allowOtherFinishes);
       assert.equal(await db.collectorWishlistItem.count({ where: { ownerUserId: ids[0] } }), 2);
     } finally {
       await db.user.update({ where: { id: ids[0] }, data: { publicWishlistCategories: [] } });
+      await db.user.update({ where: { id: ids[1] }, data: { inventoryDefaultVisibility: "PRIVATE" } });
       await db.collectorWishlistItem.deleteMany({ where: { ownerUserId: ids[0], cardName: setCard.name } });
       await db.inventoryItem.deleteMany({ where: { cardId: { in: [setPrinting, alternative] } } });
       await db.card.deleteMany({ where: { id: { in: [setPrinting, alternative] } } });
@@ -267,6 +344,42 @@ export async function verifyMemberConnector(db: PrismaClient) {
       const earlier = await health.call("list_admin_delivery_attempts", { jobId: failed.id, beforeAttempt: attempts.nextBeforeAttempt });
       assert.deepEqual(earlier.rows.map((row: { attemptNumber: number }) => row.attemptNumber), [1]);
       assert.equal(earlier.nextBeforeAttempt, null);
+      const processingTool = "get_admin_processing_health";
+      const processingScopes = "archive:read admin:processing:read";
+      const processingOptIn = { adminMode: true, processingHealth: true };
+      await assert.rejects(connect(db, ids[0], processingScopes, false, processingOptIn));
+      await assert.rejects(connect(db, adminId, processingScopes, false, { ...processingOptIn, adminMode: false }));
+      await assert.rejects(connect(db, adminId, healthScopes, false, processingOptIn));
+      const noProcessing = await connect(db, adminId, processingScopes, false);
+      connections.push(noProcessing);
+      for (const denied of [reader, directory, health, noProcessing]) {
+        await assert.rejects(denied.call(processingTool), /administrator/);
+      }
+      const processing = await connect(db, adminId, processingScopes, false, processingOptIn);
+      connections.push(processing);
+      assert.equal(processing.scopes, processingScopes);
+      await assert.rejects(processing.call("list_admin_accounts"), /administrator/);
+      await assert.rejects(processing.call("get_admin_delivery_health"), /administrator/);
+      await assert.rejects(processing.call("list_all_open_batches"));
+      await db.acquisitionCatalogRefresh.create({ data: {
+        id: tag, sourceDigest: tag, sourceType: "fixture", requestedByUserId: adminId, sourceBytes: BigInt(100),
+        sourceUpdatedAt: new Date(), expectedRows: 12, processedRows: 5, createdCards: 5,
+        createdAt: new Date("2099-01-01T00:00:00Z"), status: "FAILED", errorCode: "private fixture",
+      } });
+      const snapshot = await processing.call(processingTool);
+      assert.equal(snapshot.latestCatalogRefresh.processedRows, 5);
+      assert.equal(snapshot.latestCatalogRefresh.expectedRows, 12);
+      assert.equal(snapshot.totalJobs, await db.acquisitionProcessingJob.count());
+      for (const field of ["sourceDigest", "requestedByUserId", "errorCode", "sourceType", "id"]) {
+        assert.ok(!(field in snapshot.latestCatalogRefresh));
+      }
+      for (const group of snapshot.jobs) {
+        assert.deepEqual(Object.keys(group).sort(), ["count", "lastUpdated", "stage", "status"]);
+      }
+      const revokeProcessing = await connect(db, adminId, processingScopes, false, processingOptIn);
+      connections.push(revokeProcessing);
+      await revokeConnectorToken(db, revokeProcessing.token);
+      await assert.rejects(revokeProcessing.call(processingTool), /administrator/);
       const revocable = await connect(db, adminId, healthScopes, false, healthOptIn);
       connections.push(revocable);
       await revokeConnectorToken(db, revocable.token);
@@ -274,7 +387,9 @@ export async function verifyMemberConnector(db: PrismaClient) {
       await db.user.update({ where: { id: adminId }, data: { role: "PLAYER" } });
       await assert.rejects(directory.call("list_admin_accounts"), /administrator/);
       await assert.rejects(health.call("get_admin_delivery_health"), /administrator/);
+      await assert.rejects(processing.call(processingTool), /administrator/);
     } finally {
+      await db.acquisitionCatalogRefresh.deleteMany({ where: { id: tag, requestedByUserId: adminId } });
       await db.notificationDeliveryJob.deleteMany({ where: { transport: tag, sourceId: tag } });
       await db.user.deleteMany({ where: { id: adminId } });
     }

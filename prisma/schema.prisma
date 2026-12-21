@@ -1416,6 +1416,9 @@ model Trade {
   events                        TradeEvent[]
   inventoryAuditLogs            InventoryAuditLog[]
 
+  @@index([proposerPlayerId])
+  @@index([receiverPlayerId])
+  @@index([status, proposedAt, id])
   @@index([proposerDestinationLocationId])
   @@index([receiverDestinationLocationId])
   @@index([offeredInventoryItemId])
@@ -1477,6 +1480,8 @@ model TradeEvent {
   message       String?
   metadataJson  Json?
   createdAt     DateTime @default(now())
+
+  @@index([tradeId, createdAt])
 }
 
 model Notification {

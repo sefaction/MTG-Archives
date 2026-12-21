@@ -2,6 +2,7 @@ import {catalogWorkerFailure,type CatalogWorkerPhase} from "../lib/acquisition-w
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { PrismaClient } from "@prisma/client";
+import { createHandoffPoll } from "../lib/acquisition-handoff-poll";
 import {
   enqueueCatalogReconciliation,
   createCatalogReconciliationHandler,
@@ -22,9 +23,10 @@ process.on("SIGINT", () => {
 async function main() {
   const workerId = `catalog-${randomUUID()}`;
   const reconcile = createCatalogReconciliationHandler(db);
+  const poll = createHandoffPoll(db);
   do {
     phase="ADMISSION";
-    await enqueueCatalogReconciliation(db);
+    await poll(CATALOG_RECONCILIATION_STAGE, () => enqueueCatalogReconciliation(db));
     phase="PROCESSING";
     const result = await runAcquisitionJobsOnce(
       db,

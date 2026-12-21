@@ -29,7 +29,8 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof CsvUploadError || error instanceof CsvPreviewError) {
       const code = error instanceof CsvUploadError ? error.code : "format";
-      return seeOther(`/imports?view=csv&uploadError=${code}`);
+      const row = error instanceof CsvPreviewError ? `&uploadRow=${error.row}` : "";
+      return seeOther(`/imports?view=csv&uploadError=${code}${row}`);
     }
     throw error;
   }

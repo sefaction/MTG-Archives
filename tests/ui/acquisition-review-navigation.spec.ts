@@ -1,4 +1,4 @@
-import { openScanTools } from "./scan-tools";
+import { openScanTools, stopFixtureCapture } from "./scan-tools";
 import { cleanupOwnedPhotoFixtureFiles } from "./owned-fixture-files";
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -22,6 +22,7 @@ if (process.env.MTG_ACQUISITION_REVIEW_SCALE_TEST === "1")
 for (const {width,count} of cases) test(`filtered ${count}-card review reaches a card beyond the first page at ${width}px`, async ({ page, baseURL }) => {
   test.skip(process.env.MTG_LOCAL_PILOT_TEST !== "1", "Owned local presentation fixture; no recognition or hardware claim");
   expect(baseURL).toBe("http://127.0.0.1:13001"); test.setTimeout(count === 14 ? 180000 : 1200000);
+  page.setDefaultTimeout(20_000);
   await page.setViewportSize({width, height: 900});
   const tag = `ui-page-navigation-${randomUUID()}`, password = randomUUID();
   const printing = {id: `${tag}-card`, name: "Review navigation fixture", setCode: "tst", collectorNumber: "1", lang: "en", imageUri: null, finishes: ["nonfoil"]};
@@ -55,6 +56,7 @@ for (const {width,count} of cases) test(`filtered ${count}-card review reaches a
       await route.fulfill({json: {...record, suggestions: [{printing, reasons: ["Controlled UI fixture"]}]}});
     });
     await page.goto(`/imports/scan?batch=${batch}`);
+    await stopFixtureCapture(page);
     await (await openScanTools(page, "Review")).getByRole("button", {name: "2 columns", exact: true}).click();
     const first = page.getByTestId("capture-card-1"), target = page.getByTestId(`capture-card-${count}`);
     const filter = (await openScanTools(page, "Review")).getByRole("combobox", {name: "Show cards", exact: true});
@@ -79,19 +81,24 @@ for (const {width,count} of cases) test(`filtered ${count}-card review reaches a
       await expect(rows).toHaveCount(12);
     }
     await first.getByRole("button", {name: "Next awaiting review", exact: true}).click();
-    await expect(filter).toHaveValue("all"); await expect(target).toBeFocused();
+    await expect(target).toBeFocused();
     await expect.poll(()=>target.evaluate(element => {const box = element.getBoundingClientRect();return box.top < innerHeight && box.bottom > 0;})).toBe(true);
+    await openScanTools(page, "Review");
+    await expect(filter).toHaveValue("all");
     await page.screenshot({path: `test-results/review-navigation-target-${count}-${width}.png`});
     // A manual filter change still returns to bounded paging. Inspecting a bulk
     // proposal must independently reveal the same off-page physical card.
     await openScanTools(page, "Review"); await filter.selectOption("ready"); await first.scrollIntoViewIfNeeded();
-    await expect(target).toHaveCount(0);
+    // Visited editors stay mounted so changing a filter cannot discard edits.
+    await expect(target).toBeHidden();
     await openScanTools(page, "Review");
     const bulk = page.getByRole("region", {name: "Bulk match review", exact: true});
     await bulk.getByRole("button", {name: "Bulk Confirm Match", exact: true}).click();
     await bulk.getByRole("link", {name: "Inspect or correct", exact: true}).click();
-    await expect(filter).toHaveValue("all"); await expect(target).toBeVisible();
+    await expect(target).toBeVisible();
     await expect.poll(()=>target.evaluate(element => {const box = element.getBoundingClientRect();return box.top < innerHeight && box.bottom > 0;})).toBe(true);
+    await openScanTools(page, "Review");
+    await expect(filter).toHaveValue("all");
     await first.scrollIntoViewIfNeeded(); await first.getByRole("button", {name: "Correct", exact: true}).click();
     await expect(first).toContainText("No other suggestions. Your current printing is kept; search to choose a different one.");
     await expect(first).not.toContainText("No printing found.");

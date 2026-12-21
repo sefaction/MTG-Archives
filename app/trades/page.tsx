@@ -27,7 +27,6 @@ import {
 import {
   actOnTrade,
   cancelTradeWishlistItem,
-  confirmPhysicalTrade,
   confirmPhysicalTradeWithFeedback,
   acceptTradeWithFeedback,
   createTrade,
@@ -848,7 +847,7 @@ export default async function TradesPage({
       ((t.proposerPlayerId === user.playerId && !t.proposerCommittedAt) ||
         (t.receiverPlayerId === user.playerId && !t.receiverCommittedAt)),
   );
-  const waitingOnPartnerPhysical = visibleTrades.filter(
+  const firstConfirmations = visibleTrades.filter(
     (t) =>
       physicalStatuses.includes(t.status) &&
       ((t.proposerPlayerId === user.playerId &&
@@ -858,12 +857,21 @@ export default async function TradesPage({
           t.receiverCommittedAt &&
           !t.proposerCommittedAt)),
   );
+  const destinationIds = new Set(myDestinationLocations.map(location => location.id));
+  const needsReceivingLocation = firstConfirmations.filter(trade => {
+    const proposer = trade.proposerPlayerId === user.playerId;
+    const destination = proposer ? trade.proposerDestinationLocationId : trade.receiverDestinationLocationId;
+    return trade.deckBundles.length > 0 && (!destination || !destinationIds.has(destination)) &&
+      trade.lines.some(line => !line.deckBundleId && line.side === (proposer ? "RECEIVER" : "PROPOSER"));
+  });
+  const pausedIds = new Set(needsReceivingLocation.map(trade => trade.id));
+  const waitingOnPartnerPhysical = firstConfirmations.filter(trade => !pausedIds.has(trade.id));
   const prioritizedActiveTradeIds = new Set(
     [
       needsMyResponse,
       waitingOnPartnerResponse,
       needsMyPhysicalConfirmation,
-      waitingOnPartnerPhysical,
+      firstConfirmations,
     ]
       .flat()
       .map((trade) => trade.id),
@@ -873,6 +881,7 @@ export default async function TradesPage({
       activeStatuses.includes(t.status) && !prioritizedActiveTradeIds.has(t.id),
   );
   const activeSections = [
+    ...(needsReceivingLocation.length ? [["Choose a Receiving Location", needsReceivingLocation] as const] : []),
     ["Needs My Response", needsMyResponse],
     ["Needs My Physical Confirmation", needsMyPhysicalConfirmation],
     ["Waiting On Partner", waitingOnPartnerResponse],
@@ -1300,6 +1309,7 @@ export default async function TradesPage({
               const incomingCards = userIsProposer
                 ? requestedCards
                 : offeredCards;
+              const needsNewBox = pausedIds.has(trade.id);
               const displayLeftCards = userIsReceiver
                 ? requestedCards
                 : offeredCards;
@@ -1329,7 +1339,7 @@ export default async function TradesPage({
               return (
                 <details
                   key={trade.id}
-                  open={params.focusTrade === trade.id || undefined}
+                  open={params.focusTrade === trade.id || (!params.focusTrade && needsNewBox) || undefined}
                   id={`trade-${trade.id}`}
                   data-trade-id={trade.id}
                   className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40"
@@ -1340,7 +1350,7 @@ export default async function TradesPage({
                         <h3 className="truncate font-semibold">
                           {other?.displayName || "Trade"}
                         </h3>
-                        {receiverNeedsAction || userNeedsPhysical ? (
+                        {receiverNeedsAction || userNeedsPhysical || needsNewBox ? (
                           <span className="shrink-0 rounded-full border border-amber-700 px-2 py-0.5 text-[11px] text-amber-200">
                             Action needed
                           </span>
@@ -1377,7 +1387,7 @@ export default async function TradesPage({
                         {displayLeftPlayer.displayName} {"<->"}{" "}
                         {displayRightPlayer.displayName}
                       </p>
-                      {receiverNeedsAction || userNeedsPhysical ? (
+                      {receiverNeedsAction || userNeedsPhysical || needsNewBox ? (
                         <span className="rounded border border-amber-700 px-2 py-1 text-xs text-amber-200">
                           Action needed
                         </span>
@@ -1586,13 +1596,23 @@ export default async function TradesPage({
                           <SubmitButton pendingLabel="Finishing...">Finish exchange</SubmitButton>
                         </TradeActionForm>
                       ) : null}
-                      {userConfirmedPhysical && !bothConfirmed ? (
+                      {needsNewBox ? (
+                        <TradeActionForm action={confirmPhysicalTradeWithFeedback} className="flex w-full min-w-0 flex-wrap items-end gap-2">
+                          <input type="hidden" name="tradeId" value={trade.id} />
+                          <input type="hidden" name="replaceDestination" value="1" />
+                          <p className="w-full text-sm text-amber-200">Exchange paused. Your receiving location is unavailable.
+                            Choose another box for your loose cards. Your confirmation and deck settings are saved.</p>
+                          <TradeDestinationSelect incomingLineCount={incomingCards.length} locations={myDestinationLocations} />
+                          <SubmitButton pendingLabel="Saving location..." className={filterPrimaryButtonClass}>Update receiving location</SubmitButton>
+                        </TradeActionForm>
+                      ) : null}
+                      {userConfirmedPhysical && !bothConfirmed && !needsNewBox ? (
                         <span className="rounded border border-emerald-800 px-3 py-2 text-sm text-emerald-200">
                           You have confirmed physical exchange.
                         </span>
                       ) : null}
                       {physicalStatuses.includes(trade.status) &&
-                      !userNeedsPhysical &&
+                      !userNeedsPhysical && !needsNewBox &&
                       waitingPlayer ? (
                         <span className="rounded border border-zinc-800 px-3 py-2 text-sm text-zinc-300">
                           Waiting for {waitingPlayer} to confirm physical
@@ -1622,9 +1642,9 @@ export default async function TradesPage({
                               Admin Cancel
                             </SubmitButton>
                           </form>
-                          {!trade.deckBundles.length ? <form
-                            action={confirmPhysicalTrade}
-                            className="flex gap-1"
+                          {physicalStatuses.includes(trade.status) && !trade.deckBundles.length ? <TradeActionForm
+                            action={confirmPhysicalTradeWithFeedback}
+                            className="flex min-w-0 flex-wrap gap-1"
                           >
                             <input
                               type="hidden"
@@ -1648,7 +1668,7 @@ export default async function TradesPage({
                             >
                               Force Complete
                             </SubmitButton>
-                          </form> : null}
+                          </TradeActionForm> : null}
                         </>
                       ) : null}
                     </div>

@@ -37,3 +37,16 @@ test("price-free client rows omit all quote and history fields without changing 
   assert.deepEqual(publicInventoryRowsWithoutPricing([row]), [{ cardName: "Bolt", quantity: 4, printings: row.printings }]);
   assert.equal(row.priceUsd, "12");
 });
+
+test("hidden prices also suppress nested Scryfall price predicates and ordering directives", () => {
+  for (const scryfallQuery of ["usd>50", "NOT (EUR<2 OR name:Forest)", "-tix:1", "order:usd",
+    'order:"EUR"', "order:tix", "order:price", "cheapest:usd", ["type:land", "usd>=2"]]) {
+    const params = { cardName: "Bolt", scryfallQuery, sort: ["priceUsd", "cardName"] };
+    assert.deepEqual(scopedPublicInventoryParams(params, member), { cardName: "Bolt" });
+    assert.deepEqual(scopedPublicInventoryParams(params, { ...member, hidePricing: false }), params);
+    assert.deepEqual(scopedPublicInventoryParams(params), params);
+  }
+  for (const scryfallQuery of ['name:"usd>50"', "type:land order:name", "is:legendary", "unknown:thing"]) {
+    assert.equal(scopedPublicInventoryParams({ scryfallQuery }, member).scryfallQuery, scryfallQuery);
+  }
+});

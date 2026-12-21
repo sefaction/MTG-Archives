@@ -5,6 +5,7 @@ import { currentAcquisitionReferenceInput, recognizeAcquisitionReferenceRefineme
 import { CATALOG_RESOLVER_VERSION } from "../lib/acquisition-catalog-status";
 import { acquisitionRecognitionVersion } from "../lib/acquisition-recognition-worker";
 import { PrismaClient } from "@prisma/client";
+import { createHandoffPoll } from "../lib/acquisition-handoff-poll";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
@@ -13,6 +14,7 @@ import { AcquisitionNativeStream } from "../lib/acquisition-native-stream";
 import { observeNativeFailure } from "../lib/acquisition-native-failure";
 import {
   enqueueReadyRecognition,
+  retireReplacedRecognition,
   loadAcquisitionRecognitionSnapshot,
   recognizeAcquisitionPhoto,
   RECOGNITION_STAGE,
@@ -65,6 +67,7 @@ async function main() {
       cards: snapshot.index.cards,
     }),
   );
+  const poll = createHandoffPoll(db);
   do {
     // Initialize models before acquiring a photo's existing processing lease.
     // A killed native process must prepare again before claiming another job.
@@ -74,8 +77,12 @@ async function main() {
     // Catalog freshness applies to primary OCR independently of optional rereads.
     if(Date.now()-snapshotAt>30000){phase="REFRESH_CATALOG";snapshot=await loadAcquisitionRecognitionSnapshot(db,snapshot);snapshotAt=Date.now();}
     phase = "ADMISSION";
-    await enqueueReadyRecognition(db, snapshot.digest, descriptor.digest);
-    if(refinementEnabled){phase="REFERENCE_ADMISSION";await enqueueReadyReferenceRefinement(db,descriptor.digest,snapshot.digest);}
+    await poll(snapshot.digest + ":" + descriptor.digest, async () => {
+      const primary = await enqueueReadyRecognition(db, snapshot.digest, descriptor.digest);
+      if (!refinementEnabled) return primary;
+      phase = "REFERENCE_ADMISSION";
+      return primary + await enqueueReadyReferenceRefinement(db, descriptor.digest, snapshot.digest);
+    }, () => retireReplacedRecognition(db, acquisitionRecognitionVersion(snapshot.digest, descriptor.digest)));
     phase = "PROCESSING";
     const result = await runAcquisitionJobsOnce(
       db,

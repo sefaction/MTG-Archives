@@ -1,16 +1,21 @@
 import Papa from "papaparse";
 
-// Preserve signed numeric fields. Text that a spreadsheet could interpret as a formula stays literal.
+// Only the full Inventory export opts in to signed rules text and plain
+// dash-prefixed notes. Preserve numbers, including negative quantities.
+function literalCell(value: unknown, column?: string) {
+  if (typeof value !== "string" || !/^(?:[\t\r\n]|\s*[=+@-])/.test(value)) return value;
+  if (column === "Oracle Text" && /^[+-]/.test(value)) return value;
+  if (column === "Notes" && /^- *\p{L}[\p{L}\p{M} .,'’]*$/u.test(value)) return value;
+  return "'" + value;
+}
+
+export function encodeCsvRows(rows: unknown[][], inventoryColumns?: readonly string[]) {
+  return Papa.unparse(rows.map(row => row.map((value, index) =>
+    literalCell(value, inventoryColumns?.[index]))), { newline: "\n" }) + "\n";
+}
+
 export function buildCsv(headers: string[], rows: unknown[][]) {
-  return (
-    Papa.unparse(
-      { fields: headers, data: rows },
-      {
-        newline: "\n",
-        escapeFormulae: /^(?:[\t\r\n]|\s*[=+@-])/,
-      },
-    ) + "\n"
-  );
+  return encodeCsvRows([headers, ...rows]);
 }
 
 export function csvDownload(filename: string, csv: string) {

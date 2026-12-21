@@ -4,6 +4,7 @@ import test from "node:test";
 import { NotificationDeliveryStatus } from "@prisma/client";
 import {
   claimNotificationDeliveries,
+  DeliveryPermissionError,
   deliveryRetryAt,
   enqueueNotificationDelivery,
   processNotificationDeliveryQueue,
@@ -180,6 +181,18 @@ test("an expiring claim can only be held by one worker", async () => {
   assert.equal(first.length, 1);
   assert.equal(second.length, 0);
   assert.match(first[0].claimToken ?? "", /^worker-a:/);
+});
+
+test("delivery permission failures retain attempt history without automatic retries", async () => {
+  const fixture = deliveryStore();
+  const result = await processNotificationDeliveryQueue(
+    { test: async () => { throw new DeliveryPermissionError("Destination disabled."); } },
+    new Date(), fixture.store as never, config,
+  );
+  assert.deepEqual(result, { claimed: 1, sent: 0, failed: 1 });
+  assert.equal(fixture.job.status, NotificationDeliveryStatus.FAILED);
+  assert.equal(fixture.job.nextAttemptAt, null);
+  assert.equal(fixture.attempts.length, 1);
 });
 
 test("failed delivery retains attempt history and a bounded retry", async () => {

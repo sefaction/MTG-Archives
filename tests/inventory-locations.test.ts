@@ -1,3 +1,4 @@
+import { locationFormError } from "../lib/location-validation";
 import { storageSectionKey } from "../lib/storage-layout";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -599,6 +600,7 @@ function makeBulkPrisma(itemsInput: any[], locationsInput: any[]) {
       update: async ({ where, data }: any) => {
         const item = items.find((candidate) => candidate.id === where.id);
         if (!item) throw new Error("item not found");
+        if (data.notes !== undefined) item.notes = data.notes;
         if (typeof data.quantity === "number") item.quantity = data.quantity;
         if (data.quantity?.increment) item.quantity += data.quantity.increment;
         if (data.quantity?.decrement) item.quantity -= data.quantity.decrement;
@@ -1430,7 +1432,7 @@ test("stack move rejects invalid quantities, same location, foreign owner, inact
   );
 });
 
-test("stack edit merges condition aliases despite different notes and provenance", async () => {
+test("stack edit preserves new notes and keeps different provenance separate", async () => {
   const { updateInventoryStack } = await import("../lib/inventory-locations");
   const { prisma, items, audits } = makeBulkPrisma(
     [
@@ -1501,19 +1503,18 @@ test("stack edit merges condition aliases despite different notes and provenance
       condition: "NM",
       language: "EN",
       sourceType: "MANUAL",
-      notes: null,
+      notes: "Signed at event",
     },
   });
 
-  assert.equal(result.inventoryItemId, "destination");
-  assert.equal(result.merged, true);
-  assert.equal(
-    items.some((item) => item.id === "source"),
-    false,
-  );
-  assert.equal(items.find((item) => item.id === "destination")?.quantity, 5);
-  assert.equal(audits[0].inventoryItemId, "destination");
-  assert.equal(audits[0].changeType, "inventory_stack_merged");
+  assert.equal(result.inventoryItemId, "source");
+  assert.equal(result.merged, false);
+  assert.deepEqual(items.map(row => [row.id, row.quantity, row.notes, row.sourceType]), [
+    ["source", 2, "Signed at event", "MANUAL"],
+    ["destination", 3, "Imported copy", "CSV_PULL_IMPORT"],
+  ]);
+  assert.equal(audits[0].inventoryItemId, "source");
+  assert.equal(audits[0].changeType, "inventory_stack_edited");
 });
 
 test("stack split can merge the split quantity into an existing matching stack", async () => {
@@ -1682,8 +1683,10 @@ test("Unassigned rejects rename and deactivation and preserves a legacy inactive
     },
   } };
   const input = { id: row.id, ownerPlayerId: row.ownerPlayerId, name: row.name };
-  await assert.rejects(updateLocation(db as any, { ...input, name: "Spare box" }), /cannot be renamed/);
-  await assert.rejects(updateLocation(db as any, { ...input, active: false }), /must remain active/);
+  await assert.rejects(updateLocation(db as any, { ...input, name: "Spare box" }), error =>
+    /cannot be renamed/.test(locationFormError(error, "hidden").error));
+  await assert.rejects(updateLocation(db as any, { ...input, active: false }), error =>
+    /must remain active/.test(locationFormError(error, "hidden").error));
   assert.equal(writes, 0);
   row.active = false;
   assert.equal((await ensureDefaultLocation(db as any, row.ownerPlayerId)).id, row.id);

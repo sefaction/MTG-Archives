@@ -54,7 +54,6 @@ import {
 } from "@/lib/price-history";
 import {
   buildInventoryWhereFromFilters,
-  constrainInventoryWhereToPostFilters,
   inventoryCardMatchesPostFilters,
   parseInventoryFilters,
   singleInventoryLocationId,
@@ -222,6 +221,15 @@ export default async function InventoryPage({
         : [];
   const locations = withLocationPaths(locationRows);
   const locationOwners = new Map(visiblePlayers.map(player => [player.id, player.displayName]));
+  // Browsing retired storage is independent of choosing a new destination.
+  const inactiveIds = locations.filter(location => !location.active).map(location => location.id);
+  const stockedInactive = new Set(inactiveIds.length ? (await prisma.inventoryLocation.findMany({
+    where: { id: { in: inactiveIds }, inventoryItems: { some: { quantity: { gt: 0 } } } },
+    select: { id: true },
+  })).map(location => location.id) : []);
+  const filterLocations = locations.filter(location =>
+    (location.active && location.kind === InventoryLocationKind.NORMAL && !location.systemManaged) ||
+    stockedInactive.has(location.id) || filters.locationIds.includes(location.id));
   const normalDestinationLocations = locations.filter(
     (location) =>
       location.active &&
@@ -471,6 +479,8 @@ export default async function InventoryPage({
     let itemIds: string[] = [];
     try {
       itemIds = JSON.parse(String(fd.get("itemIds") || "[]")) as string[];
+      if (!Array.isArray(itemIds) || itemIds.some(id => typeof id !== "string" || !id))
+        throw new Error("Invalid inventory IDs.");
     } catch (error) {
       console.error("[bulk-location-move] failed to parse selected item IDs", {
         fieldNames,
@@ -548,26 +558,6 @@ export default async function InventoryPage({
       if (sourceLocationIdRaw) previewWhere.locationId = sourceLocationIdRaw;
       const countOtherOwners = actionIsAdmin && selectionMode === "all";
       if (allowedOwnerId && !countOtherOwners) previewWhere.currentOwnerId = allowedOwnerId;
-      const matchingWhere =
-        selectionMode === "all"
-          ? await constrainInventoryWhereToPostFilters(
-              prisma,
-              previewWhere,
-              filters,
-            )
-          : previewWhere;
-      const preview = await prisma.inventoryItem.aggregate({
-        where: matchingWhere,
-        _count: { _all: true },
-        _sum: { quantity: true as const },
-      });
-      console.info("[bulk-location-move] matched rows preview", {
-        matchedInventoryRows: preview._count._all,
-        matchedLocationQuantityRows: preview._count._all,
-        matchedPhysicalCards: preview._sum.quantity ?? 0,
-        allowedOwnerId: allowedOwnerId ?? null,
-      });
-
       console.info("[bulk-location-move] mutation starting", {
         destinationLocationId,
         selectionMode,
@@ -587,7 +577,8 @@ export default async function InventoryPage({
           : undefined,
         expectedStacks: JSON.parse(String(fd.get("expectedStacks") || "[]")),
         itemIds: selectionMode === "all" ? undefined : itemIds,
-        where: selectionMode === "all" ? matchingWhere : undefined,
+        where: selectionMode === "all" ? previewWhere : undefined,
+        matchingFilters: selectionMode === "all" ? filters : undefined,
         countOtherOwners,
         allowedOwnerId,
         sourceLocationId: sourceLocationIdRaw || undefined,
@@ -646,12 +637,14 @@ export default async function InventoryPage({
     const actionScope = await getAccessScope(actionUser);
     const actionIsAdmin = actionScope?.mode === "admin";
     const selectionMode = String(fd.get("selectionMode") || "selected");
-    const sourceLocationIdRaw = String(fd.get("sourceLocationId") || "");
+    const sourceLocationIdRaw = singleInventoryLocationId(filters) ?? "";
     const reason = String(fd.get("reason") || "Inventory deleted.").trim();
     const confirmDelete = String(fd.get("confirmDelete") || "").trim();
     let itemIds: string[] = [];
     try {
       itemIds = JSON.parse(String(fd.get("itemIds") || "[]")) as string[];
+      if (!Array.isArray(itemIds) || itemIds.some(id => typeof id !== "string" || !id))
+        throw new Error("Invalid inventory IDs.");
     } catch (error) {
       console.error("[bulk-inventory-delete] failed to parse selected IDs", {
         error,
@@ -682,7 +675,7 @@ export default async function InventoryPage({
           message: "Choose inventory to delete.",
         };
       }
-      if (actionIsAdmin && !p.ownerId && selectionMode === "all") {
+      if (actionIsAdmin && selectionMode === "all" && filters.ownerIds.length !== 1) {
         return {
           success: false as const,
           message:
@@ -690,41 +683,15 @@ export default async function InventoryPage({
         };
       }
       const allowedOwnerId = actionIsAdmin
-        ? ownerParam || undefined
+        ? filters.ownerIds.length === 1 ? filters.ownerIds[0] : undefined
         : actionUser.playerId || undefined;
       const previewWhere: any =
         selectionMode === "all" ? { ...where } : { id: { in: itemIds } };
       previewWhere.quantity = { gt: 0 };
       if (sourceLocationIdRaw) previewWhere.locationId = sourceLocationIdRaw;
       if (allowedOwnerId) previewWhere.currentOwnerId = allowedOwnerId;
-      const matchingWhere =
-        selectionMode === "all"
-          ? await constrainInventoryWhereToPostFilters(
-              prisma,
-              previewWhere,
-              filters,
-            )
-          : previewWhere;
-      const preview = await prisma.inventoryItem.aggregate({
-        where: matchingWhere,
-        _count: { _all: true },
-        _sum: { quantity: true as const },
-      });
-      console.info("[bulk-inventory-delete] matched rows preview", {
-        selectionMode,
-        sourceLocationId: sourceLocationIdRaw || null,
-        matchedInventoryRows: preview._count._all,
-        matchedPhysicalCards: preview._sum.quantity ?? 0,
-        allowedOwnerId: allowedOwnerId ?? null,
-      });
-      if (!preview._count._all) {
-        return {
-          success: false as const,
-          message: "Choose inventory to delete.",
-        };
-      }
       if (
-        (preview._count._all >= 100 || selectionMode === "all") &&
+        (new Set(itemIds).size >= 100 || selectionMode === "all") &&
         confirmDelete !== "DELETE"
       ) {
         return {
@@ -737,7 +704,8 @@ export default async function InventoryPage({
         skipProtectedStacks: true,
         actorUserId: actionUser.id,
         itemIds: selectionMode === "all" ? undefined : itemIds,
-        where: selectionMode === "all" ? matchingWhere : undefined,
+        where: selectionMode === "all" ? previewWhere : undefined,
+        matchingFilters: selectionMode === "all" ? filters : undefined,
         allowedOwnerId,
         sourceLocationId: sourceLocationIdRaw || undefined,
         reason: reason || "Inventory deleted.",
@@ -1081,9 +1049,10 @@ export default async function InventoryPage({
             value: player.id,
             label: player.displayName,
           }))}
-          locations={normalDestinationLocations.map((location) => ({
+          locations={filterLocations.map((location) => ({
             value: location.id,
-            label: location.path,
+            label: [location.path, !location.active && "Inactive", adminModeActive && locationOwners.get(location.ownerPlayerId)]
+              .filter(Boolean).join(" · "),
             kind: location.kind,
           }))}
           locationTypes={[

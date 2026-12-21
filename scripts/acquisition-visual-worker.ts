@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { createHandoffPoll } from "../lib/acquisition-handoff-poll";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
@@ -43,6 +44,7 @@ async function main() {
       "Use the isolated Linux visual runtime with privilege separation",
     );
   const workerId = `visual-${randomUUID()}`;
+  const poll = createHandoffPoll(db);
   do {
     await generation.refresh();
     if (!generation.current) {
@@ -50,8 +52,10 @@ async function main() {
       await setTimeout(1000); continue;
     }
     const { descriptor, native } = generation.current;
-    await enqueueFailedIdentifierFallback(db, descriptor.digest);
-    await enqueueReadyVisual(db, descriptor.digest);
+    await poll(descriptor.digest, async () => {
+      const fallback = await enqueueFailedIdentifierFallback(db, descriptor.digest);
+      return fallback + await enqueueReadyVisual(db, descriptor.digest);
+    });
     let inferenceRequests = 0, reuseHits = 0;
     const result = await runAcquisitionJobsOnce(
       db,
