@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { readInventorySqlPage, type InventoryGroupPage } from "./inventory-sql-page";
+import type { readInventorySqlPage, InventoryGroupPage } from "./inventory-sql-page";
+import { readOwnerBrowsePage } from "./inventory-browse-cache";
 import { inventoryCardMatchesPostFilters } from "./inventory-filters";
 import { isInventoryLocationSort, enrichInventoryGroupsForLocationSort } from "./inventory-sort";
 import { enrichInventoryGroupsForFactSort } from "./inventory-sort-enrichment";
@@ -9,7 +10,7 @@ import { prepareInventoryPageGroups } from "./inventory-page-groups";
 type Options = Parameters<typeof readInventorySqlPage>[1];
 
 export async function readInventoryGroupPage(db: PrismaClient, options: Options): Promise<InventoryGroupPage> {
-  const page = await readInventorySqlPage(db, options);
+  const page = await readOwnerBrowsePage(db, options);
   if (page) return page;
   return readInventoryGroupPageInApplication(db, options);
 }
