@@ -1,3 +1,4 @@
+import { verifyTradeIndexPlans } from "./trade-index-plans";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
@@ -118,6 +119,7 @@ async function profile(label: string, source: string, legacySnapshot?: any) {
 
 async function main() {
   assert.equal(await p.user.count(), 0, "empty hosted disposable database required");
+  await verifyTradeIndexPlans();
   const baseline = readFileSync(".local-data/trade-audit/baseline-actions.ts", "utf8").replace(/\r\n/g, "\n");
   assert.equal(createHash("sha256").update(baseline).digest("hex"), "579b117f569141e0dba93a356cde099121c61aa0a4d14df95cd591b859aac70b");
   const legacySnapshot = await profile("baseline-b810", baseline);
