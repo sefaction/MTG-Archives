@@ -114,7 +114,11 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     const inventory = page.getByRole("region", { name: "Add reviewed cards to Inventory", exact: true });
     await openCardSelection(page);
     await expect(inventory).toContainText("2 reviewed cards are excluded because of unsaved corrections");
-    await expect(inventory).toContainText("1 selected");
+    // The default summary now covers all confirmed cards. The reviewed card
+    // itself still reports the selected subset before capture stops.
+    await expect(page.getByTestId("capture-card-3").getByRole("checkbox", {
+      name: "Select card 3 for Inventory", exact: true,
+    })).toBeChecked();
     await stopFixtureCapture(page);
     await expect(page.getByTestId("scan-review-summary")).toContainText("1 ready to add");
     await openCardSelection(page);
@@ -128,6 +132,7 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     expect(Number(database(`console.log(await p.inventoryItem.count({where:{currentOwnerId:${JSON.stringify(tag)}}}));`))).toBe(0);
     await page.evaluate(key => localStorage.removeItem(key),keyFor(photos[2]));
     await inventory.getByRole("button", { name: "Preview selected cards", exact: true }).click();
+    await expect(inventory.getByRole("button", { name: "Add 1 copy to Inventory", exact: true })).toBeEnabled();
     const current = await (await page.request.get(`${endpoint}?photoId=${photos[2]}`)).json();
     expect((await page.request.post(endpoint, { headers: { origin: baseURL! }, data: { action:"accept",photoId:photos[2],revision:current.revision,
       decision:{cardId:printing.id,finish:"NONFOIL",condition:"NM",language:"en"} } })).ok()).toBe(true);
@@ -154,6 +159,7 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     await first.getByRole("checkbox", { name: "Select card 1 for Inventory", exact: true }).check();
     await openCardSelection(page);
     await inventory.getByRole("button", { name: "Preview selected cards", exact: true }).click();
+    await expect(inventory.getByRole("button", { name: "Add 1 copy to Inventory", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "Back to matches", exact: true }).click();
     await first.getByRole("button", { name: "Correct", exact: true }).click();
     await first.getByRole("combobox", { name: "Card condition", exact: true }).selectOption("MP");

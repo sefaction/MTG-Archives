@@ -140,7 +140,10 @@ test("counted source selects one, preserves hopper remainder, then explicitly re
     expect(resumed.run.settings).toEqual(early.run.settings);
     expect(resumed.run.physicalTarget).toBe(1);expect(resumed.run.sequenceOffset).toBe(2);expect(resumed.run.logicalTarget).toBe(3);
     await transfer(resumed.claim,1);await finish(resumed.claim,1,false);
-    await expect(scanner).toContainText("Selected count reached.");await expect(scanner).toContainText("3 images saved.");
+    // A paused, drained run can already have scheduled its next 15-second
+    // status poll before Resume. Require the final state without a reload.
+    await expect(scanner).toContainText("Selected count reached.", { timeout: 20_000 });
+    await expect(scanner).toContainText("3 images saved.");
     await expect(scanner).toContainText("Image count recorded automatically.");
     await expect(scanner.getByLabel("Cards physically emitted")).toHaveCount(0);
     await expect(scanner.getByRole("link",{name:"New scanner batch",exact:true})).toBeVisible();
