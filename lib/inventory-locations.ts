@@ -1,3 +1,5 @@
+import { matchingBatchSize, matchingInventory } from "./inventory-matching-batches";
+import type { InventoryFilters } from "./inventory-filters";
 import { LocationValidationError } from "./location-validation";
 import { storageSectionName, storageSectionKey } from "./storage-layout";
 import { reservedInventoryStackIds } from "./inventory-reserved-stacks";
@@ -830,6 +832,12 @@ function stackMergeWhere(
   return {
     id: { not: exceptId },
     currentOwnerId: source.currentOwnerId,
+    originalOpenerId: source.originalOpenerId,
+    sourceType: target.sourceType ?? source.sourceType,
+    acquiredFromPullId: source.acquiredFromPullId,
+    roundId: source.roundId,
+    notes: target.notes ?? null,
+    seasonCopy: null,
     cardId: target.cardId,
     foil: target.foilStatus !== FoilStatus.NONFOIL,
     foilStatus: target.foilStatus as FoilStatus,
@@ -851,12 +859,13 @@ async function lockStackForChange(tx: Prisma.TransactionClient, id: string, obse
   await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${id} FOR UPDATE`;
   const source = await tx.inventoryItem.findUnique({
     where: { id },
-    include: { location: { select: { id: true, name: true, ownerPlayerId: true, active: true, kind: true, systemManaged: true } } },
+    include: { seasonCopy: { select: { id: true } }, location: { select: { id: true, name: true, ownerPlayerId: true, active: true, kind: true, systemManaged: true } } },
   });
   if (!source || source.quantity !== observation.expectedQuantity ||
       source.updatedAt.getTime() !== observation.expectedUpdatedAt.getTime()) {
     throw new InventoryStackConflict("This stack changed. Refresh Inventory and reopen the stack before saving.");
   }
+  if (source.seasonCopy) throw new InventoryStackConflict("Edit League season copies through the League workflow.");
   return source;
 }
 
@@ -1925,6 +1934,7 @@ export async function bulkDeleteInventoryItems(
     actorUserId: string;
     itemIds?: string[];
     where?: Record<string, unknown>;
+    matchingFilters?: InventoryFilters;
     allowedOwnerId?: string;
     sourceLocationId?: string;
     reason?: string;
@@ -1985,155 +1995,139 @@ export async function bulkDeleteInventoryItems(
   if (input.allowedOwnerId) itemWhere.currentOwnerId = input.allowedOwnerId;
   markBulkMoveTiming(timing, "delete build selection query");
 
-  const preview = await prisma.inventoryItem.aggregate({
-    where: itemWhere,
-    _count: { _all: true },
-    _sum: { quantity: true },
-  });
-  markBulkMoveTiming(timing, "delete preview count");
-  console.info("[bulk-inventory-delete] preview", {
-    scope,
-    sourceLocationId: input.sourceLocationId ?? null,
-    itemIdCount: distinctItemIds?.length ?? null,
-    matchedInventoryRows: preview._count._all,
-    matchedPhysicalCards: preview._sum.quantity ?? 0,
-  });
-
   const result = await prisma.$transaction(
     async (tx) => {
       const transactionTiming = startBulkMoveTiming();
       // Prisma's transaction deadline alone cannot interrupt a PostgreSQL statement.
       await tx.$executeRaw`SET LOCAL statement_timeout = '25s'`;
       await tx.$executeRaw`SET LOCAL lock_timeout = '5s'`;
-      const candidates = await tx.inventoryItem.findMany({
-        where: itemWhere,
-        select: { id: true, updatedAt: true },
-        orderBy: { id: "asc" },
-      });
-      // Share row locks with trade proposals. Re-read the selection after acquiring them.
-      for (const batch of chunkArray(candidates.map(item => item.id), 500)) {
-        await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id IN (${Prisma.join(batch)}) ORDER BY id FOR UPDATE`;
+      const manifest = input.matchingFilters
+        ? await matchingInventory(tx, itemWhere, input.matchingFilters)
+        : await tx.inventoryItem.findMany({
+            where: itemWhere, select: { id: true, updatedAt: true }, orderBy: { id: "asc" },
+          });
+      if (!manifest.length) {
+        throw new Error(scope === "location" ? "This location has no inventory to delete." : "Choose inventory to delete.");
       }
-      const selectedRows = await tx.inventoryItem.findMany({
-        where: itemWhere,
-        select: {
-          id: true,
-          currentOwnerId: true,
-          updatedAt: true,
-          location: { select: { kind: true, systemManaged: true } },
-          originalOpenerId: true,
-          cardId: true,
-          foil: true,
-          foilStatus: true,
-          condition: true,
-          language: true,
-          roundId: true,
-          locationId: true,
-          locationSection: true,
-          quantity: true,
-          sourceType: true,
-          acquiredFromPullId: true,
-          notes: true,
-        },
-        orderBy: { id: "asc" },
-      });
-      markBulkMoveTiming(transactionTiming, "delete load rows");
+      const rowIds: string[] = [];
+      let deletedCards = 0, protectedEntries = 0;
+      for (const candidates of input.matchingFilters ? chunkArray(manifest, matchingBatchSize) : [manifest]) {
+        // Share row locks with trade proposals. Re-read the selection after acquiring them.
+        for (const batch of chunkArray(candidates.map(item => item.id), 500)) {
+          await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id IN (${Prisma.join(batch)}) ORDER BY id FOR UPDATE`;
+        }
+        const selectedRows = await tx.inventoryItem.findMany({
+          where: input.matchingFilters ? { id: { in: candidates.map(row => row.id) } } : itemWhere,
+          select: {
+            id: true,
+            currentOwnerId: true,
+            updatedAt: true,
+            seasonCopy: { select: { id: true } },
+            location: { select: { kind: true, systemManaged: true } },
+            originalOpenerId: true,
+            cardId: true,
+            foil: true,
+            foilStatus: true,
+            condition: true,
+            language: true,
+            roundId: true,
+            locationId: true,
+            locationSection: true,
+            quantity: true,
+            sourceType: true,
+            acquiredFromPullId: true,
+            notes: true,
+          },
+          orderBy: { id: "asc" },
+        });
+        markBulkMoveTiming(transactionTiming, "delete load rows");
 
-      if (
-        (distinctItemIds && selectedRows.length !== distinctItemIds.length) ||
-        selectedRows.length !== candidates.length ||
-        selectedRows.some((item, index) => item.id !== candidates[index].id ||
-          item.updatedAt.getTime() !== candidates[index].updatedAt.getTime())
-      ) {
-        throw new Error(
-          "Some inventory changed before deletion. Refresh and try again.",
-        );
-      }
-      if (!selectedRows.length) {
-        throw new Error(
-          scope === "location"
-            ? "This location has no inventory to delete."
-            : "Choose inventory to delete.",
-        );
-      }
-      for (const item of selectedRows) {
         if (
-          input.allowedOwnerId &&
-          item.currentOwnerId !== input.allowedOwnerId
+          (distinctItemIds && selectedRows.length !== distinctItemIds.length) ||
+          selectedRows.length !== candidates.length ||
+          selectedRows.some((item, index) => item.id !== candidates[index].id ||
+            item.updatedAt.getTime() !== candidates[index].updatedAt.getTime())
         ) {
           throw new Error(
-            "You do not have permission to delete this inventory.",
+            "Some inventory changed before deletion. Refresh and try again.",
           );
         }
-        if (!input.skipProtectedStacks && !input.allowSystemManagedSource && item.location?.kind === InventoryLocationKind.DECK)
-          throw new Error("Committed deck inventory cannot be deleted in bulk. Return it from the deck page first.");
-        if (item.quantity <= 0)
-          throw new Error("Inventory quantity must be positive.");
-      }
-
-      const protectedIds = await reservedInventoryStackIds(tx, selectedRows.map(item => item.id));
-      if (!input.skipProtectedStacks && protectedIds.size)
-        throw new Error("Some selected inventory is reserved in active trades and cannot be deleted.");
-      if (input.skipProtectedStacks) {
         for (const item of selectedRows) {
-          if (item.location?.kind === InventoryLocationKind.DECK || item.location?.systemManaged)
-            protectedIds.add(item.id);
+          if (
+            input.allowedOwnerId &&
+            item.currentOwnerId !== input.allowedOwnerId
+          ) {
+            throw new Error(
+              "You do not have permission to delete this inventory.",
+            );
+          }
+          if (!input.skipProtectedStacks && item.seasonCopy)
+            throw new Error("League season copies cannot be deleted from Inventory. Use the League workflow.");
+          if (!input.skipProtectedStacks && !input.allowSystemManagedSource && item.location?.kind === InventoryLocationKind.DECK)
+            throw new Error("Committed deck inventory cannot be deleted in bulk. Return it from the deck page first.");
+          if (item.quantity <= 0)
+            throw new Error("Inventory quantity must be positive.");
         }
-      }
-      const rowsToDelete = selectedRows.filter(item => !protectedIds.has(item.id));
-      const rowIds = rowsToDelete.map(item => item.id);
-      markBulkMoveTiming(transactionTiming, "delete validate active trades");
 
-      const reason = input.reason || "Inventory deleted.";
-      const auditLogs: Prisma.InventoryAuditLogCreateManyInput[] =
-        rowsToDelete.map((item) => {
-          const beforeJson = auditSnapshot(item, {
-            sourceLocationId: item.locationId,
-            sourceLocationName: sourceLocationNameForAudit(
-              item,
-              sourceLocation,
-            ),
-            quantityDeleted: item.quantity,
-            deleteScope: scope,
-          });
-          return {
-            inventoryItemId: item.id,
-            changedByUserId: input.actorUserId,
-            changeType:
-              scope === "location"
-                ? "location_contents_deleted"
-                : scope === "matching"
-                  ? "bulk_inventory_delete_matching"
-                  : "bulk_inventory_delete_selected",
-            beforeJson,
-            afterJson: {
-              ...beforeJson,
-              quantity: 0,
+        const protectedIds = await reservedInventoryStackIds(tx, selectedRows.map(item => item.id));
+        if (!input.skipProtectedStacks && protectedIds.size)
+          throw new Error("Some selected inventory is reserved in active trades and cannot be deleted.");
+        if (input.skipProtectedStacks) {
+          for (const item of selectedRows) {
+            if (item.seasonCopy || item.location?.kind === InventoryLocationKind.DECK || item.location?.systemManaged)
+              protectedIds.add(item.id);
+          }
+        }
+        const rowsToDelete = selectedRows.filter(item => !protectedIds.has(item.id));
+        for (const row of rowsToDelete) rowIds.push(row.id);
+        protectedEntries += protectedIds.size;
+        markBulkMoveTiming(transactionTiming, "delete validate active trades");
+
+        const reason = input.reason || "Inventory deleted.";
+        const auditLogs: Prisma.InventoryAuditLogCreateManyInput[] =
+          rowsToDelete.map((item) => {
+            const beforeJson = auditSnapshot(item, {
+              sourceLocationId: item.locationId,
+              sourceLocationName: sourceLocationNameForAudit(
+                item,
+                sourceLocation,
+              ),
               quantityDeleted: item.quantity,
-              deleted: true,
-            },
-            reason,
-          };
-        });
-      const deletedCards = rowsToDelete.reduce(
-        (sum, item) => sum + item.quantity,
-        0,
-      );
-      markBulkMoveTiming(transactionTiming, "delete build audit plan");
+              deleteScope: scope,
+            });
+            return {
+              inventoryItemId: item.id,
+              changedByUserId: input.actorUserId,
+              changeType:
+                scope === "location"
+                  ? "location_contents_deleted"
+                  : scope === "matching"
+                    ? "bulk_inventory_delete_matching"
+                    : "bulk_inventory_delete_selected",
+              beforeJson,
+              afterJson: {
+                ...beforeJson,
+                quantity: 0,
+                quantityDeleted: item.quantity,
+                deleted: true,
+              },
+              reason,
+            };
+          });
+        deletedCards += rowsToDelete.reduce(
+          (sum, item) => sum + item.quantity,
+          0,
+        );
+        markBulkMoveTiming(transactionTiming, "delete build audit plan");
 
-      console.info("[bulk-inventory-delete] transaction mutation plan", {
-        scope,
-        inventoryRowsToDelete: rowIds.length,
-        physicalQuantityToDelete: deletedCards,
-        auditLogRows: auditLogs.length,
-      });
-      for (const chunk of chunkArray(
-        auditLogs,
-        AUDIT_LOG_CREATE_MANY_BATCH_SIZE,
-      )) {
-        await tx.inventoryAuditLog.createMany({ data: chunk });
+        for (const chunk of chunkArray(
+          auditLogs,
+          AUDIT_LOG_CREATE_MANY_BATCH_SIZE,
+        )) {
+          await tx.inventoryAuditLog.createMany({ data: chunk });
+        }
+        markBulkMoveTiming(transactionTiming, "delete insert audit logs");
       }
-      markBulkMoveTiming(transactionTiming, "delete insert audit logs");
 
       // Capture the actual deleted lots and their links after the deletion audits exist.
       const saveUndo = rowIds.length ? await input.prepareRemovalUndo?.(tx, input.actorUserId, rowIds) : undefined;
@@ -2151,17 +2145,17 @@ export async function bulkDeleteInventoryItems(
       markBulkMoveTiming(transactionTiming, "delete inventory rows");
       logBulkMoveTiming("delete transaction complete", transactionTiming, {
         scope,
-        deletedEntries: rowsToDelete.length,
+        deletedEntries: rowIds.length,
         deletedCards,
         inventoryRowsDeleted: deletedCount,
-        auditLogRows: auditLogs.length,
+        auditLogRows: rowIds.length,
       });
 
       return {
-        protectedEntries: protectedIds.size,
-        deletedEntries: rowsToDelete.length,
+        protectedEntries,
+        deletedEntries: rowIds.length,
         deletedCards,
-        inventoryEntriesTouched: rowsToDelete.length,
+        inventoryEntriesTouched: rowIds.length,
         locationQuantityRowsDeleted: deletedCount,
         parentInventoryRowsDeleted: deletedCount,
         physicalQuantityDeleted: deletedCards,
@@ -2171,7 +2165,8 @@ export async function bulkDeleteInventoryItems(
       };
     },
     {
-      timeout: BULK_MOVE_TRANSACTION_TIMEOUT_MS,
+      ...(input.matchingFilters ? { isolationLevel: Prisma.TransactionIsolationLevel.Serializable } : {}),
+      timeout: input.matchingFilters ? 180_000 : BULK_MOVE_TRANSACTION_TIMEOUT_MS,
       maxWait: BULK_MOVE_TRANSACTION_MAX_WAIT_MS,
     },
   ).catch((error: unknown) => {

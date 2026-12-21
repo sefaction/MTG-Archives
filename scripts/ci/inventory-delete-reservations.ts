@@ -1,3 +1,4 @@
+import { parseInventoryFilters } from "../../lib/inventory-filters";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -158,6 +159,17 @@ async function main() {
   assert.deepEqual((await graph(reserved)).trade, beforeBulkDelete.trade);
   assert.equal(await db.inventoryAuditLog.count({where: {inventoryItemId: {in: protectedIds}}}), 0);
   console.log("Grouped partial move and matching bulk deletion preserved deck and reserved stacks.");
+  const whole = await moveInventoryStorageBatch(db, { ...common, destinationLocationId: dest.id,
+    countOtherOwners: true, where: { cardId: card, quantity: { gt: 0 } }, matchingFilters: parseInventoryFilters({}) });
+  assert.equal(whole.movedCards, 4);
+  assert.equal(whole.protectedEntries, 1);
+  assert.equal(whole.skippedOwnerCopies, 1);
+  for (const row of reserved.items.slice(0, 2)) {
+    assert.equal((await db.inventoryItem.findUniqueOrThrow({ where: { id: row.id } })).locationId, dest.id);
+  }
+  assert.deepEqual((await graph(reserved)).trade, beforeBulkDelete.trade);
+  await assert.rejects(moveInventoryStorageBatch(db, { ...common, destinationLocationId: dest.id,
+    itemIds: [reserved.items[0].id, reserved.items[2].id] }), /another owner/);
   const results = [];
   for (const status of ["PROPOSED", "ACCEPTED_PENDING_EXCHANGE", "PARTIALLY_COMMITTED"] as const) {
     for (const mode of ["owner-delete", "admin-delete", "admin-zero-cleanup"] as const) {
