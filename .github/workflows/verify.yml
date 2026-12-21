@@ -552,6 +552,8 @@ jobs:
           DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/inventory_delete_fixture?schema=public&connection_limit=6
       - name: Wishlist details survive quick-add and partial edits
         run: npx tsx scripts/ci/manual-wishlist-details.ts
+      - name: Undo expiration and connector credential retention
+        run: npx tsx scripts/ci/expired-records.ts
       - name: Compare SQL Inventory pages with existing owner, admin and public results
         run: |
           npx tsx scripts/ci/inventory-group-pages.ts
