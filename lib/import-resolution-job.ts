@@ -4,6 +4,7 @@ import { ImportResolutionJob, PrismaClient } from "@prisma/client";
 import { findOrImportCard } from "./card-import";
 
 export const ACTIVE_IMPORT_RESOLUTION_STATUSES = ["QUEUED", "RUNNING"];
+const RETRYABLE_LOOKUP_LIMIT = 3;
 export const TERMINAL_IMPORT_RESOLUTION_STATUSES = [
   "COMPLETED",
   "COMPLETED_WITH_REVIEW",
@@ -245,27 +246,38 @@ export async function createOrReuseImportResolutionJob({
     return { job, created: false };
   }
 
-  const batch = await prisma.importBatch.findUnique({
-    where: { id: importBatchId },
-    include: { items: true },
-  });
+  // Keep the starting counts in one snapshot. Eligibility requires a valid
+  // quantity and either a Scryfall ID or a name with a set code. The worker
+  // still checks each candidate on its cursor page before making a lookup.
+  const [batch] = await prisma.$queryRaw<{ total: number; unresolved: number; eligible: number }[]>`
+    SELECT coalesce(nullif(b."totalRows", 0), counts.total) AS total, counts.unresolved, counts.eligible
+    FROM "ImportBatch" b CROSS JOIN LATERAL (
+      SELECT count(*)::int AS total, count(*) FILTER (WHERE pending)::int AS unresolved,
+        count(*) FILTER (WHERE pending AND coalesce(data->>'error','') = ''
+          AND q BETWEEN 1 AND 2147483647 AND trunc(q) = q
+          AND (data->>'scryfallId' ~ '[^[:space:]]' OR
+            (data->>'setCode' ~ '[^[:space:]]' AND data->>'name' ~ '[^[:space:]]')))::int AS eligible
+      FROM (
+        SELECT "cardPrintingId" IS NULL AND status IN ('unmatched','error','suggested_match') AS pending,
+          "parsedRowJson" AS data,
+          CASE WHEN pg_input_is_valid("parsedRowJson"->>'quantity', 'double precision')
+            THEN ("parsedRowJson"->>'quantity')::float8 END AS q
+        FROM "ImportBatchItem" WHERE "importBatchId" = b.id
+      ) rows
+    ) counts WHERE b.id = ${importBatchId}`;
   if (!batch) throw new Error("Import batch not found.");
-  const unresolved = batch.items.filter(
-    (item) => !item.cardPrintingId && isRetryableResolutionStatus(item.status),
-  );
-  const eligible = unresolved.filter(isEligibleForAutomaticResolution);
 
   try {
     const job = await prisma.importResolutionJob.create({
       data: {
         importBatchId,
-        totalRows: batch.totalRows || batch.items.length,
-        unresolvedRowsAtStart: unresolved.length,
-        eligibleRowsAtStart: eligible.length,
+        totalRows: batch.total,
+        unresolvedRowsAtStart: batch.unresolved,
+        eligibleRowsAtStart: batch.eligible,
         createdByUserId: createdByUserId ?? null,
         status: "QUEUED",
-        currentMessage: eligible.length
-          ? `Queued ${eligible.length} rows for automatic resolution.`
+        currentMessage: batch.eligible
+          ? `Queued ${batch.eligible} rows for automatic resolution.`
           : "No automatically resolvable rows are currently available.",
       },
     });
@@ -387,6 +399,7 @@ export async function processImportResolutionJob({
 
   try {
     let chunksThisRun = 0;
+    let consecutiveFailures = 0;
     let lastRowNumber = job.lastRowNumber;
     let lastRowId = job.lastRowId;
     for (;;) {
@@ -478,6 +491,11 @@ export async function processImportResolutionJob({
           if (!match) {
             match = await findCard(parsed as any);
             matchCache.set(cacheKey, match);
+            // Duplicated rows and local catalog hits say nothing about
+            // Scryfall's recovery. Count only independent remote outcomes.
+            if (match.retryable) consecutiveFailures += 1;
+            else if ((match.requestsMade ?? 0) > 0) consecutiveFailures = 0;
+            counters.scryfallRequestsMade += match.requestsMade ?? 0;
           }
           const nextStatus = toNextStatus(match);
           if (recordAttempt) {
@@ -502,7 +520,6 @@ export async function processImportResolutionJob({
             },
           });
           counters.processedRows += 1;
-          counters.scryfallRequestsMade += match.requestsMade ?? 0;
           if (match.cacheHit) counters.cacheHitRows += 1;
           if ((match.requestsMade ?? 0) > 0 && match.card)
             counters.scryfallMatchRows += 1;
@@ -543,6 +560,19 @@ export async function processImportResolutionJob({
             data: { status: "error", message },
           });
         }
+        if (consecutiveFailures >= RETRYABLE_LOOKUP_LIMIT) {
+          const message = `Stopped after ${consecutiveFailures} consecutive temporary Scryfall failures. Retry when the service recovers. A new pass checks unresolved rows from the beginning and keeps completed matches.`;
+          await prisma.importResolutionJob.updateMany({
+            where: { id: jobId, status: "RUNNING" },
+            data: {
+              ...counters, status: "FAILED", errorSummary: message, currentMessage: message,
+              lastRowNumber: item.rowNumber, lastRowId: item.id,
+              completedAt: new Date(), lastHeartbeatAt: new Date(),
+            },
+          });
+          if (recalculateBatchCounts) await recalculateBatchCounts(job.importBatchId);
+          return (await prisma.importResolutionJob.findUnique({ where: { id: jobId } })) ?? job;
+        }
       }
 
       await prisma.importResolutionJob.update({
@@ -575,7 +605,7 @@ export async function processImportResolutionJob({
         lastHeartbeatAt: new Date(),
         errorSummary: error instanceof Error ? error.message : String(error),
         currentMessage:
-          "Resolution failed unexpectedly. Completed rows were preserved and the job can be resumed.",
+          "Resolution failed unexpectedly. Retry to check unresolved rows from the beginning. Completed matches are preserved.",
       },
     });
   }

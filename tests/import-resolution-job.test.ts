@@ -27,11 +27,6 @@ function makeRows(count: number) {
 function makeFakePrisma(rows = makeRows(0)) {
   let jobCounter = 0;
   const jobs: any[] = [];
-  const batch = {
-    id: "batch-1",
-    totalRows: rows.length,
-    items: rows,
-  };
   const prisma = {
     importResolutionJob: {
       findFirst: async ({ where }: any) =>
@@ -83,9 +78,11 @@ function makeFakePrisma(rows = makeRows(0)) {
         return { count };
       },
     },
-    importBatch: {
-      findUnique: async () => batch,
-    },
+    $queryRaw: async () => [{
+      total: rows.length,
+      unresolved: rows.filter(row => !row.cardPrintingId && ["unmatched", "error", "suggested_match"].includes(row.status)).length,
+      eligible: rows.filter(isEligibleForAutomaticResolution).length,
+    }],
     importBatchItem: {
       findMany: async ({ take, where }: any) =>
         rows
@@ -247,4 +244,28 @@ test("manual-only pages, invalid quantities and persistent errors do not hide la
   const retry = await createOrReuseImportResolutionJob(options);
   assert.notEqual(retry.job.id, job.id);
   assert.equal(retry.job.eligibleRowsAtStart, 2);
+});
+
+test("matching stops on consecutive remote failures across pages and retries with a fresh cursor", async () => {
+  const rows = makeRows(9);
+  rows.forEach((row, i) => { row.parsedRowJson.name = String(i); });
+  rows[1].parsedRowJson.name = "0";
+  const { prisma } = makeFakePrisma(rows);
+  const options = { prisma: prisma as any, importBatchId: "batch-1" };
+  const { job } = await createOrReuseImportResolutionJob(options);
+  const stopped = await processImportResolutionJob({
+    prisma: options.prisma, jobId: job.id, config: { batchSize: 4 },
+    findCard: async row => row.name === "3"
+      ? { status: "new", card: { id: "print" } as any, message: "Remote hit", requestsMade: 1 }
+      : { status: "unmatched", card: null, message: "Offline", retryable: true, requestsMade: 2 },
+  });
+  assert.equal(stopped.status, "FAILED");
+  assert.equal(stopped.processedRows, 7);
+  assert.equal(stopped.scryfallRequestsMade, 11);
+  assert.equal(stopped.lastRowId, rows[6].id);
+  assert.equal(rows[7].message, null);
+  assert.match(stopped.currentMessage!, /Scryfall.*from the beginning/);
+  const retry = await createOrReuseImportResolutionJob(options);
+  assert.notEqual(retry.job.id, job.id);
+  assert.equal(retry.job.eligibleRowsAtStart, 8);
 });
