@@ -91,6 +91,21 @@ test("only interrupted Linux backup workspaces with a released lock are reaped",
   } finally { await lock.close(); }
   await Promise.all([sweepBackupWorkspaces(dir), sweepBackupWorkspaces(dir)]);
   assert.deepEqual(await readdir(dir), [legacy.workspace.split("/").at(-1)]);
+
+  // A network share may allow ordinary writes but reject advisory locks.
+  const unlocked = await reserveBackupWorkspace(dir);
+  const path = process.env.PATH;
+  try {
+    await writeFile(join(dir, "flock"), "#!/bin/sh\nexit 71\n", { mode: 0o700 });
+    process.env.PATH = dir;
+    assert.equal(await protectBackupWorkspace(unlocked.workspace), undefined);
+    assert.deepEqual(await readdir(unlocked.workspace), []);
+  } finally {
+    if (path === undefined) delete process.env.PATH;
+    else process.env.PATH = path;
+  }
+  await sweepBackupWorkspaces(dir);
+  assert.deepEqual(await readdir(unlocked.workspace), []);
 });
 
 test("backup skips only transient inventory exports before attempting to copy them", async t => {

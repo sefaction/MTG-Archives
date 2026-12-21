@@ -16,7 +16,11 @@ async function tryLock(directory: string) {
     if (code === 0) {
       const [held, current] = await Promise.all([handle.stat(), lstat(directory)]);
       if (held.dev === current.dev && held.ino === current.ino) return handle;
-    } else if (code !== 1) throw new Error("Could not verify backup workspace ownership.");
+    } else if (code !== 1) {
+      // The flock utility reports unsupported filesystems via its process
+      // exit status, not a Node filesystem error. Never mark or reap them.
+      throw Object.assign(new Error("Could not verify backup workspace ownership."), { code: "ENOLCK" });
+    }
     await handle.close();
     return null;
   } catch (error) {
