@@ -275,7 +275,7 @@ test("hidden pricing ignores price predicates on public member pages and list re
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(path + query);
-    await expect(page.locator("body")).toContainText(/Privacy Lotus 1\b/);
+    await expect(page.locator("body")).toContainText(/Privacy Lotus 1(?!\d)/);
     await expect(page.locator("body")).toContainText("Privacy Lotus 100");
   }
   await db.user.update({ where: { id: shop.id }, data: { publicInventoryHidePricing: false } });
