@@ -78,6 +78,7 @@ type SearchParams = {
   commitInterrupted?: string;
   fallbackRows?: string;
   uploadError?: string;
+  uploadRow?: string;
   singleCardAdded?: string;
   alreadyAdded?: string;
   addedItem?: string;
@@ -1054,7 +1055,10 @@ export default async function ImportsPage({
                   : "Importing into your inventory"}
             </span>
           </div>
-          {uploadError && <p role="alert">{uploadError}</p>}
+          {uploadError && <p role="alert">
+            {params.uploadError === "format" && params.uploadRow && /^[1-9]\d{0,7}$/.test(params.uploadRow)
+              ? `Row ${params.uploadRow}. ` : ""}{uploadError}
+          </p>}
           <form
             action="/api/imports/preview"
             method="post"
@@ -1231,7 +1235,7 @@ export default async function ImportsPage({
                                 value={batch.id}
                               />
                               <SubmitButton
-                                pendingLabel="Clearingâ€¦"
+                                pendingLabel="Clearing…"
                                 className="underline"
                                 minWidthClassName="min-w-24"
                               >
@@ -1257,7 +1261,7 @@ export default async function ImportsPage({
                                   />
                                 </label>
                                 <SubmitButton
-                                  pendingLabel="Undoingâ€¦"
+                                  pendingLabel="Undoing…"
                                   className="underline text-red-200"
                                   minWidthClassName="min-w-20"
                                 >
@@ -1331,7 +1335,7 @@ export default async function ImportsPage({
                     />
                   </label>
                   <SubmitButton
-                    pendingLabel="Undoing importâ€¦"
+                    pendingLabel="Undoing import…"
                     className="border border-red-700 px-3 py-2"
                   >
                     Undo latest import
@@ -1415,7 +1419,7 @@ export default async function ImportsPage({
             </div>
             <form action={deleteImportHistory}>
               <SubmitButton
-                pendingLabel="Clearing historyâ€¦"
+                pendingLabel="Clearing history…"
                 className="border border-red-700 px-3 py-2"
               >
                 Clear my import history
@@ -1517,8 +1521,10 @@ export default async function ImportsPage({
                 className="border px-3 py-2 disabled:opacity-50"
               >
                 {selectedResolutionJob &&
-                ["FAILED", "STALE"].includes(selectedResolutionJob.status)
+                selectedResolutionJob.status === "STALE"
                   ? "Resume Resolution"
+                  : selectedResolutionJob?.status === "FAILED"
+                    ? "Retry unresolved rows"
                   : selectedResolutionJob?.status === "COMPLETED_WITH_REVIEW"
                     ? "Resolve Remaining"
                     : "Resolve Import"}
@@ -1780,7 +1786,10 @@ export default async function ImportsPage({
                         </span>
                       </td>
                       <td className="max-w-xs">
-                        {parseError ?? item.message ?? parsed.warning ?? ""}
+                        {parseError ?? item.message}
+                        {parsed.warning && !(parseError ?? item.message)?.includes(parsed.warning) && (
+                          <p className="text-yellow-300">Warning: {parsed.warning}</p>
+                        )}
                       </td>
                       <td className="space-y-1">
                         <a

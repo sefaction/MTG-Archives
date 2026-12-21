@@ -459,6 +459,8 @@ async function run() {
     })),
   });
   const { job } = await createOrReuseImportResolutionJob({ prisma: db, importBatchId: reviewBatch.id });
+  assert.equal(job.unresolvedRowsAtStart, 55);
+  assert.equal(job.eligibleRowsAtStart, 4);
   const pass = await processImportResolutionJob({
     prisma: db, jobId: job.id, config: { batchSize: 50, maxBatchesPerRun: 4 },
     findCard: async (row) => row.name === "Offline"
