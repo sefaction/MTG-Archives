@@ -1,6 +1,7 @@
-/** Browser writes must come from the web origin serving the request. Use the
- * incoming Host for the public port, which may differ from the container port. */
-export function hasBrowserOrigin(request: Request) {
+/** Direct installs keep their public Host and port. A reverse proxy may also
+ * serve the explicitly configured origin. Forwarded headers alone are not
+ * evidence of proxy trust. */
+export function hasBrowserOrigin(request: Request, baseUrl = process.env.APP_BASE_URL) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
   if (!origin || !host) return false;
@@ -8,7 +9,12 @@ export function hasBrowserOrigin(request: Request) {
     const protocol = new URL(request.url).protocol;
     if (protocol !== "http:" && protocol !== "https:") return false;
     const expected = new URL(`${protocol}//${host}`);
-    return origin === expected.origin;
+    if (origin === expected.origin) return true;
+    if (!baseUrl) return false;
+    const external = new URL(baseUrl);
+    return (external.protocol === "http:" || external.protocol === "https:") &&
+      !external.username && !external.password && external.pathname === "/" &&
+      !external.search && !external.hash && origin === external.origin;
   } catch {
     return false;
   }

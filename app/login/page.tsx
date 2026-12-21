@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { filterInputClass } from "@/components/filterStyles";
-import { login } from "@/lib/auth";
+import { getCurrentUser, login } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
@@ -12,7 +12,12 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const params = await searchParams;
+  const [params, user] = await Promise.all([searchParams, getCurrentUser()]);
+  const next = safeLocalReturnPath(params.next || params.returnTo);
+  if (user) {
+    const target = /^\/login\/?(?:[?#]|$)/.test(next) ? "/dashboard" : next;
+    redirect(user.forcePasswordChange ? `/change-password?next=${encodeURIComponent(target)}` : target);
+  }
   async function doLogin(formData: FormData) {
     "use server";
     const returnTo = safeLocalReturnPath(formData.get("returnTo"));
@@ -42,7 +47,7 @@ export default async function LoginPage({
         <input
           type="hidden"
           name="returnTo"
-          value={safeLocalReturnPath(params.next || params.returnTo)}
+          value={next}
         />
         <label className="block text-sm">
           Username or email
