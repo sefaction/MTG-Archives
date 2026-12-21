@@ -53,6 +53,26 @@ test.beforeAll(async ({ baseURL }) => {
 test.afterAll(async () => { await db.$disconnect(); });
 test.beforeEach(() => { test.setTimeout(150_000); });
 
+test("browser headers and login routing apply to signed-out and signed-in visits", async ({ context, page }) => {
+  function protectedPage(headers: Record<string, string>) {
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("same-origin");
+  }
+  protectedPage((await page.goto("/login"))!.headers());
+  await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
+  await signIn(context, member);
+  await page.setViewportSize({ width: 390, height: 844 });
+  protectedPage((await page.goto("/login?next=%2Finventory"))!.headers());
+  await expect(page).toHaveURL(base + "/inventory");
+  for (const next of ["//elsewhere.example", "/login"]) {
+    await page.goto("/login?next=" + encodeURIComponent(next));
+    await expect(page).toHaveURL(base + "/dashboard");
+  }
+  await signIn(context, admin);
+  protectedPage((await page.goto("/admin"))!.headers());
+});
+
 test("admin import resolves the deck owner's printing and personal import resolves the admin's", async ({ context }) => {
   await signIn(context, admin);
   for (const [deckId, expected] of [[memberDeck, memberCard], ["", adminCard]]) {

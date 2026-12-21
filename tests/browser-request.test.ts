@@ -3,7 +3,21 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
-import { browserWriteError } from "../lib/browser-request";
+import { browserWriteError, hasBrowserOrigin } from "../lib/browser-request";
+
+test("proxied form writes accept only a configured public origin when Host changes", () => {
+  const base = "https://cards.example:8443";
+  const req = new Request("http://web:3000/api/imports/preview", {
+    method: "POST", headers: { host: "web:3000", origin: base, "x-forwarded-host": "cards.example:8443" },
+  });
+  assert.equal(hasBrowserOrigin(req, base + "/"), true);
+  for (const config of ["", "bad", "https://cards.example", "http://cards.example:8443", base + "/path"]) {
+    assert.equal(hasBrowserOrigin(req, config), false);
+  }
+  req.headers.set("origin", "https://elsewhere.example");
+  req.headers.set("x-forwarded-host", "elsewhere.example");
+  assert.equal(hasBrowserOrigin(req, base), false);
+});
 
 function request(origin: string | null, type = "application/json", protocol = "https:") {
   const headers = new Headers({ host: "archive.example:8443", "content-type": type });
