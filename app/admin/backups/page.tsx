@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { checkBackupWebhooks } from "@/lib/backup-webhooks";
 import { listActiveCorrectionBackupGuards } from "@/lib/acquisition-correction-backup";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { CreateBackupForm } from "./CreateBackupForm";
@@ -81,8 +82,9 @@ export default async function AdminBackupsPage({
 }) {
   await requireAdminMode();
   const params = await searchParams;
-  const [backups, guards] = await Promise.all([
+  const [backups, webhookWarning, guards] = await Promise.all([
     listBackups(),
+    checkBackupWebhooks(prisma),
     listActiveCorrectionBackupGuards(prisma).catch((error: unknown) => {
       console.error("Could not read correction backup guards", error);
       return null;
@@ -104,6 +106,11 @@ export default async function AdminBackupsPage({
           </p>
         </div>
         <CreateBackupForm action={createBackupAction} />
+        <p className="text-sm text-zinc-400">
+          Keep a separate protected copy of the webhook encryption key.
+          Restore it before restarting delivery workers after a recovery.
+        </p>
+        {webhookWarning && <p role="alert" className="text-sm text-amber-300">{webhookWarning}</p>}
       </section>
 
       {guards === null && (
