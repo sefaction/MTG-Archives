@@ -6,6 +6,7 @@ import { PUBLIC_WISHLIST_SORT_FIELDS, publicWishlistPrice } from "./public-wishl
 import { compareInventorySortValues, inventorySortValue } from "./inventory-sort";
 import { formatSelectedPrice } from "./price-history";
 import { getManaFacesForDto } from "./mtg/mana-display";
+import { wishCardMatches, wishlistCardFilters } from "./wishlist-card-filter";
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (params: Params, key: string) => { const value = params[key]; return Array.isArray(value) ? value[0] ?? "" : value ?? ""; };
@@ -31,15 +32,18 @@ export function publicWishlistBrowseParams(raw: Params, hidePricing = false) {
 // Only public catalog data. Wide artwork/rules fields are hydrated for the
 // visible page; source notes, IDs, owners, decks and partners never enter DTOs.
 const metadataSelect = { id: true, name: true, searchName: true, setCode: true, setName: true, collectorNumber: true, lang: true,
-  rarity: true, manaCost: true, manaValue: true, typeLine: true, colorIdentity: true, releasedAt: true } as const;
-const displaySelect = { ...metadataSelect, imageUri: true, imageUris: true, cardFaces: true, layout: true,
+  rarity: true, manaCost: true, manaValue: true, typeLine: true, colorIdentity: true, colors: true, oracleText: true, releasedAt: true } as const;
+export const displaySelect = { ...metadataSelect, imageUri: true, imageUris: true, cardFaces: true, layout: true,
   oracleText: true, power: true, toughness: true, loyalty: true, defense: true, legalities: true,
   artist: true, scryfallUri: true } as const;
 const chunks = <T,>(rows: T[], size: number) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size));
 const fallbackKey = (row: { setCode: string; collectorNumber: string | null; name?: string }) =>
   JSON.stringify([row.setCode.toLowerCase(), row.collectorNumber?.toLowerCase() || "", row.name?.toLowerCase() || ""]);
 
-async function catalogMetadata(db: PrismaClient, wishes: PublicWishReference[], includePrices: boolean) {
+type CatalogWish = { cardId?: string; name: string; setCode: string; collectorNumber: string | null };
+
+/** Catalog cards for wishes that name a printing, with or without a Card ID. */
+export async function catalogMetadata<T extends CatalogWish>(db: PrismaClient, wishes: T[], includePrices: boolean) {
   const select = { ...metadataSelect, ...(includePrices ? { prices: true } : {}) } satisfies Prisma.CardSelect;
   const found: any[] = [];
   for (const ids of chunks([...new Set(wishes.flatMap(wish => wish.cardId ? [wish.cardId] : []))], 500))
@@ -72,16 +76,40 @@ export async function publicWishNameSuggestions(db: PrismaClient, wishes: Public
   return [...names].sort((a, b) => a.localeCompare(b)).slice(0, 12);
 }
 
+/** Display fields of a catalog card for the shared card browser. */
+export function catalogCardRowFields(card: any) {
+  return {
+    setName: card.setName ?? "", collectorNumber: card.collectorNumber ?? "", rarity: card.rarity ?? "",
+    manaCost: card.manaCost ?? "", manaValue: card.manaValue ?? undefined, manaFaces: getManaFacesForDto(card),
+    typeLine: card.typeLine ?? "", colorIdentity: Array.isArray(card.colorIdentity) ? card.colorIdentity.join(",") : "",
+    releasedAt: card.releasedAt?.toISOString().slice(0, 10) ?? "", imageUri: card.imageUri ?? card.imageUris?.normal ?? card.imageUris?.large ?? undefined,
+    imageSmall: card.imageUris?.small, cardFaces: Array.isArray(card.cardFaces) ? card.cardFaces : [], layout: card.layout ?? "",
+    oracleText: card.oracleText ?? "", power: card.power ?? undefined, toughness: card.toughness ?? undefined,
+    loyalty: card.loyalty ?? undefined, defense: card.defense ?? undefined, legalities: card.legalities ?? {},
+    artist: card.artist ?? "", scryfallUri: card.scryfallUri ?? undefined,
+  };
+}
+
 export async function getPublicWishlistBrowse(db: PrismaClient, username: string, raw: Params, provider?: string | null) {
   const view = await getPublicWishlistReferences(db, username);
   if (!view) return null;
   const params = publicWishlistBrowseParams(raw, view.hidePricing);
   const categoryCounts = Object.fromEntries(view.categories.map(category => [category, view.wishes.filter(wish => wish.category === category).length]));
   const wishes = view.wishes.filter(wish => !params.category || params.category === "all" || wish.category === params.category);
-  const metadata = await catalogMetadata(db, wishes, !view.hidePricing && params.sort === "preferredPriceLabel");
+  // The shared filter panel's card filters. Owners who hide prices also hide
+  // price filtering, so a price range cannot reveal their quotes.
+  const cardFilters = wishlistCardFilters(view.hidePricing ? { ...raw, priceMin: undefined, priceMax: undefined } : raw);
+  const finishes = new Set(cardFilters.finishes.map(finish => finish.toUpperCase()));
+  const pricedFilter = cardFilters.priceMin !== undefined || cardFilters.priceMax !== undefined;
+  const metadata = await catalogMetadata(db, wishes, !view.hidePricing && (params.sort === "preferredPriceLabel" || pricedFilter));
   const query = foldCardName(params.cardName);
-  const filtered = metadata.filter(({ wish, card }) => !query || [card.searchName ?? wish.name, wish.printing, card.setName, card.typeLine].some(value => foldCardName(String(value ?? "")).includes(query)));
   const price = (row: typeof metadata[number]) => publicWishlistPrice(row.card.prices, row.wish.preferredFinish, provider);
+  const filtered = metadata.filter(row => {
+    const { wish, card } = row;
+    if (query && ![card.searchName ?? wish.name, wish.printing, card.setName, card.typeLine].some(value => foldCardName(String(value ?? "")).includes(query))) return false;
+    if (finishes.size && !finishes.has(String(wish.preferredFinish ?? "").toUpperCase())) return false;
+    return wishCardMatches({ ...card, name: card.name ?? wish.name }, cardFilters, pricedFilter ? price(row).quote?.amount : undefined);
+  });
   const sortValue = (row: typeof metadata[number]) => {
     if (params.sort === "cardName") return { kind: "string", value: row.wish.name };
     if (params.sort === "wishCategory") return { kind: "string", value: categoryLabel(row.wish.category) };
@@ -103,21 +131,16 @@ export async function getPublicWishlistBrowse(db: PrismaClient, username: string
     return {
       id: `public-wish-${wishKey(row.wish)}`, cardId: card.id ?? "", cardName: row.wish.name, quantity: row.wish.quantity,
       currentOwnerId: "public-wishlist", currentOwner: view.username, setCode: row.wish.setCode.toUpperCase(),
-      setName: card.setName ?? "", collectorNumber: row.wish.collectorNumber ?? card.collectorNumber ?? "", rarity: card.rarity ?? "",
-      manaCost: card.manaCost ?? "", manaValue: card.manaValue ?? undefined, manaFaces: getManaFacesForDto(card),
-      typeLine: card.typeLine ?? "", colorIdentity: Array.isArray(card.colorIdentity) ? card.colorIdentity.join(",") : "",
-      releasedAt: card.releasedAt?.toISOString().slice(0, 10) ?? "", imageUri: card.imageUri ?? card.imageUris?.normal ?? card.imageUris?.large ?? undefined,
-      imageSmall: card.imageUris?.small, cardFaces: Array.isArray(card.cardFaces) ? card.cardFaces : [], layout: card.layout ?? "",
-      oracleText: card.oracleText ?? "", power: card.power ?? undefined, toughness: card.toughness ?? undefined,
-      loyalty: card.loyalty ?? undefined, defense: card.defense ?? undefined, legalities: card.legalities ?? {},
-      artist: card.artist ?? "", scryfallUri: card.scryfallUri ?? undefined, foil: finish === "FOIL",
+      ...catalogCardRowFields(card), collectorNumber: row.wish.collectorNumber ?? card.collectorNumber ?? "", foil: finish === "FOIL",
       ...(finish === "NONFOIL" || finish === "FOIL" || finish === "ETCHED" ? { foilStatus: finish } : {}),
       ...(!view.hidePricing ? { preferredPriceLabel: `${quoted.from && quoted.quote ? "From " : ""}${formatSelectedPrice(quoted.quote)}` } : {}),
       displayMode: "exact", rollupPrinting: true,
       wishlist: { category: row.wish.category, categoryLabel: categoryLabel(row.wish.category), printing: row.wish.printing, finish: row.wish.finish },
     };
   });
-  return { username: view.username, categories: view.categories, categoryCounts, showPricing: !view.hidePricing, params,
+  const setOptions = [...new Set(view.wishes.map(wish => wish.setCode.toLowerCase()))].sort()
+    .map(value => ({ value, label: value.toUpperCase() }));
+  return { username: view.username, categories: view.categories, categoryCounts, showPricing: !view.hidePricing, params, setOptions,
     rows, page, totalPages, hasNextPage: page < totalPages, totalMatchingCount: filtered.length,
     totalMatchingCards: filtered.reduce((sum, row) => sum + row.wish.quantity, 0) };
 }

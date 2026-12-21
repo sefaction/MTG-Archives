@@ -11,6 +11,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { publicWishlistPageUsername, publicWishlistLink } from "@/lib/public-inventory-link";
 import { publicWishlistCategories } from "@/lib/public-wishlist";
 import { getPublicWishlistBrowse } from "@/lib/public-wishlist-browser";
+import { InventoryAdvancedSearch } from "@/components/InventoryAdvancedSearch";
+import { flatWishlistParams, hasWishlistFilters } from "@/lib/wishlist-browse";
 
 export const dynamic = "force-dynamic";
 
@@ -23,24 +25,35 @@ export default async function PublicWishlistPage({ params, searchParams }: {
   const wishlist = await getPublicWishlistBrowse(prisma, publicWishlistPageUsername(username), raw, viewer?.preferredPriceProvider);
   if (!wishlist) notFound();
   const actionPath = publicWishlistLink(wishlist.username), apiBase = `/api${actionPath}`;
-  const browseParams = Object.fromEntries(Object.entries(wishlist.params).map(([key, value]) => [key, String(value)]));
+  // Filters ride along in paging, sorting and infinite-scroll links.
+  const flat = flatWishlistParams(raw);
+  const browseParams: Record<string, string> = { ...Object.fromEntries(Object.entries(flat).filter(([, value]) => value) as [string, string][]),
+    ...Object.fromEntries(Object.entries(wishlist.params).map(([key, value]) => [key, String(value)])) };
   const query = new URLSearchParams(browseParams); query.delete("page");
-  const clear = new URLSearchParams(query); clear.delete("cardName"); clear.delete("category");
+  const clear = new URLSearchParams(Object.fromEntries(Object.entries(wishlist.params).map(([key, value]) => [key, String(value)])));
+  clear.delete("page"); clear.delete("cardName"); if (wishlist.params.category) clear.set("category", wishlist.params.category); else clear.delete("category");
   const clearHref = `${actionPath}?${clear}`;
+  const filtered = hasWishlistFilters(flat);
   return <main className="inventory-pilot min-w-0 space-y-4 p-4 sm:p-8">
     <PublicNav />
     <header className="inventory-page-heading">
       <h1 className="break-words">{wishlist.username}&apos;s public Wishlist</h1>
     </header>
     {wishlist.categories.length === 0 ? <p>No Wishlist categories are shared.</p> : <InventoryWorkspace cardName={wishlist.params.cardName}>
-      <InventoryQuickCardNameSearch actionPath={actionPath} suggestionsEndpoint={`${apiBase}/filter-suggestions`} params={browseParams} />
       <PublicWishlistCategoryFilter actionPath={actionPath} query={query.toString()} category={wishlist.params.category}
         categories={publicWishlistCategories.filter(category => wishlist.categories.includes(category.value))
           .map(category => ({ value: category.value, label: category.label, count: wishlist.categoryCounts[category.value] ?? 0 }))} />
+      <InventoryQuickCardNameSearch actionPath={actionPath} suggestionsEndpoint={`${apiBase}/filter-suggestions`} params={browseParams} />
+      <InventoryAdvancedSearch key={JSON.stringify(browseParams)} actionPath={actionPath} params={browseParams} displayMode="exact" isPublic
+        capabilities={{ showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showInventoryScopeFilter: false,
+          showOwnerFilter: false, showOwnerScopeControls: false, showScryfallQuery: false, showLanguageFilter: false,
+          showPriceFilter: wishlist.showPricing }}
+        suggestionsEndpoint={null} setOptions={wishlist.setOptions} clearHref={clearHref} title="Wishlist filters"
+        heading="Filter wishlist" collectionLabel="Price" priceLabel="Price" preserveParams={["category", "viewMode", "cardSize"]} />
       <div className="inventory-results">
         <p className="inventory-result-summary">{wishlist.totalMatchingCount.toLocaleString()} {wishlist.totalMatchingCount === 1 ? "wish" : "wishes"} · {wishlist.totalMatchingCards.toLocaleString()} requested {wishlist.totalMatchingCards === 1 ? "copy" : "copies"}</p>
         {!wishlist.rows.length ? <div className="rounded border border-zinc-800 p-4 text-zinc-400">
-          <p>No wishes in this category.</p><Link href={clearHref} className="mt-2 inline-block underline">Clear filters</Link>
+          <p>{filtered ? "No wishes match these filters." : "No wishes in this category."}</p><Link href={clearHref} className="mt-2 inline-block underline">Clear filters</Link>
         </div> : null}
         <InventoryBrowser collectionPilot rows={wishlist.rows} players={[]} locations={[]} cardLabels={{}} isAdmin={false}
           uiMode="public-readonly" collectionKind="wishlist" displayMode="exact" showPricing={wishlist.showPricing}

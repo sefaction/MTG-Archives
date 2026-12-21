@@ -1,3 +1,4 @@
+import { flatWishlistParams } from "@/lib/wishlist-browse";
 import { requireLogin } from "@/lib/auth";
 import { csvDownload } from "@/lib/list-csv";
 import { prisma } from "@/lib/prisma";
@@ -9,7 +10,7 @@ import { wishlistSelectionRow } from "@/lib/wishlist-selection";
 
 export async function GET(request: Request) {
   const user = await requireLogin();
-  const params = Object.fromEntries(new URL(request.url).searchParams);
+  const params = flatWishlistParams(new URL(request.url).searchParams);
   const reason =
     params.reason === "manual" || params.reason === "decks"
       ? params.reason

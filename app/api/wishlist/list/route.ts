@@ -1,3 +1,4 @@
+import { flatWishlistParams } from "@/lib/wishlist-browse";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getWishlistView } from "@/lib/wishlist";
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   if (!user || user.forcePasswordChange) {
     return Response.json({ error: "Sign in to browse your Wishlist." }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
   }
-  const params = Object.fromEntries(new URL(request.url).searchParams);
+  const params = flatWishlistParams(new URL(request.url).searchParams);
   const source = params.reason ?? params.tab;
   const reason = source === "manual" || source === "decks" ? source : "combined";
   const view = await getWishlistView(prisma, user.id, user.playerId, reason);
