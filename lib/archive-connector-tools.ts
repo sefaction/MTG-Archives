@@ -265,7 +265,7 @@ export function registerArchiveTools(
       const context = await readBulkPlan(tx, await bulkOwner(tx, user.id), {
         ...input,
         browse: input.batchId ? undefined : pullBrowseInput.parse(input.browse ?? {}),
-      });
+      }, db);
       if (input.batchId && context.settings.enabled && !context.enabled)
         throw new MemberInputError("This cleanup batch is unavailable.");
       return { enabled: context.enabled, settings: context.settings, plan: context.plan };

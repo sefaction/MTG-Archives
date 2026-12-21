@@ -401,6 +401,13 @@ model Player {
 
 // The Inventory name index is derived from positive lots. Its partial,
 // collated indexes and maintenance functions live in the SQL migration.
+model InventoryBrowseRevision {
+  backend  Int    @id
+  revision String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  @@map("inventory_browse_revision")
+}
+
 model InventoryPageCatalog {
   singleton  Boolean @id
   generation BigInt
