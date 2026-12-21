@@ -12,7 +12,8 @@ import type { Prisma } from "@prisma/client";
 import {
   enqueueEventDelivery,
   enqueueNotificationDelivery,
-  type NotificationDeliveryHandler,
+  DeliveryPermissionError,
+  type NotificationDeliveryHandlerContext,
 } from "@/lib/notification-delivery";
 import { prisma } from "@/lib/prisma";
 import { loadWebhookEncryptionKey } from "@/lib/webhook-encryption-key";
@@ -668,11 +669,11 @@ async function postWebhook(input: {
   });
 }
 
-export const deliverNotificationWebhook: NotificationDeliveryHandler = async ({
-  idempotencyKey,
-  destinationKey,
-  payload,
-}) => {
+export async function deliverNotificationWebhook(
+  { idempotencyKey, destinationKey, payload, notificationId, sourceType }: NotificationDeliveryHandlerContext,
+  store: Pick<typeof prisma, "tradeAnnouncementWebhookEndpoint" | "notificationWebhookEndpoint"> = prisma,
+  send = postWebhook,
+) {
   const endpointSelect = {
     enabled: true,
     deliveryType: true,
@@ -685,24 +686,45 @@ export const deliverNotificationWebhook: NotificationDeliveryHandler = async ({
   )
     ? destinationKey.slice(TRADE_ANNOUNCEMENT_DESTINATION_PREFIX.length)
     : null;
-  const endpoint = announcementEndpointId
-    ? await prisma.tradeAnnouncementWebhookEndpoint.findUnique({
+  const announcement = announcementEndpointId
+    ? await store.tradeAnnouncementWebhookEndpoint.findUnique({
         where: { id: announcementEndpointId },
         select: endpointSelect,
-      })
-    : await prisma.notificationWebhookEndpoint.findUnique({
+      }) : null;
+  const personal = announcementEndpointId ? null
+    : await store.notificationWebhookEndpoint.findUnique({
         where: { id: destinationKey },
-        select: endpointSelect,
+        select: {
+          ...endpointSelect,
+          user: { select: {
+            isActive: true,
+            notifications: { where: { id: notificationId ?? "" }, select: { category: true, type: true } },
+            notificationPreferences: { where: { webhookEnabled: true }, select: { category: true } },
+          } },
+        },
       });
-  if (!endpoint) throw new Error("Webhook endpoint no longer exists.");
-  if (!endpoint.enabled && !payloadIsTest(payload)) {
-    throw new Error("Webhook endpoint is disabled.");
+  const endpoint = announcement ?? personal;
+  if (!endpoint) throw new DeliveryPermissionError("Webhook endpoint no longer exists.");
+  if (personal) {
+    // Read the notification through the current endpoint owner. A deleted
+    // notification or reassigned endpoint must never deliver an old payload.
+    const notification = personal.user.notifications[0];
+    if (!personal.user.isActive || !notificationId || !notification || sourceType !== "notification") {
+      throw new DeliveryPermissionError("Webhook recipient is inactive or the notification is unavailable.");
+    }
+    const explicitTest = notification.type === "system.webhook_test" && payloadIsTest(payload);
+    if (!explicitTest && (!endpoint.enabled ||
+        !personal.user.notificationPreferences.some(row => row.category === notification.category))) {
+      throw new DeliveryPermissionError("Webhook delivery is disabled for this destination or category.");
+    }
+  } else if (!endpoint.enabled && !(sourceType === "trade.announcement_test" && payloadIsTest(payload))) {
+    throw new DeliveryPermissionError("Webhook endpoint is disabled.");
   }
   const url = decryptWebhookValue(endpoint.urlEncrypted);
   if (endpoint.deliveryType === WEBHOOK_ENDPOINT_TYPES.discord) {
     const discordUrl = validateDiscordWebhookUrl(url);
     discordUrl.searchParams.set("wait", "true");
-    await postWebhook({
+    await send({
       url: discordUrl.toString(),
       allowPrivateNetwork: false,
       idempotencyKey,
@@ -713,11 +735,11 @@ export const deliverNotificationWebhook: NotificationDeliveryHandler = async ({
   if (!endpoint.secretEncrypted) {
     throw new Error("Signed webhook endpoint has no signing secret.");
   }
-  await postWebhook({
+  await send({
     url,
     allowPrivateNetwork: endpoint.allowPrivateNetwork,
     secret: decryptWebhookValue(endpoint.secretEncrypted),
     idempotencyKey,
     payload,
   });
-};
+}

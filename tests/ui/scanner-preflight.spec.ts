@@ -15,6 +15,7 @@ function database(body: string) {
 test("queued scanner errors explain recovery and clear after authorized start; cancellation never feeds", async ({ page, baseURL }) => {
   test.skip(process.env.MTG_LOCAL_PILOT_TEST !== "1", "Owned local protocol fixtures; never runs a helper or motor");
   expect(baseURL).toBe("http://127.0.0.1:13001"); test.setTimeout(180000);
+  page.setDefaultTimeout(20_000);
   const tag = `ui-scanner-preflight-${randomUUID()}`, password = randomUUID(), agentId = randomUUID();
   const secret = randomBytes(32).toString("base64url");
   const headers = { authorization: `Bearer ${agentId}.${secret}` };
@@ -119,7 +120,7 @@ test("queued scanner errors explain recovery and clear after authorized start; c
     await pulse(); await start.click();
     await expect(scanner).toContainText("Waiting for the Windows helper to start.");
     const continued = JSON.parse(database(`const r=await p.acquisitionSession.findFirstOrThrow({where:{createdByUserId:${JSON.stringify(tag)},phase:'CAPTURING'},orderBy:{createdAt:'desc'}});console.log(JSON.stringify({id:r.id,defaults:r.reviewDefaults,target:r.target,photos:await p.acquisitionPhoto.count({where:{run:{sessionId:r.id}}})}));`));
-    expect(continued.id).not.toBe(next.sessionId); expect(continued.defaults).toEqual({ finish: "NONFOIL", condition: "LP" });
+    expect(continued.id).not.toBe(next.sessionId); expect(continued.defaults).toEqual({ finish: "NONFOIL", condition: "LP", language: null, openerPlayerId: null });
     expect(continued.target).toBe(1); expect(continued.photos).toBe(0);
     await scanner.getByRole("button", { name: "Cancel waiting scan" }).click();
     await expect(scanner).toContainText("No physical count is needed.");

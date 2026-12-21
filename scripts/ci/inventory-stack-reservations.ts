@@ -1,3 +1,4 @@
+import { matchingScale } from "./inventory-matching-scale";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
@@ -85,6 +86,7 @@ async function main() {
   await db.trade.update({ where: { id: tradeId }, data: { status: "CANCELLED" } });
   assert.equal((await edit({ quantity: (await lot()).quantity })).merged, true);
   assert.equal(await quantity(), 6);
+  await matchingScale(db, owner, otherBox);
   console.log("Modern and legacy reservations, stale forms, actual lock overlap, merge eligibility, audits and six-copy conservation passed.");
 }
 

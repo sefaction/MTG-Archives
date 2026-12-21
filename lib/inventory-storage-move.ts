@@ -1,3 +1,5 @@
+import { matchingBatchSize, matchingInventory } from "./inventory-matching-batches";
+import type { InventoryFilters } from "./inventory-filters";
 import { LocationValidationError } from "./location-validation";
 import { storageSectionKey } from "./storage-layout";
 import { rememberStorageMove } from "./storage-move-undo";
@@ -47,6 +49,7 @@ type StorageMoveInput = {
     destinationLocationSection?: string | null;
     itemIds?: string[];
     where?: Prisma.InventoryItemWhereInput;
+    matchingFilters?: InventoryFilters;
     allowedOwnerId?: string;
     sourceLocationId?: string;
     skipProtectedStacks?: boolean;
@@ -69,7 +72,7 @@ export async function moveInventoryStorageBatch(
       tx => moveInventoryStorageInTransaction(tx, input),
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 30_000,
+        timeout: input.matchingFilters ? 180_000 : 30_000,
         maxWait: 10_000,
       },
     );
@@ -85,7 +88,16 @@ export async function moveInventoryStorageBatch(
   }
 }
 
-export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionClient, input: StorageMoveInput) {
+type UndoPlan = Parameters<typeof rememberStorageMove>[3];
+type PendingUndo = { plan: UndoPlan; splits: Map<string, string> };
+type MoveResult = {
+  movedEntries: number; movedCards: number; skippedEntries: number; protectedEntries: number;
+  destinationLocationName: string; skippedOwnerCopies?: number;
+};
+
+export async function moveInventoryStorageInTransaction(
+  tx: Prisma.TransactionClient, input: StorageMoveInput, undo?: PendingUndo,
+): Promise<MoveResult> {
   if (!input.itemIds?.length && !input.where)
     throw new LocationValidationError("Select inventory to move first.");
   const section = normalizeLocationSection(input.destinationLocationSection);
@@ -108,6 +120,39 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
     if (capacity.remaining === null || !input.quantityLimit || input.quantityLimit > capacity.remaining)
       throw new LocationValidationError("Available space has changed. Refresh the destination and choose Fill remaining space again.");
   }
+  if (input.matchingFilters && input.where && !input.itemIds?.length) {
+    if (input.selectedGroups || input.selectedQuantities || input.expectedStacks?.length)
+      throw new LocationValidationError("Select either specific stacks or all matching inventory.");
+    // Stable sort retains the database ID order for ties across page boundaries.
+    const manifest = await matchingInventory(tx, input.where, input.matchingFilters);
+    if (!manifest.length) throw new LocationValidationError("No matching inventory was found.");
+    const own = manifest.filter(row => row.currentOwnerId === destination.ownerPlayerId)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const totals: MoveResult = {
+      movedEntries: 0, movedCards: 0, skippedEntries: 0, protectedEntries: 0, destinationLocationName: destination.name,
+      ...(input.countOtherOwners ? { skippedOwnerCopies: manifest.reduce((sum, row) =>
+        sum + (row.currentOwnerId === destination.ownerPlayerId ? 0 : row.quantity), 0) } : {}),
+    };
+    const receipt: PendingUndo = { plan: [], splits: new Map() };
+    for (let offset = 0; offset < own.length; offset += matchingBatchSize) {
+      const quantityLimit = input.quantityLimit === undefined ? undefined : input.quantityLimit - totals.movedCards;
+      if (quantityLimit === 0 && totals.movedCards > 0) {
+        totals.skippedEntries += own.length - offset;
+        break;
+      }
+      const result = await moveInventoryStorageInTransaction(tx, {
+        ...input, itemIds: own.slice(offset, offset + matchingBatchSize).map(row => row.id),
+        matchingFilters: undefined, where: undefined, fillRemaining: false, quantityLimit,
+      }, receipt);
+      totals.movedEntries += result.movedEntries;
+      totals.movedCards += result.movedCards;
+      totals.skippedEntries += result.skippedEntries;
+      totals.protectedEntries += result.protectedEntries;
+    }
+    if (receipt.plan.length)
+      await rememberStorageMove(tx, input.actorUserId, destination, receipt.plan, receipt.splits);
+    return totals;
+  }
   const ids = input.itemIds?.length
     ? [...new Set(input.itemIds)]
     : undefined;
@@ -126,6 +171,7 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
     },
     include: {
       location: { select: { kind: true, systemManaged: true } },
+      seasonCopy: { select: { id: true } },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
@@ -155,10 +201,15 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
   const expected = new Map(
     (input.expectedStacks ?? []).map((row) => [row.id, row]),
   );
-  const protectedIds = input.skipProtectedStacks
+  const reservedIds = input.skipProtectedStacks && (input.selectedGroups || input.selectedQuantities || input.quantityLimit !== undefined)
     ? await reservedInventoryStackIds(tx, rows.map(row => row.id))
     : new Set<string>();
+  const protectedIds = new Set<string>();
   for (const row of rows) {
+    if (row.seasonCopy) {
+      if (!input.skipProtectedStacks) throw new LocationValidationError("Move League season copies through the League workflow.");
+      protectedIds.add(row.id);
+    }
     if (row.location?.kind === "DECK" || row.location?.systemManaged) {
       if (!input.skipProtectedStacks) throw new LocationValidationError("Use the deck return workflow for committed inventory.");
       protectedIds.add(row.id);
@@ -177,7 +228,7 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
       );
     }
   }
-  const movableRows = rows.filter(row => !protectedIds.has(row.id));
+
   let selectedQuantities = input.selectedQuantities;
   if (input.selectedGroups) {
     const rowsById = new Map(rows.map((row) => [row.id, row]));
@@ -198,6 +249,7 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
         throw new LocationValidationError("Selected copy amount exceeds the available stack.");
       let remaining = group.quantity;
       for (const row of groupRows) {
+        if (reservedIds.has(row.id) && group.quantity < groupTotal) protectedIds.add(row.id);
         if (protectedIds.has(row.id)) continue;
         const atDestination = row.locationId === destination.id &&
           storageSectionKey(row.locationSection) === storageSectionKey(section);
@@ -209,13 +261,19 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
     if (assigned.size !== rows.length)
       throw new LocationValidationError("Selected copy amounts do not match the selected inventory.");
   }
+  // A complete move preserves the lot ID and every trade reference. A bulk
+  // limit or grouped choice must never split a reserved stack.
   const plan = planStorageMove(
-    movableRows,
+    rows.filter(row => !protectedIds.has(row.id)),
     destination.id,
     section,
     input.quantityLimit,
     selectedQuantities,
-  );
+  ).filter(({ row, quantity }) => {
+    if (!reservedIds.has(row.id) || quantity === row.quantity) return true;
+    protectedIds.add(row.id);
+    return false;
+  });
   const partials = plan.filter((entry) => entry.quantity < entry.row.quantity);
   if (partials.length && !input.skipProtectedStacks) {
     const partialIds = partials.map(({ row }) => row.id);
@@ -262,7 +320,7 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
   }
   const partialDestinationIds = new Map<string, string>();
   for (const partial of partials) {
-    const { id, createdAt, updatedAt, location, ...data } = partial.row;
+    const { id, createdAt, updatedAt, location, seasonCopy, ...data } = partial.row;
     await tx.inventoryItem.update({
       where: { id },
       data: { quantity: { decrement: partial.quantity } },
@@ -285,6 +343,7 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
       beforeJson: {
         ...row,
         location: undefined,
+        seasonCopy: undefined,
       } as unknown as Prisma.InputJsonObject,
       afterJson: {
         sourceInventoryItemId: row.id,
@@ -310,8 +369,13 @@ export async function moveInventoryStorageInTransaction(tx: Prisma.TransactionCl
     await tx.inventoryAuditLog.createMany({
       data: audits.slice(offset, offset + 500),
     });
-  if (input.offerUndo && plan.length)
-    await rememberStorageMove(tx, input.actorUserId, destination, plan, partialDestinationIds);
+  if (input.offerUndo && plan.length) {
+    if (undo) {
+      for (const { row: { id, quantity, locationId, locationSection }, quantity: moved } of plan)
+        undo.plan.push({ row: { id, quantity, locationId, locationSection }, quantity: moved });
+      for (const [id, split] of partialDestinationIds) undo.splits.set(id, split);
+    } else await rememberStorageMove(tx, input.actorUserId, destination, plan, partialDestinationIds);
+  }
   return {
     ...(input.countOtherOwners ? { skippedOwnerCopies } : {}),
     movedEntries: plan.length,

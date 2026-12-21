@@ -38,6 +38,21 @@ function row(
   };
 }
 
+test("double-faced builder groups follow the front face", () => {
+  const entry = row({ id: "double", cardName: "Spell // Land" });
+  const card = entry.card!;
+  for (const [typeLine, group, bucket] of [
+    ["Sorcery // Land", "Sorceries", "3"],
+    ["Instant // Creature", "Instants", "3"],
+    ["Land // Creature", "Lands", "Lands"],
+    ["Land // Land", "Lands", "Lands"],
+  ]) {
+    const face = { ...entry, card: { ...card, typeLine, manaValue: 3 } };
+    assert.equal(typeGroup(face), group);
+    assert.equal(manaValueBucket(face), bucket);
+  }
+});
+
 test("deck view type grouping uses practical builder categories", () => {
   assert.equal(
     typeGroup(

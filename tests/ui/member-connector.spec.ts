@@ -306,7 +306,7 @@ test("saved set wishes return after the last copy leaves", async ({ page, contex
   }
 });
 
-test("account directory and delivery health require Admin Mode and separate checkboxes", async ({ page, context, baseURL }) => {
+test("account directory, processing and delivery health require Admin Mode and separate checkboxes", async ({ page, context, baseURL }) => {
   test.skip(process.env.MTG_MEMBER_CONNECTOR_UI !== "1", "Requires disposable connector review");
   test.setTimeout(120_000);
   expect(baseURL).toBe("http://127.0.0.1:13665");
@@ -320,13 +320,15 @@ test("account directory and delivery health require Admin Mode and separate chec
     await context.addCookies([{ name: "mtg_inventory_session", value: await createStoredSession(db, user), url: baseURL! }]);
     const query = new URLSearchParams({
       client_id: CONNECTOR_CLIENT_ID, redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect",
-      response_type: "code", resource: baseURL + "/api/scan-connector/mcp", scope: "archive:read admin:users:read admin:deliveries:read",
+      response_type: "code", resource: baseURL + "/api/scan-connector/mcp", scope: "archive:read admin:users:read admin:deliveries:read admin:processing:read",
       state: randomUUID(), code_challenge_method: "S256", code_challenge: pkceChallenge(verifier),
     });
     await page.goto("/settings/connections/authorize?" + query);
     const permission = page.getByRole("checkbox", { name: /administrator account directory/i });
     const health = page.getByRole("checkbox", { name: /administrator notification delivery health/i });
     await expect(permission).toBeDisabled();
+    const processing = page.getByRole("checkbox", { name: /administrator processing health/i });
+    await expect(processing).toBeDisabled();
     await expect(health).toBeDisabled();
     await context.addCookies([{ name: "mtg_admin_mode", value: "1", url: baseURL! }]);
     for (const width of [1280, 390]) {
@@ -334,6 +336,8 @@ test("account directory and delivery health require Admin Mode and separate chec
       await page.reload();
       await expect(permission).toBeEnabled();
       await expect(permission).not.toBeChecked();
+      await expect(processing).toBeEnabled();
+      await expect(processing).not.toBeChecked();
       await expect(health).toBeEnabled();
       await expect(health).not.toBeChecked();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -341,6 +345,8 @@ test("account directory and delivery health require Admin Mode and separate chec
     await permission.check();
     await expect(health).not.toBeChecked();
     await health.check();
+    await expect(processing).not.toBeChecked();
+    await processing.check();
     await page.route(baseURL + "/api/scan-connector/authorize", async route => {
       const response = await route.fetch({ maxRedirects: 0 });
       callback = response.headers().location;
@@ -351,6 +357,7 @@ test("account directory and delivery health require Admin Mode and separate chec
     await page.goto("/settings/connections");
     await expect(page.getByText(/Read administrator account directory/)).toBeVisible();
     await expect(page.getByText(/Read administrator notification delivery health/)).toBeVisible();
+    await expect(page.getByText(/Read administrator processing health/)).toBeVisible();
     const tokenResponse = await page.request.post("/api/scan-connector/token", { form: {
       grant_type: "authorization_code", client_id: CONNECTOR_CLIENT_ID, redirect_uri: query.get("redirect_uri")!,
       resource: query.get("resource")!, code_verifier: verifier, code: new URL(callback).searchParams.get("code")!,

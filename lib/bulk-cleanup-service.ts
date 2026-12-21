@@ -1,4 +1,5 @@
 import { isAdminUser } from "./auth-policy";
+import { inventoryBrowseRevision, matchesBrowseRevision } from "./inventory-browse-revision";
 import { ordinaryTradeStock, ordinaryStockLocation, outsideSeasonStorage } from "./trade-inventory";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { handoffHash, handoffStamp } from "./card-handoff-policy";
@@ -75,12 +76,7 @@ export function bulkSettings(user: BulkOwner): BulkSettings {
   };
   return { ...values, stamp: handoffHash([user.id, user.playerId, values]) };
 }
-export async function bulkStock(
-  tx: BulkTx,
-  owner: BulkOwner,
-  cardIds?: string[],
-  scope?: BulkScope,
-) {
+async function prepareBulkStock(tx: BulkTx, owner: BulkOwner, cardIds?: string[]) {
   const [stock, locations] = await Promise.all([
     tx.inventoryItem.findMany({
       where: {
@@ -158,17 +154,69 @@ export async function bulkStock(
     group.rows.push(row);
     groups.set(key, group);
   }
+  const stamps = new Map(stock.map(row => [row.id, handoffStamp(row)]));
+  const byLot = new Map(stock.map(row => [row.id, row]));
+  for (const group of groups.values()) {
+    group.rows.sort((a, b) => a.id.localeCompare(b.id));
+    group.stamp = handoffHash([
+      settings.stamp,
+      group.rows.map((row) => [
+        stamps.get(row.id),
+        holds.get(row.id) ?? 0,
+        row.locationId ? (locationStamps.get(row.locationId) ?? null) : null,
+      ]),
+    ]);
+  }
+  return { stock, byId, byLot, stamps, groups, holds, paths, settings, isDeck, safeLocation, boxNumbers, sectionRank };
+}
+
+type Prepared = Awaited<ReturnType<typeof prepareBulkStock>>;
+type BrowseStock = {
+  key: string;
+  expires: number;
+  prepared: Prepared;
+  last?: { scope: string; plan: ReturnType<typeof planStock> };
+};
+// Retain at most one collection per app database. Only read-only plans can
+// use this entry. Commands and scan previews always prepare fresh rows.
+const browseStock = new WeakMap<PrismaClient, BrowseStock>();
+
+type BrowseProbe = { db: PrismaClient; version: string | null };
+async function browsePlan({ db, version }: BrowseProbe, tx: BulkTx, actor: BulkOwner, scope?: BulkScope) {
+  if (!version || !await matchesBrowseRevision(tx, version)) return bulkStock(tx, actor, undefined, scope);
+  const key = JSON.stringify([actor.id, actor.playerId, bulkSettings(actor).stamp, version]);
+  let entry = browseStock.get(db);
+  if (entry?.key !== key || entry.expires <= Date.now()) {
+    const prepared = await prepareBulkStock(tx, actor);
+    entry = { key, prepared, expires: Date.now() + 60_000 };
+    if (prepared.stock.length <= 150_000) {
+      browseStock.set(db, entry);
+      const expiry = entry.expires;
+      setTimeout(() => {
+        if (browseStock.get(db)?.expires === expiry) browseStock.delete(db);
+      }, 60_000).unref();
+    }
+  }
+  const signature = JSON.stringify(scope ?? {});
+  if (entry.last?.scope === signature) return entry.last.plan;
+  const plan = planStock(entry.prepared, scope, true);
+  entry.last = { scope: signature, plan };
+  return plan;
+}
+
+export async function bulkStock(tx: BulkTx, owner: BulkOwner, cardIds?: string[], scope?: BulkScope) {
+  return planStock(await prepareBulkStock(tx, owner, cardIds), scope, !cardIds);
+}
+
+function planStock(data: Prepared, scope: BulkScope | undefined, full: boolean) {
+  const { stock, byId, byLot, stamps, groups, holds, paths, settings, isDeck, safeLocation, boxNumbers, sectionRank } = data;
+  type Group = Prepared["groups"] extends Map<string, infer G> ? G : never;
   if (
-    !cardIds &&
-    scope?.held?.some(
-      (pin) =>
-        !stock.some(
-          (row) =>
-            row.id === pin.id &&
-            !locationIsBulk(row.locationId, byId) &&
-            handoffStamp(row) === pin.stamp,
-        ),
-    )
+    full &&
+    scope?.held?.some(pin => {
+      const row = byLot.get(pin.id);
+      return !row || locationIsBulk(row.locationId, byId) || stamps.get(pin.id) !== pin.stamp;
+    })
   )
     throw new HandoffError(
       "A pulled stack changed. Clear its pulled mark and re-evaluate.",
@@ -192,15 +240,6 @@ export async function bulkStock(
   const pendingGroups: { key: string; group: Group; excess: number; needed: number; lots: Lot[] }[] = [];
   const pinsById = new Map(scope?.held?.map(pin => [pin.id, pin]));
   for (const [key, group] of groups) {
-    group.rows.sort((a, b) => a.id.localeCompare(b.id));
-    group.stamp = handoffHash([
-      settings.stamp,
-      group.rows.map((row) => [
-        handoffStamp(row),
-        holds.get(row.id) ?? 0,
-        row.locationId ? (locationStamps.get(row.locationId) ?? null) : null,
-      ]),
-    ]);
     const counts = excessCounts(
       group.loose,
       group.deck,
@@ -223,7 +262,7 @@ export async function bulkStock(
       const row = eligible.find((row) => row.id === pin.id);
       if (
         !row ||
-        handoffStamp(row) !== pin.stamp ||
+        stamps.get(row.id) !== pin.stamp ||
         pin.quantity > row.quantity - (holds.get(row.id) ?? 0) ||
         pin.quantity > remaining
       )
@@ -305,7 +344,7 @@ export async function bulkStock(
         pulledQuantity: pinned,
         group: key,
         groupStamp: group.stamp,
-        stamp: handoffStamp(row),
+        stamp: stamps.get(row.id)!,
         quantity,
         name: row.card.name,
         setCode: row.card.setCode,
@@ -470,7 +509,7 @@ export function bulkPage(
   const pages = Math.max(1, Math.ceil(items.length / pageSize));
   page = Math.max(1, Math.min(pages, Math.floor(page) || 1));
   return {
-    items: items.slice((page - 1) * pageSize, page * pageSize),
+    items: items.slice((page - 1) * pageSize, page * pageSize).map(row => ({ ...row })),
     page,
     pages,
     totalItems: items.length,
@@ -490,6 +529,7 @@ export async function readBulkPlan(
   tx: BulkTx,
   actor: BulkOwner,
   input: BulkPlanInput,
+  browseDb?: BrowseProbe,
 ): Promise<Pick<BulkContext, "actorId" | "enabled" | "settings" | "scope" | "marked" | "plan">> {
   const settings = bulkSettings(actor);
   if (!settings.enabled)
@@ -504,7 +544,7 @@ export async function readBulkPlan(
     return { actorId: actor.id, enabled: false, settings };
   const data = input.batchId
     ? await bulkScans(tx, actor, input.batchId)
-    : await bulkStock(tx, actor, undefined, input.scope);
+    : browseDb ? await browsePlan(browseDb, tx, actor, input.scope) : await bulkStock(tx, actor, undefined, input.scope);
   const browse = input.browse;
   const visible = browse
     ? data.items
@@ -551,7 +591,7 @@ export async function readBulkPlan(
     scope: input.scope,
     marked: input.batchId
       ? []
-      : data.items.filter((row) => (row.pulledQuantity ?? 0) > 0),
+      : data.items.filter((row) => (row.pulledQuantity ?? 0) > 0).map(row => ({ ...row })),
     plan: {
       ...bulkPage(visible, input.page, data.protectedCopies, browse?.pageSize),
       ...("sectionPlan" in data && data.sectionPlan ? { sectionPlan: data.sectionPlan } : {}),
@@ -559,16 +599,17 @@ export async function readBulkPlan(
   };
 }
 
-export function getBulkContext(
+export async function getBulkContext(
   db: PrismaClient,
   userId: string,
   input: BulkPlanInput = {},
   adminMode = false,
 ): Promise<BulkContext> {
+  const version = input.batchId ? null : await inventoryBrowseRevision(db);
   return db.$transaction(
     async (tx) => {
       const actor = await scanBulkOwner(tx, userId, adminMode, input.batchId);
-      const context = { ...await readBulkPlan(tx, actor, input), actorId: userId };
+      const context = { ...await readBulkPlan(tx, actor, input, { db, version }), actorId: userId };
       if (!context.enabled) return context;
       const [history, recipients] = input.batchId
         ? [[], []]

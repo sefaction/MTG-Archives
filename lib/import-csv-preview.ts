@@ -11,11 +11,11 @@ import { readImportReviewStats } from "./import-review-page";
 import { createOrReuseImportResolutionJob, processImportResolutionJob } from "./import-resolution-job";
 
 const aliases: Record<string, string[]> = {
-  quantity: ["quantity", "count", "qty", "copies"],
-  name: ["name", "card name"],
-  setCode: ["set", "set code", "edition"],
-  collectorNumber: ["collector number", "collector #", "number", "cn"],
-  foil: ["foil", "foil status", "finish"],
+  quantity: ["quantity", "total quantity", "count", "qty", "copies"],
+  name: ["name", "card name", "product name"],
+  setCode: ["set code", "set_code", "setcode", "edition code", "set", "edition", "set name"],
+  collectorNumber: ["collector number", "collector #", "card number", "number", "cn"],
+  foil: ["foil", "foil status", "finish", "printing"],
   condition: ["condition"],
   language: ["language", "lang"],
   notes: ["notes", "comment", "tag", "tags"],
@@ -52,11 +52,11 @@ function norm(value: string) {
   return value.trim().toLowerCase();
 }
 function getCell(row: Record<string, string>, key: keyof typeof aliases) {
-  const wanted = aliases[key];
-  const found = Object.entries(row).find(([header]) =>
-    wanted.includes(norm(header)),
-  );
-  return found ? String(found[1] ?? "").trim() : "";
+  for (const alias of aliases[key]) {
+    const value = row[alias]?.trim();
+    if (value) return value;
+  }
+  return "";
 }
 function parseFoil(value: string) {
   const v = norm(value);
@@ -65,6 +65,7 @@ function parseFoil(value: string) {
     [
       "nonfoil",
       "non-foil",
+      "non foil",
       "regular",
       "normal",
       "false",
@@ -84,6 +85,7 @@ function parseFoil(value: string) {
   };
 }
 export function parseCondition(value: string) {
+  if (/^(mint|m)$/i.test(value.trim())) return "NM";
   return normalizeInventoryCondition(value);
 }
 export function parseLanguage(value: string) {
@@ -110,12 +112,20 @@ export function parseLanguage(value: string) {
     korean: "KO",
     zhs: "ZHS",
     "simplified chinese": "ZHS",
+    "chinese simplified": "ZHS",
+    "chinese (simplified)": "ZHS",
     zht: "ZHT",
     "traditional chinese": "ZHT",
+    "chinese traditional": "ZHT",
+    "chinese (traditional)": "ZHT",
+    latin: "LA",
+    "ancient greek": "GRC",
+    "phyrexian": "PH",
   };
-  return map[v] ?? value.trim().toUpperCase();
+  return Object.hasOwn(map, v) ? map[v] : value.trim().toUpperCase();
 }
-function parseRow(row: Record<string, string>, rowNumber: number): ParsedRow {
+export function parseRow(raw: Record<string, string>, rowNumber: number, fieldError?: string): ParsedRow {
+  const row = Object.fromEntries(Object.entries(raw).map(([key, value]) => [norm(key), value]));
   const quantityRaw = getCell(row, "quantity");
   const quantity = Number(quantityRaw || "0");
   const name = getCell(row, "name")
@@ -125,9 +135,17 @@ function parseRow(row: Record<string, string>, rowNumber: number): ParsedRow {
     .trim();
   const foilRaw = getCell(row, "foil");
   const foil = parseFoil(foilRaw);
-  const condition = parseCondition(getCell(row, "condition"));
+  const conditionRaw = getCell(row, "condition");
+  const condition = parseCondition(conditionRaw);
   const language = parseLanguage(getCell(row, "language"));
+  const warnings = [foil.warning];
+  if (/^(mint|m)$/i.test(conditionRaw)) warnings.push("Mint was mapped to Near Mint (NM).");
+  if (!["NM", "LP", "MP", "HP", "DMG"].includes(condition))
+    warnings.push(`Unrecognized condition "${condition}". Check before committing.`);
+  if (!["EN", "JA", "DE", "FR", "ES", "IT", "PT", "RU", "KO", "ZHS", "ZHT", "LA", "GRC", "PH", "SA", "QYA"].includes(language))
+    warnings.push(`Unrecognized language "${language}". Check before committing.`);
   const errors = [];
+  if (fieldError) errors.push(fieldError);
   if (!isValidImportQuantity(quantity))
     errors.push("Quantity must be a whole number between 1 and 2,147,483,647.");
   if (!name) errors.push("Name is required.");
@@ -144,7 +162,7 @@ function parseRow(row: Record<string, string>, rowNumber: number): ParsedRow {
     locationName: getCell(row, "location") || undefined,
     locationSection: getCell(row, "section") || undefined,
     scryfallId: getCell(row, "scryfallId") || undefined,
-    warning: foil.warning || undefined,
+    warning: warnings.filter(Boolean).join(" ") || undefined,
     error: errors.length ? `Row ${rowNumber}: ${errors.join(" ")}` : undefined,
   };
 }
@@ -208,22 +226,35 @@ export async function recordResolutionAttempt(
     },
   });
 }
-export class CsvPreviewError extends Error {}
+export class CsvPreviewError extends Error {
+  constructor(message: string, readonly row: number) { super(message); }
+}
+
+export function parseCsvRows(text: string) {
+  const parsed = Papa.parse<Record<string, string>>(text, {
+    header: true,
+    skipEmptyLines: "greedy",
+    transformHeader: (h) => h.trim(),
+    transform: (v) => String(v ?? "").trim(),
+  });
+  // Papa counts quotes from the header, field mismatches from the first data row.
+  const quotes = parsed.errors.find(error => error.type === "Quotes");
+  if (quotes) throw new CsvPreviewError(quotes.message, (quotes.row ?? 0) + 1);
+  const fieldErrors = new Map<number, string>();
+  for (const error of parsed.errors) {
+    if (error.type === "FieldMismatch" && error.row != null) fieldErrors.set(error.row, error.message);
+    else if (error.code !== "UndetectableDelimiter" || (parsed.meta.fields?.length ?? 0) < 2)
+      throw new CsvPreviewError(error.message, 1);
+  }
+  if (!parsed.data.length) throw new CsvPreviewError("No data rows.", 1);
+  return { rows: parsed.data, fieldErrors };
+}
 
 export async function createCsvPreview(
   file: File, selectedPlayerId: string, actingUserId: string, duplicateBehavior: string,
 ) {
   const text = await file.text();
-  const parsed = Papa.parse<Record<string, string>>(text, {
-    header: true,
-    skipEmptyLines: true,
-    transformHeader: (h) => h.trim(),
-    transform: (v) => String(v ?? "").trim(),
-  });
-  if (parsed.errors.length)
-    throw new CsvPreviewError(parsed.errors[0].message);
-
-  const rows = parsed.data;
+  const { rows, fieldErrors } = parseCsvRows(text);
   const batchId = randomUUID();
   const filename = safeStoredFilename(batchId, file.name);
   const directories = new Set([process.env.UPLOADS_DATA_PATH, process.env.IMPORTS_DATA_PATH].filter(
@@ -254,7 +285,7 @@ export async function createCsvPreview(
       const itemsToCreate = [];
       for (const [index, row] of rows.entries()) {
         const rowNumber = index + 2;
-        const parsedRow = parseRow(row, rowNumber);
+        const parsedRow = parseRow(row, rowNumber, fieldErrors.get(index));
         let status = "unmatched";
         let message = parsedRow.error || "";
         if (parsedRow.error) {

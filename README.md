@@ -104,7 +104,20 @@ The generated webhook master key is intentionally not included in downloadable
 `mtg-archives-backup-*.tar.gz` archives. Preserve the hidden
 `BACKUPS_DATA_PATH/.system-secrets` directory with the server's protected
 appdata backup. A database restored without that key cannot decrypt previously
-saved webhook destinations; those destinations must be recreated.
+saved webhook destinations. Before starting a replacement installation, recover
+`notification-webhook.key` in that directory from separate protected storage.
+Keep access limited to the application and its administrators. If you use
+`NOTIFICATION_WEBHOOK_ENCRYPTION_KEY`, recover the same private value and
+ensure the file matches it. Never include a plaintext key in an archive.
+Keep delivery workers stopped through recovery. Sign back in to Admin Backups
+and check the restore log for a key warning. If the original key is lost,
+recreate the affected destinations before resuming delivery.
+
+On Linux, each backup locks its private staging directory. The next backup
+removes an interrupted workspace once the lock has been released. Older or
+unmarked `.creating-*` directories require manual cleanup after verifying
+that their creators have stopped. A correction guard still needs its separate
+release procedure.
 
 ## Persistent data directories
 

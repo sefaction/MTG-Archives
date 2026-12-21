@@ -35,9 +35,12 @@ export async function prepareDeletedLotUndo(tx: Tx, actorId: string, lot: Invent
 }
 
 export async function prepareDeletedLotsUndo(tx: Tx, actorId: string, lotIds: string[]) {
-  const rows = await tx.inventoryItem.findMany({
-    where: { id: { in: lotIds } }, orderBy: { id: "asc" }, include: { card: { select: { name: true } } },
-  });
+  const rows: (InventoryItem & { card: { name: string } })[] = [];
+  for (let i = 0; i < lotIds.length; i += 1000) {
+    rows.push(...await tx.inventoryItem.findMany({
+      where: { id: { in: lotIds.slice(i, i + 1000) } }, orderBy: { id: "asc" }, include: { card: { select: { name: true } } },
+    }));
+  }
   if (!rows.length || rows.length !== lotIds.length) throw new InventoryDeleteUndoError("The deletion selection changed.");
   if (rows.length === 1) {
     const { card, ...lot } = rows[0];

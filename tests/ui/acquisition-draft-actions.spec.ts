@@ -1,3 +1,4 @@
+import { openCardSelection, openScanTools, stopFixtureCapture } from "./scan-tools";
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -12,6 +13,7 @@ function database(body: string) {
 test("unsaved corrections protect bulk reviews and Inventory while clean cards stay usable", async ({ page, baseURL }) => {
   test.skip(process.env.MTG_LOCAL_PILOT_TEST !== "1", "Owned local fixtures; no hardware or recognition accuracy claim");
   expect(baseURL).toBe("http://127.0.0.1:13001"); test.setTimeout(180000);
+  page.setDefaultTimeout(20_000);
   const tag = `ui-draft-actions-${randomUUID()}`, password = randomUUID();
   const printing = { id: `${tag}-card`, name: "Draft protection fixture", setCode: "tst", collectorNumber: "1",
     lang: "en", imageUri: null, finishes: ["nonfoil", "foil"] };
@@ -83,8 +85,12 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     await expect(page.getByTestId("scan-review-summary")).toContainText("0 ready to add");
     await page.reload(); await first.scrollIntoViewIfNeeded();
     await expect(first).toContainText("Unsaved correction restored from this browser");
-    await expect(page.getByTestId("capture-card-14")).toHaveCount(0);
+    const restored = page.getByTestId("capture-card-14");
+    await expect(restored).toContainText("Save or cancel this correction before adding");
+    await restored.scrollIntoViewIfNeeded();
+    await expect(restored).toContainText("Unsaved correction restored from this browser");
     await expect(page.getByTestId("scan-review-summary")).toContainText("0 ready to add");
+    await openScanTools(page, "Review");
     const bulk = page.getByRole("region", { name: "Bulk match review", exact: true });
     await expect(bulk).toContainText("1 card has an unsaved correction");
     await bulk.getByRole("button", { name: "Bulk Confirm Match", exact: true }).click();
@@ -106,10 +112,16 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     await bulk.getByRole("button", { name: "Confirm 1 selected match", exact: true }).click();
     await expect(bulk.getByRole("button", { name: "Back to card list", exact: true })).toHaveCount(0);
     const inventory = page.getByRole("region", { name: "Add reviewed cards to Inventory", exact: true });
+    await openCardSelection(page);
     await expect(inventory).toContainText("2 reviewed cards are excluded because of unsaved corrections");
-    await expect(inventory).toContainText("1 selected");
-    await page.getByRole("button", { name: "Stop capture", exact: true }).click();
+    // The default summary now covers all confirmed cards. The reviewed card
+    // itself still reports the selected subset before capture stops.
+    await expect(page.getByTestId("capture-card-3").getByRole("checkbox", {
+      name: "Select card 3 for Inventory", exact: true,
+    })).toBeChecked();
+    await stopFixtureCapture(page);
     await expect(page.getByTestId("scan-review-summary")).toContainText("1 ready to add");
+    await openCardSelection(page);
     await inventory.getByRole("button", { name: "Select reviewed cards", exact: true }).click();
     await expect(inventory).toContainText("1 selected");
     await inventory.getByRole("button", { name: "Preview selected cards", exact: true }).click();
@@ -120,6 +132,7 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     expect(Number(database(`console.log(await p.inventoryItem.count({where:{currentOwnerId:${JSON.stringify(tag)}}}));`))).toBe(0);
     await page.evaluate(key => localStorage.removeItem(key),keyFor(photos[2]));
     await inventory.getByRole("button", { name: "Preview selected cards", exact: true }).click();
+    await expect(inventory.getByRole("button", { name: "Add 1 copy to Inventory", exact: true })).toBeEnabled();
     const current = await (await page.request.get(`${endpoint}?photoId=${photos[2]}`)).json();
     expect((await page.request.post(endpoint, { headers: { origin: baseURL! }, data: { action:"accept",photoId:photos[2],revision:current.revision,
       decision:{cardId:printing.id,finish:"NONFOIL",condition:"NM",language:"en"} } })).ok()).toBe(true);
@@ -139,21 +152,24 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     await second.scrollIntoViewIfNeeded();
     await second.getByRole("button", { name: "Cancel changes", exact: true }).click();
     await expect.poll(()=>page.evaluate(key=>localStorage.getItem(key),keyFor(photos[1]))).toBeNull();
+    await openScanTools(page, "Review");
     await expect(bulk).not.toContainText("card has an unsaved correction");
+    await expect(bulk).toBeVisible();
     // Select/preview a clean saved card, then edit it while that preview is retained.
     await first.getByRole("checkbox", { name: "Select card 1 for Inventory", exact: true }).check();
-    await page.getByRole("link", { name: "Go to Inventory confirmation", exact: true }).click();
+    await openCardSelection(page);
     await inventory.getByRole("button", { name: "Preview selected cards", exact: true }).click();
+    await expect(inventory.getByRole("button", { name: "Add 1 copy to Inventory", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "Back to matches", exact: true }).click();
     await first.getByRole("button", { name: "Correct", exact: true }).click();
     await first.getByRole("combobox", { name: "Card condition", exact: true }).selectOption("MP");
-    await page.getByRole("link", { name: "Go to Inventory confirmation", exact: true }).click();
+    await openCardSelection(page);
     await expect(inventory.getByRole("button", { name: "Add 1 copy to Inventory", exact: true })).toBeDisabled();
     await expect(inventory.getByRole("button", { name: "Preview selected cards", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Back to matches", exact: true }).click();
     await first.getByRole("button", { name: "Cancel changes", exact: true }).click();
     await expect(first.getByRole("checkbox", { name: "Select card 1 for Inventory", exact: true })).toBeEnabled();
-    await page.getByRole("link", { name: "Go to Inventory confirmation", exact: true }).click();
+    await openCardSelection(page);
     await inventory.getByRole("button", { name: "Preview selected cards", exact: true }).click();
     let originalCommit: unknown = null, receipt: any = null;
     await page.route(`**/api/acquisition/${batch}/commit`, async route => {

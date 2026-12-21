@@ -81,6 +81,15 @@ export default async function AuthorizeConnector({
             </span>
           </label>
         )}
+        {request.scopes.includes("admin:processing:read") && (
+          <div className="space-y-2">
+            <label className="flex gap-2 items-start">
+              <input type="checkbox" name="processingHealth" disabled={!admin || !adminMode} />
+              <span>Allow ChatGPT to read administrator processing health, including archive-wide scan job counts and catalog refresh progress.</span>
+            </label>
+            {admin && !adminMode && <p className="text-sm">Enable Admin Mode to grant access to processing health.</p>}
+          </div>
+        )}
         {request.scopes.includes("admin:deliveries:read") && (
           <div className="space-y-2">
             <label className="flex gap-2 items-start">

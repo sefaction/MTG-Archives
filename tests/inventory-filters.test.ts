@@ -394,3 +394,14 @@ test("advanced search UI uses token autocomplete and keeps display mode outside 
   assert.match(browserUi, /Display:/);
   assert.match(browserUi, /displayMode: next/);
 });
+
+test("matching delete uses one parsed owner and the same source fence as move", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("app/inventory/page.tsx", "utf8");
+  const action = page.slice(page.indexOf("async function onBulkDeleteInventory"), page.indexOf("async function onMoveInventoryCopies"));
+  assert.match(action, /filters\.ownerIds\.length !== 1/);
+  assert.match(action, /singleInventoryLocationId\(filters\)/);
+  assert.doesNotMatch(action, /fd\.get\("sourceLocationId"\)/);
+  assert.deepEqual(parseInventoryFilters({ ownerId: "one,two" }).ownerIds, ["one", "two"]);
+  assert.deepEqual(parseInventoryFilters({ ownerId: ["one", "two"] }).ownerIds, ["one", "two"]);
+});

@@ -1,4 +1,5 @@
 import { MAX_DECK_TAG_LENGTH, normalizeDeckTagName } from "./deck-tags";
+import { inventoryBrowseRevision } from "./inventory-browse-revision";
 import { bulkOwner, readBulkPlan } from "./bulk-cleanup-service";
 import { saveBulkSettingsInTransaction } from "./bulk-cleanup-actions";
 import { bulkSettingsInput } from "./bulk-cleanup-policy";
@@ -17,6 +18,9 @@ import { readPriceDigest } from "./price-digest-detail";
 import { sampleHandInput, sampleDeckHand, openingOddsInput, openingHandOdds } from "./connector-sample-hands";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
 import { deckLabelContext } from "./connector-deck-labels";
+import {
+  historyInput, eventsInput, memberTradeHistory, memberTradeEvents, memberImportProgress,
+} from "./connector-member-history";
 import { inboxCutoff, markInboxReadBefore } from "./notifications";
 import { cardRequestCounts, listCardRequests, getCardRequestDetail, setCardRequestStatus, CARD_REQUEST_STATUS_ERRORS } from "./card-request-inbox";
 import { listActiveCollectorWishes } from "./active-collector-wishes";
@@ -52,6 +56,8 @@ import {
 } from "./trade-wishlist-context";
 import { buildLeagueStandings } from "./commander-league";
 import { getWishlistView } from "./wishlist";
+import { readWishlistMatches } from "./wishlist-matches";
+import { filterNamedRows } from "./list-browse";
 import { moveInventoryStorageInTransaction } from "./inventory-storage-move";
 import {
   DeckFormat,
@@ -259,17 +265,20 @@ export function registerArchiveTools(
         browse: pullBrowseInput.optional(),
       },
     },
-    (input) => runBulk(false, async (tx, user) => {
-      if (input.batchId && (input.scope || input.browse))
-        throw new MemberInputError("Scan cleanup uses physical order. Supply a batch ID and page only.");
-      const context = await readBulkPlan(tx, await bulkOwner(tx, user.id), {
-        ...input,
-        browse: input.batchId ? undefined : pullBrowseInput.parse(input.browse ?? {}),
+    async (input) => {
+      const version = input.batchId ? null : await inventoryBrowseRevision(db);
+      return runBulk(false, async (tx, user) => {
+        if (input.batchId && (input.scope || input.browse))
+          throw new MemberInputError("Scan cleanup uses physical order. Supply a batch ID and page only.");
+        const context = await readBulkPlan(tx, await bulkOwner(tx, user.id), {
+          ...input,
+          browse: input.batchId ? undefined : pullBrowseInput.parse(input.browse ?? {}),
+        }, { db, version });
+        if (input.batchId && context.settings.enabled && !context.enabled)
+          throw new MemberInputError("This cleanup batch is unavailable.");
+        return { enabled: context.enabled, settings: context.settings, plan: context.plan };
       });
-      if (input.batchId && context.settings.enabled && !context.enabled)
-        throw new MemberInputError("This cleanup batch is unavailable.");
-      return { enabled: context.enabled, settings: context.settings, plan: context.plan };
-    }),
+    },
   );
   server.registerTool(
     "set_bulk_cleanup_settings",
@@ -387,6 +396,14 @@ export function registerArchiveTools(
           input,
         ),
       ),
+  );
+  server.registerTool(
+    "get_import_progress",
+    {
+      ...tool("Compare reported and stored row totals for one of your imports, grouped by current status. Latest resolution counters cover that pass only. Use list_import_rows for row messages."),
+      inputSchema: { batchId: id },
+    },
+    input => run(false, (tx, user) => memberImportProgress(tx, player(user), input.batchId)),
   );
   server.registerTool(
     "list_import_rows",
@@ -743,6 +760,22 @@ export function registerArchiveTools(
       ),
   );
   server.registerTool(
+    "search_trade_history",
+    {
+      ...tool("Search your completed, declined and cancelled trades by ID, message or partner name. Exact total and newest proposals first. Pass nextBefore as before to continue."),
+      inputSchema: historyInput,
+    },
+    input => run(false, (tx, user) => memberTradeHistory(tx, player(user), input)),
+  );
+  server.registerTool(
+    "list_trade_events",
+    {
+      ...tool("Read recorded events for one of your active or past trades, oldest first. Pass nextAfter as after. A missing actor or event is not proof of who acted."),
+      inputSchema: eventsInput,
+    },
+    input => run(false, (tx, user) => memberTradeEvents(tx, player(user), input)),
+  );
+  server.registerTool(
     "list_trades",
     {
       ...tool(
@@ -818,6 +851,30 @@ export function registerArchiveTools(
             })),
           input,
         );
+      }),
+  );
+  server.registerTool(
+    "list_wishlist_matches",
+    {
+      ...tool(
+        "Match my wishes against other members' public stock (want), or my available stock against shared wishes and direct requests (have). Excludes deck and reserved copies. Rows can refer to the same copies across requesters or reasons. Do not sum them as separate stock.",
+      ),
+      inputSchema: {
+        direction: z.enum(["want", "have"]).default("want"),
+        cardName: name.optional(),
+        offset: z.number().int().nonnegative().default(0),
+        limit: paging.limit,
+      },
+    },
+    ({ direction, cardName, offset, limit }) =>
+      run(false, async (tx, user) => {
+        const matches = filterNamedRows(await readWishlistMatches(tx, user.id, direction), cardName ?? "");
+        return {
+          direction,
+          totalMatches: matches.length,
+          nextOffset: offset + limit < matches.length ? offset + limit : null,
+          rows: matches.slice(offset, offset + limit),
+        };
       }),
   );
   server.registerTool(

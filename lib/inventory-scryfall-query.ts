@@ -24,6 +24,7 @@ type QueryNode =
 type CompiledQuery =
   | {
       ok: true;
+      usesPricing: boolean;
       matches: (card: any) => boolean;
       metadata: QueryMetadataProjection;
       cardFilter?: Prisma.CardWhereInput;
@@ -619,6 +620,15 @@ function rarityValue(value: string) {
   return Object.hasOwn(aliases, value.toLowerCase()) ? aliases[value.toLowerCase()] : value;
 }
 
+const priceFields = new Set(["usd", "eur", "tix"]);
+
+function usesPricing(node: QueryNode): boolean {
+  if (node.kind === "not") return usesPricing(node.child);
+  if (node.kind !== "term") return node.children.some(usesPricing);
+  return priceFields.has(node.field) || node.field === "cheapest" ||
+    (node.field === "order" && /^(usd|eur|tix|price)/i.test(node.value.trim()));
+}
+
 function matchTerm(card: any, term: Extract<QueryNode, { kind: "term" }>) {
   const { field, operator, value } = term;
   if (DIRECTIVE_FIELDS.has(field)) return true;
@@ -676,7 +686,7 @@ function matchTerm(card: any, term: Extract<QueryNode, { kind: "term" }>) {
       operator,
       value,
     );
-  if (["usd", "eur", "tix"].includes(field))
+  if (priceFields.has(field))
     return compareNumber(card?.prices?.[field], operator, value);
   if (["legal", "banned", "restricted", "format"].includes(field)) {
     const legalities = card?.legalities ?? card?.rawScryfallJson?.legalities;
@@ -838,6 +848,7 @@ export function compileLocalScryfallQuery(
   if (!query)
     return {
       ok: true,
+      usesPricing: false,
       matches: () => true,
       metadata: queryMetadataForFields([]),
     };
@@ -866,6 +877,7 @@ export function compileLocalScryfallQuery(
     const { filter, residual } = planSearch(node);
     result = {
       ok: true,
+      usesPricing: usesPricing(node),
       matches: (card) => evaluate(card, node),
       metadata: queryMetadataForFields(fields(node)),
       cardFilter: residual ? undefined : filter,

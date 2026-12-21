@@ -47,7 +47,7 @@ export async function deleteInventoryStack(
   await assertNotReserved(tx, inventoryItemId);
   const item = await tx.inventoryItem.findUnique({
     where: { id: inventoryItemId },
-    include: { card: true, currentOwner: true },
+    include: { card: true, currentOwner: true, seasonCopy: { select: { id: true } } },
   });
   if (!item) throw new Error("Inventory item not found.");
   await assertInventoryDeckWritable(tx, item.locationId, lockedDeckIds);
@@ -57,6 +57,7 @@ export async function deleteInventoryStack(
     if (item.currentOwnerId !== actor.playerId)
       throw new Error("You can only delete inventory you own.");
   }
+  if (item.seasonCopy) throw new Error("League season copies cannot be deleted from Inventory. Use the League workflow.");
   const beforeJson = { ...item } as any;
   await tx.inventoryAuditLog.create({
     data: {
@@ -70,7 +71,7 @@ export async function deleteInventoryStack(
       afterJson: { ...beforeJson, deleted: true },
     },
   });
-  const { card, currentOwner: _owner, ...lot } = item;
+  const { card, currentOwner: _owner, seasonCopy: _season, ...lot } = item;
   const saveUndo = options.offerUndo ? await prepareDeletedLotUndo(tx, actor.id, lot, card.name) : undefined;
   await tx.inventoryItem.delete({ where: { id: item.id } });
   await saveUndo?.();

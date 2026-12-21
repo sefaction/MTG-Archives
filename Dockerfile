@@ -17,7 +17,7 @@ FROM base AS runner
 ENV NODE_ENV=production
 # Match the supported postgres:16 services; newer pg_dump output is not
 # backwards-compatible even when it originally read a PostgreSQL 16 server.
-RUN apk add --no-cache postgresql16-client
+RUN apk add --no-cache postgresql16-client flock
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/build-source-manifest.json ./build-source-manifest.json
 COPY --from=builder /app/node_modules ./node_modules

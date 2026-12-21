@@ -179,33 +179,37 @@ async function matchStock(db: Reader, supplier: Member, requester: Member, mine:
 }
 
 export function getWishlistMatches(db: PrismaClient, viewerId: string, direction: "want" | "have") {
-  return db.$transaction(async tx => {
-    const viewer = await tx.user.findUnique({ where: { id: viewerId, isActive: true }, select: memberSelect });
-    if (!viewer || (direction === "have" && !viewer.playerId)) return [];
-    // Wishes belong to accounts, stock to players. An unlinked account can
-    // still share wishes, but cannot supply stock or match itself.
-    const otherPlayer = { player: { active: true }, playerId: { not: viewer.playerId } };
-    const peers = await tx.user.findMany({
-      where: { isActive: true, id: { not: viewerId },
-        ...(direction === "want" ? otherPlayer : { OR: [otherPlayer, { playerId: null }] }) },
-      select: memberSelect, orderBy: { createdAt: "asc" },
-    });
-    const matches: WishlistMatch[] = [];
-    if (direction === "want") {
-      const seen = new Set<string>();
-      const own = await targetsFor(tx, viewer, viewer, peers.flatMap(peer => peer.playerId ? [peer.playerId] : []));
-      for (const peer of peers) {
-        if (!peer.playerId || seen.has(peer.playerId)) continue;
-        seen.add(peer.playerId);
-        matches.push(...await matchStock(tx, peer, viewer, false, own));
-      }
-    } else {
-      for (const peer of peers) {
-        const shared = await targetsFor(tx, peer, viewer, [viewer.playerId!]);
-        matches.push(...await matchStock(tx, viewer, peer, true, shared));
-      }
+  return db.$transaction(tx => readWishlistMatches(tx, viewerId, direction),
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
+}
+
+// Keep authorization, wishes and stock in the caller's repeatable-read snapshot.
+export async function readWishlistMatches(tx: Reader, viewerId: string, direction: "want" | "have") {
+  const viewer = await tx.user.findUnique({ where: { id: viewerId, isActive: true }, select: memberSelect });
+  if (!viewer || (direction === "have" && !viewer.playerId)) return [];
+  // Wishes belong to accounts, stock to players. An unlinked account can
+  // still share wishes, but cannot supply stock or match itself.
+  const otherPlayer = { player: { active: true }, playerId: { not: viewer.playerId } };
+  const peers = await tx.user.findMany({
+    where: { isActive: true, id: { not: viewerId },
+      ...(direction === "want" ? otherPlayer : { OR: [otherPlayer, { playerId: null }] }) },
+    select: memberSelect, orderBy: { createdAt: "asc" },
+  });
+  const matches: WishlistMatch[] = [];
+  if (direction === "want") {
+    const seen = new Set<string>();
+    const own = await targetsFor(tx, viewer, viewer, peers.flatMap(peer => peer.playerId ? [peer.playerId] : []));
+    for (const peer of peers) {
+      if (!peer.playerId || seen.has(peer.playerId)) continue;
+      seen.add(peer.playerId);
+      matches.push(...await matchStock(tx, peer, viewer, false, own));
     }
-    return matches.sort((a,b) => a.name.localeCompare(b.name) || a.member.localeCompare(b.member)
-      || a.setCode.localeCompare(b.setCode) || a.collectorNumber.localeCompare(b.collectorNumber) || a.finish.localeCompare(b.finish));
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
+  } else {
+    for (const peer of peers) {
+      const shared = await targetsFor(tx, peer, viewer, [viewer.playerId!]);
+      matches.push(...await matchStock(tx, viewer, peer, true, shared));
+    }
+  }
+  return matches.sort((a,b) => a.name.localeCompare(b.name) || a.member.localeCompare(b.member)
+    || a.setCode.localeCompare(b.setCode) || a.collectorNumber.localeCompare(b.collectorNumber) || a.finish.localeCompare(b.finish));
 }

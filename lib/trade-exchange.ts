@@ -5,6 +5,7 @@ import {
   TradeStatus,
 } from "@prisma/client";
 import { ensureDefaultLocation } from "./inventory-locations";
+import { DeckTradeValidationError } from "./deck-trade-policy";
 import { isTerminalTradeStatus } from "./trade-policy";
 import { fulfillCompletedTradeWishlists } from "./trade-wishlist";
 import { recordTradeEvent } from "./trade-notifications";
@@ -133,8 +134,8 @@ async function resolveReceivingLocation(tx: Prisma.TransactionClient, ownerId: s
   if (requestedId) {
     const chosen = await lockActive(requestedId);
     if (chosen) return chosen;
-    if (!allowDefault) throw new Error("Selected trade destination location is not available.");
   }
+  if (!allowDefault) throw new DeckTradeValidationError("A loose-card destination changed. Reload Trades to choose an active box.");
   const fallback = await ensureDefaultLocation(tx, ownerId);
   const id = await lockActive(fallback.id);
   if (!id) throw new Error("The recipient's Unassigned location is unavailable.");
@@ -457,6 +458,57 @@ async function assertTradeDestinationLocation(
   if (!location) {
     throw new Error("Choose an active normal location for the incoming card.");
   }
+}
+
+// The caller holds the trade row lock. An unavailable loose-card destination
+// pauses a mixed trade without invalidating either participant's deck choices.
+export async function checkMixedDestination(
+  tx: Prisma.TransactionClient, trade: Awaited<ReturnType<typeof loadTradeForAction>>,
+  actor: Participant, replacement?: string,
+) {
+  const proposer = Boolean(trade.proposerCommittedAt);
+  const owner = proposer ? trade.proposerPlayer : trade.receiverPlayer;
+  const saved = proposer ? trade.proposerDestinationLocationId : trade.receiverDestinationLocationId;
+  const incoming = proposer ? TradeLineSide.RECEIVER : TradeLineSide.PROPOSER;
+  const replacing = replacement !== undefined;
+  const eligible = trade.deckBundles.length && proposer !== Boolean(trade.receiverCommittedAt) &&
+    trade.lines.some(line => !line.deckBundleId && line.side === incoming);
+  const stale = "Reload Trades. This exchange no longer needs a replacement location.";
+  if (!eligible || (replacing && actor.playerId !== owner.id)) {
+    if (replacing) throw new DeckTradeValidationError(stale);
+    return;
+  }
+  const lock = async (id: string | null) => id && (await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "InventoryLocation" WHERE id = ${id} AND "ownerPlayerId" = ${owner.id}
+    AND active AND kind = 'NORMAL' AND NOT "systemManaged" FOR UPDATE`)[0];
+  if (await lock(saved)) {
+    if (replacing) throw new DeckTradeValidationError(stale);
+    return;
+  }
+  const event = { tradeId: trade.id, actorUserId: actor.id, actorPlayerId: actor.playerId };
+  const participants = [trade.proposerPlayerId, trade.receiverPlayerId];
+  if (replacing) {
+    if (!await lock(replacement)) throw new DeckTradeValidationError("Choose an active normal location for the incoming cards.");
+    await tx.trade.update({ where: { id: trade.id }, data: proposer
+      ? { proposerDestinationLocationId: replacement } : { receiverDestinationLocationId: replacement } });
+    await recordTradeEvent(tx, { ...event, eventType: "loose_destination_replaced",
+      message: "The receiving location for loose cards was updated.",
+      notification: { type: "trade.destination_updated", title: "Your trade can continue",
+        message: "The receiving location was updated. Confirm the exchange when ready.", recipientPlayerIds: participants } });
+    return;
+  }
+  const message = owner.displayName + " needs to choose another location for the loose cards before you can confirm.";
+  const last = await tx.tradeEvent.findFirst({ where: { tradeId: trade.id,
+    eventType: { in: ["loose_destination_unavailable", "loose_destination_replaced"] } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { eventType: true } });
+  if (last?.eventType !== "loose_destination_unavailable") {
+    await recordTradeEvent(tx, { ...event, eventType: "loose_destination_unavailable",
+      message: "Exchange paused until the loose-card recipient updates their location.",
+      notification: { type: "trade.destination_unavailable", title: "Choose another box for your trade",
+        message: "Your loose-card location is unavailable. Choose another in Trades. Your deck settings are saved.",
+        recipientPlayerIds: [owner.id] } });
+  }
+  return message;
 }
 
 export async function planPhysicalConfirmation(

@@ -22,6 +22,7 @@ async function exercise(faults = new Map()) {
     assertMatchingDumpClient: async () => step('client'),
     resolve: x => x, getApplicationBackupDir: () => '/owned-backups',
     mkdir: async () => {},
+    sweepBackupWorkspaces: async () => {}, protectBackupWorkspace: async () => undefined,
     reserveBackupWorkspace: async directory => {
       assert.equal(directory, '/owned-backups');
       return { workspace: '/owned-workspace', finalPath: '/owned-backups/backup-fixed.tar.gz' };

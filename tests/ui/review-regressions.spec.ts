@@ -53,6 +53,26 @@ test.beforeAll(async ({ baseURL }) => {
 test.afterAll(async () => { await db.$disconnect(); });
 test.beforeEach(() => { test.setTimeout(150_000); });
 
+test("browser headers and login routing apply to signed-out and signed-in visits", async ({ context, page }) => {
+  function protectedPage(headers: Record<string, string>) {
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("same-origin");
+  }
+  protectedPage((await page.goto("/login"))!.headers());
+  await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
+  await signIn(context, member);
+  await page.setViewportSize({ width: 390, height: 844 });
+  protectedPage((await page.goto("/login?next=%2Finventory"))!.headers());
+  await expect(page).toHaveURL(base + "/inventory");
+  for (const next of ["//elsewhere.example", "/login"]) {
+    await page.goto("/login?next=" + encodeURIComponent(next));
+    await expect(page).toHaveURL(base + "/dashboard");
+  }
+  await signIn(context, admin);
+  protectedPage((await page.goto("/admin"))!.headers());
+});
+
 test("admin import resolves the deck owner's printing and personal import resolves the admin's", async ({ context }) => {
   await signIn(context, admin);
   for (const [deckId, expected] of [[memberDeck, memberCard], ["", adminCard]]) {
@@ -65,6 +85,26 @@ test("admin import resolves the deck owner's printing and personal import resolv
   }
 });
 
+test("Admin Backups flags unreadable webhooks without exposing destinations", async ({ context, page }) => {
+  await signIn(context, admin);
+  const endpoint = await db.notificationWebhookEndpoint.create({ data: {
+    userId: member.id, name: "Private " + tag, urlHint: "Private destination " + tag,
+    urlEncrypted: "Missing credential " + tag, enabled: false,
+  } });
+  try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/admin/backups");
+      await expect(page.getByRole("alert").filter({ hasText: "cannot be decrypted" })).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(endpoint.urlHint);
+      await expect(page.locator("body")).not.toContainText(endpoint.urlEncrypted);
+    }
+  } finally { await db.notificationWebhookEndpoint.delete({ where: { id: endpoint.id } }); }
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Backups", exact: true })).toBeVisible();
+  await expect(page.getByText(/cannot be decrypted/)).toHaveCount(0);
+});
+
 test("unlinked member deletes their empty deck", async ({ context, page }) => {
   await signIn(context, unlinked);
   await page.goto("/decks/" + emptyDeck);
@@ -74,6 +114,60 @@ test("unlinked member deletes their empty deck", async ({ context, page }) => {
   await page.locator("#safe-delete").getByRole("button", { name: "Delete deck", exact: true }).click();
   await expect.poll(() => db.deck.count({ where: { id: emptyDeck } })).toBe(0);
   expect(await db.deck.count({ where: { id: memberDeck } })).toBe(1);
+});
+
+test("admin creates a missing default and reviews stock changes before merging", async ({ context, page }) => {
+  const user = await account("Storage", "PLAYER");
+  const ownerPlayerId = user.playerId!;
+  const prior = await db.inventoryLocation.create({ data: {
+    ownerPlayerId, name: "Previous default", normalizedName: "previous default", type: "Unassigned",
+  } });
+  const card = await db.card.create({ data: {
+    name: "Storage fixture " + tag, scryfallId: randomUUID(), oracleId: randomUUID(), typeLine: "Artifact",
+    setCode: "tst", collectorNumber: "1", rarity: "common",
+  } });
+  const stock = { currentOwnerId: ownerPlayerId, cardId: card.id, quantity: 2, condition: "NM" };
+  const lot = await db.inventoryItem.create({ data: { ...stock, locationId: prior.id, locationSection: "A3" } });
+  await signIn(context, admin);
+  await page.goto("/locations?review=defaults");
+  const create = page.getByRole("form", { name: "Create default for " + user.displayName });
+  await create.getByRole("checkbox").check();
+  await create.getByRole("button").click();
+  const where = { ownerPlayerId, normalizedName: "unassigned" };
+  await expect.poll(() => db.inventoryLocation.count({ where })).toBe(1);
+  const current = await db.inventoryLocation.findFirstOrThrow({ where });
+  await page.reload();
+  const merge = page.getByRole("form", { name: "Merge " + prior.name });
+  await merge.getByRole("checkbox").check();
+  await db.inventoryItem.update({ where: { id: lot.id }, data: { quantity: 3 } });
+  await merge.getByRole("button").click();
+  await expect(merge.getByRole("alert")).toContainText("Storage changed");
+  await page.reload();
+  await merge.getByRole("checkbox").check();
+  await merge.getByRole("button").click();
+  await expect.poll(() => db.inventoryLocation.count({ where: { id: prior.id, active: false } })).toBe(1);
+  expect(await db.inventoryItem.findUniqueOrThrow({ where: { id: lot.id } })).toMatchObject({
+    currentOwnerId: ownerPlayerId, quantity: 3, locationId: current.id, locationSection: "A3",
+  });
+
+  const box = await db.inventoryLocation.create({ data: { ownerPlayerId, name: "Box", normalizedName: "box" } });
+  const retired = await db.inventoryLocation.create({ data: {
+    ownerPlayerId, name: "Retired", normalizedName: "retired", active: false, parentLocationId: box.id,
+  } });
+  await db.inventoryItem.create({ data: { ...stock, locationId: retired.id } });
+  await context.clearCookies();
+  await signIn(context, user);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/locations?review=defaults&selected=" + box.id + "&edit=" + box.id);
+  await expect(page.getByRole("region", { name: "Unassigned review" })).toHaveCount(0);
+  const edit = page.getByRole("form", { name: "Edit location" });
+  await edit.getByLabel("New location type").fill("Vault");
+  await edit.getByRole("radio", { name: /Use the new type/ }).check();
+  await edit.getByRole("button", { name: "Save location", exact: true }).click();
+  await expect.poll(async () => (await db.inventoryLocation.findUniqueOrThrow({ where: { id: box.id } })).storageLayout)
+    .toEqual({ capacity: null, sections: Array.from({ length: 6 }, (_, i) => ({ name: "Sect " + i, capacity: 85 })) });
+  await page.goto("/inventory?locationId=" + retired.id);
+  await expect(page.getByRole("link", { name: /Remove Location: Box.*Retired.*Inactive/ }).first()).toBeVisible();
 });
 
 test("failed location rename retains submitted values and preserves the saved location", async ({ context, page }) => {
@@ -89,6 +183,42 @@ test("failed location rename retains submitted values and preserves the saved lo
   await expect(name).toHaveValue(twin);
   await expect(description).toHaveValue("Unsaved description");
   expect(await db.inventoryLocation.findUniqueOrThrow({ where: { id: editing } })).toMatchObject({ name: "Editing", description: "Before edit" });
+});
+
+test("A mixed trade can replace an unavailable box and admins can only force eligible trades", async ({ context, page }) => {
+  const first = await account("First", "PLAYER");
+  const second = await account("Second", "PLAYER");
+  const proposerPlayerId = first.playerId!, receiverPlayerId = second.playerId!;
+  const replacement = await db.inventoryLocation.create({ data: { ownerPlayerId: proposerPlayerId, name: "New box", normalizedName: "new box" } });
+  const trade = await db.trade.create({ data: { proposerPlayerId, receiverPlayerId, status: "PARTIALLY_COMMITTED",
+    proposerCommittedAt: new Date(), lines: { create: { side: "RECEIVER", snapshotJson: { name: "Loose" } } },
+    deckBundles: { create: { side: "PROPOSER", snapshotDigest: "a".repeat(64),
+      snapshotJson: { deck: { id: tag, name: "Offer", format: "CASUAL" }, cards: [], stock: [] } } } } });
+  await signIn(context, first);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/trades?view=active");
+  await expect(page.getByText("Choose a Receiving Location", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Exchange paused/)).toBeVisible();
+  await page.locator("select[name=destinationLocationId]").selectOption(replacement.id);
+  await page.getByRole("button", { name: "Update receiving location" }).click();
+  await expect.poll(async () => (await db.trade.findUniqueOrThrow({ where: { id: trade.id } })).proposerDestinationLocationId).toBe(replacement.id);
+  await page.reload();
+  await expect(page.getByText(/Exchange paused/)).toHaveCount(0);
+  const ordinary = await db.trade.create({ data: { proposerPlayerId, receiverPlayerId } });
+  await signIn(context, admin);
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto("/trades?view=active&focusTrade=" + ordinary.id);
+  const force = (id: string) => page.locator('form').filter({ has: page.locator('input[name=tradeId][value="' + id + '"]') })
+    .getByRole("button", { name: "Force Complete", includeHidden: true });
+  await expect(force(ordinary.id)).toHaveCount(0);
+  await expect(force(trade.id)).toHaveCount(0);
+  await db.trade.update({ where: { id: ordinary.id }, data: { status: "ACCEPTED_PENDING_EXCHANGE" } });
+  await page.reload();
+  await expect(force(ordinary.id)).toBeVisible();
+  await force(ordinary.id).locator("..").getByPlaceholder("force complete reason").fill("test");
+  await force(ordinary.id).click();
+  await expect(page.getByText("One or more traded cards are no longer available.")).toBeVisible();
+  expect(await db.tradeEvent.count({ where: { tradeId: ordinary.id, eventType: "admin_force_complete" } })).toBe(0);
 });
 
 test("admin move destination picker distinguishes identically named boxes by owner", async ({ context, page }) => {
@@ -110,8 +240,10 @@ test("notification hydrates to each viewer's local calendar day for the same ins
     try {
       await signIn(context, member);
       const initial = await context.request.get(base + "/notifications");
-      expect(await initial.text()).toMatch(new RegExp('<time[^>]*datetime="' + instant.replaceAll(".", "\\.") + '"', "i"));
+      expect(await initial.text()).toMatch(new RegExp('<time[^>]*datetime="' + instant.replaceAll(".", "\\.") +
+        '"[^>]*>Sep 21, 2026 00:30:00 UTC</time>', "i"));
       const page = await context.newPage();
+      if (timezoneId === "Asia/Tokyo") await page.setViewportSize({ width: 390, height: 844 });
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("console", msg => { if (msg.type() === "error" && /hydrat/i.test(msg.text())) errors.push(msg.text()); });
@@ -127,6 +259,7 @@ test("notification hydrates to each viewer's local calendar day for the same ins
 test("member CSV export fetches bounded pages and delivers each scoped row exactly once", async ({ context }) => {
   await signIn(context, member);
   const prefix = "csv-" + tag + "-";
+  await db.card.update({ where: { id: memberCard }, data: { oracleText: "+2: Draw a card." } });
   const notes = Array.from({ length: 513 }, (_, index) => prefix + index.toString().padStart(3, "0"));
   await db.inventoryItem.createMany({ data: notes.map(note => ({ currentOwnerId: member.playerId!,
     originalOpenerId: member.playerId!, cardId: memberCard, notes: note, condition: "NM", language: "EN", sourceType: "MANUAL" as const, quantity: 1 })) });
@@ -137,6 +270,8 @@ test("member CSV export fetches bounded pages and delivers each scoped row exact
   const csv = buffer.toString("utf8");
   expect(csv.match(new RegExp(prefix + "\\d{3}", "g"))?.sort()).toEqual(notes);
   expect(csv).toContain(member.username);
+  expect(csv).toContain("+2: Draw a card.");
+  expect(csv).not.toContain("'+2: Draw a card.");
   expect(csv).not.toContain(admin.username);
   // The hosted job checks this export's FETCH statements in its disposable database log.
 });
@@ -258,6 +393,28 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   await page.reload();
   await expect(matches).toContainText("Manual wishes × 2");
   await expect(matches).not.toContainText("Deck needs");
+});
+
+test("hidden pricing ignores price predicates on public member pages and list requests", async ({ page }) => {
+  const shop = await account("Shop", "PLAYER");
+  await db.user.update({ where: { id: shop.id }, data: { inventoryDefaultVisibility: "PUBLIC", publicInventoryHidePricing: true } });
+  for (const usd of ["1", "100"]) {
+    const card = await db.card.create({ data: { name: "Privacy Lotus " + usd, scryfallId: randomUUID(), oracleId: randomUUID(),
+      typeLine: "Artifact", setCode: "prv", collectorNumber: usd, rarity: "rare", prices: { usd } } });
+    await db.inventoryItem.create({ data: { currentOwnerId: shop.playerId!, cardId: card.id, quantity: 1, condition: "NM" } });
+  }
+  const path = "/public/inventory/" + shop.username;
+  const query = "?scryfallQuery=usd%3E50";
+  const result = () => page.request.get("/api" + path + "/list" + query).then(response => response.json());
+  expect((await result()).totalMatchingCount).toBe(2);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(path + query);
+    await expect(page.locator("body")).toContainText(/Privacy Lotus 1(?!\d)/);
+    await expect(page.locator("body")).toContainText("Privacy Lotus 100");
+  }
+  await db.user.update({ where: { id: shop.id }, data: { publicInventoryHidePricing: false } });
+  expect((await result()).totalMatchingCount).toBe(1);
 });
 
 test("Matches handles 22,000 grouped set wishes and overlapping variants in both directions", async ({ context, page }) => {

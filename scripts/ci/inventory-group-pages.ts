@@ -62,6 +62,10 @@ async function main() {
   await add(players[1], 2, 3, "PUBLIC");
   await add(players[2], 5, 10, "PUBLIC");
   for (const i of [6, 7, 8, 9]) await add(players[0], i, i % 2 ? 3 : 5, "INHERIT");
+  if (url.pathname === "/inventory_delete_fixture") {
+    const { verifyBrowseScale } = await import("./inventory-browse-scale");
+    await verifyBrowseScale();
+  }
   let compared = 0;
   for (const grouping of ["owner", "printing", "public"] as const) {
     for (const search of ["", "land", "?lan", "absent-name"]) {

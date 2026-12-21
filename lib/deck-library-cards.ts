@@ -1,8 +1,12 @@
 import { DeckSection, type Prisma } from "@prisma/client";
 import { calculateDeckColorIdentity } from "./deck-folders";
-import { deckSectionSummaryParts } from "./decks";
+import { deckSectionSummaryParts, isDeckTotalSection, summarizeEffectiveDeckCoverage } from "./decks";
+import { isBasicLandCard } from "./card-types";
+import { deckRowStock } from "./deck-committed-printings";
 
 export const deckLibraryCardSelect = {
+  id: true,
+  oracleId: true,
   cardId: true,
   cardName: true,
   quantity: true,
@@ -23,6 +27,45 @@ export const deckLibraryCardSelect = {
 type LibraryCard = Prisma.DeckCardGetPayload<{
   select: typeof deckLibraryCardSelect;
 }>;
+
+export const deckLibraryStockSelect = {
+  inventoryItems: {
+    where: { quantity: { gt: 0 } },
+    select: {
+      id: true,
+      currentOwnerId: true,
+      cardId: true,
+      quantity: true,
+      card: { select: { id: true, name: true, oracleId: true } },
+    },
+  },
+} satisfies Prisma.InventoryLocationSelect;
+
+type LibraryStock = Prisma.InventoryLocationGetPayload<{ select: typeof deckLibraryStockSelect }>;
+
+export function deckLibraryCommittedCount(deck: {
+  cards: LibraryCard[];
+  ownerUser: { playerId: string | null };
+  deckLocation: LibraryStock | null;
+}) {
+  const owner = deck.ownerUser.playerId;
+  const stock = owner
+    ? deck.deckLocation?.inventoryItems.filter(item => item.currentOwnerId === owner) ?? []
+    : [];
+  // Allocate across all sections before counting the main deck. An exact
+  // sideboard match can consume a printing that would also fit the mainboard.
+  const { plans } = deckRowStock(deck.cards, stock);
+  const committed = new Map(plans.map(plan => [plan.rowId, plan.committed]));
+  return summarizeEffectiveDeckCoverage(
+    deck.cards.filter(row => isDeckTotalSection(row.section)).map(row => ({
+      quantity: row.quantity,
+      exactOwned: 0,
+      otherOwned: 0,
+      committedToThisDeck: committed.get(row.id) ?? 0,
+      isBasicLand: isBasicLandCard(row.card),
+    })),
+  ).effectiveCommitted;
+}
 
 function artCrop(card: LibraryCard["card"]) {
   const images = card?.imageUris as {

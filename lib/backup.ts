@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { checkRestoredWebhooks } from "./backup-webhooks";
+import { protectBackupWorkspace, sweepBackupWorkspaces } from "./backup-workspace";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { spawn } from "node:child_process";
@@ -235,11 +237,14 @@ export async function createBackup() {
   const backupDir = resolve(getApplicationBackupDir());
   await mkdir(backupDir, { recursive: true });
 
+  await sweepBackupWorkspaces(backupDir);
   const { workspace, finalPath } = await reserveBackupWorkspace(backupDir);
+  let lock: Awaited<ReturnType<typeof protectBackupWorkspace>>;
   let protection: Awaited<ReturnType<typeof beginCorrectionBackup>> | undefined;
   const failures: unknown[] = [];
   let result!: { path: string; sizeBytes: number; manifest: BackupManifest };
   try {
+    lock = await protectBackupWorkspace(workspace);
     protection = await beginCorrectionBackup();
     const bundleRoot = join(workspace, "bundle");
     await mkdir(bundleRoot, { recursive: true });
@@ -291,6 +296,7 @@ export async function createBackup() {
   } finally {
     try { await protection?.release(); } catch (error) { failures.push(error); }
     try { await rm(workspace, { recursive: true, force: true }); } catch (error) { failures.push(error); }
+    try { await lock?.close(); } catch (error) { failures.push(error); }
   }
   if (failures.length === 1) throw failures[0];
   if (failures.length > 1) {
@@ -616,8 +622,11 @@ export async function restoreBackup(
     );
 
     await applyRestoreAppdata(appdataPlan);
+    const webhookWarning = await checkRestoredWebhooks(databaseUrl);
+    if (webhookWarning) console.warn("[backup-restore]", webhookWarning);
     return {
       dryRun: false as const,
+      webhookWarning,
       manifest,
       credentialsRevalidated: true as const,
       workerClaimsInvalidated: true as const,
@@ -850,14 +859,17 @@ async function prepareAppdataArchive(bundleRoot: string) {
 
 // A custom appdata root can contain the backup share. Walk just the ancestors
 // of that share so fs.cp never receives a destination inside its source.
-async function copyBackupDirectory(source: string, destination: string, backupRoot: string) {
+export async function copyBackupDirectory(source: string, destination: string, backupRoot: string) {
   const include = (path: string) => !(process.env.UPLOADS_DATA_PATH &&
     isInsidePath(path, resolve(process.env.UPLOADS_DATA_PATH, "correction-library-v1")) &&
     basename(path) === "temporary");
   if (!include(source)) return;
-  if (isInsidePath(backupRoot, source)) {
+  const exportsRoot = process.env.EXPORTS_DATA_PATH && resolve(process.env.EXPORTS_DATA_PATH);
+  if (isInsidePath(backupRoot, source) || (exportsRoot && isInsidePath(exportsRoot, source))) {
     await mkdir(destination, { recursive: true });
     for (const child of await readdir(source)) {
+      // Skip in-progress exports before cp can stat a name that just vanished.
+      if (source === exportsRoot && /^\.inventory-export-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.partial$/i.test(child)) continue;
       const path = join(source, child);
       if (path !== backupRoot) await copyBackupDirectory(path, join(destination, child), backupRoot);
     }
@@ -1175,6 +1187,11 @@ function restoreReadme() {
   return `MTG Archives backup restore
 
 This archive contains a PostgreSQL custom-format dump created with pg_dump -Fc.
+
+The webhook encryption key is excluded. Before restoring, recover the original
+$BACKUP_DIR/.system-secrets/notification-webhook.key from separate protected
+storage or configure the original NOTIFICATION_WEBHOOK_ENCRYPTION_KEY.
+Keep delivery workers stopped until the Backups page shows no key warning.
 
 Restore from the application container or a backup utility container:
 
