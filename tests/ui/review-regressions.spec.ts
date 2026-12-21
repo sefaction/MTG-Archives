@@ -53,6 +53,18 @@ test.beforeAll(async ({ baseURL }) => {
 test.afterAll(async () => { await db.$disconnect(); });
 test.beforeEach(() => { test.setTimeout(150_000); });
 
+test("admin import resolves the deck owner's printing and personal import resolves the admin's", async ({ context }) => {
+  await signIn(context, admin);
+  for (const [deckId, expected] of [[memberDeck, memberCard], ["", adminCard]]) {
+    const response = await context.request.post(base + "/api/decks/import/resolve", { headers: { origin: base },
+      data: { deckId, text: "1 " + cardName, policy: "owned-only" } });
+    expect(response.status()).toBe(200);
+    const result = await response.json();
+    expect(result.lines).toHaveLength(1);
+    expect(result.lines[0]).toMatchObject({ selectedCardId: expected, ownedQuantity: 1 });
+  }
+});
+
 test("Admin Backups flags unreadable webhooks without exposing destinations", async ({ context, page }) => {
   await signIn(context, admin);
   const endpoint = await db.notificationWebhookEndpoint.create({ data: {
@@ -71,18 +83,6 @@ test("Admin Backups flags unreadable webhooks without exposing destinations", as
   await page.reload();
   await expect(page.getByRole("heading", { name: "Backups", exact: true })).toBeVisible();
   await expect(page.getByText(/cannot be decrypted/)).toHaveCount(0);
-});
-
-test("admin import resolves the deck owner's printing and personal import resolves the admin's", async ({ context }) => {
-  await signIn(context, admin);
-  for (const [deckId, expected] of [[memberDeck, memberCard], ["", adminCard]]) {
-    const response = await context.request.post(base + "/api/decks/import/resolve", { headers: { origin: base },
-      data: { deckId, text: "1 " + cardName, policy: "owned-only" } });
-    expect(response.status()).toBe(200);
-    const result = await response.json();
-    expect(result.lines).toHaveLength(1);
-    expect(result.lines[0]).toMatchObject({ selectedCardId: expected, ownedQuantity: 1 });
-  }
 });
 
 test("unlinked member deletes their empty deck", async ({ context, page }) => {
