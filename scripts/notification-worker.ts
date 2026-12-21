@@ -1,4 +1,3 @@
-import { runNotificationLoop } from "../lib/notification-loop";
 import { prisma } from "../lib/prisma";
 import { processHourlyWishlistDigests } from "../lib/wishlist-notification-digests";
 import {
@@ -12,6 +11,7 @@ import {
 import { deliverNotificationEmail } from "../lib/email-delivery";
 import { processDailyPricingDigests } from "../lib/pricing-notification-digests";
 import { EMAIL_TRANSPORT } from "../lib/email-config";
+import { runNotificationLoop } from "../lib/notification-loop";
 
 const deliveryHandlers = {
   ...builtInNotificationDeliveryHandlers,
