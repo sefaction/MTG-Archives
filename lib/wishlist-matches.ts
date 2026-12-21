@@ -23,6 +23,53 @@ type Target = {
   englishOnly?: boolean;
 };
 
+// Use the same free-copy rules for a requester's own pulls and a supplier's
+// matches. Only the supplier view of another collection requires public stock.
+async function* freeCopies(db: Reader, owner: Member, ids: string[], publicOnly: boolean) {
+  if (!owner.playerId) return;
+  for (let offset = 0; offset < ids.length; offset += 2000) {
+    const items = await db.inventoryItem.findMany({
+      where: {
+        ...ordinaryTradeStock,
+        currentOwnerId: owner.playerId, quantity: { gt: 0 },
+        cardId: { in: ids.slice(offset, offset + 2000) },
+        OR: [{ locationId: null }, { location: { ownerPlayerId: owner.playerId, active: true, kind: "NORMAL", deckId: null } }],
+        ...(publicOnly ? { AND: { OR: publicInventoryVisibilityWhere(owner.inventoryDefaultVisibility) } } : {}),
+      },
+      select: { id: true, cardId: true, quantity: true, foilStatus: true, language: true,
+        card: { select: { name: true, setCode: true, collectorNumber: true } } },
+    });
+    const held = await bulkReservations(db, items.map(item => item.id));
+    for (const item of items) {
+      const free = item.quantity - (held.get(item.id) ?? 0);
+      if (free > 0) yield { item, free };
+    }
+  }
+}
+
+type DeckDemand = { cardIds: string[]; quantity: number };
+
+// Each row's printings are alternatives. Spend each free copy once across
+// all visible decks before advertising the shortfall for any printing.
+export function deckShortages(demand: DeckDemand[], stock: ReadonlyMap<string, number>) {
+  const remaining = new Map(stock);
+  const shortages = new Map<string, number>();
+  for (const { cardIds, quantity } of demand) {
+    let missing = quantity;
+    for (const id of cardIds) {
+      const available = remaining.get(id) ?? 0;
+      const used = Math.min(available, missing);
+      if (used) remaining.set(id, available - used);
+      missing -= used;
+      if (!missing) break;
+    }
+    if (missing) {
+      for (const id of cardIds) shortages.set(id, (shortages.get(id) ?? 0) + missing);
+    }
+  }
+  return shortages;
+}
+
 async function targetsFor(db: Reader, owner: Member, viewer: Member) {
   const mine = owner.id === viewer.id;
   const visible = (category: PublicWishlistCategory) => mine || owner.publicWishlistCategories.includes(category);
@@ -52,15 +99,16 @@ async function targetsFor(db: Reader, owner: Member, viewer: Member) {
     const committed = new Map(needs.map(row => [row.id, row.committed]));
     const rows = needs.length ? await db.deckCard.findMany({
       where: { id: { in: [...committed.keys()] }, deck: { ownerUserId: owner.id, ...(mine ? {} : publicDeckWhere()) } },
+      orderBy: { id: "asc" },
       select: { id: true, cardId: true, cardName: true, oracleId: true, quantity: true, card: { select: { typeLine: true } } },
     }) : [];
     const wanted = rows.filter(row => row.card && !isBasicLandCard(row.card)).map(row => ({
       id: row.cardId, name: row.cardName, oracle: row.oracleId, quantity: row.quantity - committed.get(row.id)!,
     }));
-    // Exact and alternate printings fulfill the same need. UNION removes
-    // overlap for a single row, while distinct decks contribute separately.
+    // Keep each need together. Resolve oracle-specific requests before
+    // legacy name-only requests that may accept a wider set of printings.
     if (wanted.length) {
-      const cards = await db.$queryRaw<{ cardId: string; quantity: number }[]>`
+      const demand = await db.$queryRaw<DeckDemand[]>`
         WITH w AS (SELECT row_number() OVER () AS n, * FROM jsonb_to_recordset(${JSON.stringify(wanted)}::jsonb)
           AS r(id text, name text, oracle text, quantity int)),
         matches AS (
@@ -69,8 +117,16 @@ async function targetsFor(db: Reader, owner: Member, viewer: Member) {
           UNION SELECT w.n, c.id FROM w JOIN "Card" c ON mtg_wishlist_card_name(c.name) = mtg_wishlist_card_name(w.name)
             WHERE coalesce(w.oracle, '') = ''
         )
-        SELECT m.id AS "cardId", sum(w.quantity)::float8 AS quantity FROM matches m JOIN w USING (n) GROUP BY m.id`;
-      for (const row of cards) targets.push({ ...row, category: "decks" });
+        SELECT array_agg(m.id ORDER BY m.id) AS "cardIds", w.quantity FROM matches m JOIN w USING (n)
+        GROUP BY w.n, w.quantity, w.oracle ORDER BY coalesce(w.oracle, '') = '', w.n`;
+      const ids = [...new Set(demand.flatMap(row => row.cardIds))];
+      const stock = new Map<string, number>();
+      for await (const { item, free } of freeCopies(db, owner, ids, false)) {
+        stock.set(item.cardId, (stock.get(item.cardId) ?? 0) + free);
+      }
+      for (const [cardId, quantity] of deckShortages(demand, stock)) {
+        targets.push({ cardId, quantity, category: "decks" });
+      }
     }
   }
   if (visible("sets")) {
@@ -100,42 +156,24 @@ async function matchStock(db: Reader, supplier: Member, requester: Member, mine:
   }
   const ids = [...byCard.keys()];
   const results = new Map<string, WishlistMatch>();
-  // Bound parameter counts even for many completed sets. The supplying
-  // member's own view may include private stock, never another owner's.
-  for (let offset = 0; offset < ids.length; offset += 2000) {
-    const items = await db.inventoryItem.findMany({
-      where: {
-        ...ordinaryTradeStock,
-        currentOwnerId: supplier.playerId!, quantity: { gt: 0 },
-        cardId: { in: ids.slice(offset, offset + 2000) },
-        OR: [{ locationId: null }, { location: { active: true, kind: "NORMAL", deckId: null } }],
-        ...(mine ? {} : { AND: { OR: publicInventoryVisibilityWhere(supplier.inventoryDefaultVisibility) } }),
-      },
-      select: { id: true, cardId: true, quantity: true, foilStatus: true, language: true,
-        card: { select: { name: true, setCode: true, collectorNumber: true } } },
+  for await (const { item, free } of freeCopies(db, supplier, ids, !mine)) {
+    const finish = item.foilStatus.toLowerCase();
+    const applicable = byCard.get(item.cardId)!.filter(target =>
+      (!target.finish || target.finish === finish) && (!target.englishOnly || item.language.toLowerCase() === "en"));
+    if (!applicable.length) continue;
+    const reasons = publicWishlistCategories.flatMap(({ value, label }) => {
+      const quantity = applicable.reduce((sum, target) => sum + (target.category === value ? target.quantity : 0), 0);
+      return quantity ? [{ label, quantity }] : [];
     });
-    const held = await bulkReservations(db, items.map(item => item.id));
-    for (const item of items) {
-      const free = item.quantity - (held.get(item.id) ?? 0);
-      if (free <= 0) continue;
-      const finish = item.foilStatus.toLowerCase();
-      const applicable = byCard.get(item.cardId)!.filter(target =>
-        (!target.finish || target.finish === finish) && (!target.englishOnly || item.language.toLowerCase() === "en"));
-      if (!applicable.length) continue;
-      const reasons = publicWishlistCategories.flatMap(({ value, label }) => {
-        const quantity = applicable.reduce((sum, target) => sum + (target.category === value ? target.quantity : 0), 0);
-        return quantity ? [{ label, quantity }] : [];
-      });
-      // A copy can satisfy multiple wishes. Count the free copies only once.
-      const key = JSON.stringify([item.cardId, finish, reasons]);
-      const prior = results.get(key);
-      if (prior) prior.available += free;
-      else results.set(key, {
-        inventoryPath: mine ? "/inventory" : publicInventoryLink(supplier.username),
-        ...item.card, finish, available: free, reasons,
-        member: mine ? requester.username : supplier.publicDisplayName || supplier.displayName,
-      });
-    }
+    // A copy can satisfy multiple wishes. Count the free copies only once.
+    const key = JSON.stringify([item.cardId, finish, reasons]);
+    const prior = results.get(key);
+    if (prior) prior.available += free;
+    else results.set(key, {
+      inventoryPath: mine ? "/inventory" : publicInventoryLink(supplier.username),
+      ...item.card, finish, available: free, reasons,
+      member: mine ? requester.username : supplier.publicDisplayName || supplier.displayName,
+    });
   }
   return [...results.values()];
 }

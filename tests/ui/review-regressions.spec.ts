@@ -210,3 +210,52 @@ test("Wishlist matches all reasons in both directions without exposing private s
   await expect(matches).toContainText("Manual wishes × 4");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
+
+test("Matches subtracts the requester's spare copies once across decks in both directions", async ({ context, page }) => {
+  const seeker = await account("Builder", "PLAYER");
+  const supplier = await account("Trader", "PLAYER");
+  const ownerUserId = seeker.id;
+  const currentOwnerId = seeker.playerId!;
+  const name = "Shortage Lotus " + tag;
+  const oracleId = randomUUID();
+  const printing = { name, oracleId, typeLine: "Artifact", collectorNumber: "2", rarity: "rare" };
+  const card = await db.card.create({ data: { ...printing, setCode: "one", scryfallId: randomUUID() } });
+  const alternate = await db.card.create({ data: { ...printing, setCode: "two", scryfallId: randomUUID() } });
+  const cardId = card.id;
+  await db.user.update({ where: { id: ownerUserId }, data: { publicWishlistCategories: ["manual", "decks"] } });
+  await db.user.update({ where: { id: supplier.id }, data: { inventoryDefaultVisibility: "PUBLIC" } });
+  await db.inventoryItem.create({ data: { currentOwnerId: supplier.playerId!, cardId, condition: "NM", quantity: 5 } });
+  const first = await db.deck.create({ data: { ownerUserId, name: "First", visibility: "PUBLIC",
+    cards: { create: { cardId, cardName: name, oracleId, quantity: 3 } } } });
+  await db.deck.create({ data: { ownerUserId, name: "Second", visibility: "PUBLIC",
+    cards: { create: { cardId: alternate.id, cardName: name, oracleId, quantity: 2 } } } });
+  const box = await db.inventoryLocation.create({ data: { ownerPlayerId: currentOwnerId, deckId: first.id,
+    name: "First deck", normalizedName: "first deck", kind: "DECK" } });
+  const stock = { currentOwnerId, condition: "NM", quantity: 1 };
+  await db.inventoryItem.create({ data: { ...stock, cardId, locationId: box.id } });
+  await db.inventoryItem.create({ data: { ...stock, cardId } });
+  const stack = await db.inventoryItem.create({ data: { ...stock, cardId: alternate.id, quantity: 3 } });
+  const trade = await db.trade.create({ data: { proposerPlayerId: currentOwnerId, receiverPlayerId: supplier.playerId!,
+    lines: { create: { inventoryItemId: stack.id, side: "PROPOSER", quantity: 1, snapshotJson: {} } } } });
+
+  // Five slots, one committed, three free and one reserved. Both members see one missing.
+  const matches = page.getByRole("list", { name: "Matching cards" });
+  await signIn(context, seeker);
+  await page.goto("/wishlist?reason=matches");
+  await expect(matches).toContainText("Deck needs × 1");
+  await expect(matches).toContainText("5 available");
+  await signIn(context, supplier);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/wishlist?reason=matches&direction=have");
+  await expect(matches).toContainText("Deck needs × 1");
+  await db.trade.update({ where: { id: trade.id }, data: { status: "CANCELLED" } });
+  await page.reload();
+  await expect(page.getByText(/No shared wishes or direct requests/)).toBeVisible();
+  await signIn(context, seeker);
+  await page.goto("/wishlist?reason=matches");
+  await expect(page.getByText(/No other member has/)).toBeVisible();
+  await db.wishlistItem.create({ data: { ownerUserId, cardId, quantity: 2 } });
+  await page.reload();
+  await expect(matches).toContainText("Manual wishes × 2");
+  await expect(matches).not.toContainText("Deck needs");
+});

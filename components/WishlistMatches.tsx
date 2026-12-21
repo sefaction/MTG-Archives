@@ -34,6 +34,7 @@ export async function WishlistMatches({ viewerId, params, pageSize }: {
           ? "Your inventory matched against shared wishes and requests sent to you. Only you see your private copies here."
           : "All four wishlist categories matched against other members’ public inventory."}
         {" "}Copies in decks or reserved for trades are excluded.
+        {" "}Deck needs show only what the requester still needs after using their available copies.
       </p>
       <InventoryQuickCardNameSearch actionPath="/wishlist" params={query}
         suggestionNames={[...new Set(matches.map(match => match.name))]} />
