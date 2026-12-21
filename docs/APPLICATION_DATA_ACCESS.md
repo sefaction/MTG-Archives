@@ -1,0 +1,47 @@
+# Checking application storage for a non-root web container
+
+The application image includes the `node` account with UID and GID 1000.
+Older installations can have a root-only webhook key, private scan photos or
+host-owned directories. Changing the image user before checking these paths
+can prevent startup or interrupt workers.
+
+## Check the installed project
+
+Save the private installed Compose file, its private environment settings,
+current image IDs and a separate recovery copy of the webhook key. Inspect
+the resolved Compose project privately. Check the actual host directories
+and corresponding container mounts for uploads, imports, exports, backups
+and Scryfall. Keep the database, pricing database, Redis, recognition models
+and any other applications outside these five mounts.
+
+After installing a web image containing the check, run this command from the
+installed project directory when the mounts are quiet. Check that every host
+source already exists first, since Docker can create a missing bind source.
+
+```sh
+docker compose run --rm --no-deps --pull never --user node --entrypoint node web scripts/check-appdata-access.mjs
+```
+
+The check reads directory entries and permissions without opening personal
+files or printing names. It verifies access as the actual container user,
+requires five distinct mounts and rejects nested mounts and symbolic links.
+The backup path inside the container is `BACKUP_DIR`. Its host source can
+have a different name in `BACKUPS_DATA_PATH`.
+
+A blocked count or nonzero exit means the proposed identity is unqualified.
+Check the affected role privately and arrange an attended permission review.
+Do not recursively change ownership on a parent share or relax private key
+permissions. Preserve the original owner, group, mode and ACL information
+for rollback. Verify UID 1000 is appropriate for that host before assigning
+access. In particular, a host account sharing that UID may gain access to
+private material.
+
+## Verification boundaries
+
+A passing result covers the inspected mounts at the time of the check.
+Inspect additional custom backup paths, any worker-specific mounts and
+storage quotas separately. For an authorized rollout, verify health,
+migration logs, running identities, webhook key reuse, worker writes and a
+backup on the intended installation. Retain the original image IDs and
+permission records until the ordinary update has been verified. Separate
+recognition and visual runtimes retain their own privilege separation.
