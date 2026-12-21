@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { WishlistChange, WishlistTarget } from "./wishlist-selection";
 
+export const wishlistUndoConflict = "Nothing was restored because a removed printing was added again. Your current wishes are unchanged.";
+
 export class WishlistSelectionError extends Error {}
 export class WishlistUndoError extends WishlistSelectionError {
   constructor(readonly conflict: boolean) {
-    super(conflict ? "A removed printing was added again. Its current wish has been preserved."
+    super(conflict ? wishlistUndoConflict
       : "This removal is no longer available to undo.");
   }
 }

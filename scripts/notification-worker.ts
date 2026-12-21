@@ -1,3 +1,4 @@
+import { removeExpiredRecords } from "../lib/expired-records";
 import { prisma } from "../lib/prisma";
 import { processHourlyWishlistDigests } from "../lib/wishlist-notification-digests";
 import {
@@ -30,6 +31,7 @@ const intervalMs = positiveInteger(
 );
 const runOnce = process.argv.includes("--once");
 let nextLanguageCleanup = 0;
+let nextRecordCleanup = 0;
 const languageCleanupIntervalMs = 24 * 60 * 60 * 1000;
 
 async function tick() {
@@ -47,6 +49,17 @@ async function tick() {
         "[notification-worker] inventory language normalization failed",
         error instanceof Error ? error.message : error,
       );
+    }
+  }
+  if (Date.now() >= nextRecordCleanup) {
+    nextRecordCleanup = Date.now() + 60 * 60 * 1000;
+    try {
+      const counts = await removeExpiredRecords(prisma);
+      if (counts.receipts || counts.codes || counts.grants) {
+        console.info("[notification-worker] expired records removed", counts);
+      }
+    } catch {
+      console.error("[notification-worker] expired record cleanup failed, retrying next hour");
     }
   }
   try {

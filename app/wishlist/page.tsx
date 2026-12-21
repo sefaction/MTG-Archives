@@ -17,6 +17,7 @@ import { listExportHref } from "@/lib/list-csv";
 import { filterWishlistGroups } from "@/lib/wishlist-filter";
 import { InventoryQuickCardNameSearch } from "@/components/InventoryQuickCardNameSearch";
 import { orderedWishes, ownerWishOrder, wishlistPagination } from "@/lib/owner-wishlist-sort";
+import { wishlistUndoConflict } from "@/lib/wishlist-bulk";
 import { getWishlistView } from "@/lib/wishlist";
 import {
   cn,
@@ -130,7 +131,7 @@ export default async function WishlistPage({
   return (
     <main className="space-y-6 p-4 sm:p-8">
       {params.undo === "restored" && <p role="status">Wishlist removal undone.</p>}
-      {params.undo === "conflict" && <p role="alert">A removed printing was added again. Its current wish has been preserved.</p>}
+      {params.undo === "conflict" && <p role="alert">{wishlistUndoConflict}</p>}
       {params.undo === "expired" && <p role="status">This removal is no longer available to undo.</p>}
       {heading}
       <h2 className="text-xl font-semibold">
