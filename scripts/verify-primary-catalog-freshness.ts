@@ -7,6 +7,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import {z} from "zod";
 import type {PrismaClient} from "@prisma/client";
+import {createHandoffPoll} from "../lib/acquisition-handoff-poll";
 import * as recognition from "../lib/acquisition-recognition-worker";
 import {writeAcquisitionPhotoBytes} from "../lib/acquisition-files";
 import {recognitionWorkerFailure} from "../lib/acquisition-worker-diagnostics";
@@ -44,12 +45,13 @@ export async function verifyPrimaryCatalogFreshness(db:PrismaClient) {
       }
     }
     const dependencies:Record<string,unknown>={
+      "../lib/acquisition-handoff-poll":{createHandoffPoll:(client:PrismaClient)=>createHandoffPoll(client,()=>now)},
       "../lib/acquisition-worker-diagnostics":{recognitionWorkerFailure},"@prisma/client":{PrismaClient:class{constructor(){return db;} }},
       "node:crypto":{randomUUID},"zod":{z},"../lib/acquisition-native-process":{runAcquisitionNativeProcess:async()=>({digest:model})},
       "../lib/acquisition-native-stream":{AcquisitionNativeStream:NativeFixture},"../lib/acquisition-native-failure":{observeNativeFailure:()=>()=>{}},
       "../lib/acquisition-reference-lineage":{REFERENCE_REFINEMENT_STAGE},"../lib/acquisition-catalog-status":{CATALOG_RESOLVER_VERSION},
-      "../lib/acquisition-reference-jobs":{enqueueReadyReferenceRefinement:async()=>{refinementAdmissions++;}},"../lib/acquisition-reference-worker":{currentAcquisitionReferenceInput:()=>{throw Error("No reference job in this fixture");},recognizeAcquisitionReferenceRefinement:()=>{throw Error("No reference job in this fixture");}},
-      "../lib/acquisition-recognition-worker":{...recognition,loadAcquisitionRecognitionSnapshot:async(client:PrismaClient,previous?:recognition.RecognitionSnapshot)=>{const loaded=await recognition.loadAcquisitionRecognitionSnapshot(client,previous);if(loads.length)assert.equal(previous,loads.at(-1));loads.push(loaded);return loaded;},enqueueReadyRecognition:async(_client:PrismaClient,digest:string)=>{admissions.push(digest);}},
+      "../lib/acquisition-reference-jobs":{enqueueReadyReferenceRefinement:async()=>{refinementAdmissions++;return 0;}},"../lib/acquisition-reference-worker":{currentAcquisitionReferenceInput:()=>{throw Error("No reference job in this fixture");},recognizeAcquisitionReferenceRefinement:()=>{throw Error("No reference job in this fixture");}},
+      "../lib/acquisition-recognition-worker":{...recognition,loadAcquisitionRecognitionSnapshot:async(client:PrismaClient,previous?:recognition.RecognitionSnapshot)=>{const loaded=await recognition.loadAcquisitionRecognitionSnapshot(client,previous);if(loads.length)assert.equal(previous,loads.at(-1));loads.push(loaded);return loaded;},enqueueReadyRecognition:async(_client:PrismaClient,digest:string)=>{admissions.push(digest);return 0;}},
       "../lib/acquisition-jobs":{runAcquisitionJobsOnce:async(_client:PrismaClient,stages:Record<string,(job:unknown,signal:AbortSignal)=>Promise<unknown>>,_worker:string,options:unknown)=>{
         assert.deepEqual(JSON.parse(JSON.stringify(options)),{timeoutMs:45000,leaseMs:90000});
         if(now<=30000)return{claimed:0};

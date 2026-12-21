@@ -1,0 +1,31 @@
+name: Idle handoff comparison
+on:
+  pull_request:
+    paths:
+      - 'lib/acquisition-handoff-poll.ts'
+      - 'scripts/ci/acquisition-handoff-scale.ts'
+      - '.github/workflows/handoff-scale.yml'
+      - 'prisma/migrations/20261221120000_acquisition_handoff_signal/**'
+permissions:
+  contents: read
+jobs:
+  handoff:
+    name: Retained acquisition history
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/handoff_scale?connection_limit=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: |
+          docker run -d --name handoff-db -p 127.0.0.1:5432:5432 -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=handoff_scale postgres:16
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npx tsx scripts/ci/acquisition-handoff-scale.ts
