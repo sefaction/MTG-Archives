@@ -27,7 +27,6 @@ import {
 import {
   actOnTrade,
   cancelTradeWishlistItem,
-  confirmPhysicalTrade,
   confirmPhysicalTradeWithFeedback,
   acceptTradeWithFeedback,
   createTrade,
@@ -1300,6 +1299,9 @@ export default async function TradesPage({
               const incomingCards = userIsProposer
                 ? requestedCards
                 : offeredCards;
+              const receivingId = userIsProposer ? trade.proposerDestinationLocationId : trade.receiverDestinationLocationId;
+              const needsNewBox = userConfirmedPhysical && !bothConfirmed && trade.deckBundles.length > 0 &&
+                incomingCards.length > 0 && !myDestinationLocations.some(location => location.id === receivingId);
               const displayLeftCards = userIsReceiver
                 ? requestedCards
                 : offeredCards;
@@ -1586,13 +1588,23 @@ export default async function TradesPage({
                           <SubmitButton pendingLabel="Finishing...">Finish exchange</SubmitButton>
                         </TradeActionForm>
                       ) : null}
-                      {userConfirmedPhysical && !bothConfirmed ? (
+                      {needsNewBox ? (
+                        <TradeActionForm action={confirmPhysicalTradeWithFeedback} className="flex w-full min-w-0 flex-wrap items-end gap-2">
+                          <input type="hidden" name="tradeId" value={trade.id} />
+                          <input type="hidden" name="replaceDestination" value="1" />
+                          <p className="w-full text-sm text-amber-200">Exchange paused. Your receiving location is unavailable.
+                            Choose another box for your loose cards. Your confirmation and deck settings are saved.</p>
+                          <TradeDestinationSelect incomingLineCount={incomingCards.length} locations={myDestinationLocations} />
+                          <SubmitButton pendingLabel="Saving location..." className={filterPrimaryButtonClass}>Update receiving location</SubmitButton>
+                        </TradeActionForm>
+                      ) : null}
+                      {userConfirmedPhysical && !bothConfirmed && !needsNewBox ? (
                         <span className="rounded border border-emerald-800 px-3 py-2 text-sm text-emerald-200">
                           You have confirmed physical exchange.
                         </span>
                       ) : null}
                       {physicalStatuses.includes(trade.status) &&
-                      !userNeedsPhysical &&
+                      !userNeedsPhysical && !needsNewBox &&
                       waitingPlayer ? (
                         <span className="rounded border border-zinc-800 px-3 py-2 text-sm text-zinc-300">
                           Waiting for {waitingPlayer} to confirm physical
@@ -1622,9 +1634,9 @@ export default async function TradesPage({
                               Admin Cancel
                             </SubmitButton>
                           </form>
-                          {!trade.deckBundles.length ? <form
-                            action={confirmPhysicalTrade}
-                            className="flex gap-1"
+                          {physicalStatuses.includes(trade.status) && !trade.deckBundles.length ? <TradeActionForm
+                            action={confirmPhysicalTradeWithFeedback}
+                            className="flex min-w-0 flex-wrap gap-1"
                           >
                             <input
                               type="hidden"
@@ -1648,7 +1660,7 @@ export default async function TradesPage({
                             >
                               Force Complete
                             </SubmitButton>
-                          </form> : null}
+                          </TradeActionForm> : null}
                         </>
                       ) : null}
                     </div>

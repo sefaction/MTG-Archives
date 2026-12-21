@@ -532,6 +532,26 @@ async function verifyMixedCompletion(offered: { deckId: string; digest: string }
     db.notification.findMany({ where: { recipientUserId: { in: users } }, orderBy: { id: "asc" } }),
     db.tradeWishlistItem.findMany({ where: { ownerUserId: { in: users } }, orderBy: { id: "asc" } }),
   ]);
+  const saved = await db.trade.findUniqueOrThrow({ where: { id: trade.id } });
+  await db.inventoryLocation.update({ where: { id: tag + "-normal" }, data: { active: false } });
+  const replacement = await db.inventoryLocation.create({ data: { ownerPlayerId: owners[0], name: tag + " new box", normalizedName: tag + " new box" } });
+  actor = await db.user.findUniqueOrThrow({ where: { id: users[1] }, include: { player: true } });
+  for (let retry = 0; retry < 2; retry++) {
+    const paused = await actions.confirmPhysicalTradeWithFeedback({}, confirmForm(1));
+    assert.equal(paused.status, "error");
+    assert.match(paused.message, /needs to choose another location/);
+  }
+  assert.equal(await db.tradeEvent.count({ where: { tradeId: trade.id, eventType: "loose_destination_unavailable" } }), 1);
+  assert.deepEqual(await db.trade.findUnique({ where: { id: trade.id } }), saved);
+  assert.deepEqual(await db.inventoryItem.findMany({ where: { currentOwnerId: { in: owners } }, orderBy: { id: "asc" } }), beforeStock);
+  const replace = (id: string) => actions.confirmPhysicalTrade(form({ tradeId: trade.id, replaceDestination: "1", destinationLocationId: id }));
+  await assert.rejects(replace(replacement.id), /no longer needs/);
+  actor = await db.user.findUniqueOrThrow({ where: { id: users[0] }, include: { player: true } });
+  await assert.rejects(replace(tag + "-normal-1"), /active normal/);
+  await replace(replacement.id);
+  await assert.rejects(replace(replacement.id), /no longer needs/);
+  assert.deepEqual((await db.trade.findUniqueOrThrow({ where: { id: trade.id } })).proposerCommittedAt, saved.proposerCommittedAt);
+  await db.inventoryLocation.update({ where: { id: tag + "-normal" }, data: { active: true } });
   const originalGraph = await graph();
   actor = await db.user.findUniqueOrThrow({ where: { id: users[1] }, include: { player: true } });
   const noDestination = confirmForm(1); noDestination.set("destinationLocationId", "");
@@ -573,7 +593,7 @@ async function verifyMixedCompletion(offered: { deckId: string; digest: string }
     const quantity = index ? 3 : 2;
     const receipt = newLots.find(item => item.notes === source.notes)!;
     assert.ok(receipt); assert.equal(receipt.currentOwnerId, owners[1 - index]); assert.equal(receipt.quantity, quantity);
-    assert.equal(receipt.locationId, index ? tag + "-normal" : tag + "-normal-1");
+    assert.equal(receipt.locationId, index ? replacement.id : tag + "-normal-1");
     assert.equal(receipt.sourceType, "TRADE", "ordinary received loose lots retain their established trade-acquisition classification");
     assert.equal(receipt.locationSection, null);
     for (const field of ["cardId", "foil", "foilStatus", "condition", "language", "originalOpenerId", "acquiredFromPullId", "roundId", "notes"] as const)

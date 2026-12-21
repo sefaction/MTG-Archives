@@ -13,12 +13,13 @@ import {
   type TradeProposalActionState,
 } from "@/lib/trade-proposal";
 import { isDeckTradeUserError } from "@/lib/deck-trade-store";
-import { parseTradeDeckSelections } from "@/lib/deck-trade-policy";
+import { DeckTradeValidationError, parseTradeDeckSelections } from "@/lib/deck-trade-policy";
 import { createTradeInTransaction } from "@/lib/trade-create";
 import {
   physicalStatuses,
   loadTradeForAction,
   completeTradeInTransaction,
+  checkMixedDestination,
   planPhysicalConfirmation,
   recordPhysicalConfirmation,
 } from "@/lib/trade-exchange";
@@ -167,7 +168,7 @@ export async function confirmPhysicalTrade(fd: FormData) {
   const actorScope = await getAccessScope(actor);
   const actorIsAdmin = actorScope?.mode === "admin";
   const tradeId = String(fd.get("tradeId") || "");
-  await prisma.$transaction(async tx => {
+  const pause = await prisma.$transaction(async tx => {
     // Serialize the plan, confirmation, event and transfer against the same trade.
     await tx.$queryRaw`SELECT id FROM "Trade" WHERE id=${tradeId} FOR UPDATE`;
     const trade = await loadTradeForAction(tradeId, tx);
@@ -179,18 +180,26 @@ export async function confirmPhysicalTrade(fd: FormData) {
         throw new Error("Whole-deck trades require both participants' confirmations and recipient settings.");
       const reason = String(fd.get("reason") || "").trim();
       if (!reason) throw new Error("Admin force complete requires a reason.");
+      await completeTradeInTransaction(tx, tradeId, actor.id, true);
       await recordTradeEvent(tx, { tradeId, eventType: "admin_force_complete", actorUserId: actor.id,
         actorPlayerId: actor.playerId, message: reason });
-      await completeTradeInTransaction(tx, tradeId, actor.id, true);
       return;
     }
 
+    if (fd.get("replaceDestination") === "1") {
+      await checkMixedDestination(tx, trade, actor, String(fd.get("destinationLocationId") || ""));
+      return;
+    }
     if (fd.get("finishConfirmed") === "1") {
       if (trade.deckBundles.length || !trade.proposerCommittedAt || !trade.receiverCommittedAt ||
           (actor.playerId !== trade.proposerPlayerId && actor.playerId !== trade.receiverPlayerId))
         throw new Error("Only a participant can finish an exchange that both people confirmed.");
     } else {
       const plan = await planPhysicalConfirmation(tx, actor, trade, String(fd.get("destinationLocationId") || ""));
+      if (plan.willComplete && trade.deckBundles.length) {
+        const message = await checkMixedDestination(tx, trade, actor);
+        if (message) return message;
+      }
       await recordPhysicalConfirmation(tx, actor, trade, plan,
         trade.deckBundles.length ? parseTradeDeckReceipts(fd.get("deckReceiptsJson")) : []);
     }
@@ -198,6 +207,8 @@ export async function confirmPhysicalTrade(fd: FormData) {
   }, { timeout: 30000 });
   revalidatePath("/trades");
   revalidatePath("/notifications");
+  // Commit only the pause notice, never a second confirmation or transfer.
+  if (pause) throw new DeckTradeValidationError(pause);
 }
 
 export async function confirmPhysicalTradeWithFeedback(
@@ -206,7 +217,8 @@ export async function confirmPhysicalTradeWithFeedback(
 ): Promise<TradeProposalActionState> {
   try {
     await confirmPhysicalTrade(fd);
-    return { status: "success", message: "Physical exchange confirmed." };
+    return { status: "success", message: fd.get("replaceDestination") === "1"
+      ? "Receiving location updated." : "Physical exchange confirmed." };
   } catch (error) {
     return tradeActionFeedback(error);
   }
