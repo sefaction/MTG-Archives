@@ -44,7 +44,9 @@ test("pricing worker stack is isolated from the main application database", () =
 test("notification worker processes hourly digests from the main database", () => {
   const worker = serviceBlock(compose, "notification-worker");
   assert.match(worker, /DATABASE_URL/);
-  assert.match(worker, /npm run worker:notifications/);
+  for (const service of [worker, serviceBlock(flatUnraidCompose, "notification-worker")]) {
+    assert.match(service, /command: \["node", "--import", "tsx", "scripts\/notification-worker\.ts"\]/);
+  }
   assert.match(worker, /NOTIFICATION_WORKER_INTERVAL_MS/);
   assert.match(worker, /web:\s*\n\s*condition: service_healthy/);
   assert.match(serviceBlock(compose, "web"), /healthcheck:/);

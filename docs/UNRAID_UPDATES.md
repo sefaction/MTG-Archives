@@ -128,6 +128,21 @@ procedure. No existing installed configuration is changed by this source update.
 The ordinary update publishes each newly created application backup only after the archive is complete. On first listing or downloading an older archive, the application reads through it to verify completion. This can take time on a large backup share. A small hidden completion record allows subsequent listings to use the fast manifest reader. Copying or changing an archive triggers verification again. The same stop, pull and start workflow applies. Incomplete files stay on disk for diagnosis and are excluded from the backup list and retention count.
 
 
+## Notification worker shutdown
+
+The updated notification worker wakes immediately when stopped during its
+idle interval. For existing Compose Manager files using `npm run worker:notifications`,
+copy the new command into the installed notification worker service to send
+the stop signal directly to Node. Preserve its environment, mounts, image,
+health dependencies and replica count.
+
+```yaml
+command: ["node", "--import", "tsx", "scripts/notification-worker.ts"]
+```
+
+An active tick finishes its current work before exiting. The stop timeout
+still applies to a slow network delivery.
+
 ## Inventory quantities after an ordinary update
 
 The normal web startup migrations add a database check that rejects negative Inventory quantities. Zero remains valid. If older rows already have negative quantities, startup continues and leaves their values intact. PostgreSQL logs a warning with the count and up to ten example row IDs. To list every affected row before or after updating, run this read-only query against the installation's application database.

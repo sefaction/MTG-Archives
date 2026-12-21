@@ -265,7 +265,7 @@ services:
     image: ${WEB_IMAGE:-ghcr.io/sefaction/mtg-archives-web:${IMAGE_TAG:-main}}
     pull_policy: always
     restart: unless-stopped
-    command: npm run worker:notifications
+    command: ["node", "--import", "tsx", "scripts/notification-worker.ts"]
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql://mtginventory:mtginventory@postgres:5432/mtginventory?schema=public}
       NOTIFICATION_WORKER_INTERVAL_MS: ${NOTIFICATION_WORKER_INTERVAL_MS:-60000}
