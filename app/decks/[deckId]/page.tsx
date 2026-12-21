@@ -269,7 +269,7 @@ export default async function DeckDetailPage({
     deckCardIds.length ? { cardId: { in: deckCardIds } } : null,
     deckOracleIds.length ? { card: { oracleId: { in: deckOracleIds } } } : null,
     genericDeckNames.length
-      ? { card: { name: { in: genericDeckNames } } }
+      ? { card: { name: { in: genericDeckNames, mode: "insensitive" as const } } }
       : null,
   ].filter((clause): clause is NonNullable<typeof clause> => Boolean(clause));
   const inventoryItems: DeckPageInventoryItem[] =

@@ -12,6 +12,7 @@ test("public decks reuse the full deck workspace in read-only mode", () => {
   assert.match(publicDecksPage, /bracketOptions=\{bracketSelectOptions\(\)\}/);
   assert.match(publicDecksPage, /tags=\{workspaceTags\}/);
   assert.match(publicDecksPage, /deckLibraryCardDetails\(deck.cards, deck.format\)/);
+  assert.match(publicDecksPage, /committedCardCount: deckLibraryCommittedCount\(deck\)/);
   assert.doesNotMatch(publicDecksPage, /take:\s*50/);
 });
 

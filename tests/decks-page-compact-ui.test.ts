@@ -28,14 +28,13 @@ test("deck card view uses commander artwork with partner support", () => {
 });
 
 test("deck cards present primary details and effective committal progress", () => {
-  assert.match(decksPage, /deckCard\.section === DeckSection\.MAINBOARD/);
-  assert.match(decksPage, /deckCard\.section === DeckSection\.COMMANDER/);
+  assert.match(decksPage, /committedCardCount: deckLibraryCommittedCount\(deck\)/);
+  assert.match(cardDetails, /isDeckTotalSection\(row\.section\)/);
   assert.match(cardDetails, /typeLine: true/);
   assert.match(cardDetails, /cardFaces: true/);
-  assert.match(decksPage, /isBasicLandCard\(deckCard\.card\)/);
-  assert.match(decksPage, /summarizeEffectiveDeckCoverage/);
-  assert.match(decksPage, /\.effectiveCommitted/);
-  assert.match(decksPage, /committedCardCount/);
+  assert.match(cardDetails, /isBasicLandCard\(row\.card\)/);
+  assert.match(cardDetails, /summarizeEffectiveDeckCoverage/);
+  assert.match(cardDetails, /\.effectiveCommitted/);
   assert.match(deckWorkspace, /deck\.commanderNames\.join\(" & "\)/);
   assert.match(
     deckWorkspace,
