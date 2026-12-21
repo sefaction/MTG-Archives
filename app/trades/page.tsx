@@ -1253,6 +1253,14 @@ export default async function TradesPage({
         </section>
       ) : null}
 
+      {tradeView === "active" && visibleTrades.some(trade => physicalStatuses.includes(trade.status)
+        && (trade.proposerPlayerId === user.playerId || trade.receiverPlayerId === user.playerId)) ? (
+        <section className="app-panel flex min-w-0 flex-wrap items-center gap-3 p-4" aria-label="Pull accepted trades">
+          <p className="text-sm">Find the cards you are giving in storage order, across every accepted trade.</p>
+          <Link href="/trades/pull" className={filterPrimaryButtonClass}>Pull cards for all accepted trades</Link>
+        </section>
+      ) : null}
+
       {sections.map(([title, trades], index) => (
         <CompactSection
           key={title}
@@ -1598,6 +1606,9 @@ export default async function TradesPage({
                             Cancel
                           </SubmitButton>
                         </form>
+                      ) : null}
+                      {physicalStatuses.includes(trade.status) && (userIsProposer || userIsReceiver) ? (
+                        <Link href={`/trades/${trade.id}/pull`} className={filterButtonClass}>Pull my cards for this trade</Link>
                       ) : null}
                       {userNeedsPhysical ? (
                         <ParticipantTradeForm

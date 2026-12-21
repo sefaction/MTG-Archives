@@ -198,6 +198,7 @@ model User {
   importBatches                ImportBatch[]
   importResolutionJobs         ImportResolutionJob[]
   createdTrades                Trade[]                             @relation("TradeCreatedBy")
+  tradePullProgress            TradePullProgress[]
   tradeEvents                  TradeEvent[]
   decks                        Deck[]
   deckFolders                  DeckFolder[]
@@ -1439,10 +1440,25 @@ model TradeLine {
   snapshotJson    Json
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+  pullProgress    TradePullProgress?
 
   @@index([tradeId, side, position])
   @@index([inventoryItemId])
   @@index([deckBundleId])
+}
+
+// Copies the giving member has found for an accepted trade line. Progress
+// only: the trade is still confirmed with the exchange button, and stock
+// moves at COMPLETED as before.
+model TradePullProgress {
+  tradeLineId     String    @id
+  tradeLine       TradeLine @relation(fields: [tradeLineId], references: [id], onDelete: Cascade)
+  pulledQuantity  Int
+  updatedByUserId String?
+  updatedByUser   User?     @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  updatedAt       DateTime  @updatedAt
+
+  @@index([updatedByUserId])
 }
 
 // Decks are indivisible offer units. Their physical lots remain ordinary

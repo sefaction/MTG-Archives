@@ -25,7 +25,13 @@ PR 3 is `feature/trade-desk-fillable-wishes`, stacked on PR 2: the trade desk
 lanes list Wishlist matches with the chosen partner (every reason) with Add
 and Add all, and `/trades?offer=` / `request=` prefill several copies with
 quantities. Trades' own filter panel is filed as #1378 (parity).
-Next: PR 4, the trade pull list.
+PR 3 is [#1379](https://github.com/sefaction/MTG-Archives/pull/1379).
+PR 4 is `feature/trade-pull-list`, stacked on PR 3: `/trades/<id>/pull` and
+`/trades/pull` list the cards you give in accepted trades, in storage order,
+using Card Hunt's pull view. Marking a card pulled saves progress in the new
+`TradePullProgress` table (migration `20261222090000_trade_pull_progress`,
+additive, no backfill); the exchange is still confirmed on the trade.
+Next: PR 5, extras.
 
 ## Current - December 21 review queue
 
