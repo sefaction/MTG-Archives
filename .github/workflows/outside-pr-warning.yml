@@ -1,0 +1,34 @@
+name: Outside contributor warning
+
+# pull_request_target runs from the base branch, so it also runs for forks and
+# first-time contributors before CI approval. It must never check out or run
+# pull request code: the checkout below is the default branch only.
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions: {}
+
+concurrency:
+  group: outside-pr-warning-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  warn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Label and warn when the author is not a known contributor
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const { run } = require('./.github/scripts/outside-pr-warning.cjs');
+            await run({ github, context, core });

@@ -363,6 +363,8 @@ jobs:
         run: bash scripts/ci/migration-startup-states.sh
       - name: Issue guideline validator and feedback lifecycle
         run: node --test .github/scripts/issue-guidelines.test.cjs
+      - name: Outside contributor warning
+        run: node --test .github/scripts/outside-pr-warning.test.cjs
       - name: Flat Unraid acquisition worker storage and isolation
         run: npx tsx scripts/verify-acquisition-flat-compose.ts
       - name: Flat Unraid Compose archive defaults
