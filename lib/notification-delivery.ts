@@ -10,6 +10,10 @@ import { prisma } from "@/lib/prisma";
 
 const MAX_ERROR_LENGTH = 2_000;
 
+// A revoked permission is a terminal failure for the queued message.
+// Keep the attempt for operators without scheduling another delivery.
+export class DeliveryPermissionError extends Error {}
+
 type DeliveryStore = Pick<
   PrismaClient,
   "$transaction" | "notificationDeliveryAttempt" | "notificationDeliveryJob"
@@ -268,7 +272,7 @@ async function finishDelivery(
 ) {
   const attemptNumber = job.attemptCount + 1;
   const failed = error !== null;
-  const exhausted = failed && attemptNumber >= job.maxAttempts;
+  const exhausted = error instanceof DeliveryPermissionError || attemptNumber >= job.maxAttempts;
   const retryAt =
     failed && !exhausted
       ? deliveryRetryAt(attemptNumber, finishedAt, config)

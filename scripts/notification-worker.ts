@@ -11,6 +11,7 @@ import {
 import { deliverNotificationEmail } from "../lib/email-delivery";
 import { processDailyPricingDigests } from "../lib/pricing-notification-digests";
 import { EMAIL_TRANSPORT } from "../lib/email-config";
+import { runNotificationLoop } from "../lib/notification-loop";
 
 const deliveryHandlers = {
   ...builtInNotificationDeliveryHandlers,
@@ -28,7 +29,6 @@ const intervalMs = positiveInteger(
   60_000,
 );
 const runOnce = process.argv.includes("--once");
-let stopping = false;
 let nextLanguageCleanup = 0;
 const languageCleanupIntervalMs = 24 * 60 * 60 * 1000;
 
@@ -89,23 +89,5 @@ async function tick() {
   }
 }
 
-async function run() {
-  console.info("[notification-worker] started", { intervalMs });
-  if (runOnce) {
-    await tick();
-    return;
-  }
-  while (!stopping) {
-    await tick();
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
-  }
-}
-
-process.on("SIGTERM", () => {
-  stopping = true;
-});
-process.on("SIGINT", () => {
-  stopping = true;
-});
-
-void run();
+console.info("[notification-worker] started", { intervalMs });
+void runNotificationLoop(tick, intervalMs, runOnce).finally(() => prisma.$disconnect());
