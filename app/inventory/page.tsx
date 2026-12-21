@@ -221,6 +221,15 @@ export default async function InventoryPage({
         : [];
   const locations = withLocationPaths(locationRows);
   const locationOwners = new Map(visiblePlayers.map(player => [player.id, player.displayName]));
+  // Browsing retired storage is independent of choosing a new destination.
+  const inactiveIds = locations.filter(location => !location.active).map(location => location.id);
+  const stockedInactive = new Set(inactiveIds.length ? (await prisma.inventoryLocation.findMany({
+    where: { id: { in: inactiveIds }, inventoryItems: { some: { quantity: { gt: 0 } } } },
+    select: { id: true },
+  })).map(location => location.id) : []);
+  const filterLocations = locations.filter(location =>
+    (location.active && location.kind === InventoryLocationKind.NORMAL && !location.systemManaged) ||
+    stockedInactive.has(location.id) || filters.locationIds.includes(location.id));
   const normalDestinationLocations = locations.filter(
     (location) =>
       location.active &&
@@ -1040,9 +1049,10 @@ export default async function InventoryPage({
             value: player.id,
             label: player.displayName,
           }))}
-          locations={normalDestinationLocations.map((location) => ({
+          locations={filterLocations.map((location) => ({
             value: location.id,
-            label: location.path,
+            label: [location.path, !location.active && "Inactive", adminModeActive && locationOwners.get(location.ownerPlayerId)]
+              .filter(Boolean).join(" · "),
             kind: location.kind,
           }))}
           locationTypes={[

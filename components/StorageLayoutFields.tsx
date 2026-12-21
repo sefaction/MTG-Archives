@@ -296,16 +296,26 @@ export function StorageLayoutFields({
 
 export function LocationLayoutEditor({
   initialValue,
+  initialType,
 }: {
   initialValue: StorageLayout;
+  initialType: string | null;
 }) {
   const [value, setValue] = useState(initialValue);
+  const [changedType, setChangedType] = useState<string | null>(null);
+  const [choice, setChoice] = useState("");
   const [error, setError] = useState("");
   const details = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const form = details.current?.closest("form");
     if (!form) return;
+    const detectType = () => {
+      const formData = new FormData(form);
+      const next = String(formData.get("newType") || "").trim() || String(formData.get("type") || "");
+      setChangedType(next === (initialType ?? "") ? null : next);
+    };
     const validate = (event: SubmitEvent) => {
+      if (new FormData(form).get("layoutChoice") === "default") return;
       try {
         storageLayoutFromForm(new FormData(form));
         setError("");
@@ -322,9 +332,28 @@ export function LocationLayoutEditor({
       }
     };
     form.addEventListener("submit", validate, true);
-    return () => form.removeEventListener("submit", validate, true);
-  }, []);
+    form.addEventListener("input", detectType);
+    return () => {
+      form.removeEventListener("submit", validate, true);
+      form.removeEventListener("input", detectType);
+    };
+  }, [initialType]);
   return (
+    <>
+    {changedType !== null && (
+      <fieldset className="space-y-2 md:col-span-2">
+        <legend className="text-sm font-medium">Choose a layout for {changedType || "Unsorted"}</legend>
+        <label className="block text-sm">
+          <input type="radio" name="layoutChoice" required value="default" checked={choice === "default"}
+            onChange={() => setChoice("default")} /> Use the new type’s default sections and capacity
+        </label>
+        <label className="block text-sm">
+          <input type="radio" name="layoutChoice" required value="keep" checked={choice === "keep"}
+            onChange={() => setChoice("keep")} /> Keep the layout shown below
+        </label>
+        <p className="text-sm text-[var(--app-muted)]">Cards keep their current section names.</p>
+      </fieldset>
+    )}
     <details ref={details} className="md:col-span-2">
       <summary className="cursor-pointer py-2 font-medium">
         Storage layout and capacity
@@ -333,12 +362,15 @@ export function LocationLayoutEditor({
         These settings affect only this location. Renaming or removing a default
         section does not rename or move cards already stored there.
       </p>
-      <StorageLayoutFields value={value} onChange={setValue} />
+      <fieldset disabled={changedType !== null && choice === "default"}>
+        <StorageLayoutFields value={value} onChange={setValue} />
+      </fieldset>
       {error && (
         <p role="alert" tabIndex={-1} className="mt-3 text-sm">
           {error}
         </p>
       )}
     </details>
+    </>
   );
 }

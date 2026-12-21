@@ -1,3 +1,5 @@
+import { defaultCandidates, defaultReviewStamp, formerDefaults, repairDefault } from "@/lib/unassigned-review";
+import { LocationActionForm } from "@/components/LocationActionForm";
 import { locationFormError, LocationValidationError } from "@/lib/location-validation";
 import { ServerListPagination } from "@/components/ServerListPagination";
 import { listPageSize } from "@/lib/list-browse";
@@ -166,7 +168,11 @@ export default async function LocationsPage({
   const locationTypes = allLocationTypes.filter(
     (type) => !isReservedLocationTypeName(type.name),
   );
-  for (const owner of owners) await ensureDefaultLocation(prisma, owner.id);
+  const reviewingDefaults = adminModeActive && rawParams.review === "defaults";
+  if (!reviewingDefaults) {
+    for (const owner of owners) await ensureDefaultLocation(prisma, owner.id);
+  }
+  const former = reviewingDefaults ? await formerDefaults(prisma) : new Set<string>();
   const selectedOwnerId = user.playerId || owners[0]?.id || "";
   const { locations, locationsWithPaths, quantityByLocation, sectionsByLocation } =
     await readLocationStock(prisma, adminModeActive ? null : selectedOwnerId);
@@ -438,6 +444,25 @@ export default async function LocationsPage({
     );
   }
 
+  async function repairDefaultAction(fd: FormData) {
+    "use server";
+    const ctx = await getActionContext();
+    if (!ctx.admin || fd.get("confirmRepair") !== "on") return { error: "Confirm this repair in Admin mode." };
+    try {
+      const message = await prisma.$transaction(tx => repairDefault(tx, {
+        actorId: ctx.user.id, admin: ctx.admin,
+        ownerId: String(fd.get("ownerId") || ""), sourceId: String(fd.get("sourceId") || ""),
+        sourceStamp: String(fd.get("sourceStamp") || ""), targetStamp: String(fd.get("targetStamp") || ""),
+      }), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 });
+      revalidatePath("/locations");
+      revalidatePath("/inventory");
+      revalidatePath("/public/inventory");
+      return { message };
+    } catch (error) {
+      return locationFormError(error, "Could not apply the repair. Refresh and review storage again.");
+    }
+  }
+
   async function updateLocationAction(fd: FormData) {
     "use server";
     const ctx = await getActionContext();
@@ -446,16 +471,24 @@ export default async function LocationsPage({
     try {
       moved = await prisma.$transaction(async tx => {
         const before = await lockLocationForEdit(tx, id, ctx);
+        const type = await locationTypeNameFromForm(tx, fd, { createdByUserId: ctx.user.id });
+        const choice = fd.get("layoutChoice");
+        const typeChanged = (type ?? "") !== (before.type ?? "");
+        if (typeChanged && choice !== "default" && choice !== "keep") {
+          throw new LocationValidationError("Choose the new type defaults or keep this location's layout.");
+        }
+        const useDefaults = typeChanged && choice === "default";
+        const record = useDefaults && type ? await tx.locationType.findUnique({
+          where: { normalizedName: normalizeLocationTypeName(type) },
+        }) : null;
         const updated = await updateLocation(tx, {
           id,
           ownerPlayerId: before.ownerPlayerId,
           name: String(fd.get("name") || ""),
           parentLocationId: String(fd.get("parentLocationId") || "") || null,
           description: String(fd.get("description") || "") || null,
-          type: await locationTypeNameFromForm(tx, fd, {
-            createdByUserId: ctx.user.id,
-          }),
-          storageLayout: storageLayoutFromForm(fd),
+          type,
+          storageLayout: useDefaults ? readStorageLayout(record?.defaultStorageLayout, type) : storageLayoutFromForm(fd),
           active: fd.get("active") === "on",
           visibility: parseVisibility(fd.get("visibility")),
         });
@@ -913,6 +946,7 @@ export default async function LocationsPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {adminModeActive && <a className={filterButtonClass} href="/locations?review=defaults">Review Unassigned</a>}
           {!typesView && <a className={filterButtonClass} download href={listExportHref("/api/locations/export", browseParams)}>Export filtered CSV</a>}
           <a
             href={locationBrowseHref(browseParams, {
@@ -925,6 +959,38 @@ export default async function LocationsPage({
           </a>
         </div>
       </header>
+      {reviewingDefaults && (
+        <section className={cn(filterPanelClass, "space-y-4")} aria-label="Unassigned review">
+          <h2 className="font-semibold">Unassigned locations by owner</h2>
+          <p className="text-sm">Possible former defaults come from the original migration, location history, type or description.
+            Check that each was a default before merging. A merge moves all copies with their sections, then deactivates the old location.</p>
+          {owners.map(owner => {
+            const { current, possible } = defaultCandidates(normalLocations, former, owner.id);
+            const sources = possible.filter(row => row.active || row.quantity > 0);
+            return <div key={owner.id} className="space-y-2 border-t border-zinc-700 pt-3">
+              <h3 className="font-medium">{owner.displayName} · {current ? current.active ? "Active default" : "Inactive default" : "Missing default"}</h3>
+              {!current && <LocationActionForm action={repairDefaultAction} label={"Create default for " + owner.displayName} className="flex flex-wrap items-center gap-3">
+                <input type="hidden" name="ownerId" value={owner.id} />
+                <label><input type="checkbox" name="confirmRepair" required /> Create a new Unassigned location</label>
+                <SubmitButton className={filterButtonClass} pendingLabel="Creating...">Create default</SubmitButton>
+              </LocationActionForm>}
+              {current && !current.active && <a className={filterButtonClass}
+                href={locationBrowseHref({}, { selected: current.id, edit: current.id })}>Review and reactivate Unassigned</a>}
+              {sources.map(row => <div key={row.id} className="space-y-2 text-sm">
+                <p className="break-words">Possible former default · {row.path} · {row.quantity} copies</p>
+                {current?.active && <LocationActionForm label={"Merge " + row.path} action={repairDefaultAction} className="flex flex-wrap items-center gap-3">
+                  <input type="hidden" name="ownerId" value={owner.id} />
+                  <input type="hidden" name="sourceId" value={row.id} />
+                  <input type="hidden" name="sourceStamp" value={defaultReviewStamp(row)} />
+                  <input type="hidden" name="targetStamp" value={defaultReviewStamp(current)} />
+                  <label><input type="checkbox" name="confirmRepair" required /> Move all copies and deactivate {row.name}</label>
+                  <SubmitButton className={filterButtonClass} pendingLabel="Merging...">Merge into Unassigned</SubmitButton>
+                </LocationActionForm>}
+              </div>)}
+            </div>;
+          })}
+        </section>
+      )}
       <InventoryDeleteUndoNotice actorId={user.id} ownerId={adminModeActive ? null : user.playerId ?? ""} />
       <StorageMoveUndoNotice actorId={user.id} ownerId={adminModeActive ? null : user.playerId ?? ""} />
       <nav className="locations-view-nav" aria-label="Location views">
@@ -1680,6 +1746,7 @@ export default async function LocationsPage({
                               Active
                             </label>
                             <LocationLayoutEditor
+                              initialType={location.type}
                               initialValue={readStorageLayout(
                                 location.storageLayout,
                                 location.type,
