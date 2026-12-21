@@ -167,6 +167,7 @@ test("notification hydrates to each viewer's local calendar day for the same ins
 test("member CSV export fetches bounded pages and delivers each scoped row exactly once", async ({ context }) => {
   await signIn(context, member);
   const prefix = "csv-" + tag + "-";
+  await db.card.update({ where: { id: memberCard }, data: { oracleText: "+2: Draw a card." } });
   const notes = Array.from({ length: 513 }, (_, index) => prefix + index.toString().padStart(3, "0"));
   await db.inventoryItem.createMany({ data: notes.map(note => ({ currentOwnerId: member.playerId!,
     originalOpenerId: member.playerId!, cardId: memberCard, notes: note, condition: "NM", language: "EN", sourceType: "MANUAL" as const, quantity: 1 })) });
@@ -177,6 +178,8 @@ test("member CSV export fetches bounded pages and delivers each scoped row exact
   const csv = buffer.toString("utf8");
   expect(csv.match(new RegExp(prefix + "\\d{3}", "g"))?.sort()).toEqual(notes);
   expect(csv).toContain(member.username);
+  expect(csv).toContain("+2: Draw a card.");
+  expect(csv).not.toContain("'+2: Draw a card.");
   expect(csv).not.toContain(admin.username);
   // The hosted job checks this export's FETCH statements in its disposable database log.
 });

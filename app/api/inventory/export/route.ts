@@ -1,5 +1,5 @@
 import { browserWriteError } from "@/lib/browser-request";
-import Papa from "papaparse";
+import { encodeCsvRows } from "@/lib/list-csv";
 import { NextRequest } from "next/server";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -15,13 +15,6 @@ import {
   parseInventoryFilters,
 } from "@/lib/inventory-filters";
 import { constrainInventoryWhereToScryfallQuery, localScryfallQueryError } from "@/lib/inventory-scryfall-query";
-
-function encodeCsvRows(rows: unknown[][]) {
-  return Papa.unparse(rows, {
-    newline: "\n",
-    escapeFormulae: /^(?:[\t\r\n]|\s*[=+@-])/,
-  }) + "\n";
-}
 
 function jsonList(value: unknown) {
   if (Array.isArray(value)) return value.join("");
@@ -309,7 +302,8 @@ async function exportInventory(params: URLSearchParams, signal: AbortSignal) {
   const file = await open(temporary, "wx+", 0o600);
   let published = false;
   try {
-    await file.writeFile(encodeCsvRows([exportHeaders(format)]));
+    const headers = exportHeaders(format);
+    await file.writeFile(encodeCsvRows([headers]));
     await prisma.$transaction(async tx => {
       // Sort the scoped IDs once. Every FETCH and relation read shares one snapshot.
       const scopeConditions = [Prisma.sql`i.quantity > 0`];
@@ -337,7 +331,7 @@ async function exportInventory(params: URLSearchParams, signal: AbortSignal) {
           if (!item || !inventoryCardMatchesPostFilters(item.card, filters, item.foilStatus)) continue;
           rows.push(exportFields(item, format));
         }
-        if (rows.length) await file.writeFile(encodeCsvRows(rows));
+        if (rows.length) await file.writeFile(encodeCsvRows(rows, headers));
       }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 300_000 });
     signal.throwIfAborted();
