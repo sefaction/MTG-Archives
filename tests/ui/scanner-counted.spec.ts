@@ -1,3 +1,4 @@
+import { openScanTools } from "./scan-tools";
 import { cancelAndCleanCorrectionFixture } from "./correction-fixture";
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -12,6 +13,7 @@ function database(body:string) {
 test("counted source selects one, preserves hopper remainder, then explicitly refills the same batch",async({page,baseURL})=>{
   test.skip(process.env.MTG_LOCAL_PILOT_TEST!=="1","Owned local protocol fixture; no helper process or physical feed");
   expect(baseURL).toBe("http://127.0.0.1:13001");test.setTimeout(180000);
+  page.setDefaultTimeout(20_000);
   const tag="ui-scanner-counted-"+randomUUID(),password=randomUUID(),agentId=randomUUID(),secret=randomBytes(32).toString("base64url");
   const headers={authorization:"Bearer "+agentId+"."+secret},origin={origin:baseURL!};
   const source={id:COUNTED_SCANNER_DEVICE,name:"Counted protocol fixture",backend:COUNTED_SCANNER_BACKEND,source:"Twain",qualification:"KnownWorking"};
@@ -28,9 +30,11 @@ test("counted source selects one, preserves hopper remainder, then explicitly re
     await pulse();await page.goto("/imports/scan?input=scanner");
     await page.getByTestId("storage-destination").getByRole("combobox").fill(tag);await page.getByRole("option").first().click();
     await page.getByRole("button",{name:/^A\s/}).click();
-    const setup=page.getByRole("region",{name:"New scan batch"}),scanner=page.getByRole("region",{name:"Scanner batch"});
+    const setup=page.getByRole("region",{name:"Scan setup",exact:true}),scanner=page.getByRole("region",{name:"Scanner batch"});
     await expect(setup).toContainText("83 spaces available after pending cards");
+    await openScanTools(page, "Scan settings", "Scan setup");
     await expect(setup.getByRole("combobox", {name:"Resolution", exact:true})).toBeHidden();
+    await openScanTools(page, "Destination", "Scan setup");
     await setup.getByLabel("Set a batch limit (optional)").check();await setup.getByLabel("Cards in this batch").fill("1");
     await pulse();await setup.getByRole("button",{name:"Start scanner batch",exact:true}).click();
     await expect(scanner).toContainText("Waiting for the Windows helper to start.");
@@ -67,9 +71,11 @@ test("counted source selects one, preserves hopper remainder, then explicitly re
     await pulse("Unsupported");
     await scanner.getByRole("link",{name:"New scanner batch",exact:true}).click();
     await expect(setup.getByRole("button",{name:"Start scanner batch",exact:true})).toBeDisabled();
+    await openScanTools(page, "Scan settings", "Scan setup");
     await expect(setup.getByRole("combobox",{name:"Scanner source",exact:true})).toContainText("Previous scanner source (offline)");
     expect((await polled()).run).toBeNull();
     await pulse();
+    await openScanTools(page, "Destination", "Scan setup");
     await expect(setup.getByLabel("Set a batch limit (optional)")).toBeChecked();
     await expect(setup.getByLabel("Cards in this batch")).toHaveValue("1");
     await expect(setup).toContainText("82 spaces available after pending cards");
@@ -89,6 +95,7 @@ test("counted source selects one, preserves hopper remainder, then explicitly re
     await setup.getByLabel("Cards in this batch").fill("3");
     agentVersion = COUNTED_RESOLUTION_SCANNER_VERSION;
     await pulse();
+    await openScanTools(page, "Scan settings", "Scan setup");
     await setup.getByRole("button", {name:"Refresh scanners"}).click();
     const resolution = setup.getByRole("combobox", {name:"Resolution", exact:true});
     await expect(resolution).toHaveValue("600");
@@ -119,7 +126,9 @@ test("counted source selects one, preserves hopper remainder, then explicitly re
     await expect(scanner.getByRole("button",{name:"Resume unfinished batch",exact:true})).toBeDisabled();
     for(const width of [1366,320]) {await page.setViewportSize({width,height:900});await scanner.scrollIntoViewIfNeeded();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:"test-results/scanner-counted-paused-"+width+".png"});}
-    await page.reload();await expect(scanner).toContainText("Refill this batch");
+    await page.reload();
+    await openScanTools(page, "Capture");
+    await expect(scanner).toContainText("Refill this batch");
     await scanner.getByRole("checkbox",{name:/I refilled card fronts/}).check();await pulse("Unsupported");
     await scanner.getByRole("button",{name:"Resume unfinished batch",exact:true}).click();
     await expect(scanner.getByRole("alert")).toContainText("supports card counts");
@@ -131,7 +140,10 @@ test("counted source selects one, preserves hopper remainder, then explicitly re
     expect(resumed.run.settings).toEqual(early.run.settings);
     expect(resumed.run.physicalTarget).toBe(1);expect(resumed.run.sequenceOffset).toBe(2);expect(resumed.run.logicalTarget).toBe(3);
     await transfer(resumed.claim,1);await finish(resumed.claim,1,false);
-    await expect(scanner).toContainText("Selected count reached.");await expect(scanner).toContainText("3 images saved.");
+    // A paused, drained run can already have scheduled its next 15-second
+    // status poll before Resume. Require the final state without a reload.
+    await expect(scanner).toContainText("Selected count reached.", { timeout: 20_000 });
+    await expect(scanner).toContainText("3 images saved.");
     await expect(scanner).toContainText("Image count recorded automatically.");
     await expect(scanner.getByLabel("Cards physically emitted")).toHaveCount(0);
     await expect(scanner.getByRole("link",{name:"New scanner batch",exact:true})).toBeVisible();
