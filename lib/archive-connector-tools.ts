@@ -52,6 +52,8 @@ import {
 } from "./trade-wishlist-context";
 import { buildLeagueStandings } from "./commander-league";
 import { getWishlistView } from "./wishlist";
+import { readWishlistMatches } from "./wishlist-matches";
+import { filterNamedRows } from "./list-browse";
 import { moveInventoryStorageInTransaction } from "./inventory-storage-move";
 import {
   DeckFormat,
@@ -818,6 +820,30 @@ export function registerArchiveTools(
             })),
           input,
         );
+      }),
+  );
+  server.registerTool(
+    "list_wishlist_matches",
+    {
+      ...tool(
+        "Match my wishes against other members' public stock (want), or my available stock against shared wishes and direct requests (have). Excludes deck and reserved copies. Rows can refer to the same copies across requesters or reasons. Do not sum them as separate stock.",
+      ),
+      inputSchema: {
+        direction: z.enum(["want", "have"]).default("want"),
+        cardName: name.optional(),
+        offset: z.number().int().nonnegative().default(0),
+        limit: paging.limit,
+      },
+    },
+    ({ direction, cardName, offset, limit }) =>
+      run(false, async (tx, user) => {
+        const matches = filterNamedRows(await readWishlistMatches(tx, user.id, direction), cardName ?? "");
+        return {
+          direction,
+          totalMatches: matches.length,
+          nextOffset: offset + limit < matches.length ? offset + limit : null,
+          rows: matches.slice(offset, offset + limit),
+        };
       }),
   );
   server.registerTool(

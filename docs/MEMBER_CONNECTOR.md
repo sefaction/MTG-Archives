@@ -31,6 +31,12 @@ For deck questions, `list_deck_cards` can include rules text, face data, mana co
 
 The [plugin coverage tracker](https://github.com/sefaction/MTG-Archives/issues/1312) includes member workflows, explicitly authorized administrator workflows and verification in ChatGPT. Server tool discovery and the tools enabled in a particular ChatGPT workspace can differ. Workspace owners can check for tool changes in the plugin settings. [ChatGPT custom MCP server guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
+## Wishlist Matches
+
+Ask "Who has cards I still need?" or "Which of my cards do other members want?" With archive read access, `list_wishlist_matches` uses the same rules as Wishlist > Matches. Choose `want` for public stock other members can supply or `have` for your available inventory matched with shared wishes and requests sent to you. Filter by card name and follow `nextOffset` until it is null. The total counts matching rows. Several people or reasons can refer to the same copies.
+
+Cards in decks and reserved copies are excluded. Deck needs reflect the remaining shortage after the requester uses available copies. This lookup makes no offer or reservation.
+
 ## Personal Bulk Cleanup
 
 Ask which excess copies you can pull from the fewest sections or which high-numbered boxes to empty first. ChatGPT can page through the same cleanup plan as the site, exclude locations or sections, and read excess scans from your own batch in physical order. A write-enabled connection can change how many copies to keep and whether deck copies count. After pulling the cards, use the recording workflow below.

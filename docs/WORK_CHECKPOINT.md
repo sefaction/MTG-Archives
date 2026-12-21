@@ -1,4 +1,18 @@
-## Current - Wishlist Matches timeout, December 21, 2026
+## Current - December 21 review queue
+
+Brian requested open issues through ready-for-review PRs. Laptop Codex is
+working from `33370629` in isolated worktrees. The [live PR list](https://github.com/sefaction/MTG-Archives/pulls)
+records each branch, head, issue, evidence and pending checks. Local handoff
+details are in the root `.local-data/queue-dec21/WORK_CHECKPOINT.md`.
+For [#1312](https://github.com/sefaction/MTG-Archives/issues/1312),
+`feature/1312-wishlist-matches` shares the site's match reader with the
+member connector. 18 focused tests passed. Check PostgreSQL connector CI
+before review. Broader workflow coverage and live acceptance stay open.
+Docker is stopped and no runtime is claimed. The prior Matches timeout fix
+merged in #1350 and its main images were published. No production changes,
+physical operation or merge authority are included in the queue request.
+
+## History - Wishlist Matches timeout, December 21, 2026
 
 Laptop Codex owns [#1349](https://github.com/sefaction/MTG-Archives/issues/1349)
 on `fix/wishlist-matches-loading` from `c6dfae96` (merged #1348).
