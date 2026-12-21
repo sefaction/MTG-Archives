@@ -86,7 +86,8 @@ export default async function WishlistPage({
       </div>
       {reason === "combined" || reason === "manual" ? <a className="inventory-add-action" href="#add-wish">Add a card</a>
         : reason === "sets" ? <a className="inventory-add-action" href="/collector">Open Collector</a>
-        : reason === "members" ? <a className="inventory-add-action" href="/trades?view=wishlist">Trade desk</a> : null}
+        : reason === "members" ? <a className="inventory-add-action" href="/trades?view=wishlist">Trade desk</a>
+        : reason === "decks" ? <a className="inventory-add-action" href="/wishlist?reason=matches&direction=want">Find spare copies from members</a> : null}
     </div>
   </>;
 
@@ -141,6 +142,14 @@ export default async function WishlistPage({
               {result.totalMatchingCards.toLocaleString()} wanted {result.totalMatchingCards === 1 ? "copy" : "copies"}
               {reason === "members" ? " · Quantities are tracked apart from manual wishes and deck needs." : null}
             </p>}
+            {result.totalMatchingCount > 0 ? <p className="text-sm">
+              <a download href={listExportHref("/api/wishlist/category/export", { ...params, reason, page: undefined })} className="underline">Export filtered CSV</a>
+            </p> : null}
+            {reason === "matches" && direction === "want" && result.deckShortages.requests.length ? <div className="flex flex-wrap items-center gap-2 text-sm">
+              <MatchRequestForm requests={result.deckShortages.requests} className={filterButtonClass}
+                label={`Request every deck shortage (${result.deckShortages.copies} ${result.deckShortages.copies === 1 ? "copy" : "copies"} from ${result.deckShortages.members} ${result.deckShortages.members === 1 ? "member" : "members"})`}
+                confirmMessage={`Ask ${result.deckShortages.members === 1 ? "1 member" : `${result.deckShortages.members} members`} for ${result.deckShortages.requests.length} ${result.deckShortages.requests.length === 1 ? "card" : "cards"} your decks are short? Each card is asked of the member with the most spare copies.`} />
+            </div> : null}
             {reason === "matches" && result.totalMatchingCount > 0 ? <div className="flex flex-wrap items-center gap-2 text-sm">
               {chosenMember?.playerId ? <>
                 {direction === "want" ? result.requestable.length ? <MatchRequestForm requests={result.requestable} className={filterPrimaryButtonClass}

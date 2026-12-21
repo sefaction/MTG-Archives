@@ -6,6 +6,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { TradeValueSummary } from "@/components/TradeValueSummary";
+import { publishTradeDraft } from "@/lib/trade-balance";
 import { TradeDeckPicker } from "@/components/TradeDeckPicker";
 import type { TradeDeckReview } from "@/lib/trade-deck-view";
 import { formatTradeMoney } from "@/lib/trade-value";
@@ -438,6 +439,10 @@ export function TradeBuilder({
     return () =>
       window.removeEventListener(TRADE_PAIRING_ADD_EVENT, handlePairingAdd);
   }, [leagueSeason]);
+  useEffect(() => {
+    const lines = (draft: TradeDraftLine[]) => draft.map(({ item, quantity }) => ({ id: item.id, quantity, priceAmount: item.priceAmount }));
+    publishTradeDraft({ offered: lines(offered), requested: lines(requested) });
+  }, [offered, requested]);
   const canSubmit = Boolean(receiverPlayerId) && (leagueSeason ? offered.length === 1 && requested.length === 1 : hasTradeContents(offered.length + offeredDecks.length, requested.length + requestedDecks.length));
   const removeLine = (
     setter: Dispatch<SetStateAction<TradeDraftLine[]>>,

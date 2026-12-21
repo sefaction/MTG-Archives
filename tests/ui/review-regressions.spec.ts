@@ -309,6 +309,10 @@ test("Wishlist matches all reasons in both directions without exposing private s
   await page.goto("/wishlist?reason=matches");
   const matches = page.getByRole("region", { name: "Matching cards" });
   await expect(page.getByText(/^1 match from 1 member/)).toBeVisible();
+  const exportHref = await page.getByRole("link", { name: "Export filtered CSV" }).getAttribute("href");
+  const csv = await (await page.request.get(exportHref!)).text();
+  expect(csv).toContain("Member,Available,Wanted For,Requested");
+  expect(csv).toContain(name + ",ABC,3,foil," + supplier.displayName + ",2,");
   await page.getByRole("button", { name: "Table View", exact: true }).click();
   await matches.getByLabel(/^Actions for /).first().click();
   // The open member wish targets this supplier, so the row offers a trade instead of a second request.
@@ -385,6 +389,7 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   await page.goto("/wishlist?reason=matches");
   await expect(matches).toContainText("Deck needs × 1");
   await expect(matches).toContainText("5 available");
+  await expect(page.getByRole("button", { name: "Request every deck shortage (1 copy from 1 member)" })).toBeVisible();
   // The trade desk shows the same match for this partner and adds the shortage in one click.
   await page.goto("/trades?receiverId=" + supplier.playerId);
   const alsoWanted = page.getByRole("region", { name: "Also on your Wishlist" });
