@@ -12,7 +12,7 @@ import type { CollectionCardSize } from "./cardGrid";
 import { cn, filterButtonClass, filterDangerButtonClass } from "./filterStyles";
 import { cancelTradeWishlistItem } from "@/app/trades/actions";
 import { removeSetCompletionWish, updateSetCompletionPreferences } from "@/app/wishlist/set-completion-actions";
-import { OWNER_CATEGORY_SORT_FIELDS, type OwnerCategoryWish } from "@/lib/owner-wish-categories";
+import { OWNER_CATEGORY_SORT_FIELDS, type OwnerCategoryWish } from "@/lib/owner-wish-category-fields";
 
 type Category = "members" | "sets";
 const menuItem = "block w-full rounded px-3 py-2 text-left text-sm hover:bg-zinc-800";

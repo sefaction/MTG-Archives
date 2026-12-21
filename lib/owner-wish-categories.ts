@@ -10,19 +10,11 @@ import { readWishlistOwnership } from "./trade-wishlist-ownership";
 import { wishCardMatches, wishCardNameMatches, wishlistCardFilters } from "./wishlist-card-filter";
 import type { WishlistParams } from "./wishlist-browse";
 
-/**
- * From members and Set Completion wishes in the owner's shared card browser.
- * Each row keeps the IDs its actions need; nothing here is public.
- */
-export type OwnerCategoryWish =
-  | { kind: "members"; id: string; quantity: number; memberName: string; memberPlayerId: string;
-      notes: string | null; ownedWarning?: string; printingLabel: string }
-  | { kind: "sets"; id: string; setCode: string; mode: string; collectorNumber: string | null;
-      preferredFinish: string; allowOtherSets: boolean; allowOtherFinishes: boolean; printingLabel: string;
-      preferenceLabel: string; collectorHref: string };
+import { OWNER_CATEGORY_SORT_FIELDS, type OwnerCategoryWish } from "./owner-wish-category-fields";
 
-export const OWNER_CATEGORY_SORT_FIELDS = ["cardName", "quantity", "member", "printingPreference", "setCode",
-  "collectorNumber", "rarity", "manaCost", "typeLine", "colorIdentity", "releasedAt", "preferredPriceLabel", "updatedAt"] as const;
+export { OWNER_CATEGORY_SORT_FIELDS, type OwnerCategoryWish };
+
+/** From members and Set Completion wishes in the owner's shared card browser. */
 const DESCENDING = new Set(["quantity", "preferredPriceLabel", "updatedAt"]);
 
 export function ownerCategoryOrder(params: WishlistParams) {

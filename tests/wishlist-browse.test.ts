@@ -96,3 +96,13 @@ test("member and Set Completion tabs sort newest first unless a field is chosen"
   assert.deepEqual(ownerCategoryOrder({ sort: "quantity", sortDir: "asc" }), { field: "quantity", direction: "asc" });
   assert.deepEqual(ownerCategoryOrder({ sort: "locationName" }), { field: "updatedAt", direction: "desc" });
 });
+
+test("the client category browser never loads server-only Wishlist queries", async () => {
+  const { readFileSync } = await import("node:fs");
+  const table = readFileSync("components/WishCategoryTable.tsx", "utf8");
+  // owner-wish-categories pulls in Prisma.sql, which throws when bundled for the browser.
+  assert.doesNotMatch(table, /lib\/owner-wish-categories"/);
+  assert.match(table, /lib\/owner-wish-category-fields"/);
+  const fields = readFileSync("lib/owner-wish-category-fields.ts", "utf8");
+  assert.doesNotMatch(fields, /^import(?! type)/m);
+});

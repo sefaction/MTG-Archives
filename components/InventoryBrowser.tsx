@@ -189,7 +189,7 @@ type OwnerWishlistControls = {
 
 export type InventoryRow = {
   ownerWish?: import("@/lib/owner-wishlist-row").OwnerWish;
-  categoryWish?: import("@/lib/owner-wish-categories").OwnerCategoryWish;
+  categoryWish?: import("@/lib/owner-wish-category-fields").OwnerCategoryWish;
   leagueStock?: LeagueStockActionsProps["stock"];
   pull?: {quantity:number;location?:string;destination?:string};
   wishlist?: { category: string; categoryLabel: string; printing: string; finish: string };
