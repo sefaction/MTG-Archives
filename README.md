@@ -4,6 +4,14 @@ Dockerized Next.js App Router application for tracking multi-user Magic: The Gat
 
 [Card Acquisition Framework roadmap](docs/CARD_ACQUISITION_PLAN.md): implementation authorized; P1 pure foundation active on a dependent branch. Desktop/phone image intake comes first; scanner and optional acceleration follow their own gates. This documentation PR adds no runtime feature.
 
+## License
+
+Copyright 2026 Brian Williams. MTG Archives is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+You may run, study, change and share it for personal, hobby, educational and other noncommercial purposes. Selling it, offering it as a paid or hosted service, or using it to make money needs separate written permission from the copyright holder. Contributions are accepted under the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Magic: The Gathering is a trademark of Wizards of the Coast. This project is not affiliated with or endorsed by Wizards of the Coast.
+
 ## Stack
 
 - Next.js App Router + TypeScript
