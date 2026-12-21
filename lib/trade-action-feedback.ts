@@ -6,6 +6,9 @@ import type { TradeProposalActionState } from "./trade-proposal";
 // programming and framework errors retain their normal error boundary.
 const expectedMessages = new Set([
   "This trade is not awaiting physical confirmation.",
+  "Admin force complete requires a reason.",
+  "Whole-deck trades require both participants' confirmations and recipient settings.",
+  "Only trade participants can confirm the physical exchange.",
   "The recipient's Unassigned location is unavailable.",
   "Only a participant can finish an exchange that both people confirmed.",
   "You have already confirmed this physical exchange.",

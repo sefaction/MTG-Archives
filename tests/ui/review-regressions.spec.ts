@@ -131,6 +131,42 @@ test("failed location rename retains submitted values and preserves the saved lo
   expect(await db.inventoryLocation.findUniqueOrThrow({ where: { id: editing } })).toMatchObject({ name: "Editing", description: "Before edit" });
 });
 
+test("A mixed trade can replace an unavailable box and admins can only force eligible trades", async ({ context, page }) => {
+  const first = await account("First", "PLAYER");
+  const second = await account("Second", "PLAYER");
+  const proposerPlayerId = first.playerId!, receiverPlayerId = second.playerId!;
+  const replacement = await db.inventoryLocation.create({ data: { ownerPlayerId: proposerPlayerId, name: "New box", normalizedName: "new box" } });
+  const trade = await db.trade.create({ data: { proposerPlayerId, receiverPlayerId, status: "PARTIALLY_COMMITTED",
+    proposerCommittedAt: new Date(), lines: { create: { side: "RECEIVER", snapshotJson: { name: "Loose" } } },
+    deckBundles: { create: { side: "PROPOSER", snapshotDigest: "a".repeat(64),
+      snapshotJson: { deck: { id: tag, name: "Offer", format: "CASUAL" }, cards: [], stock: [] } } } } });
+  await signIn(context, first);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/trades?view=active");
+  await expect(page.getByText("Choose a Receiving Location", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Exchange paused/)).toBeVisible();
+  await page.locator("select[name=destinationLocationId]").selectOption(replacement.id);
+  await page.getByRole("button", { name: "Update receiving location" }).click();
+  await expect.poll(async () => (await db.trade.findUniqueOrThrow({ where: { id: trade.id } })).proposerDestinationLocationId).toBe(replacement.id);
+  await page.reload();
+  await expect(page.getByText(/Exchange paused/)).toHaveCount(0);
+  const ordinary = await db.trade.create({ data: { proposerPlayerId, receiverPlayerId } });
+  await signIn(context, admin);
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto("/trades?view=active&focusTrade=" + ordinary.id);
+  const force = (id: string) => page.locator('form').filter({ has: page.locator('input[name=tradeId][value="' + id + '"]') })
+    .getByRole("button", { name: "Force Complete", includeHidden: true });
+  await expect(force(ordinary.id)).toHaveCount(0);
+  await expect(force(trade.id)).toHaveCount(0);
+  await db.trade.update({ where: { id: ordinary.id }, data: { status: "ACCEPTED_PENDING_EXCHANGE" } });
+  await page.reload();
+  await expect(force(ordinary.id)).toBeVisible();
+  await force(ordinary.id).locator("..").getByPlaceholder("force complete reason").fill("test");
+  await force(ordinary.id).click();
+  await expect(page.getByText("One or more traded cards are no longer available.")).toBeVisible();
+  expect(await db.tradeEvent.count({ where: { tradeId: ordinary.id, eventType: "admin_force_complete" } })).toBe(0);
+});
+
 test("admin move destination picker distinguishes identically named boxes by owner", async ({ context, page }) => {
   await signIn(context, admin);
   await page.goto("/inventory");

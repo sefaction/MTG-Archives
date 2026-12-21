@@ -133,6 +133,15 @@ test("completed trade cannot be confirmed", async () => {
   assert.equal(f.updates.length, 0);
 });
 
+test("admin force-complete refuses proposed and terminal trades without adding history", async () => {
+  for (const status of [TradeStatus.PROPOSED, TradeStatus.COMPLETED]) {
+    const f = fixture("admin", { status });
+    await assert.rejects(f.submit(undefined, true), /not awaiting physical confirmation/);
+    assert.equal(f.events.length, 0);
+    assert.equal(f.completions.length, 0);
+  }
+});
+
 test("explicit reasoned admin force-complete retains its separate authorization path", async () => {
   const f = fixture("admin");
   await f.submit(undefined, true);
