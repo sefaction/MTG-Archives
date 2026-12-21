@@ -55,6 +55,7 @@ jobs:
         env:
           MTG_MEMBER_CONNECTOR_UI: "1"
           MTG_REVIEW_REGRESSIONS: "1"
+          BACKUP_DIR: ${{ runner.temp }}/review-backups
           SCAN_CONNECTOR_ENABLED: "1"
           APP_BASE_URL: http://127.0.0.1:13665
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:13665

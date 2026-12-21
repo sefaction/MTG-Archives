@@ -27,6 +27,28 @@ in the active normal configuration.
 
 Upgrading an installation with accounts automatically records initial administrator provisioning. A renamed administrator keeps their account, and existing installations can start with `SEED_ADMIN_PASSWORD` unset. A fresh database requires a private temporary seed password before its first startup.
 
+## Before copying new Compose settings
+
+1. Check the installed private `.env` and resolved web and backup settings.
+   A copied mapping can activate a value that the old Compose file ignored.
+   Set `COOKIE_SECURE=true` for browser access over HTTPS. A stale true
+   value on a plain HTTP installation prevents the login cookie from working.
+2. Check `BACKUP_RETENTION_COUNT` and `BACKUP_RETENTION_DAYS`. The example
+   values of 20 and 30 keep only the newest 20 completed application backups,
+   regardless of age. The first successful backup can delete older archives.
+   Set count to zero to use days alone, or both to zero to disable deletion.
+   Make a separate protected recovery copy before enabling retention.
+3. Allow several minutes for whole-catalog migrations. A local run took
+   133 seconds. See the migration service instructions below.
+4. Check for older negative quantities in the application database before
+   upgrading. PostgreSQL checks the nonnegative constraint on every later
+   edit to these rows. Reconcile affected lots against your physical records.
+
+   ```sql
+   SELECT id, "currentOwnerId", "cardId", quantity
+   FROM "InventoryItem" WHERE quantity < 0;
+   ```
+
 ## Legacy pricing refreshes
 
 After a routine update, the pricing worker recovers refreshes whose recorded worker connections ended. A refresh created before worker tracking may still appear in **Admin Prices → Refreshes awaiting worker verification**. Check that the original pricing worker process or container has stopped. In Admin Mode, select that job, check the verification box and choose **Mark interrupted**. The archive retains its counts, request details and previous error, records who confirmed the interruption, and keeps the historical feed out of the automatic retry queue.

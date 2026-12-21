@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkBackupWebhooks, webhookKeyWarning } from "../lib/backup-webhooks";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +47,22 @@ test.after(() => {
     delete process.env.NOTIFICATION_WEBHOOK_ENCRYPTION_KEY;
   } else {
     process.env.NOTIFICATION_WEBHOOK_ENCRYPTION_KEY = originalKey;
+  }
+});
+
+test("restore checks both encrypted webhook fields without returning any credentials", async () => {
+  const saved = encryptWebhookValue("sensitive webhook value");
+  const wrong = process.env.NOTIFICATION_WEBHOOK_ENCRYPTION_KEY;
+  const check = (urlEncrypted: string, secretEncrypted: string | null) =>
+    checkBackupWebhooks({ $queryRaw: async () => [{ urlEncrypted, secretEncrypted }] } as unknown as Parameters<typeof checkBackupWebhooks>[0]);
+  try {
+    assert.equal(await check(saved, saved), null);
+    assert.equal(await check(saved, null), null);
+    assert.equal(await check(saved, "bad secret"), webhookKeyWarning);
+    process.env.NOTIFICATION_WEBHOOK_ENCRYPTION_KEY = Buffer.alloc(32, 8).toString("base64");
+    assert.equal(await check(saved, null), webhookKeyWarning);
+  } finally {
+    process.env.NOTIFICATION_WEBHOOK_ENCRYPTION_KEY = wrong;
   }
 });
 

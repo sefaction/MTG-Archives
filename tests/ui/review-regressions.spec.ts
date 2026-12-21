@@ -53,6 +53,26 @@ test.beforeAll(async ({ baseURL }) => {
 test.afterAll(async () => { await db.$disconnect(); });
 test.beforeEach(() => { test.setTimeout(150_000); });
 
+test("Admin Backups flags unreadable webhooks without exposing destinations", async ({ context, page }) => {
+  await signIn(context, admin);
+  const endpoint = await db.notificationWebhookEndpoint.create({ data: {
+    userId: member.id, name: "Private " + tag, urlHint: "Private destination " + tag,
+    urlEncrypted: "Missing credential " + tag, enabled: false,
+  } });
+  try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/admin/backups");
+      await expect(page.getByRole("alert").filter({ hasText: "cannot be decrypted" })).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(endpoint.urlHint);
+      await expect(page.locator("body")).not.toContainText(endpoint.urlEncrypted);
+    }
+  } finally { await db.notificationWebhookEndpoint.delete({ where: { id: endpoint.id } }); }
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Backups", exact: true })).toBeVisible();
+  await expect(page.getByText(/cannot be decrypted/)).toHaveCount(0);
+});
+
 test("admin import resolves the deck owner's printing and personal import resolves the admin's", async ({ context }) => {
   await signIn(context, admin);
   for (const [deckId, expected] of [[memberDeck, memberCard], ["", adminCard]]) {
