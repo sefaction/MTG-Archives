@@ -847,7 +847,7 @@ export default async function TradesPage({
       ((t.proposerPlayerId === user.playerId && !t.proposerCommittedAt) ||
         (t.receiverPlayerId === user.playerId && !t.receiverCommittedAt)),
   );
-  const waitingOnPartnerPhysical = visibleTrades.filter(
+  const firstConfirmations = visibleTrades.filter(
     (t) =>
       physicalStatuses.includes(t.status) &&
       ((t.proposerPlayerId === user.playerId &&
@@ -857,12 +857,21 @@ export default async function TradesPage({
           t.receiverCommittedAt &&
           !t.proposerCommittedAt)),
   );
+  const destinationIds = new Set(myDestinationLocations.map(location => location.id));
+  const needsReceivingLocation = firstConfirmations.filter(trade => {
+    const proposer = trade.proposerPlayerId === user.playerId;
+    const destination = proposer ? trade.proposerDestinationLocationId : trade.receiverDestinationLocationId;
+    return trade.deckBundles.length > 0 && (!destination || !destinationIds.has(destination)) &&
+      trade.lines.some(line => !line.deckBundleId && line.side === (proposer ? "RECEIVER" : "PROPOSER"));
+  });
+  const pausedIds = new Set(needsReceivingLocation.map(trade => trade.id));
+  const waitingOnPartnerPhysical = firstConfirmations.filter(trade => !pausedIds.has(trade.id));
   const prioritizedActiveTradeIds = new Set(
     [
       needsMyResponse,
       waitingOnPartnerResponse,
       needsMyPhysicalConfirmation,
-      waitingOnPartnerPhysical,
+      firstConfirmations,
     ]
       .flat()
       .map((trade) => trade.id),
@@ -872,6 +881,7 @@ export default async function TradesPage({
       activeStatuses.includes(t.status) && !prioritizedActiveTradeIds.has(t.id),
   );
   const activeSections = [
+    ...(needsReceivingLocation.length ? [["Choose a Receiving Location", needsReceivingLocation] as const] : []),
     ["Needs My Response", needsMyResponse],
     ["Needs My Physical Confirmation", needsMyPhysicalConfirmation],
     ["Waiting On Partner", waitingOnPartnerResponse],
@@ -1299,9 +1309,7 @@ export default async function TradesPage({
               const incomingCards = userIsProposer
                 ? requestedCards
                 : offeredCards;
-              const receivingId = userIsProposer ? trade.proposerDestinationLocationId : trade.receiverDestinationLocationId;
-              const needsNewBox = userConfirmedPhysical && !bothConfirmed && trade.deckBundles.length > 0 &&
-                incomingCards.length > 0 && !myDestinationLocations.some(location => location.id === receivingId);
+              const needsNewBox = pausedIds.has(trade.id);
               const displayLeftCards = userIsReceiver
                 ? requestedCards
                 : offeredCards;
@@ -1331,7 +1339,7 @@ export default async function TradesPage({
               return (
                 <details
                   key={trade.id}
-                  open={params.focusTrade === trade.id || undefined}
+                  open={params.focusTrade === trade.id || (!params.focusTrade && needsNewBox) || undefined}
                   id={`trade-${trade.id}`}
                   data-trade-id={trade.id}
                   className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40"
@@ -1342,7 +1350,7 @@ export default async function TradesPage({
                         <h3 className="truncate font-semibold">
                           {other?.displayName || "Trade"}
                         </h3>
-                        {receiverNeedsAction || userNeedsPhysical ? (
+                        {receiverNeedsAction || userNeedsPhysical || needsNewBox ? (
                           <span className="shrink-0 rounded-full border border-amber-700 px-2 py-0.5 text-[11px] text-amber-200">
                             Action needed
                           </span>
@@ -1379,7 +1387,7 @@ export default async function TradesPage({
                         {displayLeftPlayer.displayName} {"<->"}{" "}
                         {displayRightPlayer.displayName}
                       </p>
-                      {receiverNeedsAction || userNeedsPhysical ? (
+                      {receiverNeedsAction || userNeedsPhysical || needsNewBox ? (
                         <span className="rounded border border-amber-700 px-2 py-1 text-xs text-amber-200">
                           Action needed
                         </span>

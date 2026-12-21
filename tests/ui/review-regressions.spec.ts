@@ -103,6 +103,7 @@ test("A mixed trade can replace an unavailable box and admins can only force eli
   await signIn(context, first);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/trades?view=active");
+  await expect(page.getByText("Choose a Receiving Location", { exact: true })).toBeVisible();
   await expect(page.getByText(/Exchange paused/)).toBeVisible();
   await page.locator("select[name=destinationLocationId]").selectOption(replacement.id);
   await page.getByRole("button", { name: "Update receiving location" }).click();
@@ -112,9 +113,9 @@ test("A mixed trade can replace an unavailable box and admins can only force eli
   const ordinary = await db.trade.create({ data: { proposerPlayerId, receiverPlayerId } });
   await signIn(context, admin);
   await page.setViewportSize({ width: 1280, height: 844 });
-  await page.goto("/trades?view=active");
+  await page.goto("/trades?view=active&focusTrade=" + ordinary.id);
   const force = (id: string) => page.locator('form').filter({ has: page.locator('input[name=tradeId][value="' + id + '"]') })
-    .getByRole("button", { name: "Force Complete" });
+    .getByRole("button", { name: "Force Complete", includeHidden: true });
   await expect(force(ordinary.id)).toHaveCount(0);
   await expect(force(trade.id)).toHaveCount(0);
   await db.trade.update({ where: { id: ordinary.id }, data: { status: "ACCEPTED_PENDING_EXCHANGE" } });
