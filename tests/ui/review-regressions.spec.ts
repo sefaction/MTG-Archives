@@ -280,6 +280,28 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   await expect(matches).not.toContainText("Deck needs");
 });
 
+test("hidden pricing ignores price predicates on public member pages and list requests", async ({ page }) => {
+  const shop = await account("Shop", "PLAYER");
+  await db.user.update({ where: { id: shop.id }, data: { inventoryDefaultVisibility: "PUBLIC", publicInventoryHidePricing: true } });
+  for (const usd of ["1", "100"]) {
+    const card = await db.card.create({ data: { name: "Privacy Lotus " + usd, scryfallId: randomUUID(), oracleId: randomUUID(),
+      typeLine: "Artifact", setCode: "prv", collectorNumber: usd, rarity: "rare", prices: { usd } } });
+    await db.inventoryItem.create({ data: { currentOwnerId: shop.playerId!, cardId: card.id, quantity: 1, condition: "NM" } });
+  }
+  const path = "/public/inventory/" + shop.username;
+  const query = "?scryfallQuery=usd%3E50";
+  const result = () => page.request.get("/api" + path + "/list" + query).then(response => response.json());
+  expect((await result()).totalMatchingCount).toBe(2);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(path + query);
+    await expect(page.locator("body")).toContainText(/Privacy Lotus 1(?!\d)/);
+    await expect(page.locator("body")).toContainText("Privacy Lotus 100");
+  }
+  await db.user.update({ where: { id: shop.id }, data: { publicInventoryHidePricing: false } });
+  expect((await result()).totalMatchingCount).toBe(1);
+});
+
 test("Matches handles 22,000 grouped set wishes and overlapping variants in both directions", async ({ context, page }) => {
   const seeker = await account("Collector", "PLAYER");
   const supplier = await account("Stockist", "PLAYER");
