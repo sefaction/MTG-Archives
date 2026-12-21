@@ -4,10 +4,12 @@ Brian requested two-way matches across every wishlist reason, excluding deck
 copies. The laptop Codex session owns `feature/wishlist-matches` from main
 `a647db99` in its isolated worktree. Scope is the signed-in Wishlist, using
 existing sharing rules. The reader combines all four reasons, removes deck,
-League and reserved copies and keeps quantities separate by reason. The 25
+League and reserved copies and keeps quantities separate by reason. The 98
 focused tests and scoped typecheck passed with a branch-local generated client.
-The branch PR tracks final CI, including the new desktop and phone PostgreSQL
-case in `tests/ui/review-regressions.spec.ts`. Docker Desktop is stopped with
+[PR #1348](https://github.com/sefaction/MTG-Archives/pull/1348) tracks the latest
+head and CI. The [first browser run](https://github.com/sefaction/MTG-Archives/actions/runs/50820349413/job/156840981586)
+passed on `6804f788` before adding the navigation shortcut and unlinked
+requester case in `tests/ui/review-regressions.spec.ts`. Docker Desktop is stopped with
 insufficient memory for the local stack and build together. Local review and
 individual merge approval remain pending. No runtime or production resources claimed.
 

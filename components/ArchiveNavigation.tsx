@@ -43,6 +43,7 @@ const archiveSections: Record<string, NavigationLinks> = {
     ["/wishlist?reason=members", "From members"],
     ["/wishlist?reason=sets", "Set Completion"],
     ["/wishlist?reason=manual", "Manual wishes"],
+    ["/wishlist?reason=matches", "Matches"],
   ],
   "/trades": [
     ["/trades", "Trade Desk"],

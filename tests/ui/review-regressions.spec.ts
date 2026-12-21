@@ -202,7 +202,11 @@ test("Wishlist matches all reasons in both directions without exposing private s
   await expect(matches).toContainText("Set Completion × 1");
   await expect(matches).not.toContainText(/Deck needs|Hidden note|Hidden deck/);
   await db.deck.update({ where: { id: deck.id }, data: { visibility: "PUBLIC" } });
+  await db.wishlistItem.create({ data: { ownerUserId: unlinked.id, cardId, quantity: 4 } });
+  await db.user.update({ where: { id: unlinked.id }, data: { publicWishlistCategories: ["manual"] } });
   await page.reload();
   await expect(matches).toContainText("Deck needs × 3");
+  await expect(matches).toContainText(unlinked.username);
+  await expect(matches).toContainText("Manual wishes × 4");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
