@@ -110,8 +110,10 @@ test("notification hydrates to each viewer's local calendar day for the same ins
     try {
       await signIn(context, member);
       const initial = await context.request.get(base + "/notifications");
-      expect(await initial.text()).toMatch(new RegExp('<time[^>]*datetime="' + instant.replaceAll(".", "\\.") + '"', "i"));
+      expect(await initial.text()).toMatch(new RegExp('<time[^>]*datetime="' + instant.replaceAll(".", "\\.") +
+        '"[^>]*>Sep 21, 2026 00:30:00 UTC</time>', "i"));
       const page = await context.newPage();
+      if (timezoneId === "Asia/Tokyo") await page.setViewportSize({ width: 390, height: 844 });
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("console", msg => { if (msg.type() === "error" && /hydrat/i.test(msg.text())) errors.push(msg.text()); });
