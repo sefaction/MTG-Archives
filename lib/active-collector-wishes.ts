@@ -35,11 +35,7 @@ function activeWishes(ownerUserId: string, filter: Filter) {
       AND (c.lang IS NULL OR lower(c.lang) = 'en')
   ), missing AS MATERIALIZED (
     SELECT t.* FROM targets t WHERE NOT EXISTS (
-      SELECT FROM owned o WHERE o.identity = t.identity
-        AND (t."allowOtherFinishes" OR o.finish = lower(t."preferredFinish"))
-        AND (o."setCode" = t."setCode" AND (t.mode = 'grouped' OR o."scryfallId" = t.printing
-          OR (t.printing IS NULL AND o."collectorNumber" = t."collectorNumber"))
-          OR t."allowOtherSets" AND o."setCode" <> t."setCode")
+      SELECT FROM owned o WHERE o.identity = t.identity AND ${collectorPrintingMatch}
     )
   ), active AS (
     SELECT m.* FROM missing m WHERE m.mode <> 'grouped' OR NOT EXISTS (
@@ -49,6 +45,39 @@ function activeWishes(ownerUserId: string, filter: Filter) {
         AND (m."allowOtherFinishes" OR lower(v."preferredFinish") = lower(m."preferredFinish"))
     )
   )`;
+}
+
+// Both fulfillment and member availability compare the canonical printing o
+// against the active target t. A variant never accepts a sibling in its set.
+const collectorPrintingMatch = Prisma.sql`
+  (t."allowOtherFinishes" OR o.finish = lower(t."preferredFinish"))
+  AND (o."setCode" = t."setCode" AND (t.mode = 'grouped' OR o."scryfallId" = t.printing
+    OR (t.printing IS NULL AND o."collectorNumber" = t."collectorNumber"))
+    OR t."allowOtherSets" AND o."setCode" <> t."setCode")`;
+
+export function collectorMatchPrintings(ownerUserId: string) {
+  return Prisma.sql`${activeWishes(ownerUserId, {})},
+    candidates AS (
+      SELECT t.id AS target, c.id FROM active t JOIN "Card" c ON c."oracleId" = substring(t.identity from 8)
+      WHERE t.identity LIKE 'oracle:%'
+      UNION ALL
+      SELECT t.id AS target, c.id FROM active t JOIN "Card" c ON lower(c.name) = substring(t.identity from 6)
+      WHERE t.identity LIKE 'name:%'
+    ), eligible AS (
+      SELECT t.id, o.id AS "cardId", o.finish FROM active t
+      JOIN (SELECT m.target, c.id, c."scryfallId", c."setCode", c."collectorNumber", c.digital, c.lang, f.finish
+        FROM candidates m JOIN "Card" c ON c.id = m.id CROSS JOIN (VALUES ('nonfoil'), ('foil'), ('etched')) f(finish)) o
+        ON o.target = t.id AND ${collectorPrintingMatch}
+      WHERE o."scryfallId" IS NOT NULL AND o.digital IS NOT TRUE AND (o.lang IS NULL OR lower(o.lang) = 'en')
+    )
+    SELECT * FROM eligible
+    UNION ALL
+    SELECT e.id, pair."cardId", e.finish FROM eligible e JOIN (
+      SELECT f."cardId", min(f."sourceCardId") AS source FROM "ApplicationCardFace" f JOIN "Card" c ON c.id = f."cardId"
+      WHERE c."scryfallId" IS NULL GROUP BY f."cardId"
+      HAVING count(DISTINCT f."sourceCardId") = 1
+        AND count(DISTINCT f."sourceFace") = 2
+    ) pair ON pair.source = e."cardId"`;
 }
 
 export async function countActiveCollectorWishes(db: Store, ownerUserId: string, filter: Filter = {}) {

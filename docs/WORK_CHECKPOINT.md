@@ -1,3 +1,16 @@
+## Current - Wishlist matches, December 21, 2026
+
+Brian requested two-way matches across every wishlist reason, excluding deck
+copies. The laptop Codex session owns `feature/wishlist-matches` from main
+`a647db99` in its isolated worktree. Scope is the signed-in Wishlist, using
+existing sharing rules. The reader combines all four reasons, removes deck,
+League and reserved copies and keeps quantities separate by reason. The 25
+focused tests and scoped typecheck passed with a branch-local generated client.
+The branch PR tracks final CI, including the new desktop and phone PostgreSQL
+case in `tests/ui/review-regressions.spec.ts`. Docker Desktop is stopped with
+insufficient memory for the local stack and build together. Local review and
+individual merge approval remain pending. No runtime or production resources claimed.
+
 ## Current - Admin scan ownership, December 20, 2026
 
 Brian requested scanning for another member, including their destinations and

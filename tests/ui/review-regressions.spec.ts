@@ -140,3 +140,69 @@ test("member CSV export fetches bounded pages and delivers each scoped row exact
   expect(csv).not.toContain(admin.username);
   // The hosted job checks this export's FETCH statements in its disposable database log.
 });
+
+test("Wishlist matches all reasons in both directions without exposing private stock or wishes", async ({ context, page }) => {
+  const seeker = await account("Seeker", "PLAYER");
+  const supplier = await account("Supplier", "PLAYER");
+  const ownerUserId = seeker.id;
+  const currentOwnerId = supplier.playerId!;
+  const name = "Match Lotus " + tag;
+  const oracleId = randomUUID();
+  const card = await db.card.create({ data: { name, oracleId, scryfallId: randomUUID(), typeLine: "Artifact",
+    setCode: "abc", collectorNumber: "3", rarity: "rare" } });
+  const cardId = card.id;
+  await db.wishlistItem.create({ data: { ownerUserId, cardId, quantity: 2, desiredFinish: "Foil", notes: "Hidden note" } });
+  await db.tradeWishlistItem.create({ data: { ownerUserId, cardId, targetOwnerPlayerId: currentOwnerId } });
+  await db.collectorWishlistItem.create({ data: { ownerUserId, cardName: name, setCode: "abc",
+    mode: "variants", targetKey: card.scryfallId + ":foil", preferredFinish: "foil" } });
+  const deck = await db.deck.create({ data: { ownerUserId, name: "Hidden deck", visibility: "PRIVATE",
+    cards: { create: { cardId, cardName: name, oracleId, quantity: 3 } } } });
+  const built = await db.deck.create({ data: { ownerUserId: supplier.id, name: "Built" } });
+  const location = await db.inventoryLocation.create({ data: { ownerPlayerId: currentOwnerId, deckId: built.id,
+    name: "Deck box", normalizedName: "deck box", kind: "DECK", visibility: "PUBLIC" } });
+  const stock = { currentOwnerId, cardId, condition: "NM", foilStatus: "FOIL" as const, foil: true };
+  await db.user.update({ where: { id: supplier.id }, data: { inventoryDefaultVisibility: "PUBLIC" } });
+  const privateBox = await db.inventoryLocation.create({ data: { ownerPlayerId: currentOwnerId,
+    name: "Hidden box", normalizedName: "hidden box", visibility: "PRIVATE" } });
+  await db.inventoryItem.create({ data: { ...stock, quantity: 5, locationId: privateBox.id } });
+  await db.inventoryItem.create({ data: { ...stock, quantity: 7, locationId: location.id } });
+  const loose = await db.inventoryItem.create({ data: { ...stock, quantity: 3 } });
+  await db.trade.create({ data: { proposerPlayerId: currentOwnerId, receiverPlayerId: seeker.playerId!,
+    lines: { create: { inventoryItemId: loose.id, side: "PROPOSER", quantity: 1, snapshotJson: {} } } } });
+
+  await signIn(context, seeker);
+  await page.goto("/wishlist?reason=matches");
+  const matches = page.getByRole("list", { name: "Matching cards" });
+  await expect(matches.getByRole("listitem")).toHaveCount(1);
+  for (const text of [supplier.displayName, "2 available", "Manual wishes × 2", "Deck needs × 3", "From members × 1", "Set Completion × 1"]) {
+    await expect(matches).toContainText(text);
+  }
+  await db.inventoryItem.update({ where: { id: loose.id }, data: { quantity: 1 } });
+  await page.reload();
+  await expect(page.getByText(/No other member has/)).toBeVisible();
+  const spare = await db.inventoryItem.create({ data: { currentOwnerId, cardId, condition: "NM", quantity: 1 } });
+  await page.reload();
+  await expect(matches).toContainText("1 available");
+  await expect(matches).not.toContainText(/Manual wishes|Set Completion/);
+  await db.inventoryItem.update({ where: { id: spare.id }, data: { locationId: location.id } });
+  await page.reload();
+  await expect(page.getByText(/No other member has/)).toBeVisible();
+
+  await signIn(context, supplier);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/wishlist?reason=matches");
+  await page.getByRole("link", { name: "Cards others want" }).click();
+  await expect(matches).toContainText("5 available");
+  await expect(matches).toContainText(seeker.username);
+  await expect(matches).toContainText("From members");
+  await expect(matches).not.toContainText(/Manual wishes|Deck needs|Set Completion/);
+  await db.user.update({ where: { id: seeker.id }, data: { publicWishlistCategories: ["manual", "decks", "sets"] } });
+  await page.reload();
+  await expect(matches).toContainText("Manual wishes × 2");
+  await expect(matches).toContainText("Set Completion × 1");
+  await expect(matches).not.toContainText(/Deck needs|Hidden note|Hidden deck/);
+  await db.deck.update({ where: { id: deck.id }, data: { visibility: "PUBLIC" } });
+  await page.reload();
+  await expect(matches).toContainText("Deck needs × 3");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
