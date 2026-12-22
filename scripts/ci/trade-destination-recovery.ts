@@ -61,7 +61,8 @@ async function run() {
   await submit(people[1], id, locations[1]);
   const saved = await db.trade.findUniqueOrThrow({ where: { id } });
   assert.equal(saved.status, "COMPLETED");
-  const fallback = await db.inventoryLocation.findFirstOrThrow({ where: { ownerPlayerId: people[0].playerId!, normalizedName: "unassigned" } });
+  // An unavailable box falls back to Trade received (#1401).
+  const fallback = await db.inventoryLocation.findFirstOrThrow({ where: { ownerPlayerId: people[0].playerId!, kind: "TRADE_RECEIVED" } });
   assert.equal(saved.proposerDestinationLocationId, fallback.id);
   assert.equal(saved.receiverDestinationLocationId, locations[1]);
   const incoming = await db.inventoryItem.findMany({ where: { cardId: card, locationId: fallback.id } });
@@ -69,7 +70,7 @@ async function run() {
   assert.equal(incoming[0].quantity, 1);
   assert.equal(incoming[0].originalOpenerId, people[1].playerId);
   const event = await db.tradeEvent.findFirstOrThrow({ where: { tradeId: id, eventType: "completed" } });
-  assert.match(event.message ?? "", /Unassigned/);
+  assert.match(event.message ?? "", /Trade received/);
   const total = () => db.inventoryItem.aggregate({ where: { cardId: card }, _sum: { quantity: true } }).then(r => r._sum.quantity);
   assert.equal(await total(), 12);
 
@@ -85,7 +86,8 @@ async function run() {
 
   // A failure in the transfer rolls back the last confirmation and event too.
   const failed = await makeTrade();
-  await submit(people[0], failed, fallback.id);
+  // No box chosen: allowed, and the cards would land in Trade received.
+  await submit(people[0], failed);
   await db.inventoryItem.update({ where: { id: lots[0] }, data: { quantity: 0 } });
   await assert.rejects(submit(people[1], failed, locations[1]), /no longer available/);
   const pending = await db.trade.findUniqueOrThrow({ where: { id: failed } });

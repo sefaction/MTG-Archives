@@ -349,10 +349,9 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     ).toBe(true);
     await expect(aliceConfirm.getByRole("combobox")).toHaveValue("");
     await expect(aliceConfirm.getByRole("combobox").locator("option")).toHaveCount(2);
-    const beforeBlank = state(counter);
-    await aliceConfirm.getByRole("button", { name: "Confirm Physical Trade" }).click();
-    expect(await aliceConfirm.getByRole("combobox").evaluate((node: HTMLSelectElement) => node.validity.valueMissing)).toBe(true);
-    expect(state(counter)).toEqual(beforeBlank);
+    // No box is a valid choice since #1401: incoming cards go to Trade received.
+    await expect(aliceConfirm.getByRole("combobox").locator("option:checked")).toHaveText("Trade received (put away later)");
+    expect(await aliceConfirm.getByRole("combobox").evaluate((node: HTMLSelectElement) => node.validity.valueMissing)).toBe(false);
     await alice.screenshot({ path: test.info().outputPath("trade-confirmation-phone.png"), fullPage: true });
 
     // Exercise the real action with browser validation deliberately bypassed.
@@ -360,7 +359,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     // unchanged. Only fixture-owned IDs and the guarded disposable app are used.
     if (isolatedTarget) {
       const inactive = database<string>(`return (await p.inventoryLocation.create({data:{ownerPlayerId:${quote(f.people[0].playerId)},name:'Inactive test',normalizedName:'inactive-test',active:false}})).id;`);
-      for (const invalid of ["", randomUUID(), inactive, f.people[2].destinationId]) {
+      for (const invalid of [randomUUID(), inactive, f.people[2].destinationId]) {
         aliceConfirm = await rejectPhysicalSubmission(alice, aliceConfirm, invalid);
       }
     }
@@ -389,14 +388,11 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     let bobConfirm = await openTrade(bob, counter);
     await expect(bobConfirm.getByRole("combobox")).toHaveValue("");
     await expect(bobConfirm.getByRole("combobox").locator("option")).toHaveCount(3);
-    const beforeSecondBlank = state(counter);
-    await bobConfirm.getByRole("button", { name: "Confirm Physical Trade" }).click();
-    expect(await bobConfirm.getByRole("combobox").evaluate((node: HTMLSelectElement) => node.validity.valueMissing)).toBe(true);
-    expect(state(counter)).toEqual(beforeSecondBlank);
+    expect(await bobConfirm.getByRole("combobox").evaluate((node: HTMLSelectElement) => node.validity.valueMissing)).toBe(false);
     await bob.screenshot({ path: test.info().outputPath("trade-confirmation-desktop.png"), fullPage: true });
     if (isolatedTarget) {
       const inactive = database<string>(`return (await p.inventoryLocation.create({data:{ownerPlayerId:${quote(f.people[1].playerId)},name:'Inactive test',normalizedName:'inactive-test',active:false}})).id;`);
-      for (const invalid of ["", randomUUID(), inactive, f.people[0].destinationId]) {
+      for (const invalid of [randomUUID(), inactive, f.people[0].destinationId]) {
         bobConfirm = await rejectPhysicalSubmission(bob, bobConfirm, invalid);
       }
     }

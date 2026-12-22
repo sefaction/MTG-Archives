@@ -554,8 +554,9 @@ async function verifyMixedCompletion(offered: { deckId: string; digest: string }
   await db.inventoryLocation.update({ where: { id: tag + "-normal" }, data: { active: true } });
   const originalGraph = await graph();
   actor = await db.user.findUniqueOrThrow({ where: { id: users[1] }, include: { player: true } });
-  const noDestination = confirmForm(1); noDestination.set("destinationLocationId", "");
-  await assert.rejects(actions.confirmPhysicalTrade(noDestination), /Choose a destination/);
+  // A box is optional since #1401 (no box means Trade received), but a chosen box must be usable.
+  const noDestination = confirmForm(1); noDestination.set("destinationLocationId", tag + "-missing");
+  await assert.rejects(actions.confirmPhysicalTrade(noDestination), /active normal/);
   assert.deepEqual(await graph(), originalGraph);
   let injected = false;
   const failing = new Proxy(db, { get(target, property) {

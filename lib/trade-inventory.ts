@@ -1,14 +1,17 @@
 import { InventorySourceType, type InventoryItem } from "@prisma/client";
-import { tradeHoldingKinds } from "./location-kinds";
+import type { TradeHoldingKind } from "./location-kinds";
+
+const heldTradeKinds: TradeHoldingKind[] = ["TRADE_OUTGOING"];
 
 export const seasonLeagueLink = { league: { seasonLocationTypeId: { not: null } } };
 export const ordinaryStockLocation = { commanderLeagueLinks: { none: seasonLeagueLink } };
 export const outsideSeasonStorage = { NOT: { location: { commanderLeagueLinks: { some: seasonLeagueLink } } } };
-// Free stock: not league season copies and not held in a trade holding location
-// (#1401). One NOT keeps the shape callers spread next to their own filters.
+// Free stock: not league season copies and not pulled into Trade outgoing for a
+// pending trade (#1401). Trade received copies are owned and free. One NOT keeps
+// the shape callers spread next to their own filters.
 export const ordinaryTradeStock = {
   seasonCopy: null,
-  NOT: { location: { OR: [{ commanderLeagueLinks: { some: seasonLeagueLink } }, { kind: { in: [...tradeHoldingKinds] } }] } },
+  NOT: { location: { OR: [{ commanderLeagueLinks: { some: seasonLeagueLink } }, { kind: { in: [...heldTradeKinds] } }] } },
 };
 
 type TradedCopy = Pick<

@@ -17,9 +17,27 @@ export function isTradeHoldingKind(kind: string | null | undefined): kind is Tra
   return kind === "TRADE_OUTGOING" || kind === "TRADE_RECEIVED";
 }
 
-/** Copies here are committed to a deck or a trade: not free stock and not a destination. */
+/**
+ * Copies here are committed to a deck or held for a pending trade: not free
+ * stock, and only their own workflow moves them. Trade received is not one of
+ * these: it is an inbox of owned copies waiting to be put away (#1401).
+ */
 export function isHeldLocationKind(kind: string | null | undefined) {
-  return kind === "DECK" || isTradeHoldingKind(kind);
+  return kind === "DECK" || kind === "TRADE_OUTGOING";
+}
+
+/** Only ordinary locations are offered as a place to put copies. */
+export function isDestinationLocationKind(kind: string | null | undefined) {
+  return !kind || kind === "NORMAL";
+}
+
+/**
+ * Ordinary move and delete tools must not take copies from here. Trade
+ * received is system-managed but its copies are put away with those tools.
+ */
+export function isLockedSourceLocation(location: { kind?: string | null; systemManaged?: boolean | null } | null | undefined) {
+  if (!location) return false;
+  return isHeldLocationKind(location.kind) || (Boolean(location.systemManaged) && location.kind !== "TRADE_RECEIVED");
 }
 
 export function tradeHoldingName(kind: TradeHoldingKind) {

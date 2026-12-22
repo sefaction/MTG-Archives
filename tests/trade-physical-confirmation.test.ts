@@ -81,7 +81,18 @@ function fixture(side = "proposer", overrides: Record<string, unknown> = {}, con
 }
 
 for (const side of ["proposer", "receiver"]) {
-  for (const destination of [undefined, "", " ", "missing", "inactive", "foreign", "managed", "deck"]) {
+  for (const destination of [undefined, ""]) {
+    test(`${side} confirms without a box: incoming cards go to Trade received (${JSON.stringify(destination)})`, async () => {
+      const f = fixture(side, { [side === "proposer" ? "receiverCommittedAt" : "proposerCommittedAt"]: new Date() });
+      await f.submit(destination);
+      assert.equal(f.updates.length, 1);
+      // Never the stale saved choice: no box means Trade received at completion.
+      assert.equal(f.updates[0].data[`${side}DestinationLocationId`], null);
+      assert.equal(f.queries.length, 0);
+      assert.deepEqual(f.completions[0], ["trade", "actor"]);
+    });
+  }
+  for (const destination of [" ", "missing", "inactive", "foreign", "managed", "deck"]) {
     test(`${side} rejects destination ${JSON.stringify(destination)} before confirmation or completion`, async () => {
       const f = fixture(side, { [side === "proposer" ? "receiverCommittedAt" : "proposerCommittedAt"]: new Date() });
       await assert.rejects(f.submit(destination), /Choose (a destination|an active normal) location/);

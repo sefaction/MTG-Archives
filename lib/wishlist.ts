@@ -177,6 +177,11 @@ function isDeckLocation(
   );
 }
 
+/** Owned but not available: committed to a deck or pulled for a pending trade (#1401). */
+function isUnavailableLocation(location: Parameters<typeof isDeckLocation>[0]) {
+  return isDeckLocation(location) || location?.kind === InventoryLocationKind.TRADE_OUTGOING;
+}
+
 function inventoryBreakdownForCard(
   inventoryItems: BuildInput["inventoryItems"],
   card: WishlistCardSummary,
@@ -202,7 +207,7 @@ function inventoryBreakdownForCard(
 
   for (const item of inventoryItems) {
     if (cardIdentity(item.card) !== key) continue;
-    const deckLoc = isDeckLocation(item.location);
+    const deckLoc = isUnavailableLocation(item.location);
     const locationName = item.location?.name || "Unassigned";
     const exact = item.cardId === card.id;
     if (exact) {
@@ -263,7 +268,7 @@ function addCountsForCard(
       counts.ownedTotal += item.quantity;
       if (isDeckLocation(item.location))
         counts.committedToDecks += item.quantity;
-      else counts.available += item.quantity;
+      else if (!isUnavailableLocation(item.location)) counts.available += item.quantity;
       return counts;
     },
     {
@@ -362,7 +367,7 @@ export function buildWishlistView(input: BuildInput): WishlistView {
       const commitOptions = matching
         .filter(
           (item) =>
-            !isDeckLocation(item.location) &&
+            !isUnavailableLocation(item.location) &&
             matchesDeckCardPrinting(deckCard, item),
         )
         .flatMap((item) => (item.lots ?? [item]).map(lot => ({

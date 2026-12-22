@@ -63,7 +63,8 @@ export const memberChange = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("confirm_physical_exchange"),
     tradeId: id,
-    destinationLocationId: id,
+    // Optional since #1401: without a box, incoming cards land in Trade received.
+    destinationLocationId: id.optional(),
     cardsChangedHands: z.literal(true),
   }),
   z.object({
@@ -315,15 +316,17 @@ async function describe(tx: Tx, actor: Actor, change: Change, confirming = false
       tx,
       actor,
       full,
-      change.destinationLocationId,
+      change.destinationLocationId ?? "",
     );
-    const destination = await tx.inventoryLocation.findFirstOrThrow({
-      where: {
-        id: change.destinationLocationId,
-        ownerPlayerId: actor.playerId,
-      },
-      select: { id: true, name: true },
-    });
+    const destination = change.destinationLocationId
+      ? await tx.inventoryLocation.findFirstOrThrow({
+          where: {
+            id: change.destinationLocationId,
+            ownerPlayerId: actor.playerId,
+          },
+          select: { id: true, name: true },
+        })
+      : { id: null, name: "Trade received" };
     return {
       action: change.kind,
       attestation: "The physical cards have changed hands.",
@@ -648,7 +651,7 @@ async function applyReviewedChange(
         tx,
         actor,
         trade,
-        change.destinationLocationId,
+        change.destinationLocationId ?? "",
       );
       await recordPhysicalConfirmation(tx, actor, trade, plan, []);
       await completeTradeInTransaction(tx, trade.id, actor.id);

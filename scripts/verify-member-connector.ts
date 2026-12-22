@@ -1042,8 +1042,8 @@ export async function verifyMemberConnector(db: PrismaClient) {
       cardsChangedHands: true,
     };
     assert.equal(
-      (await apply(owner, { ...exchange, destinationLocationId: ids[0] }))
-        .status,
+      // No box: the owner's incoming cards land in Trade received (#1401).
+      (await apply(owner, exchange)).status,
       "PARTIALLY_COMMITTED",
     );
     assert.equal(

@@ -1617,7 +1617,7 @@ export default async function TradesPage({
                           deckTrade={trade.deckBundles.length > 0} intent="confirm"
                           className="flex min-w-0 w-full flex-wrap items-end gap-2 rounded border border-zinc-800 bg-zinc-950/50 p-3"
                         >
-                          {!trade.deckBundles.length ? <p className="w-full text-xs text-zinc-400">If your receiving location becomes unavailable, incoming cards go to your Unassigned location.</p> : null}
+                          {!trade.deckBundles.length || incomingCards.length ? <p className="w-full text-xs text-zinc-400">Incoming cards go to your Trade received location unless you choose a box. Put them away from Inventory later.</p> : null}
                           <input
                             type="hidden"
                             name="tradeId"
@@ -1627,6 +1627,7 @@ export default async function TradesPage({
                           {!trade.deckBundles.length || incomingCards.length ? <TradeDestinationSelect
                             incomingLineCount={incomingCards.length}
                             locations={myDestinationLocations}
+                            optional
                           /> : <p className="w-full text-sm text-zinc-400">No loose cards need a destination. Received decks retain their committed copies in their deck locations.</p>}
                           <SubmitButton
                             pendingLabel="Confirming exchange..."
