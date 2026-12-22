@@ -14,7 +14,7 @@ passed; two `backup.test.ts` archive-listing tests fail locally on Windows and
 touch no changed file. Docker Desktop is stopped with about 2.3 GB free, so the
 production build and desktop/phone review run in CI and the local Docker
 review is pending. No runtime, production or merge authority is claimed.
-PR 1 is [#1376](https://github.com/sefaction/MTG-Archives/pull/1376). Its first CI run
+PR 1 [#1376](https://github.com/sefaction/MTG-Archives/pull/1376) merged as `3c815d8e` on December 22 with Brian's approval (not deployed). Its first CI run
 caught a client crash (a server-only module in the browser bundle), fixed at `e6170716`.
 PR 2 is `feature/wishlist-trade-actions`, stacked on PR 1: Matches uses the
 shared browser with Request, Start a trade and a per-member Request all;
