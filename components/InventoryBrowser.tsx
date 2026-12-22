@@ -84,6 +84,7 @@ import {
   filterSelectClass,
   filterTextareaClass,
 } from "./filterStyles";
+import { isHeldLocationKind, type LocationKind } from "@/lib/location-kinds";
 
 type PickRef = {
   id: string;
@@ -91,7 +92,7 @@ type PickRef = {
   color?: string;
   ownerPlayerId?: string;
   active?: boolean;
-  kind?: "NORMAL" | "DECK";
+  kind?: LocationKind;
 };
 
 export type InventoryDeckTarget = {
@@ -140,7 +141,7 @@ type InventoryLocationStack = {
   language?: string | null;
   sourceType?: string | null;
   notes?: string | null;
-  locationKind?: "NORMAL" | "DECK" | null;
+  locationKind?: LocationKind | null;
   locationActive?: boolean | null;
   locationSystemManaged?: boolean | null;
 };
@@ -1993,7 +1994,7 @@ export function InventoryBrowser({
     () =>
       locations.filter(
         (location) =>
-          location.kind !== "DECK" &&
+          !isHeldLocationKind(location.kind) &&
           location.active !== false &&
           (!editing?.currentOwnerId ||
             !location.ownerPlayerId ||

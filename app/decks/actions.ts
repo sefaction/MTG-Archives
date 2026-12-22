@@ -60,6 +60,7 @@ import {
 } from "@/lib/commander-league-inventory";
 
 import { getDeckRowCommittedQuantity, planCommittedDeckPrintings, readDeckPrintingState, syncCommittedDeckPrintings } from "@/lib/deck-committed-printings";
+import { isHeldLocationKind } from "@/lib/location-kinds";
 
 export async function matchCommittedDeckPrintings(fd: FormData) {
   const deckId = formString(fd, "deckId");
@@ -622,7 +623,7 @@ export async function addDeckCard(fd: FormData) {
       },
       include: { card: true, location: true },
     });
-    if (!source || source.location?.kind === InventoryLocationKind.DECK) {
+    if (!source || isHeldLocationKind(source.location?.kind)) {
       throw new Error("Available matching inventory copy not found.");
     }
     const deckLocation = await ensureDeckLocation(tx, deck);
@@ -991,7 +992,7 @@ export async function bulkCommitDeckCardsToDeck(fd: FormData) {
       if (!deckCard || !source) continue;
       if (source.location && (!source.location.active || source.location.ownerPlayerId !== deck.ownerUser.playerId))
         throw new Error("This storage location is unavailable.");
-      if (source.location?.kind === InventoryLocationKind.DECK) continue;
+      if (isHeldLocationKind(source.location?.kind)) continue;
       const matchType = matchesDeckCardPrinting(deckCard, {
         id: source.id,
         cardId: source.cardId,

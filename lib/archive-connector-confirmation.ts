@@ -36,6 +36,7 @@ import {
   assertCanCancelTrade,
 } from "./trade-policy";
 import { bulkReservations } from "./bulk-cleanup-service";
+import { isHeldLocationKind } from "./location-kinds";
 
 const id = z.string().min(1).max(200);
 const lines = z
@@ -504,7 +505,7 @@ async function describe(tx: Tx, actor: Actor, change: Change, confirming = false
   if (change.quantity > item.quantity - reserved)
     throw new MemberInputError("There are too few available copies.");
   const match = matchesDeckCardPrinting(row, item);
-  if (!match || item.location?.kind === "DECK")
+  if (!match || isHeldLocationKind(item.location?.kind))
     throw new MemberInputError(
       "Choose matching copies held in ordinary inventory.",
     );

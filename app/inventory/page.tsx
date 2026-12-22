@@ -67,6 +67,7 @@ import {
 import { getActiveLocationTypes } from "@/lib/location-types";
 import { addDeckCard } from "@/app/decks/actions";
 import { listPageSize } from "@/lib/list-browse";
+import { isTradeHoldingKind } from "@/lib/location-kinds";
 
 export default async function InventoryPage({
   searchParams,
@@ -229,6 +230,8 @@ export default async function InventoryPage({
   })).map(location => location.id) : []);
   const filterLocations = locations.filter(location =>
     (location.active && location.kind === InventoryLocationKind.NORMAL && !location.systemManaged) ||
+    // Trade holding locations exist only once used; filtering by them is how cards are put away.
+    isTradeHoldingKind(location.kind) ||
     stockedInactive.has(location.id) || filters.locationIds.includes(location.id));
   const normalDestinationLocations = locations.filter(
     (location) =>
