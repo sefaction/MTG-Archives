@@ -418,3 +418,51 @@ test("inbox pages show older activity and mark only notifications present at pag
     await db.$disconnect();
   }
 });
+
+test("admin creation rejects an owner collision and collection settings preserve an inherited name", async ({ page, context, baseURL }) => {
+  test.skip(process.env.MTG_MEMBER_CONNECTOR_UI !== "1", "Requires disposable member review");
+  test.setTimeout(120_000);
+  expect(baseURL).toBe("http://127.0.0.1:13665");
+  const database = new URL(process.env.DATABASE_URL!);
+  expect(database.hostname).toBe("127.0.0.1");
+  expect(["/acquisition_integrity", "/member_connector_review"]).toContain(database.pathname);
+  const db = new PrismaClient(), id = "account-ui-" + randomUUID();
+  const username = id + "-new";
+  try {
+    const user = await db.user.create({ data: {
+      id, username: id, displayName: "Review administrator", passwordHash: randomUUID(), role: "ADMIN",
+      player: { create: { id, name: id, displayName: id } },
+    } });
+    await context.addCookies([
+      { name: "mtg_inventory_session", value: await createStoredSession(db, user), url: baseURL! },
+      { name: "mtg_admin_mode", value: "1", url: baseURL! },
+    ]);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/settings#collection");
+    const collection = page.locator("#collection");
+    const publicName = collection.locator('input[name="publicDisplayName"]');
+    await expect(publicName).toHaveValue("");
+    await expect(publicName).toHaveAttribute("placeholder", user.displayName);
+    await collection.getByRole("button", { name: "Save collection visibility" }).click();
+    await expect(collection.getByRole("status")).toHaveText("Saved.");
+    expect((await db.user.findUniqueOrThrow({ where: { id } })).publicDisplayName).toBeNull();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/admin?view=users");
+    const create = page.locator("details").filter({ hasText: "New User" });
+    await create.locator("summary").click();
+    await create.getByLabel("Username", { exact: true }).fill(username);
+    await create.getByLabel("Display name", { exact: true }).fill(id);
+    const password = randomUUID();
+    await create.getByLabel("Temporary password").fill(password);
+    await create.getByLabel("Confirm password").fill(password);
+    await create.getByRole("button", { name: "Create User" }).click();
+    await expect(create.getByRole("alert")).toContainText("already uses that display name");
+    expect(await db.user.findUnique({ where: { username } })).toBeNull();
+  } finally {
+    await db.inventoryAuditLog.deleteMany({ where: { changedByUserId: id } });
+    await db.user.deleteMany({ where: { OR: [{ id }, { username }] } });
+    await db.player.deleteMany({ where: { id } });
+    await db.$disconnect();
+  }
+});

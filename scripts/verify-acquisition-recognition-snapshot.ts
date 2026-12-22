@@ -32,6 +32,44 @@ export async function verifyRecognitionSnapshot(db:PrismaClient){
     const first=await loadAcquisitionRecognitionSnapshot(db);
     assert.deepEqual(first,expected,'bounded serialization and lookup structures must match the previous single-SELECT algorithm');
     assert.equal(await loadAcquisitionRecognitionSnapshot(db,first),first,'unchanged exact content must retain the immutable index');
+    // Count full transactions rather than inferring a skipped read from
+    // identity. The previous implementation already returned the same object.
+    let scans = 0;
+    const measured = {
+      $queryRaw: db.$queryRaw.bind(db),
+      $transaction: (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options: object) => {
+        scans++;
+        return db.$transaction(fn, options);
+      },
+    } as unknown as PrismaClient;
+    const before = await loadAcquisitionRecognitionSnapshot(measured);
+    for (let i = 0; i < 6; i++)
+      assert.equal(await loadAcquisitionRecognitionSnapshot(measured, before), before);
+    assert.equal(scans, 1, 'unchanged polls must skip all pages');
+    await db.card.update({where:{id:id(17)},data:{rarity:'rare'}});
+    assert.equal(await loadAcquisitionRecognitionSnapshot(measured, before), before);
+    assert.equal(scans, 1, 'irrelevant edits leave the signal alone');
+    // A non-transactional sequence alone can associate a pre-commit snapshot
+    // with the new generation. Exercise this race using an independent client.
+    await db.$transaction(async tx => {
+      await tx.$executeRaw`UPDATE "Card" SET "printedName" = 'In flight' WHERE id = ${id(17)}`;
+      assert.equal(await loadAcquisitionRecognitionSnapshot(measured, before), before);
+      assert.equal(scans, 2, 'in-flight writers require a full read');
+    });
+    const after = await loadAcquisitionRecognitionSnapshot(measured, before);
+    assert.notEqual(after.digest, before.digest);
+    assert.equal(after.byScryfallId.size, before.byScryfallId.size);
+    assert.deepEqual(after, await legacy());
+    await assert.rejects(db.$transaction(async tx => {
+      await tx.card.update({where:{id:id(17)},data:{lang:'fr'}});
+      throw new Error('controlled rollback');
+    }), /controlled rollback/);
+    assert.equal(await loadAcquisitionRecognitionSnapshot(measured, after), after);
+    const recovered = scans;
+    assert.equal(await loadAcquisitionRecognitionSnapshot(measured, after), after);
+    assert.equal(scans, recovered, 'rollback refresh must re-arm the shortcut');
+    await db.card.update({where:{id:id(17)},data:{printedName:null,rarity:'common'}});
+    assert.deepEqual(await loadAcquisitionRecognitionSnapshot(measured, after), expected);
     const example={title:['Snapshot card 17'],footer:['TST EN','C 17']};
     assert.deepEqual(proposeAcquisitionPrintings(first.index,example),proposeAcquisitionPrintings(expected.index,example));
     let pages=0;

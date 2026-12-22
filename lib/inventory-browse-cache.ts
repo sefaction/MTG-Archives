@@ -31,13 +31,23 @@ export async function readOwnerBrowsePage(db: PrismaClient, options: Options) {
   const found = cache.get(key);
   if (version && found?.version === version && found.expires > Date.now()) return structuredClone(found.data);
 
-  const data = await readInventorySqlPage(db, options);
-  // Stock and catalog changes between the two reads make this result
-  // ineligible for reuse. They don't change what the SQL statement saw.
-  if (data && version && serialize(data).length <= 256 * 1024 && await inventoryBrowseRevision(db) === version) {
-    cache.delete(key);
-    if (cache.size >= 64) cache.delete(cache.keys().next().value!);
-    cache.set(key, { version, data: structuredClone(data), expires: Date.now() + 60_000 });
+  let next: InventoryGroupPage | undefined;
+  const data = await readInventorySqlPage(db, options, version ? page => { next = page; } : undefined);
+  // Both pages came from one statement. A modification during the read
+  // invalidates both, even if it affected only the following page.
+  if (data && version && await inventoryBrowseRevision(db) === version) {
+    const expires = Date.now() + 60_000;
+    function remember(pageKey: string, page: InventoryGroupPage, revision: string) {
+      if (pageKey.length > 32768 || serialize(page).length > 256 * 1024) return;
+      cache.delete(pageKey);
+      if (cache.size >= 64) cache.delete(cache.keys().next().value!);
+      cache.set(pageKey, { version: revision, data: structuredClone(page), expires });
+    }
+    if (next) {
+      const skip = options.skip + options.take;
+      remember(serialize({ ...options, skip }).toString("base64"), next, version);
+    }
+    remember(key, data, version);
   }
   return data;
 }

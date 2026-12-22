@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {Prisma,type PrismaClient} from '@prisma/client';
@@ -11,6 +12,42 @@ const projection={id:true,scryfallId:true,name:true,printedName:true,cardFaces:t
   setCode:true,collectorNumber:true,lang:true,digital:true,layout:true} as const;
 const PAGE_SIZE=512;
 
+// Only a successfully loaded full catalog can seed this per-client shortcut.
+// Do not attach mutable diagnostics or the database hint to recognition identity.
+const generations = new WeakMap<RecognitionSnapshot, {db: PrismaClient; token: string}>();
+
+async function probeGeneration(db: PrismaClient): Promise<string | null | undefined> {
+  if (typeof db.$queryRaw !== "function") return undefined;
+  try {
+    // Standalone statement before REPEATABLE READ. Its lock is released before
+    // paging. A later writer advances the signal, forcing another read on refresh.
+    const [row] = await db.$queryRaw<{token: string | null}[]>`
+      SELECT CASE WHEN pg_try_advisory_xact_lock(1390, 1) AND NOT pg_is_in_recovery()
+        THEN pg_postmaster_start_time()::text || '/' || s.oid::text || '/' ||
+             pg_sequence_last_value(s.oid::regclass)::text END AS token
+      FROM pg_class s
+      WHERE s.oid = to_regclass('recognition_catalog_signal') AND s.relkind = 'S'
+        AND EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = '"Card"'::regclass
+          AND t.tgname = 'recognition_catalog_change' AND t.tgenabled = 'A')`;
+    return row?.token;
+  } catch {
+    // Missing permission, migration in progress or connection trouble. Always
+    // go through the normal transaction (including its failure diagnostics).
+    return undefined;
+  }
+}
+
+async function catalogGeneration(db: PrismaClient) {
+  // Simultaneous reader probes can briefly collide with each other. Retry only
+  // a busy probe, without holding a transaction or waiting on a catalog writer.
+  for (const pause of [0, 2, 5, 10]) {
+    if (pause) await delay(pause + Math.floor(Math.random() * pause));
+    const token = await probeGeneration(db);
+    if (token !== null) return token;
+  }
+  return null;
+}
+
 export async function loadAcquisitionRecognitionSnapshot(db:PrismaClient,previous?:RecognitionSnapshot):Promise<RecognitionSnapshot>{
   const started=performance.now();
   let phase:RecognitionSnapshotFailure["phase"]="BEGIN_TRANSACTION",phaseStarted=started;
@@ -18,6 +55,9 @@ export async function loadAcquisitionRecognitionSnapshot(db:PrismaClient,previou
   let pagesRead=0,rowsRead=0,completedReadMs=0,maxCompletedReadMs=0,completedHashMs=0;
   const enter=(next:RecognitionSnapshotFailure["phase"])=>{phase=next;phaseStarted=performance.now();};
   try {
+    const token = await catalogGeneration(db);
+    const known = previous && generations.get(previous);
+    if (previous && token && known?.db === db && known.token === token) return previous;
     const cards:(RecognitionCard & {scryfallId:string})[]=[];
     const hash=createHash('sha256').update('[');
     // Every page sees the same committed catalogue, including concurrent edits
@@ -53,9 +93,13 @@ export async function loadAcquisitionRecognitionSnapshot(db:PrismaClient,previou
     const digest=hash.update(']').digest('hex');
     // Identical content keeps the same immutable lookup structures; constructing
     // another name/printing index cannot improve the current observation.
-    if(previous?.digest===digest)return previous;
-    return {digest,index:createAcquisitionRecognitionIndex(cards),
-      byScryfallId:new Map(cards.map(card=>[card.scryfallId,card]))};
+    const snapshot = previous?.digest === digest ? previous : {
+      digest, index:createAcquisitionRecognitionIndex(cards),
+      byScryfallId:new Map(cards.map(card=>[card.scryfallId,card])),
+    };
+    if (token) generations.set(snapshot, {db, token});
+    else generations.delete(snapshot);
+    return snapshot;
   } catch(error) {
     const now=performance.now();
     recordRecognitionSnapshotFailure(error,{phase,elapsedMs:now-started,phaseElapsedMs:now-phaseStarted,
