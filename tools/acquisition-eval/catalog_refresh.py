@@ -301,6 +301,8 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--catalog', type=Path, help='Explicit frozen source for local verification')
     parser.add_argument('--encoder', choices=('vgg16', 'dinov2'), default='dinov2')
+    parser.add_argument('--printing-features-mib', type=int, default=0,
+                        help='Optional total public printing feature payload budget (MiB)')
     parser.add_argument('--loop', action='store_true')
     parser.add_argument('--interval-hours', type=float, default=24)
     args = parser.parse_args()
@@ -332,6 +334,11 @@ def main():
             result = refresh(catalog, args.references.resolve(), args.index.resolve(),
                              args.models, args.state.resolve(), args.encoder)
             print(json.dumps(result), flush=True)
+            if args.printing_features_mib > 0:
+                from printing_features import prepare_published
+                summary = prepare_published(args.index.resolve(), args.references.resolve(),
+                                            args.printing_features_mib * 1024**2)
+                print(json.dumps(summary), flush=True)
         except Exception as error:
             print(json.dumps({'event': 'reference-refresh-failed', 'error': type(error).__name__,
                               'indexNotReplaced': (sha256(pointer) if pointer.exists() else None) == before}), flush=True)
