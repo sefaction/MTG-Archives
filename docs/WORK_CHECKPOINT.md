@@ -1,3 +1,19 @@
+## Current - Recognition performance, December 21, 2026
+
+Laptop Codex owns #1386 and #1387 through #1393 for review only.
+[PR #1395](https://github.com/sefaction/MTG-Archives/pull/1395)
+is on `perf/1386-recognition`, with worker timing, optional public features,
+broad-search safety controls and queue replay. Runtime work through 2822bf40
+includes corrections for the earlier worker fixture and reference-read failures.
+[PR #1396](https://github.com/sefaction/MTG-Archives/pull/1396)
+on `perf/1390-catalog` passed [all 11 checks](https://github.com/sefaction/MTG-Archives/actions/runs/50970397878)
+at e5b73318. The two PRs can be reviewed separately. The isolated worktree
+owns its temporary synthetic images, disposable PostgreSQL and logs only.
+No production or scanner changes. See [the measurement protocol](RECOGNITION_PERFORMANCE.md)
+and PRs for evidence and remaining gates. Preserve full fallback and installed
+worker counts. No merge authority. Next verify final checks and independent
+review before any separately approved merge.
+
 ## Current - Wishlist and trade overhaul (Claude), December 21, 2026
 
 Brian asked for the traditional Wishlist pages to match Inventory's controls,
