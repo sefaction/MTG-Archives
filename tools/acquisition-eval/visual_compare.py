@@ -5,16 +5,11 @@ VGG16 feature method follows MTG_RealTime (global average pool, normalized
 search; no ANN approximation. pHash and SIFT are independent comparison paths.
 This evaluates methods, not the complete upstream applications.
 """
-import argparse, hashlib, json, pathlib, time, resource
+import argparse, hashlib, json, pathlib, time
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
-import torch
-from torchvision import models, transforms
-from baseline import geometry
-
 cv2.setNumThreads(1)
-torch.set_num_threads(1)
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -46,6 +41,11 @@ def match(query, reference):
     return int(mask.sum()) if matrix is not None and mask is not None else 0
 
 def main():
+    import resource
+    import torch
+    from torchvision import models, transforms
+    from baseline import geometry
+    torch.set_num_threads(1)
     parser=argparse.ArgumentParser()
     parser.add_argument('--references',type=pathlib.Path,required=True)
     parser.add_argument('--manifest',type=pathlib.Path,required=True)

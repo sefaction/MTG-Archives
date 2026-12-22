@@ -21,6 +21,7 @@ from catalog_references import MAX_IMAGE_BYTES, sha256, writer_lock
 import printing_evidence as evidence
 
 DIRECTORY = 'printing-sift-v1'
+VISUAL_DIRECTORY = 'visual-sift-v1'
 # SIFT may exceed nfeatures on ties. Unrepresentable entries use normal inference.
 MAX_POINTS = 4096
 MAX_BYTES = 64 + MAX_POINTS * 136
@@ -35,13 +36,24 @@ def identity(face, digest):
     return hashlib.sha256(json.dumps([EXTRACTOR, face, digest]).encode()).digest()
 
 
+VISUAL_VERSION = sha256(Path(__file__).with_name('visual_compare.py')).encode()
+
+
+def visual_identity(face, digest):
+    # Visual search uses the original aspect ratio and 1,000 features.
+    return hashlib.sha256(identity(face, digest) + VISUAL_VERSION).digest()
+
+
 def encoded(key, features):
     _, _, points, descriptors = features
     if len(points) > MAX_POINTS:
         return None
     payload = b''
-    if points:
-        xy = np.array([point.pt for point in points], dtype='<f4')
+    if len(points):
+        xy = (np.asarray(points, dtype='<f4') if isinstance(points, np.ndarray) else
+              np.array([point.pt for point in points], dtype='<f4'))
+        if xy.shape != (len(points), 2):
+            return None
         if descriptors is None or descriptors.shape != (len(points), 128):
             return None
         compact = descriptors.astype(np.uint8)
@@ -51,7 +63,7 @@ def encoded(key, features):
     return key + hashlib.sha256(key + payload).digest() + payload
 
 
-def read_entry(root, key):
+def read_entry(root, key, bounds=evidence.SIZE):
     path = root / key.hex()
     if root.is_symlink() or path.is_symlink() or not path.is_file():
         return None
@@ -63,7 +75,7 @@ def read_entry(root, key):
         return None
     count = (len(raw) - 64) // 136
     xy = np.frombuffer(raw, '<f4', 2 * count, 64).reshape(count, 2)
-    if not np.isfinite(xy).all() or np.any(xy < 0) or np.any(xy >= evidence.SIZE):
+    if not np.isfinite(xy).all() or np.any(xy < 0) or np.any(xy >= bounds):
         return None
     return xy, np.frombuffer(raw, np.uint8, count * 128, 64 + count * 8).reshape(count, 128)
 
@@ -81,6 +93,20 @@ def load(root, key, image):
         return None
 
 
+def visual_features(root, row, image, extract):
+    try:
+        key = visual_identity(row['referenceId'], row['sha256'])
+        entry = read_entry(root, key, (1400, 1400))
+        if entry is not None:
+            xy, descriptors = entry
+            if len(xy):
+                return xy.copy(), descriptors.astype(np.float32)
+            return np.empty(0, dtype=np.float32), None
+    except (OSError, ValueError):
+        pass
+    return extract(image, 1000)
+
+
 def decode(data):
     with Image.open(io.BytesIO(data)) as source:
         if source.width * source.height > 36_000_000:
@@ -88,7 +114,7 @@ def decode(data):
         return cv2.cvtColor(np.asarray(ImageOps.exif_transpose(source).convert('RGB')), cv2.COLOR_RGB2BGR)
 
 
-def prepare(root, references, records, budget, reserve=1024**3):
+def prepare(root, references, records, budget, reserve=1024**3, *, visual=False):
     """Serialized, resumable, atomic per face. No live index writes or eviction."""
     started = time.monotonic()
     root.mkdir(exist_ok=True)
@@ -103,8 +129,8 @@ def prepare(root, references, records, budget, reserve=1024**3):
                 file.unlink()
         used = sum(file.stat().st_size for file in root.iterdir() if not file.is_symlink())
         for row in records:
-            key = identity(row['referenceId'], row['sha256'])
-            if read_entry(root, key) is not None:
+            key = (visual_identity if visual else identity)(row['referenceId'], row['sha256'])
+            if read_entry(root, key, (1400, 1400) if visual else evidence.SIZE) is not None:
                 reused += 1
                 continue
             if used + MAX_BYTES > budget or shutil.disk_usage(root).free < reserve + MAX_BYTES:
@@ -116,7 +142,11 @@ def prepare(root, references, records, budget, reserve=1024**3):
                 data = stream.read(MAX_IMAGE_BYTES + 1)
             if len(data) > MAX_IMAGE_BYTES or hashlib.sha256(data).hexdigest() != row['sha256']:
                 raise ValueError('Reference integrity changed')
-            blob = encoded(key, evidence.registration_features(decode(data), True))
+            if visual:
+                from visual_compare import features
+                blob = encoded(key, (None, None, *features(decode(data), 1000)))
+            else:
+                blob = encoded(key, evidence.registration_features(decode(data), True))
             if blob is None:
                 skipped += 1
                 continue
@@ -132,12 +162,12 @@ def prepare(root, references, records, budget, reserve=1024**3):
                 Path(temp).unlink(missing_ok=True)
             used += len(blob)
             built += 1
-    return dict(event='printing-features', built=built, reused=reused, skipped=skipped,
+    return dict(event='visual-features' if visual else 'printing-features', built=built, reused=reused, skipped=skipped,
                 remaining=len(records)-built-reused-skipped, accountedBytes=used,
                 seconds=round(time.monotonic() - started, 3))
 
 
-def prepare_published(index, references, budget):
+def prepare_published(index, references, budget, *, visual=False):
     with writer_lock(index):
         manifest = json.loads((index / 'index.json').read_text())
         entry = manifest['files']['references.json']
@@ -147,4 +177,4 @@ def prepare_published(index, references, budget):
         records = json.loads(file.read_text(encoding='utf8'))
         if len(records) != manifest['referenceCount'] or not manifest.get('downloadComplete'):
             raise ValueError('Incomplete public catalog')
-        return prepare(index / DIRECTORY, references, records, budget)
+        return prepare(index / (VISUAL_DIRECTORY if visual else DIRECTORY), references, records, budget, visual=visual)

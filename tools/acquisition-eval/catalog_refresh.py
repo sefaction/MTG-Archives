@@ -301,6 +301,8 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--catalog', type=Path, help='Explicit frozen source for local verification')
     parser.add_argument('--encoder', choices=('vgg16', 'dinov2'), default='dinov2')
+    parser.add_argument('--visual-features-mib', type=int, default=0,
+                        help='Optional total visual search feature payload budget (MiB)')
     parser.add_argument('--printing-features-mib', type=int, default=0,
                         help='Optional total public printing feature payload budget (MiB)')
     parser.add_argument('--loop', action='store_true')
@@ -334,6 +336,11 @@ def main():
             result = refresh(catalog, args.references.resolve(), args.index.resolve(),
                              args.models, args.state.resolve(), args.encoder)
             print(json.dumps(result), flush=True)
+            if args.visual_features_mib > 0:
+                from printing_features import prepare_published
+                summary = prepare_published(args.index.resolve(), args.references.resolve(),
+                                            args.visual_features_mib * 1024**2, visual=True)
+                print(json.dumps(summary), flush=True)
             if args.printing_features_mib > 0:
                 from printing_features import prepare_published
                 summary = prepare_published(args.index.resolve(), args.references.resolve(),

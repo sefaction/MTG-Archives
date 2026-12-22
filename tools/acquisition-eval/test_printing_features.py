@@ -60,6 +60,41 @@ class FeatureTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 self.build()
 
+    def test_visual_features_are_independent_and_exact(self):
+        from visual_compare import features, match
+        oracle = features(self.image, 1000)
+        query = features(self.image, 2000)
+        summary = store.prepare(self.cache, self.root, self.rows, 2**22, reserve=0, visual=True)
+        self.assertEqual(summary['built'], 2)
+        self.assertIsNone(store.load(self.cache, self.key, self.image))
+        def fail(*args):
+            raise AssertionError('Unexpected feature extraction')
+        loaded = store.visual_features(self.cache, self.rows[0], self.image, fail)
+        for a, b in zip(oracle, loaded):
+            np.testing.assert_array_equal(a, b)
+        self.assertEqual(match(query, oracle), match(query, loaded))
+        row = self.rows[0]
+        key = store.visual_identity(row['referenceId'], row['sha256'])
+        (self.cache / key.hex()).write_bytes(b'truncated')
+        restored = store.visual_features(self.cache, row, self.image, features)
+        np.testing.assert_array_equal(restored[1], oracle[1])
+
+    def test_complete_evidence_and_image_integrity(self):
+        from benchmark_printing_features import fixture
+        runtime, records, candidates, photo = fixture(self.root, 2)
+        runtime.feature_store = self.cache
+        original = runtime.observe(photo, candidates)
+        store.prepare(self.cache, self.root, records, 2**22, reserve=0)
+        runtime.cache.clear()
+        runtime.cache_array_bytes = 0
+        self.assertEqual(runtime.observe(photo, candidates), original)
+        self.assertEqual(runtime.timings['prepared'], 2)
+        runtime.cache.clear()
+        runtime.cache_array_bytes = 0
+        (self.root / records[0]['file']).write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'integrity'):
+            runtime.observe(photo, candidates)
+
     def test_invalid_shape_or_lossy_encoding_never_stored(self):
         for value in (1.5, 256.):
             self.assertIsNone(store.encoded(self.key, (None, 1, [cv2.KeyPoint(4,5,1)],
