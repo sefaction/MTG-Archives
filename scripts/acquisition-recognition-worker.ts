@@ -77,7 +77,7 @@ async function main() {
     // Catalog freshness applies to primary OCR independently of optional rereads.
     if(Date.now()-snapshotAt>30000){phase="REFRESH_CATALOG";snapshot=await loadAcquisitionRecognitionSnapshot(db,snapshot);snapshotAt=Date.now();}
     phase = "ADMISSION";
-    const admissionStart=performance.now();
+    const admissionStart = process.env?.ACQUISITION_TIMINGS === "1" ? performance.now() : undefined;
     await poll(snapshot.digest + ":" + descriptor.digest, async () => {
       const primary = await enqueueReadyRecognition(db, snapshot.digest, descriptor.digest);
       if (!refinementEnabled) return primary;
@@ -104,7 +104,7 @@ async function main() {
           ),
       },
       workerId,
-      { admissionMs: performance.now()-admissionStart, timeoutMs: 45000, leaseMs: 90000 },
+      { ...(admissionStart === undefined ? {} : {admissionMs: performance.now() - admissionStart}), timeoutMs: 45000, leaseMs: 90000 },
     );
     if (result.claimed)
       console.log(JSON.stringify({ event: "recognition-stage", ...result }));

@@ -24,6 +24,7 @@ export function acquisitionNativeEnvironment() {
   );
   const childEnv: NodeJS.ProcessEnv = {
     ...env,
+    ...(process.env.ACQUISITION_TIMINGS === "1" ? {ACQUISITION_TIMINGS:"1"} : {}),
     NODE_ENV: "production",
     HOME: "/tmp/mtg-acquisition-native",
     PYTHONUNBUFFERED: "1",
