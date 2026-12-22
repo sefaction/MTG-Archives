@@ -57,7 +57,21 @@ async function main() {
     const result = await runAcquisitionJobsOnce(db, {
       [PRINTING_STAGE]: async (job, signal) => {
         const output = await observeAcquisitionPrinting(db, job, signal, descriptor.digest, {
-          request: (frame, currentSignal) => { inferenceRequests++; return native.request(frame, currentSignal); },
+          request: async (frame, currentSignal) => {
+            inferenceRequests++;
+            const raw = await native.request(frame, currentSignal);
+            // Schema parsing strips these optional counters before persistence.
+            const timing = (raw as {referenceTiming?:Record<string, unknown>} | null)?.referenceTiming;
+            if (process.env.ACQUISITION_TIMINGS === "1" && timing) {
+              const keys = ["memoryHits","prepared","computed","loadMs","computeMs"];
+              const metrics = Object.fromEntries(keys.flatMap(key => {
+                const value = timing[key];
+                return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? [[key, value]] : [];
+              }));
+              console.log(JSON.stringify({event:"printing-features", ...metrics}));
+            }
+            return raw;
+          },
         });
         if ((output.printingExecution as {reused: boolean}).reused) reuseHits++;
         return output;
