@@ -26,8 +26,12 @@ async function lockLine(tx: Prisma.TransactionClient, tradeLineId: string, actor
       trade: { select: { id: true, status: true, proposerPlayerId: true, receiverPlayerId: true } },
     },
   });
-  if (!line || line.deckBundleId || !line.inventoryItemId || viewerSide(line.trade, actor.playerId) !== line.side)
+  if (!line || line.deckBundleId || viewerSide(line.trade, actor.playerId) !== line.side)
     throw new TradePullError("That card is not on your side of the trade.");
+  // A completed exchange removes the lot, so check the trade's state first.
+  if (!PULLABLE_TRADE_STATUSES.includes(line.trade.status) && !ENDED_TRADE_STATUSES.includes(line.trade.status))
+    throw new TradePullError("This trade's cards have already changed hands.");
+  if (!line.inventoryItemId) throw new TradePullError("This card is no longer in your inventory.");
   return { ...line, inventoryItemId: line.inventoryItemId };
 }
 
@@ -90,9 +94,6 @@ export async function pullTradeLineIntoHolding(tx: Prisma.TransactionClient, tra
  */
 export async function putBackTradeLine(tx: Prisma.TransactionClient, tradeLineId: string, actor: Actor) {
   const line = await lockLine(tx, tradeLineId, actor);
-  const status = line.trade.status;
-  if (!PULLABLE_TRADE_STATUSES.includes(status) && !ENDED_TRADE_STATUSES.includes(status))
-    throw new TradePullError("This trade's cards have already changed hands.");
   const progress = line.pullProgress;
   const originItemId = progress?.originItemId && progress.originItemId !== line.inventoryItemId ? progress.originItemId : null;
   const items = await lockItems(tx, [line.inventoryItemId, ...(originItemId ? [originItemId] : [])]);
