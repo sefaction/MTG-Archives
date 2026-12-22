@@ -114,6 +114,61 @@ export async function verifyMemberConnector(db: PrismaClient) {
       reader = await member(ids[0], "archive:read archive:write");
     const owner = await member(ids[0], "archive:read archive:write", true),
       other = await member(ids[1], "archive:read archive:write", true);
+    // Discover round IDs without requiring an existing game or guessing another league's IDs.
+    const leagueId = tag + "-season";
+    try {
+      await db.commanderLeague.create({ data: {
+        id: leagueId, name: tag, year: 2026, slug: tag, createdByUserId: ids[0],
+        members: { create: [{ userId: ids[0] }, { userId: ids[1], active: false }] },
+        rounds: { create: [2, 1].map(monthNumber => ({
+          id: tag + "-round-" + monthNumber, monthNumber, name: "Round " + monthNumber,
+          startDate: new Date(Date.UTC(2026, monthNumber - 1, 1)),
+          endDate: new Date(Date.UTC(2026, monthNumber, 0)),
+          setCode: "TST", tradeLimit: 3, podRollWinners: ["privateMarker"],
+        })) },
+      } });
+      const roundId = tag + "-round-1";
+      for (const status of ["COMPLETED", "DRAFT"] as const) {
+        await db.commanderLeagueGame.create({ data: {
+          leagueId, roundId, createdByUserId: ids[0], status, playedAt: new Date(), notes: "privateMarker",
+        } });
+      }
+      const rounds = (afterMonth?: number) => reader.call("list_league_rounds", { leagueId, afterMonth, limit: 1 });
+      const first = await rounds();
+      assert.equal(first.total, 2);
+      assert.equal(first.rows.length, 1);
+      assert.equal(first.rows[0].id, roundId);
+      assert.equal(first.rows[0].completedGames, 1);
+      assert.equal(first.nextAfterMonth, 1);
+      const last = await rounds(first.nextAfterMonth);
+      assert.equal(last.total, 2);
+      assert.equal(last.rows[0].monthNumber, 2);
+      assert.equal(last.rows[0].completedGames, 0);
+      assert.equal(last.nextAfterMonth, null);
+      const games = await reader.call("list_league_games", { leagueId, roundId: first.rows[0].id, limit: 1 });
+      assert.equal(games.total, 2);
+      assert(games.nextAfterId);
+      const tail = await reader.call("list_league_games", { leagueId, roundId, afterId: games.nextAfterId, limit: 1 });
+      assert.equal(tail.total, 2);
+      assert.equal(tail.nextAfterId, null);
+      assert.notEqual(games.rows[0].id, tail.rows[0].id);
+      assert(!JSON.stringify([first, last, games, tail]).includes("privateMarker"));
+      const empty = { leagueId, roundId: last.rows[0].id };
+      assert.equal((await reader.call("list_league_games", empty)).total, 0);
+      assert.equal((await reader.call("get_league_standings", empty)).completedGames, 0);
+      assert.equal((await reader.call("get_league_standings", { leagueId, roundId })).completedGames, 1);
+      for (const name of ["list_league_rounds", "list_league_games"]) {
+        const denied = await other.call(name, { leagueId });
+        assert.equal(denied.total, 0);
+        assert.deepEqual(denied.rows, []);
+        await assert.rejects(old.call(name, { leagueId }), /authorized/);
+      }
+      await db.commanderLeagueMember.updateMany({ where: { leagueId }, data: { active: false } });
+      assert.equal((await rounds()).total, 0);
+    } finally {
+      await db.commanderLeagueGame.deleteMany({ where: { leagueId } });
+      await db.commanderLeague.deleteMany({ where: { id: leagueId } });
+    }
     const outsider = tag + "-history-outsider";
     const timelineId = tag + "-history-a";
     try {
