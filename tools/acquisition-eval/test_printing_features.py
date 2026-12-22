@@ -60,6 +60,33 @@ class FeatureTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 self.build()
 
+    def test_existing_index_maintenance_is_offline_and_resumable(self):
+        import catalog_refresh
+        import json
+        import sys
+        index = self.root / 'index'
+        index.mkdir()
+        data = json.dumps(self.rows).encode()
+        (index / 'refs.json').write_bytes(data)
+        pointer = json.dumps(dict(downloadComplete=True, referenceCount=len(self.rows),
+                                  files={'references.json': dict(path='refs.json',
+                                                               sha256=hashlib.sha256(data).hexdigest())}))
+        (index / 'index.json').write_text(pointer)
+        command = ['refresh', '--features-only', '--printing-features-mib', '2',
+                   '--state', str(self.root / 'unused-state'), '--models', str(self.root / 'unused-models'),
+                   '--references', str(self.root), '--index', str(index)]
+        with patch.object(sys, 'argv', command), patch.object(catalog_refresh, 'bulk_metadata',
+                                                               side_effect=AssertionError):
+            catalog_refresh.main()
+            with patch.object(store.evidence, 'registration_features', side_effect=AssertionError):
+                catalog_refresh.main()
+            self.assertEqual((index / 'index.json').read_text(), pointer)
+            self.assertFalse((self.root / 'unused-state').exists())
+            self.assertIsNotNone(store.read_entry(index / store.DIRECTORY, self.key))
+            (index / 'refs.json').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'manifest'):
+                catalog_refresh.main()
+
     def test_visual_features_are_independent_and_exact(self):
         from visual_compare import features, match
         oracle = features(self.image, 1000)

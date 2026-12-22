@@ -22,6 +22,7 @@ from manual_card_region import manual_card_region, manual_card_source
 from photo_input import decode_photo_input, MAX_PREPARED_ENVELOPE
 from catalog_index import load_published_index
 from catalog_references import MAX_IMAGE_BYTES, sha256
+from printing_features import visual_features, VISUAL_DIRECTORY
 
 INDEX = Path('/visual/index/index.json')
 if '--manifest' in sys.argv:
@@ -139,7 +140,6 @@ def recognize(data, desc):
     else:
         query_source = manual_card_source(original, manual_region)[0] if manual_region is not None else original
     from visual_compare import features, match
-    from printing_features import visual_features, VISUAL_DIRECTORY
     query = features(query_source, 2000)
     def geometric(order):
         scored = []

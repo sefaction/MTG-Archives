@@ -24,6 +24,12 @@ def report(lines):
             row = json.loads(line)
         except ValueError:
             continue
+        if isinstance(row, dict) and row.get('event') == 'printing-features':
+            for key in ('memoryHits', 'prepared', 'computed', 'loadMs', 'computeMs'):
+                value = row.get(key)
+                if type(value) is int and 0 <= value <= 10**6:
+                    counts['reference-work'][key] += value
+            continue
         if not isinstance(row, dict) or row.get('event') != 'recognition-timing':
             continue
         stage, result = row.get('stage'), row.get('result')
@@ -40,8 +46,12 @@ def report(lines):
             value = row.get(key)
             if type(value) in (int, float) and 0 <= value <= 10**12 and not (key == 'nativeMs' and row.get('reused')):
                 samples[stage][key].append(value)
-    return {s: {'attempts': counts[s], 'completed': {k: distribution(samples[s][k]) for k in FIELDS}}
-            for s in counts}
+    features = counts.pop('reference-work', None)
+    summary = {s: {'attempts': counts[s], 'completed': {k: distribution(samples[s][k]) for k in FIELDS}}
+               for s in counts}
+    if features:
+        summary['reference-work'] = features
+    return summary
 
 
 if __name__ == '__main__':
