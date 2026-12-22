@@ -423,6 +423,8 @@ jobs:
         run: npx tsx scripts/verify-collector.ts
       - name: Trade holding locations are unique, protected and never free stock
         run: npx tsx scripts/verify-trade-holding-locations.ts
+      - name: Pulling trade cards moves them into Trade outgoing and back
+        run: npx tsx scripts/verify-trade-pull-holding.ts
       - name: Install matching PostgreSQL archive tools
         run: bash scripts/ci-postgres-client.sh
       - name: Reversible printing identity backfill and replay

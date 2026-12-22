@@ -521,9 +521,19 @@ test("accepted trades get a pull list in storage order with saved progress", asy
   await expect.poll(() => db.tradePullProgress.count({ where: { tradeLine: { tradeId: trade.id } } })).toBe(1);
   await page.reload();
   await expect(page.getByText("2 of 4 copies pulled")).toBeVisible();
-  // Progress never moves stock or confirms the exchange.
+  // The pulled copies moved to Trade outgoing; the row keeps its original spot and the exchange is not confirmed.
+  await expect(list).toContainText("In Trade outgoing for " + taker.displayName);
   expect((await db.trade.findUniqueOrThrow({ where: { id: trade.id } })).status).toBe("ACCEPTED_PENDING_EXCHANGE");
-  expect(await db.inventoryItem.count({ where: { currentOwnerId: giver.playerId!, locationId: box.id, quantity: 3 } })).toBe(2);
+  expect(await db.inventoryItem.count({ where: { currentOwnerId: giver.playerId!, locationId: box.id, quantity: 3 } })).toBe(1);
+  expect(await db.inventoryItem.count({ where: { currentOwnerId: giver.playerId!, locationId: box.id, quantity: 1 } })).toBe(1);
+  expect(await db.inventoryItem.count({ where: { currentOwnerId: giver.playerId!, quantity: 2,
+    location: { kind: "TRADE_OUTGOING" } } })).toBe(1);
+  // Unmarking puts them back into their stack.
+  await list.getByRole("button", { name: "Unmark pulled", exact: true }).first().click();
+  await expect(page.getByText("0 of 4 copies pulled")).toBeVisible();
+  await expect.poll(() => db.inventoryItem.count({ where: { currentOwnerId: giver.playerId!, locationId: box.id, quantity: 3 } })).toBe(2);
+  await list.getByRole("button", { name: "Mark pulled", exact: true }).first().click();
+  await expect(page.getByText("2 of 4 copies pulled")).toBeVisible();
 
   await page.goto("/trades/pull");
   await expect(page.getByRole("list", { name: "Accepted trades" })).toContainText("With " + taker.displayName + " · 4 cards");

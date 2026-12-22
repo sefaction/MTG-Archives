@@ -1,14 +1,18 @@
 ## Current - Trade holding locations (Claude), December 22, 2026
 
 #1401 (Brian's request): per-member Trade outgoing and Trade received holding
-locations, four PRs. PR 1 is on `feature/trade-holding-locations`: location
-kinds `TRADE_OUTGOING`/`TRADE_RECEIVED` (migration adds enum values only),
-on-demand creation, exclusion from pickers, the Locations tree, deck building
-and tradeable stock. No cards move into them until PR 2 (pull moves cards) and
-PR 3 (completion lands in Trade received). Put back, from Brian: original spot
-if still legal with room, else the next open space as the new stow location.
-Database check `scripts/verify-trade-holding-locations.ts` runs in CI only
-(Docker was not running locally). Not deployed.
+locations, four PRs. PR 1 merged as #1402 (c74e6359): location kinds, on-demand
+creation, exclusion from pickers and tradeable stock. PR 2 is on
+`feature/trade-pull-holding`: marking a trade line pulled moves all its copies
+into Trade outgoing (splitting the stack and pointing the line at the held lot,
+so holds and the exchange follow), remembering the original stack, location and
+section; unmarking merges them back, or returns them to the old spot, or to
+Unassigned if that spot is gone. Held copies of declined or cancelled trades
+are listed on `/trades/pull` with Put back. Legacy checklist ticks show as not
+pulled. Next: PR 3 (completion lands in Trade received), PR 4 (capacity-aware
+put back and put away, notices). Database checks
+`scripts/verify-trade-holding-locations.ts` and `verify-trade-pull-holding.ts`
+run in CI only (Docker not running locally). Not deployed.
 
 ## Trades tab switches hang (Claude), December 22, 2026 - merged #1400
 
