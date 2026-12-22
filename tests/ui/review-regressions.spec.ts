@@ -190,8 +190,10 @@ test("A mixed trade can replace an unavailable box and admins can only force eli
   const second = await account("Second", "PLAYER");
   const proposerPlayerId = first.playerId!, receiverPlayerId = second.playerId!;
   const replacement = await db.inventoryLocation.create({ data: { ownerPlayerId: proposerPlayerId, name: "New box", normalizedName: "new box" } });
+  // A saved box that became unusable pauses the trade; no saved box would mean Trade received (#1401).
+  const retired = await db.inventoryLocation.create({ data: { ownerPlayerId: proposerPlayerId, name: "Old box", normalizedName: "old box", active: false } });
   const trade = await db.trade.create({ data: { proposerPlayerId, receiverPlayerId, status: "PARTIALLY_COMMITTED",
-    proposerCommittedAt: new Date(), lines: { create: { side: "RECEIVER", snapshotJson: { name: "Loose" } } },
+    proposerCommittedAt: new Date(), proposerDestinationLocationId: retired.id, lines: { create: { side: "RECEIVER", snapshotJson: { name: "Loose" } } },
     deckBundles: { create: { side: "PROPOSER", snapshotDigest: "a".repeat(64),
       snapshotJson: { deck: { id: tag, name: "Offer", format: "CASUAL" }, cards: [], stock: [] } } } } });
   await signIn(context, first);

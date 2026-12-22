@@ -882,7 +882,8 @@ export default async function TradesPage({
   const needsReceivingLocation = firstConfirmations.filter(trade => {
     const proposer = trade.proposerPlayerId === user.playerId;
     const destination = proposer ? trade.proposerDestinationLocationId : trade.receiverDestinationLocationId;
-    return trade.deckBundles.length > 0 && (!destination || !destinationIds.has(destination)) &&
+    // No saved box means Trade received (#1401): only a saved box that became unusable pauses.
+    return trade.deckBundles.length > 0 && Boolean(destination) && !destinationIds.has(destination!) &&
       trade.lines.some(line => !line.deckBundleId && line.side === (proposer ? "RECEIVER" : "PROPOSER"));
   });
   const pausedIds = new Set(needsReceivingLocation.map(trade => trade.id));

@@ -188,7 +188,8 @@ try {
   // Destination and participant authority remain real action checks.
   scenario = 'authorization-and-destination';
   const denial = await fixture('denial');
-  await assert.rejects(call(denial,1,false,''),/Choose a destination/);
+  // No box is valid since #1401 (Trade received); a box that does not exist is not.
+  await assert.rejects(call(denial,1,false,'missing-'+denial.trade.id),/active normal location/);
   await assert.rejects(call(denial,1,false,denial.people[0].locationId),/active normal location/);
   await assert.rejects(call(denial,2),/Only trade participants/);
   results.push({mode:'authorization-and-destination',passed:true});
