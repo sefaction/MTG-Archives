@@ -118,6 +118,7 @@ export async function cancelTradeWishlistItem(fd: FormData) {
     data: { status: TradeWishlistStatus.CANCELLED },
   });
   revalidatePath("/trades");
+  revalidatePath("/wishlist");
 }
 
 export async function updateTradeWishlistQuantity(fd: FormData) {

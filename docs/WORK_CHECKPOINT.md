@@ -1,3 +1,21 @@
+## Current - Wishlist and trade overhaul (Claude), December 21, 2026
+
+Brian asked for the traditional Wishlist pages to match Inventory's controls,
+with trade and request tools, fillable wishes on the trade desk and a pull
+list for confirmed trades. On December 21 he agreed a five-PR plan and the
+recommended answers: member requests reuse targeted member wishes, pull
+check-off only records progress (the existing button confirms the exchange),
+and pull progress is saved on the server.
+PR 1 is `feature/wishlist-inventory-controls` from main `3d621dbe`, in the
+Claude worktree `.claude/worktrees/wishlist-overhaul`. The owner and public
+Wishlist use Inventory's filter panel and the From members and Set Completion
+tabs use the shared card browser. Typecheck, lint and the related unit tests
+passed; two `backup.test.ts` archive-listing tests fail locally on Windows and
+touch no changed file. Docker Desktop is stopped with about 2.3 GB free, so the
+production build and desktop/phone review run in CI and the local Docker
+review is pending. No runtime, production or merge authority is claimed.
+Next: PR 2, trade info and actions on the Wishlist.
+
 ## Current - December 21 review queue
 
 Brian requested open issues through ready-for-review PRs. Laptop Codex is

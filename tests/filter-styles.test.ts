@@ -27,7 +27,8 @@ const publicInventoryPage = readFileSync(
 const deckListEditor = readFileSync("components/DeckListEditor.tsx", "utf8");
 const deckWorkspace = readFileSync("components/DeckWorkspace.tsx", "utf8");
 const deckPage = readFileSync("app/decks/[deckId]/page.tsx", "utf8");
-const wishlistPage = readFileSync("app/wishlist/page.tsx", "utf8");
+// The Wishlist page's own filter fields; the rest come from Inventory's panel.
+const wishlistPage = readFileSync("components/WishlistFilterFields.tsx", "utf8");
 const importsPage = readFileSync("app/imports/page.tsx", "utf8");
 
 function assertUsesSharedStyles(source: string, name: string) {
@@ -210,5 +211,5 @@ test("deck and wishlist filter controls use shared filter styles", () => {
   assertUsesSharedStyles(deckListEditor, "DeckListEditor");
   assertUsesSharedStyles(deckPage, "deck detail page");
   assertUsesSharedStyles(deckWorkspace, "decks workspace");
-  assertUsesSharedStyles(wishlistPage, "wishlist page");
+  assertUsesSharedStyles(wishlistPage, "wishlist filter fields");
 });

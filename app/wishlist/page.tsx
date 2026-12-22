@@ -1,117 +1,149 @@
-import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
 import { listPageSize } from "@/lib/list-browse";
 import { formatMoney } from "@/lib/format-money";
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
-import { MemberWishlist } from "@/components/MemberWishlist";
 import { WishlistMatches } from "@/components/WishlistMatches";
-import { SetCompletionWishlist } from "@/components/SetCompletionWishlist";
 import { WishlistSearchAdd } from "@/components/WishlistSearchAdd";
-import { WishlistCardSizeField, WishlistTable } from "@/components/WishlistTable";
+import { WishlistTable } from "@/components/WishlistTable";
+import { WishCategoryTable } from "@/components/WishCategoryTable";
+import { WishlistFilterFields } from "@/components/WishlistFilterFields";
+import { InventoryWorkspace } from "@/components/InventoryWorkspace";
+import { InventoryAdvancedSearch } from "@/components/InventoryAdvancedSearch";
 import { normalizeCollectionCardSize } from "@/components/cardGrid";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { listExportHref } from "@/lib/list-csv";
-import { filterWishlistGroups } from "@/lib/wishlist-filter";
+import { filterWishlistGroups, wishlistAvailability } from "@/lib/wishlist-filter";
 import { InventoryQuickCardNameSearch } from "@/components/InventoryQuickCardNameSearch";
-import { orderedWishes, ownerWishOrder, wishlistPagination } from "@/lib/owner-wishlist-sort";
+import { orderedWishes, ownerWishlistPage } from "@/lib/owner-wishlist-sort";
 import { wishlistUndoConflict } from "@/lib/wishlist-bulk";
 import { getWishlistView } from "@/lib/wishlist";
+import { getOwnerCategoryWishes } from "@/lib/owner-wish-categories";
+import { countActiveCollectorWishes } from "@/lib/active-collector-wishes";
 import {
-  cn,
-  filterButtonClass,
-  filterFieldClass,
-  filterInputClass,
-  filterPrimaryButtonClass,
-  filterSelectClass,
-} from "@/components/filterStyles";
+  OWNER_WISHLIST_TABS,
+  WISHLIST_PRESERVED_PARAMS,
+  flatWishlistParams,
+  hasWishlistFilters,
+  hrefWithout,
+  ownerWishlistHref,
+  ownerWishlistReason,
+  wishlistFilterChips,
+  type WishlistParams,
+} from "@/lib/wishlist-browse";
+import { cn } from "@/components/filterStyles";
 
-const wishlistReasons = [
-  { value: "combined", label: "Combined", href: "/wishlist" },
-  { value: "decks", label: "Deck needs", href: "/wishlist?reason=decks" },
-  { value: "members", label: "From members", href: "/wishlist?reason=members" },
-  { value: "sets", label: "Set Completion", href: "/wishlist?reason=sets" },
-  { value: "manual", label: "Manual wishes", href: "/wishlist?reason=manual" },
-  { value: "matches", label: "Matches", href: "/wishlist?reason=matches" },
-] as const;
+const SET_FILTER_CAPABILITIES = {
+  showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showInventoryScopeFilter: false,
+  showOwnerFilter: false, showOwnerScopeControls: false, showScryfallQuery: false,
+};
+
+function EmptyResult({ filtered, clearHref, emptyText }: { filtered: boolean; clearHref: string; emptyText: string }) {
+  return <div role="status" className="rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-5 text-sm">
+    <h2 className="font-semibold">{filtered ? "No wishes match these filters" : emptyText}</h2>
+    {filtered ? <a className="mt-3 inline-flex text-sky-300 underline" href={clearHref}>Clear filters</a> : null}
+  </div>;
+}
 
 export default async function WishlistPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | undefined>>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireLogin();
-  const params = await searchParams;
-  // Existing links used the tab parameter for both reason and availability.
-  const legacyReason = params.tab === "manual" || params.tab === "decks"
-    ? params.tab
-    : "combined";
-  const selectedReason = wishlistReasons.find(
-    ({ value }) => value === (params.reason ?? legacyReason),
-  ) ?? wishlistReasons[0];
-  const reason = selectedReason.value;
-  const availability =
-    params.tab === "available" || params.tab === "missing" ? params.tab : "all";
-  const heading = (
-    <>
-      <Nav sectionNavigation={
-      <nav
-        className="flex flex-wrap gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-1"
-        aria-label="Wishlist reason"
-      >
-        {wishlistReasons.map((option) => (
-          <Link
-            key={option.value}
-            href={option.href}
-            aria-current={reason === option.value ? "page" : undefined}
-            className={cn(
-              "rounded-md px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100",
-              reason === option.value && "bg-sky-950/60 font-semibold text-sky-100",
-            )}
-          >
-            {option.label}
-          </Link>
-        ))}
-      </nav>
-      } />
-      <section className="space-y-2">
-        <h1 className="text-3xl font-bold">Wishlist</h1>
-        {reason !== "matches" && <p className="text-zinc-400">Browse the cards you want by reason.</p>}
-      </section>
-    </>
-  );
+  const raw = flatWishlistParams(await searchParams);
+  const reason = ownerWishlistReason(raw);
+  // Keep the chosen reason when the shared panel applies filters, and drop the
+  // pre-December 2026 meaning of `tab` once it has become `reason`.
+  const params: WishlistParams = { ...raw, reason: reason === "combined" ? undefined : reason,
+    tab: raw.tab === "manual" || raw.tab === "decks" ? undefined : raw.tab };
+  const tab = OWNER_WISHLIST_TABS.find(option => option.value === reason)!;
+  const clearHref = ownerWishlistHref(reason);
   const pageSize = listPageSize(params.pageSize, user.listPageSize ?? 25);
+  const cardSize = normalizeCollectionCardSize(params.cardSize);
+  const filtered = hasWishlistFilters(params);
+  const chips = wishlistFilterChips("/wishlist", params);
+
+  const navigation = <nav className="flex flex-wrap gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-1" aria-label="Wishlist reason">
+    {OWNER_WISHLIST_TABS.map(option => (
+      <Link key={option.value} href={ownerWishlistHref(option.value)} aria-current={reason === option.value ? "page" : undefined}
+        className={cn("rounded-md px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100",
+          reason === option.value && "bg-sky-950/60 font-semibold text-sky-100")}>
+        {option.label}
+      </Link>
+    ))}
+  </nav>;
+  const heading = <>
+    <Nav sectionNavigation={navigation} />
+    <div className="inventory-page-heading">
+      <div>
+        <h1 className="text-3xl font-bold">Wishlist</h1>
+        <p className="text-sm text-[var(--app-muted)]">{tab.label}</p>
+      </div>
+      {reason === "combined" || reason === "manual" ? <a className="inventory-add-action" href="#add-wish">Add a card</a>
+        : reason === "sets" ? <a className="inventory-add-action" href="/collector">Open Collector</a>
+        : reason === "members" ? <a className="inventory-add-action" href="/trades?view=wishlist">Trade desk</a> : null}
+    </div>
+  </>;
+
   if (reason === "matches") {
     return (
-      <main className="task-workspace space-y-6 p-4 sm:p-8">
+      <main className="inventory-pilot task-workspace space-y-4 p-4 sm:p-8">
         {heading}
         <WishlistMatches viewerId={user.id} params={params} pageSize={pageSize} />
       </main>
     );
   }
+
   if (reason === "members" || reason === "sets") {
+    const result = await getOwnerCategoryWishes(prisma, user, reason, params, pageSize);
+    const allSaved = params.saved === "all";
     return (
-      <main className="task-workspace space-y-6 p-4 sm:p-8">
+      <main className="inventory-pilot space-y-4 p-4 sm:p-8">
         {heading}
-        {reason === "members"
-          ? <MemberWishlist ownerUserId={user.id} viewerPlayerId={user.playerId} page={params.memberPage} size={pageSize} />
-          : <SetCompletionWishlist ownerUserId={user.id} page={params.setPage} size={pageSize} allSaved={params.saved === "all"} />}
+        <InventoryWorkspace cardName={params.cardName ?? ""}>
+          <InventoryQuickCardNameSearch actionPath="/wishlist" params={params}
+            suggestionNames={result.names} />
+          <InventoryAdvancedSearch key={JSON.stringify(params)} actionPath="/wishlist" params={params} displayMode="exact"
+            capabilities={{ ...SET_FILTER_CAPABILITIES, showLanguageFilter: false }} suggestionsEndpoint={null}
+            setOptions={result.setOptions} clearHref={clearHref} title="Wishlist filters" heading="Filter wishlist"
+            collectionLabel="Wishlist" collectionFields={<WishlistFilterFields params={params} quantities={false} sources={false} />}
+            extraChips={chips} preserveParams={[...WISHLIST_PRESERVED_PARAMS, "saved"]} priceLabel="Price" />
+          <div className="inventory-results">
+            <p className="inventory-result-summary">
+              {result.totalMatchingCount.toLocaleString()} {result.totalMatchingCount === 1 ? "wish" : "wishes"} ·{" "}
+              {result.totalMatchingCards.toLocaleString()} wanted {result.totalMatchingCards === 1 ? "copy" : "copies"}
+              {reason === "members" ? " · Quantities are tracked apart from manual wishes and deck needs." : null}
+            </p>
+            {reason === "sets" ? <p className="text-sm text-[var(--app-muted)]">
+              {allSaved ? "Showing every saved Set Completion target, including ones you already own. "
+                : "Saved wishes appear while you need a matching copy. "}
+              <Link className="underline" href={allSaved ? hrefWithout("/wishlist", params, ["saved"])
+                : `/wishlist?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).filter(([key, value]) => value && key !== "page")) as Record<string, string>, saved: "all" })}`}>
+                {allSaved ? "Show missing wishes" : "Manage all saved wishes"}
+              </Link>
+            </p> : null}
+            {result.totalMatchingCount === 0 ? <EmptyResult filtered={filtered} clearHref={clearHref}
+              emptyText={reason === "members" ? "No open member wishes." : allSaved ? "No saved Set Completion wishes." : "No missing Set Completion wishes."} /> : null}
+            <WishCategoryTable category={reason} rows={result.rows} totalRows={result.totalMatchingCount}
+              totalCards={result.totalMatchingCards} page={result.page} totalPages={result.totalPages} pageSize={pageSize}
+              cardSize={cardSize} query={params} sortField={result.order.field} sortDirection={result.order.direction} />
+          </div>
+        </InventoryWorkspace>
       </main>
     );
   }
-  const source = params.source || "";
-  const sort = params.sort || "need";
-  const viewMode = params.viewMode;
-  const cardSize = normalizeCollectionCardSize(params.cardSize);
-  const { page } = wishlistPagination(params);
-  const [view, removal] = await Promise.all([
+
+  const [view, removal, memberCount, setCount] = await Promise.all([
     getWishlistView(prisma, user.id, user.playerId, reason),
     prisma.$queryRaw<{ token: string; count: number; remainingMs: number }[]>`
       SELECT token, jsonb_array_length(items) AS count,
         (1000 * extract(epoch FROM ("expiresAt" - clock_timestamp())))::integer AS "remainingMs"
       FROM "WishlistRemoval" WHERE "ownerUserId" = ${user.id} AND "expiresAt" > clock_timestamp()`,
+    reason === "combined" ? prisma.tradeWishlistItem.count({ where: { ownerUserId: user.id, status: "OPEN" } }) : 0,
+    reason === "combined" ? countActiveCollectorWishes(prisma, user.id) : 0,
   ]);
 
   // Reuse this request's owner-scoped projection for autocomplete. Keep the
@@ -119,276 +151,66 @@ export default async function WishlistPage({
   const searchGroups = filterWishlistGroups(view.groups, { ...params, cardName: undefined });
   const suggestionNames = [...new Set(searchGroups.map(group => group.card.name))].sort((a, b) => a.localeCompare(b));
   const matching = params.cardName ? filterWishlistGroups(searchGroups, { cardName: params.cardName }) : searchGroups;
-  const groups = orderedWishes(matching, sort, params.sortDir);
-  const totalRows = groups.length;
-  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pageGroups = groups.slice(
-    (safePage - 1) * pageSize,
-    safePage * pageSize,
-  );
+  const groups = orderedWishes(matching, params.sort, params.sortDir);
+  const { page, pageGroups } = ownerWishlistPage(groups, params.page, pageSize);
+  const totals = groups.reduce((sum, group) => ({ need: sum.need + group.needQuantity, ready: sum.ready + group.readyQuantity,
+    get: sum.get + group.getQuantity, cost: group.estimatedGetCost == null ? sum.cost : (sum.cost ?? 0) + group.estimatedGetCost }),
+  { need: 0, ready: 0, get: 0, cost: null as number | null });
+  const setOptions = [...new Map(view.groups.map(group => [group.card.setCode.toLowerCase(),
+    `${group.card.setCode.toUpperCase()} — ${group.card.setName || group.card.setCode.toUpperCase()}`])).entries()]
+    .map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  const query = { ...params, availability: wishlistAvailability(params) === "all" ? undefined : wishlistAvailability(params), tab: undefined };
 
   return (
-    <main className="space-y-6 p-4 sm:p-8">
+    <main className="inventory-pilot space-y-4 p-4 sm:p-8">
       {params.undo === "restored" && <p role="status">Wishlist removal undone.</p>}
       {params.undo === "conflict" && <p role="alert">{wishlistUndoConflict}</p>}
       {params.undo === "expired" && <p role="status">This removal is no longer available to undo.</p>}
       {heading}
-      <h2 className="text-xl font-semibold">
-        {reason === "combined" ? "Manual wishes and deck needs" : selectedReason.label}
-      </h2>
-
-      <details className="rounded border border-sky-900/70 bg-sky-950/20">
-        <summary className="cursor-pointer list-none p-4 font-semibold text-sky-100">
-          How quantities work
-        </summary>
-        <p className="border-t border-sky-900/70 px-4 py-3 text-sm text-zinc-300">
-          <b>Need</b> is every open request. <b>Ready</b> is the uncommitted
-          inventory that can fill deck needs now. <b>Get</b> is what remains;
-          manual requests always stay in Get until completed.
-        </p>
-      </details>
-
-      <section className="grid gap-3 md:grid-cols-5">
-        {[
-          ["Manual rows", view.summary.manualRows],
-          ["Deck-needed rows", view.summary.deckRows],
-          ["Need", view.summary.needQuantity],
-          ["Ready", view.summary.readyQuantity],
-          ["Get", view.summary.getQuantity],
-        ].map(([label, value]) => (
-          <div
-            key={label}
-            className="rounded border border-zinc-800 bg-zinc-950 p-4"
-          >
-            <div className="text-xs uppercase text-zinc-500">{label}</div>
-            <div className="text-2xl font-semibold text-sky-100">{value}</div>
-          </div>
-        ))}
-        <div className="rounded border border-zinc-800 bg-zinc-950 p-4 md:col-span-5">
-          <div className="text-xs uppercase text-zinc-500">
-            Estimated cost to get
-          </div>
-          <div className="text-2xl font-semibold text-emerald-100">
-            {formatMoney(view.summary.estimatedGetCost)}
-          </div>
+      <InventoryWorkspace cardName={params.cardName ?? ""}>
+        <InventoryQuickCardNameSearch actionPath="/wishlist" params={params} suggestionNames={suggestionNames} />
+        <InventoryAdvancedSearch key={JSON.stringify(params)} actionPath="/wishlist" params={params} displayMode="exact"
+          capabilities={SET_FILTER_CAPABILITIES} suggestionsEndpoint={null} setOptions={setOptions}
+          typeOptions={[...new Set(view.groups.flatMap(group => String(group.card.typeLine ?? "").split(/[\s—-]+/)).filter(word => word.length > 2))].sort()}
+          clearHref={clearHref} title="Wishlist filters" heading="Filter wishlist" collectionLabel="Wishlist"
+          collectionFields={<WishlistFilterFields params={params} />} extraChips={chips}
+          preserveParams={WISHLIST_PRESERVED_PARAMS} priceLabel="Estimated price" />
+        <div className="inventory-results">
+          <p className="inventory-result-summary">
+            {groups.length.toLocaleString()} {groups.length === 1 ? "wish" : "wishes"} · Need {totals.need.toLocaleString()} ·
+            Ready {totals.ready.toLocaleString()} · Get {totals.get.toLocaleString()} · Estimated cost to get {formatMoney(totals.cost)}
+            {" · "}<a download href={listExportHref("/api/wishlist/export", query)} className="underline">Export filtered CSV</a>
+          </p>
+          <details className="text-sm text-[var(--app-muted)]">
+            <summary className="cursor-pointer">How quantities work</summary>
+            <p className="mt-1">
+              <b>Need</b> is every open request. <b>Ready</b> is the uncommitted inventory that can fill deck needs now.
+              {" "}<b>Get</b> is what remains; manual requests always stay in Get until completed.
+            </p>
+          </details>
+          {reason === "combined" && (memberCount > 0 || setCount > 0) ? <p className="text-sm text-[var(--app-muted)]">
+            Also wanted:{" "}
+            {memberCount > 0 ? <Link className="underline" href={ownerWishlistHref("members")}>{memberCount.toLocaleString()} from members</Link> : null}
+            {memberCount > 0 && setCount > 0 ? " · " : null}
+            {setCount > 0 ? <Link className="underline" href={ownerWishlistHref("sets")}>{setCount.toLocaleString()} for Set Completion</Link> : null}
+          </p> : null}
+          {groups.length === 0 ? <EmptyResult filtered={filtered} clearHref={clearHref}
+            emptyText={reason === "decks" ? "No deck needs." : "No wishes yet."} /> : null}
+          <WishlistTable
+            groups={pageGroups}
+            key={JSON.stringify([user.id, reason, Object.entries(query).filter(([name]) =>
+              !["page", "pageSize", "sort", "sortDir", "browse", "cardSize", "viewMode", "reason"].includes(name)).sort()])}
+            lastRemoval={removal[0]}
+            totalRows={groups.length}
+            totalCards={totals.need}
+            page={page}
+            pageSize={pageSize}
+            cardSize={cardSize}
+            query={query}
+          />
         </div>
-      </section>
-
-      <InventoryQuickCardNameSearch actionPath="/wishlist" params={params}
-        suggestionNames={suggestionNames} />
-      <form className="space-y-3 rounded border border-zinc-800 p-4">
-        <input type="hidden" name="reason" value={reason} />
-        <div className="flex flex-wrap items-end gap-3">
-          <label className={filterFieldClass}>
-            Search
-            <input
-              name="q"
-              defaultValue={params.q || ""}
-              className={cn(filterInputClass, "mt-1 block")}
-              placeholder="Card, text, set, deck, notes"
-            />
-          </label>
-          <label className={filterFieldClass}>
-            Availability
-            {params.cardName && <input type="hidden" name="cardName" value={params.cardName} />}
-            {params.browse && <input type="hidden" name="browse" value={params.browse} />}
-            {params.sortDir && <input type="hidden" name="sortDir" value={params.sortDir} />}
-            {viewMode && <input type="hidden" name="viewMode" value={viewMode} />}
-            <WishlistCardSizeField />
-            <select
-              name="tab"
-              defaultValue={availability}
-              className={cn(filterSelectClass, "mt-1 block")}
-            >
-              <option value="all">All</option>
-              <option value="available">Ready</option>
-              <option value="missing">Get</option>
-            </select>
-          </label>
-          <label className={filterFieldClass}>
-            Sort
-            <select
-              name="sort"
-              defaultValue={ownerWishOrder(sort).field}
-              className={cn(filterSelectClass, "mt-1 block")}
-            >
-              <option value="wantedQty">Need quantity</option>
-              <option value="cardName">Card name</option>
-              <option value="manualQty">Manual quantity</option>
-              <option value="deckNeededQty">Deck-needed quantity</option>
-              <option value="available">Ready quantity</option>
-              <option value="missing">Get quantity</option>
-              <option value="price">Price</option>
-              <option value="priority">Priority</option>
-              <option value="source">Source</option>
-              <option value="decks">Deck name</option>
-              <option value="rarity">Rarity</option>
-              <option value="set">Set</option>
-              <option value="manaCost">Mana value</option>
-              <option value="typeLine">Type line</option>
-              <option value="colorIdentity">Color identity</option>
-              <option value="notes">Notes</option>
-            </select>
-          </label>
-          <input type="hidden" name="pageSize" value={pageSize} />
-          <input type="hidden" name="page" value="1" />
-          <BrowseSubmitButton className={filterPrimaryButtonClass} pendingLabel="Applying filters...">Apply</BrowseSubmitButton>
-          <a download href={listExportHref("/api/wishlist/export", { ...params, reason, tab: availability })} className={filterButtonClass}>Export filtered CSV</a>
-          <a href={selectedReason.href} className={filterButtonClass}>
-            Clear Filters
-          </a>
-        </div>
-        <details>
-          <summary
-            className={cn(
-              filterButtonClass,
-              "inline-flex cursor-pointer list-none",
-            )}
-          >
-            Advanced Filters
-          </summary>
-          <div className="mt-3 grid gap-3 md:grid-cols-4">
-            <label className={filterFieldClass}>
-              Source
-              <select
-                name="source"
-                defaultValue={source}
-                className={cn(filterSelectClass, "mt-1 w-full")}
-              >
-                <option value="">Any</option>
-                <option value="manual">Manual</option>
-                <option value="deck">Deck</option>
-                <option value="manual + deck">Manual + Deck</option>
-              </select>
-            </label>
-            <label className={filterFieldClass}>
-              Deck
-              <input
-                name="deck"
-                defaultValue={params.deck || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Priority
-              <input
-                name="priority"
-                defaultValue={params.priority || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Set
-              <input
-                name="set"
-                defaultValue={params.set || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Rarity
-              <input
-                name="rarity"
-                defaultValue={params.rarity || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Color identity
-              <input
-                name="color"
-                defaultValue={params.color || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Type line
-              <input
-                name="type"
-                defaultValue={params.type || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Finish
-              <input
-                name="finish"
-                defaultValue={params.finish || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Mana min
-              <input
-                name="manaMin"
-                defaultValue={params.manaMin || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Mana max
-              <input
-                name="manaMax"
-                defaultValue={params.manaMax || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Price min
-              <input
-                name="priceMin"
-                defaultValue={params.priceMin || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className={filterFieldClass}>
-              Price max
-              <input
-                name="priceMax"
-                defaultValue={params.priceMax || ""}
-                className={cn(filterInputClass, "mt-1 w-full")}
-              />
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                name="missingOnly"
-                value="1"
-                defaultChecked={params.missingOnly === "1"}
-              />{" "}
-              Get only
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                name="availableToCommit"
-                value="1"
-                defaultChecked={params.availableToCommit === "1"}
-              />{" "}
-              Ready only
-            </label>
-          </div>
-        </details>
-      </form>
-
-      <WishlistTable
-        groups={pageGroups}
-        key={JSON.stringify([user.id, reason, availability, Object.entries(params).filter(([name]) =>
-          !["page", "pageSize", "sort", "sortDir", "browse", "cardSize", "viewMode", "reason", "tab"].includes(name)).sort()])}
-        lastRemoval={removal[0]}
-        totalRows={totalRows}
-        totalCards={groups.reduce((sum, group) => sum + group.needQuantity, 0)}
-        page={safePage}
-        pageSize={pageSize}
-        cardSize={cardSize}
-        query={{ ...params, reason, tab: availability }}
-      />
-      {reason !== "decks" && <WishlistSearchAdd />}
-      {reason === "combined" && <>
-        <MemberWishlist ownerUserId={user.id} viewerPlayerId={user.playerId} preview />
-        <SetCompletionWishlist ownerUserId={user.id} preview />
-      </>}
+      </InventoryWorkspace>
+      {reason !== "decks" && <div id="add-wish"><WishlistSearchAdd /></div>}
     </main>
   );
 }

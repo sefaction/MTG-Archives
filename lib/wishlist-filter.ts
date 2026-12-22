@@ -1,4 +1,5 @@
 import type { WishlistGroup } from "./wishlist";
+import { wishCardMatches, wishCardNameMatches, wishlistCardFilters } from "./wishlist-card-filter";
 
 function textIncludes(value: unknown, query: string) {
   return String(value || "")
@@ -35,27 +36,51 @@ function rangeMatches(
   return true;
 }
 
-export function filterWishlistGroups(
-  all: WishlistGroup[],
-  params: Record<string, string | undefined>,
-) {
-  const availability = params.tab;
-  const q = (params.q || "").trim().toLowerCase();
-  const source = params.source || "";
-  const deck = (params.deck || "").trim().toLowerCase();
-  const priority = (params.priority || "").trim().toLowerCase();
-  const set = (params.set || "").trim().toLowerCase();
-  const rarity = (params.rarity || "").trim().toLowerCase();
-  const color = (params.color || "").trim().toLowerCase();
-  const type = (params.type || "").trim().toLowerCase();
-  const finish = (params.finish || "").trim().toLowerCase();
+type Params = Record<string, string | string[] | undefined>;
+const one = (params: Params, key: string) => {
+  const value = params[key];
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+};
+const many = (params: Params, key: string) => {
+  const value = params[key];
+  return (Array.isArray(value) ? value : value ? [value] : [])
+    .flatMap((entry) => entry.split(","))
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+};
+
+/** Ready, Get or all. `tab` is the pre-December 2026 name for this filter. */
+export function wishlistAvailability(params: Params) {
+  const value = one(params, "availability") || one(params, "tab");
+  return value === "available" || value === "missing" ? value : "all";
+}
+
+export const WISHLIST_SOURCE_OPTIONS = [
+  { value: "manual", label: "Manual" },
+  { value: "deck", label: "Deck" },
+  { value: "manual + deck", label: "Manual + Deck" },
+] as const;
+
+// Finish names from the shared panel ("foil") and older free text ("Foil").
+const finishName = (value: string) => value.replace(/[^a-z]/g, "");
+
+export function filterWishlistGroups(all: WishlistGroup[], params: Params) {
+  const availability = wishlistAvailability(params);
+  const q = one(params, "q").trim().toLowerCase();
+  const source = one(params, "source");
+  const deck = one(params, "deck").trim().toLowerCase();
+  const priority = one(params, "priority").trim().toLowerCase();
+  const color = one(params, "color").trim().toLowerCase();
+  const finishes = many(params, "finish").map(finishName);
+  const languages = many(params, "language");
+  const cards = wishlistCardFilters(params);
   let groups = all.filter(
     (group) =>
       (availability !== "available" || group.readyQuantity > 0) &&
       (availability !== "missing" || group.getQuantity > 0),
   );
-  const cardName = params.cardName?.trim().toLowerCase();
-  if (cardName) groups = groups.filter(group => textIncludes(group.card.name, cardName));
+  const cardName = one(params, "cardName").trim();
+  if (cardName) groups = groups.filter((group) => wishCardNameMatches(group.card.name, cardName));
   if (q) {
     groups = groups.filter(
       (group) =>
@@ -75,29 +100,24 @@ export function filterWishlistGroups(
         group.sources.decks.some((need) =>
           textIncludes(need.deckName, deck),
         )) &&
-      (!params.missingOnly || group.getQuantity > 0) &&
-      (!params.availableToCommit || group.readyQuantity > 0) &&
+      (!one(params, "missingOnly") || group.getQuantity > 0) &&
+      (!one(params, "availableToCommit") || group.readyQuantity > 0) &&
       priorityMatches(group, priority) &&
-      (!set ||
-        textIncludes(group.card.setCode, set) ||
-        textIncludes(group.card.setName, set)) &&
-      (!rarity || textIncludes(group.card.rarity, rarity)) &&
       (!color ||
         colorIdentityLabel(group.card.colorIdentity).includes(color)) &&
-      (!type || textIncludes(group.card.typeLine, type)) &&
-      (!finish ||
+      (!finishes.length ||
         group.sources.manual.some((item) =>
-          textIncludes(item.desiredFinish, finish),
+          finishes.includes(finishName(String(item.desiredFinish ?? "").toLowerCase())),
         )) &&
+      (!languages.length ||
+        group.sources.manual.some((item) =>
+          languages.includes(String(item.desiredLanguage ?? "").toLowerCase()),
+        )) &&
+      wishCardMatches(group.card, cards, group.estimatedPrice) &&
       rangeMatches(
         group.card.manaValue ?? null,
-        params.manaMin || "",
-        params.manaMax || "",
-      ) &&
-      rangeMatches(
-        group.estimatedPrice,
-        params.priceMin || "",
-        params.priceMax || "",
+        one(params, "manaMin"),
+        one(params, "manaMax"),
       ),
   );
   return groups;

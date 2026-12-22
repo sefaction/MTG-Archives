@@ -46,6 +46,8 @@ export function InventoryWorkspace({
 
 export function InventoryFilterContainer(props: {
   title: string;
+  /** Dialog heading; Inventory's own panel keeps "Filter inventory". */
+  heading?: string;
   defaultOpen?: boolean;
   summary?: ReactNode;
   storageKey?: string;
@@ -150,7 +152,7 @@ export function InventoryFilterContainer(props: {
       >
         <div className="inventory-filter-heading">
           <div className="inventory-filter-heading-row">
-            <h2 id={`${id}-title`}>Filter inventory</h2>
+            <h2 id={`${id}-title`}>{props.heading ?? "Filter inventory"}</h2>
             <button type="button" className={filterButtonClass} onClick={close}>
               Close filters
             </button>

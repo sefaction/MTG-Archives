@@ -27,7 +27,7 @@ export type WishlistCardSummary = Pick<
   | "rarity"
   | "imageUri"
   | "prices"
->;
+> & Partial<Pick<Card, "colors">>;
 
 export type WishlistManualSource = {
   id: string;
@@ -458,6 +458,7 @@ const cardSelect = {
   manaValue: true,
   typeLine: true,
   oracleText: true,
+  colors: true,
   colorIdentity: true,
   setCode: true,
   setName: true,

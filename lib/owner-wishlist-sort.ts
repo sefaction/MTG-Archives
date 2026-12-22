@@ -49,3 +49,10 @@ export function wishlistPagination(params: { page?: string; pageSize?: string })
   }
   return { page: positiveInteger(params.page, 1), pageSize: Math.min(250, positiveInteger(params.pageSize, 25)) };
 }
+
+/** The requested page of an ordered Wishlist, clamped to the last page. */
+export function ownerWishlistPage<T>(groups: T[], requestedPage: string | undefined, pageSize: number) {
+  const { page: requested } = wishlistPagination({ page: requestedPage });
+  const page = Math.min(requested, Math.max(1, Math.ceil(groups.length / pageSize)));
+  return { page, pageGroups: groups.slice((page - 1) * pageSize, page * pageSize) };
+}

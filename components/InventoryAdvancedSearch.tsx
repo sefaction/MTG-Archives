@@ -2,7 +2,7 @@
 
 import { CardNameSearch, inventoryNameSearchUrl, useCardSearch } from "./CardNameSearch";
 
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   InventoryFilterContainer,
@@ -34,6 +34,7 @@ export type InventoryAdvancedSearchCapabilities = {
   showLocationFilter: boolean;
   showScryfallQuery: boolean;
   showPriceFilter: boolean;
+  showLanguageFilter: boolean;
 };
 
 type InventoryAdvancedSearchProps = {
@@ -53,9 +54,22 @@ type InventoryAdvancedSearchProps = {
   includeUnassignedLocationOption?: boolean;
   setOptions?: FilterOption[];
   cardNameOptions?: string[];
-  suggestionsEndpoint?: string;
+  /** `null` suggests only from `setOptions` and `typeOptions`. */
+  suggestionsEndpoint?: string | null;
+  typeOptions?: string[];
   clearHref: string;
   scryfallQueryError?: string;
+  /** Labels for a list that is not Inventory, such as the Wishlist. */
+  title?: string;
+  heading?: string;
+  collectionLabel?: string;
+  /** List-specific fields shown first on the Collection tab. */
+  collectionFields?: ReactNode;
+  /** Chips for `collectionFields`, built by the page that owns them. */
+  extraChips?: FilterChipItem[];
+  /** Query keys kept when the filters are applied (tabs, view choices). */
+  preserveParams?: string[];
+  priceLabel?: string;
 };
 
 type AutocompleteOption = {
@@ -63,7 +77,7 @@ type AutocompleteOption = {
   label: string;
   description?: string;
 };
-type FilterChipItem = {
+export type FilterChipItem = {
   key: string;
   label: string;
   value: string;
@@ -1008,12 +1022,22 @@ export function InventoryAdvancedSearch({
   includeUnassignedLocationOption = !isPublic,
   setOptions = [],
   cardNameOptions = [],
-  suggestionsEndpoint = isPublic
-    ? "/api/public/inventory/filter-suggestions"
-    : "/api/inventory/filter-suggestions",
+  suggestionsEndpoint: requestedSuggestionsEndpoint,
+  typeOptions: typeOptionNames = [],
   clearHref,
   scryfallQueryError,
+  title = "Advanced Inventory Search",
+  heading,
+  collectionLabel = "Collection",
+  collectionFields,
+  extraChips = [],
+  preserveParams = [],
+  priceLabel = "Scryfall USD",
 }: InventoryAdvancedSearchProps) {
+  const suggestionsEndpoint = requestedSuggestionsEndpoint === null ? undefined
+    : requestedSuggestionsEndpoint ?? (isPublic
+      ? "/api/public/inventory/filter-suggestions"
+      : "/api/inventory/filter-suggestions");
   const workspace = useInventoryWorkspace();
   const inWorkspace = Boolean(workspace);
   const showQueryTab = capabilityOverrides?.showScryfallQuery !== false;
@@ -1063,6 +1087,7 @@ export function InventoryAdvancedSearch({
     showLocationFilter: true,
     showScryfallQuery: true,
     showPriceFilter: true,
+    showLanguageFilter: true,
     ...capabilityOverrides,
   };
   const rarity = values(params, "rarity");
@@ -1121,8 +1146,8 @@ export function InventoryAdvancedSearch({
     label: set.label,
     description: set.value.toUpperCase(),
   }));
-  const typeOptions: AutocompleteOption[] = [];
-  const activeChips = buildActiveChips({
+  const typeOptions: AutocompleteOption[] = typeOptionNames.map(name => ({ value: name, label: name }));
+  const activeChips = [...extraChips, ...buildActiveChips({
     params,
     actionPath,
     rarity,
@@ -1140,7 +1165,7 @@ export function InventoryAdvancedSearch({
     colors,
     colorIdentity,
     capabilities,
-  });
+  })];
 
   const activeFilterSummary = activeChips.length
     ? `${activeChips.length} ${activeChips.length === 1 ? "filter" : "filters"} active`
@@ -1181,7 +1206,8 @@ export function InventoryAdvancedSearch({
         </div>
       ) : null}
       <InventoryFilterContainer
-        title="Advanced Inventory Search"
+        title={title}
+        heading={heading}
         defaultOpen={Boolean(scryfallQueryError)}
         error={scryfallQueryError}
         summary={activeFilterSummary}
@@ -1231,7 +1257,7 @@ export function InventoryAdvancedSearch({
                   {tab === "card"
                     ? "Card"
                     : tab === "collection"
-                      ? "Collection"
+                      ? collectionLabel
                       : "Query"}
                 </button>
               ))}
@@ -1278,6 +1304,8 @@ export function InventoryAdvancedSearch({
           {first(params, "sort") ? (
             <input type="hidden" name="sort" value={first(params, "sort")} />
           ) : null}
+          {preserveParams.filter(key => key !== "page" && first(params, key)).map(key =>
+            <input key={key} type="hidden" name={key} value={first(params, key)} />)}
           {first(params, "sortDir") ? (
             <input
               type="hidden"
@@ -1298,7 +1326,7 @@ export function InventoryAdvancedSearch({
                     value={workspace.cardName}
                   />
                 ) : (
-                  <CardNameFilter initial={first(params, "cardName")} endpoint={suggestionsEndpoint} options={cardOptions} />
+                  <CardNameFilter initial={first(params, "cardName")} endpoint={suggestionsEndpoint ?? "/api/inventory/filter-suggestions"} options={cardOptions} />
                 )}
                 <TokenAutocompleteInput
                   label="Type line"
@@ -1443,10 +1471,11 @@ export function InventoryAdvancedSearch({
           <div {...tabPanelProps("collection")}>
             <section className="rounded border border-zinc-800 bg-zinc-950/50 p-3">
               <div className="mb-3 text-xs font-semibold uppercase text-zinc-500">
-                Collection and storage
+                {collectionFields ? collectionLabel : "Collection and storage"}
               </div>
               <div className="flex flex-wrap gap-2">
-                <label className={cn(filterInlineFieldClass, "min-w-32")}>
+                {collectionFields}
+                {capabilities.showLanguageFilter ? <label className={cn(filterInlineFieldClass, "min-w-32")}>
                   <span className="text-zinc-400">Language</span>
                   <input
                     name="language"
@@ -1454,7 +1483,7 @@ export function InventoryAdvancedSearch({
                     placeholder="Any"
                     className="ml-2 w-20 bg-transparent text-zinc-100 outline-none placeholder:text-zinc-500"
                   />
-                </label>
+                </label> : null}
                 {capabilities.showLocationFilter ? (
                   <>
                     <MultiSelectDropdown
@@ -1581,7 +1610,7 @@ export function InventoryAdvancedSearch({
                   </label>
                 ) : null}
                 {capabilities.showPriceFilter ? <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-md border border-zinc-700 bg-zinc-950 p-2 text-sm text-zinc-100 transition-colors focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/30">
-                  <span className={filterLabelClass} title="Scryfall USD unit price for the selected finish">Scryfall USD</span>
+                  <span className={filterLabelClass} title={`${priceLabel} unit price for the selected finish`}>{priceLabel}</span>
                   <input
                     name="priceMin"
                     aria-label="Minimum price in USD"

@@ -392,7 +392,10 @@ test("wishlist page includes inventory-style view, advanced filter, sort, and pa
   assert.match(browser, /collectionCardGridClass\(cardSize\)/);
   assert.match(browser, /new IntersectionObserver/);
   assert.match(table, /infiniteApiPath="\/api\/wishlist\/list"/);
-  assert.match(page, /Advanced Filters/);
+  // Filters live in Inventory's shared panel rather than a Wishlist-only form.
+  assert.match(page, /<InventoryWorkspace/);
+  assert.match(page, /<InventoryAdvancedSearch/);
+  assert.doesNotMatch(page, /Advanced Filters/);
   assert.doesNotMatch(page, /Trade Wants/);
   assert.doesNotMatch(page, /Trade-wanted quantity/);
   assert.doesNotMatch(table, /updateTradeWishlistQuantity/);
@@ -400,15 +403,11 @@ test("wishlist page includes inventory-style view, advanced filter, sort, and pa
   assert.doesNotMatch(page, /Trade wants/);
   assert.doesNotMatch(table, /Trade Wanted Qty/);
   assert.doesNotMatch(table, /Negotiate trade with/);
-  assert.match(page, /Clear Filters/);
+  assert.match(page, /clearHref=\{clearHref\}/);
   assert.match(page, /pageSize/);
-  for (const filter of [
-    "Color identity",
-    "Mana min",
-    "Price max",
-    "Ready only",
-  ]) {
-    assert.match(page, new RegExp(filter));
+  const fields = readFileSync("components/WishlistFilterFields.tsx", "utf8");
+  for (const filter of ["Availability", "Source", "Deck", "Priority", "Any text"]) {
+    assert.match(fields, new RegExp(filter));
   }
 });
 
