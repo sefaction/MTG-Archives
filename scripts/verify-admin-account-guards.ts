@@ -3,13 +3,14 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient, UserRole } from "@prisma/client";
 import { bootstrapAdmin } from "../lib/admin-bootstrap";
 import { isAdminUser } from "../lib/auth-policy";
-import { updateAdminAccount } from "../lib/admin-account-update";
+import { createAdminAccount, updateAdminAccount } from "../lib/admin-account-update";
 
 async function main() {
   const database = new URL(process.env.DATABASE_URL ?? "").pathname;
   assert.ok(process.env.MTG_LOCAL_PILOT_TEST === "1" && ["/import_integrity", "/admin_account_1154"].includes(database));
   const db = new PrismaClient();
   const ids = [randomUUID(), randomUUID()];
+  const extra = randomUUID();
   try {
     assert.equal(await db.user.count(), 0, "Use an empty fixture for last-administrator checks");
     const edit = (id: string) => ({
@@ -22,6 +23,33 @@ async function main() {
         authSessions: { create: { tokenHash: randomUUID(), credentialHash: "fixture-only", expiresAt: new Date(Date.now() + 60000) } },
       } });
     }
+    const [actor, target] = ids;
+    const ownerEmail = actor + "@example.org";
+    await db.user.update({ where: { id: actor }, data: { email: ownerEmail } });
+    for (const change of [{ username: actor.toUpperCase() }, { username: ownerEmail.toUpperCase() }, { email: actor.toUpperCase() }]) {
+      const input = { ...edit(target), ...change };
+      assert.match(await updateAdminAccount(db, actor, target, input), /username or email/);
+      assert.match(await createAdminAccount(db, actor, { ...edit(extra), ...change }, "fixture"), /username or email/);
+    }
+    assert.match(await updateAdminAccount(db, actor, target, { ...edit(extra), displayName: actor }), /display name/);
+    assert.match(await createAdminAccount(db, actor, { ...edit(extra), displayName: actor }, "fixture"), /display name/);
+    assert.equal((await db.user.findUniqueOrThrow({ where: { id: target } })).username, target);
+    assert.equal((await db.player.findUniqueOrThrow({ where: { id: target } })).displayName, target);
+    assert.equal(await db.authSession.count(), 2);
+    assert.equal(await db.player.count({ where: { displayName: { startsWith: extra } } }), 0);
+
+    // A username and an email race for the same identifier. Exactly one may commit.
+    const shared = extra + "@example.org";
+    const creates = await Promise.all([
+      createAdminAccount(db, actor, { ...edit(shared), displayName: "  ", role: UserRole.PLAYER }, "fixture"),
+      createAdminAccount(db, actor, { ...edit(extra), email: shared.toUpperCase(), displayName: "  ", role: UserRole.PLAYER }, "fixture"),
+    ]);
+    assert.equal(creates.filter(value => value === "").length, 1);
+    assert.equal(creates.filter(value => value.includes("username or email")).length, 1);
+    const saved = await db.user.findFirstOrThrow({ where: { username: { startsWith: extra } }, include: { player: true } });
+    assert.equal(saved.displayName, saved.username);
+    assert.equal(saved.player?.displayName, saved.username);
+    assert.equal(await db.player.count({ where: { displayName: { startsWith: extra } } }), 1);
     // Only identities captured by the migration participate in the one-time upgrade.
     const legacy = ids[0];
     const options = { username: legacy.toUpperCase(), displayName: "Fixture administrator" };
@@ -53,6 +81,8 @@ async function main() {
     assert.equal((await db.player.findUniqueOrThrow({ where: { id: other } })).active, false);
     console.log("PASS self-deactivation preserved both sessions; concurrent demotions preserved one active administrator and its login; an authorized account edit updated both user and owner.");
   } finally {
+    await db.user.deleteMany({ where: { username: { startsWith: extra } } });
+    await db.player.deleteMany({ where: { displayName: { startsWith: extra } } });
     await db.user.deleteMany({ where: { id: { in: ids } } });
     await db.player.deleteMany({ where: { id: { in: ids } } });
     await db.$disconnect();

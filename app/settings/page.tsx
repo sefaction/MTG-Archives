@@ -33,6 +33,7 @@ import { cardViewLabels, cardViews, parseCardView } from "@/lib/card-view";
 import { APP_THEMES, normalizeAppTheme } from "@/lib/themes";
 import { normalizeNavigationLayout } from "@/lib/navigation-layout";
 import { defaultVisibilityLabel } from "@/lib/visibility";
+import { ACCOUNT_NAME_LIMIT, publicNameInput } from "@/lib/account-names";
 import { DefaultCollectionVisibility } from "@prisma/client";
 import { assertDeckDefaultVisibilityWritable, DeckTradeWriteError } from "@/lib/deck-write-fence";
 
@@ -123,6 +124,8 @@ export default async function SettingsPage({
   async function savePreferences(section: string, fd: FormData) {
     "use server";
     const actor = await requireLogin();
+    const publicName = publicNameInput(section === "collection" ? String(fd.get("publicDisplayName") ?? "") : "");
+    if ("error" in publicName) redirect(`/settings?error=${encodeURIComponent(publicName.error)}#collection`);
     await prisma.$transaction(async tx => {
       const user = await tx.user.findUniqueOrThrow({ where: { id: actor.id }, include: { player: true } });
       let before: Record<string, string | boolean | null>;
@@ -168,7 +171,7 @@ export default async function SettingsPage({
         }
         case "collection": {
           const data = {
-            publicDisplayName: String(fd.get("publicDisplayName") ?? "").trim() || null,
+            publicDisplayName: fd.has("publicDisplayName") ? publicName.value : user.publicDisplayName,
             inventoryDefaultVisibility: parseDefaultVisibility(fd.get("inventoryDefaultVisibility")),
             deckDefaultVisibility: parseDefaultVisibility(fd.get("deckDefaultVisibility")),
           };
@@ -487,11 +490,13 @@ export default async function SettingsPage({
               Public display name
               <input
                 name="publicDisplayName"
-                defaultValue={user.publicDisplayName ?? user.displayName}
+                maxLength={ACCOUNT_NAME_LIMIT}
+                defaultValue={user.publicDisplayName ?? ""}
+                placeholder={user.displayName}
                 className={cn(filterInputClass, "mt-1 w-full")}
               />
               <span className="app-muted mt-1 block text-xs">
-                Shown beside your cards and decks in public browsing.
+                Leave blank to use your current display name on public cards and decks.
               </span>
             </label>
 
