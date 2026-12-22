@@ -1451,13 +1451,18 @@ model TradeLine {
   @@index([deckBundleId])
 }
 
-// Copies the giving member has found for an accepted trade line. Progress
-// only: the trade is still confirmed with the exchange button, and stock
-// moves at COMPLETED as before.
+// A trade line the giving member has pulled. Since #1401 pulling moves the
+// line's copies into the giver's Trade outgoing location and points the line at
+// that held lot; the origin fields remember where they came from so they can be
+// put back. Rows without origin fields predate the move and are ignored.
 model TradePullProgress {
-  tradeLineId     String    @id
-  tradeLine       TradeLine @relation(fields: [tradeLineId], references: [id], onDelete: Cascade)
-  pulledQuantity  Int
+  tradeLineId      String    @id
+  tradeLine        TradeLine @relation(fields: [tradeLineId], references: [id], onDelete: Cascade)
+  pulledQuantity   Int
+  /// The lot the copies were split from; equals the held lot when the whole stack moved.
+  originItemId     String?
+  originLocationId String?
+  originSection    String?
   updatedByUserId String?
   updatedByUser   User?     @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
   updatedAt       DateTime  @updatedAt

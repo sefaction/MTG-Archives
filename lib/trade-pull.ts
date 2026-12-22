@@ -1,10 +1,12 @@
-import { TradeLineSide, TradeStatus, type PrismaClient } from "@prisma/client";
+import { InventoryLocationKind, TradeLineSide, TradeStatus, type PrismaClient } from "@prisma/client";
 import { buildLocationPathMap } from "./inventory-locations";
 import { pullCardRow } from "./pull-card-row";
 import { pullSectionRanks } from "./storage-layout";
 
 /** Accepted trades whose cards still have to change hands. */
 export const PULLABLE_TRADE_STATUSES: TradeStatus[] = [TradeStatus.ACCEPTED_PENDING_EXCHANGE, TradeStatus.PARTIALLY_COMMITTED];
+/** Trades that ended without an exchange: copies pulled for them go back. */
+export const ENDED_TRADE_STATUSES: TradeStatus[] = [TradeStatus.DECLINED, TradeStatus.CANCELLED, TradeStatus.CANCELED];
 
 type Viewer = { id: string; playerId: string | null };
 
@@ -16,18 +18,16 @@ export function viewerSide(trade: { proposerPlayerId: string; receiverPlayerId: 
     : trade.receiverPlayerId === playerId ? TradeLineSide.RECEIVER : null;
 }
 
-/** Clamp a pulled count to the line; 0 clears progress. */
-export function pulledQuantity(requested: unknown, lineQuantity: number) {
-  const value = Math.trunc(Number(requested));
-  return Number.isFinite(value) ? Math.max(0, Math.min(lineQuantity, value)) : 0;
-}
 
 /**
  * The cards the viewer must pull for one accepted trade, or for all of them,
  * in storage order. Whole decks are listed by name: grab the deck box.
+ * A pulled line's copies sit in Trade outgoing (#1401); the row keeps its
+ * original spot so the list does not reshuffle. `ended` lists copies still
+ * held for trades that were declined or cancelled, to put back.
  */
 export async function readTradePull(db: PrismaClient, viewer: Viewer, tradeId?: string) {
-  if (!viewer.playerId) return { trades: [], rows: [] };
+  if (!viewer.playerId) return { trades: [], rows: [], ended: [] };
   const playerId = viewer.playerId;
   const trades = await db.trade.findMany({
     where: { status: { in: PULLABLE_TRADE_STATUSES }, ...(tradeId ? { id: tradeId } : {}),
@@ -45,6 +45,12 @@ export async function readTradePull(db: PrismaClient, viewer: Viewer, tradeId?: 
     },
   });
   const locations = await db.inventoryLocation.findMany({ where: { ownerPlayerId: playerId } });
+  const outgoing = locations.filter(location => location.kind === InventoryLocationKind.TRADE_OUTGOING).map(location => location.id);
+  const heldItems = outgoing.length ? await db.inventoryItem.findMany({ where: { locationId: { in: outgoing } },
+    include: { card: true, tradeLines: { where: { deckBundleId: null },
+      include: { pullProgress: true, trade: { select: { id: true, status: true, proposerPlayerId: true, receiverPlayerId: true,
+        proposerPlayer: { select: { displayName: true } }, receiverPlayer: { select: { displayName: true } } } } } } } }) : [];
+  const heldIds = new Set(heldItems.map(item => item.id));
   const paths = buildLocationPathMap(locations);
   const sectionRank = pullSectionRanks(locations);
   const summaries: TradePullTrade[] = [];
@@ -59,14 +65,17 @@ export async function readTradePull(db: PrismaClient, viewer: Viewer, tradeId?: 
       const item = line.inventoryItem;
       if (line.side !== side || !item) return [];
       const finish = item.foilStatus;
-      const location = item.locationId ? paths.get(item.locationId) ?? "Unknown location" : "Unassigned";
-      const destination = `Trade with ${partner}`;
+      const held = heldIds.has(item.id);
+      const spot = held ? { locationId: line.pullProgress?.originLocationId ?? null, section: line.pullProgress?.originSection ?? null }
+        : { locationId: item.locationId, section: item.locationSection };
+      const location = spot.locationId ? paths.get(spot.locationId) ?? "Unknown location" : "Unassigned";
+      const destination = held ? `In Trade outgoing for ${partner}` : `Trade with ${partner}`;
       return [{
         id: line.id, itemId: item.id, tradeId: trade.id, name: item.card.name, quantity: line.quantity,
         printing: `${item.card.setCode.toUpperCase()} #${item.card.collectorNumber}`, finish,
-        language: item.language, condition: item.condition, locationId: item.locationId ?? "unassigned", location,
-        section: item.locationSection, sectionRank: sectionRank(item.locationId, item.locationSection), destination,
-        pulled: Math.min(line.pullProgress?.pulledQuantity ?? 0, line.quantity),
+        language: item.language, condition: item.condition, locationId: spot.locationId ?? "unassigned", location,
+        section: spot.section, sectionRank: sectionRank(spot.locationId, spot.section), destination,
+        pulled: held ? line.quantity : 0,
         card: pullCardRow({ id: line.id, cardId: item.cardId, name: item.card.name, quantity: line.quantity,
           setCode: item.card.setCode, collectorNumber: item.card.collectorNumber, finish,
           card: { ...item.card, typeLine: item.card.typeLine ?? undefined, rarity: item.card.rarity ?? undefined },
@@ -74,7 +83,20 @@ export async function readTradePull(db: PrismaClient, viewer: Viewer, tradeId?: 
       }];
     });
   });
-  return { trades: summaries, rows };
+  // Held copies whose trade ended without an exchange: they need putting back.
+  const ended = tradeId ? [] : heldItems.flatMap(item => {
+    const line = item.tradeLines.find(candidate => ENDED_TRADE_STATUSES.includes(candidate.trade.status)
+      && viewerSide(candidate.trade, playerId) === candidate.side);
+    if (!line || item.tradeLines.some(candidate => PULLABLE_TRADE_STATUSES.includes(candidate.trade.status))) return [];
+    const partner = line.side === TradeLineSide.PROPOSER ? line.trade.receiverPlayer.displayName : line.trade.proposerPlayer.displayName;
+    const originId = line.pullProgress?.originLocationId;
+    const origin = originId ? [paths.get(originId) ?? "Unknown location", line.pullProgress?.originSection].filter(Boolean).join(" / ") : "Unassigned";
+    return [{ id: line.id, name: item.card.name, quantity: item.quantity, partner, origin,
+      printing: `${item.card.setCode.toUpperCase()} #${item.card.collectorNumber}` }];
+  });
+  return { trades: summaries, rows, ended };
 }
+
+export type TradePullEnded = Awaited<ReturnType<typeof readTradePull>>["ended"][number];
 
 export type TradePullRow = Awaited<ReturnType<typeof readTradePull>>["rows"][number];

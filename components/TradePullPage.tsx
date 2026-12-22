@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Nav } from "./Nav";
-import { TradePullList } from "./TradePullList";
+import { TradePullList, TradePutBackList } from "./TradePullList";
 import { filterButtonClass } from "./filterStyles";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -10,7 +10,7 @@ import { readTradePull } from "@/lib/trade-pull";
 /** One accepted trade's pull list, or every accepted trade's when tradeId is omitted. */
 export async function TradePullPage({ tradeId }: { tradeId?: string }) {
   const user = await requireLogin();
-  const { trades, rows } = await readTradePull(prisma, user, tradeId);
+  const { trades, rows, ended } = await readTradePull(prisma, user, tradeId);
   if (tradeId && !trades.length) notFound();
   const single = tradeId ? trades[0] : undefined;
   return <main className="inventory-pilot space-y-4 p-4 sm:p-8">
@@ -19,12 +19,13 @@ export async function TradePullPage({ tradeId }: { tradeId?: string }) {
       <div>
         <h1 className="text-3xl font-bold">{single ? `Pull cards for your trade with ${single.partner}` : "Pull cards for accepted trades"}</h1>
         <p className="text-sm text-[var(--app-muted)]">
-          Cards you are giving, in storage order. Marking a card pulled only records your progress;
-          confirm the exchange on the trade once both sides have their cards.
+          Cards you are giving, in storage order. Marking a card pulled moves it to Trade outgoing until the
+          trade is done; unmark it to put it back. Confirm the exchange on the trade once both sides have their cards.
         </p>
       </div>
       <Link className="inventory-add-action" href="/trades?view=active">Active trades</Link>
     </div>
+    {ended.length ? <TradePutBackList rows={ended} /> : null}
     {!user.playerId ? <p role="status">Link your account to an inventory owner to pull trade cards.</p>
       : !trades.length ? <p role="status" className="rounded border border-zinc-800 p-4">No accepted trades are waiting for an exchange.</p>
       : <>

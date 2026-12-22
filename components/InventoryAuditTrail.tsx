@@ -104,6 +104,10 @@ export function inventoryAuditSummary(entry: InventoryAuditEntry) {
       return `${actor} bulk committed ${quantity} ${cardName} from ${source} to Deck: ${deckName}.`;
     case "return_from_deck":
       return `${actor} returned ${quantity} ${cardName} from ${source} to ${destination}.`;
+    case "trade_pulled":
+      return `${actor} pulled ${quantity} from ${source} into ${destination} for a trade.`;
+    case "trade_put_back":
+      return `${actor} put ${quantity} back from ${source} into ${destination}.`;
     default:
       return null;
   }
