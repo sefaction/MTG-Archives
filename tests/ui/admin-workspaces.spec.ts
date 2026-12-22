@@ -99,6 +99,10 @@ test("Administration retains maintenance capabilities with task navigation, boun
       .locator("summary")
       .filter({ hasText: /^Account$/ })
       .click();
+    await accounts.getByLabel("Display name", { exact: true }).fill(tag + " member");
+    await accounts.getByRole("button", { name: "Save User", exact: true }).click();
+    await expect(accounts.getByRole("alert")).toContainText("already uses that display name");
+    await expect(accounts.getByRole("heading", { level: 3 })).toHaveText(tag + " edit");
     await accounts
       .getByLabel("Display name", { exact: true })
       .fill(tag + " renamed");

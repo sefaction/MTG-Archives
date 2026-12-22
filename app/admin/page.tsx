@@ -1,5 +1,5 @@
 import { AdminAccountForm } from "@/components/AdminAccountForm";
-import { ensureOwnerForUser, updateAdminAccount } from "@/lib/admin-account-update";
+import { createAdminAccount, updateAdminAccount } from "@/lib/admin-account-update";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { AcquisitionRerunControl } from "@/components/AcquisitionRerunControl";
 export const dynamic = "force-dynamic";
@@ -7,7 +7,8 @@ import { hashPassword, requireAdminMode } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { Nav } from "@/components/Nav";
-import { Prisma, UserRole } from "@prisma/client";
+import { ACCOUNT_EMAIL_LIMIT, ACCOUNT_NAME_LIMIT } from "@/lib/account-names";
+import { UserRole } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import {
   getScryfallRuntimeStatus,
@@ -210,65 +211,31 @@ export default async function Page({
                   <span className={buttonClass}>New User</span>
                 </span>
               </summary>
-              <form
-                action={async (fd) => {
+              <AdminAccountForm
+                action={async (_previous, fd) => {
                   "use server";
-                  await requireAdminMode();
+                  const actor = await requireAdminMode();
                   const password = String(fd.get("password") || "");
-                  const confirm = String(fd.get("confirmPassword") || "");
-                  if (password !== confirm)
-                    throw new Error("Temporary passwords must match.");
-                  const username = String(fd.get("username")).trim();
-                  if (!username) throw new Error("Username is required.");
-                  const email =
-                    String(fd.get("email") || "")
-                      .trim()
-                      .toLowerCase() || null;
-                  const duplicateFilters: Prisma.UserWhereInput[] = [
-                    { username: { equals: username, mode: "insensitive" } },
-                  ];
-                  if (email) {
-                    duplicateFilters.push({
-                      email: { equals: email, mode: "insensitive" },
-                    });
-                  }
-                  const duplicateUser = await prisma.user.findFirst({
-                    where: {
-                      OR: duplicateFilters,
-                    },
-                  });
-                  if (duplicateUser) {
-                    throw new Error(
-                      "A user with that username or email already exists.",
-                    );
-                  }
-                  const displayName = String(
-                    fd.get("displayName") || username,
-                  ).trim();
-                  const passwordHash = await hashPassword(password);
-                  const playerId = await ensureOwnerForUser(prisma, displayName);
-                  await prisma.user.create({
-                    data: {
-                      username,
-                      email,
-                      displayName,
-                      passwordHash,
-                      role:
-                        String(fd.get("role")) === "ADMIN"
-                          ? UserRole.ADMIN
-                          : UserRole.PLAYER,
-                      playerId,
-                      forcePasswordChange:
-                        fd.get("forcePasswordChange") === "on",
-                      isActive: fd.get("isActive") === "on",
-                    },
-                  });
-                  await refresh();
+                  if (password !== String(fd.get("confirmPassword") || ""))
+                    return "Temporary passwords must match.";
+                  if (password.length < 8) return "Password must be at least 8 characters.";
+                  const result = await createAdminAccount(prisma, actor.id, {
+                    username: String(fd.get("username") ?? ""),
+                    email: String(fd.get("email") ?? ""),
+                    displayName: String(fd.get("displayName") ?? ""),
+                    role: fd.get("role") === "ADMIN" ? UserRole.ADMIN : UserRole.PLAYER,
+                    forcePasswordChange: fd.get("forcePasswordChange") === "on",
+                    isActive: fd.get("isActive") === "on",
+                  }, await hashPassword(password));
+                  if (result) return result;
+                  revalidatePath("/admin");
+                  return "";
                 }}
                 className="grid gap-3 p-4 md:grid-cols-4"
               >
                 <input
                   name="username"
+                  maxLength={ACCOUNT_NAME_LIMIT}
                   aria-label="Username"
                   required
                   placeholder="Username"
@@ -276,12 +243,14 @@ export default async function Page({
                 />
                 <input
                   name="email"
+                  maxLength={ACCOUNT_EMAIL_LIMIT}
                   aria-label="Email"
                   placeholder="Email optional"
                   className={inputClass}
                 />
                 <input
                   name="displayName"
+                  maxLength={ACCOUNT_NAME_LIMIT}
                   aria-label="Display name"
                   placeholder="Display name"
                   className={inputClass}
@@ -331,7 +300,7 @@ export default async function Page({
                 >
                   Create User
                 </SubmitButton>
-              </form>
+              </AdminAccountForm>
             </details>
           </section>
 
@@ -421,7 +390,7 @@ export default async function Page({
                           const actor = await requireAdminMode();
                           const result = await updateAdminAccount(prisma, actor.id, u.id, {
                             username: String(fd.get("username") ?? "").trim(),
-                            displayName: String(fd.get("displayName") || fd.get("username") || "").trim(),
+                            displayName: String(fd.get("displayName") ?? ""),
                             email: String(fd.get("email") || "").trim().toLowerCase() || null,
                             role: fd.get("role") === "ADMIN" ? UserRole.ADMIN : UserRole.PLAYER,
                             isActive: fd.get("isActive") === "on",
@@ -435,18 +404,21 @@ export default async function Page({
                       >
                         <input
                           name="username"
+                          maxLength={ACCOUNT_NAME_LIMIT}
                           aria-label="Username"
                           defaultValue={u.username}
                           className={inputClass}
                         />
                         <input
                           name="email"
+                          maxLength={ACCOUNT_EMAIL_LIMIT}
                           aria-label="Email"
                           defaultValue={u.email ?? ""}
                           className={inputClass}
                         />
                         <input
                           name="displayName"
+                          maxLength={ACCOUNT_NAME_LIMIT}
                           aria-label="Display name"
                           defaultValue={u.displayName}
                           className={inputClass}

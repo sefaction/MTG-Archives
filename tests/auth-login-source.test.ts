@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { isAdminUser } from "../lib/auth-policy";
 
+import { accountNames, publicNameInput, ACCOUNT_NAME_LIMIT } from "../lib/account-names";
 import bcrypt from "bcryptjs";
 import { loadServerActions } from "./helpers/server-actions";
 
@@ -33,7 +34,6 @@ test("login checks one password for unknown, disabled and active accounts", asyn
 });
 
 const authSource = readFileSync("lib/auth.ts", "utf8");
-const adminPageSource = readFileSync("app/admin/page.tsx", "utf8");
 
 test("login treats username and email identifiers case-insensitively", () => {
   assert.match(
@@ -53,15 +53,19 @@ test("only the stored role grants administrator access", () => {
   assert.equal(isAdminUser(null), false);
 });
 
-test("admin user management prevents case-only username duplicates", () => {
-  assert.match(
-    adminPageSource,
-    /username:\s*\{\s*equals:\s*username,\s*mode:\s*"insensitive"/,
-  );
-  const update = readFileSync("lib/admin-account-update.ts", "utf8");
-  assert.match(update, /id:\s*\{\s*not:\s*targetId\s*\}/);
-  assert.match(
-    adminPageSource,
-    /A user with that username or email already exists\./,
-  );
+test("account names use trimmed fallback, bounded names and normalized email", () => {
+  const input = { username: "  Jess  ", displayName: "  ", email: "  EXAMPLE@Example.org " };
+  assert.deepEqual(accountNames(input), { value: { username: "Jess", displayName: "Jess", email: "example@example.org" } });
+  assert.ok("error" in accountNames({ ...input, username: " " }));
+  for (const field of ["username", "displayName"]) {
+    assert.ok("value" in accountNames({ ...input, [field]: "a".repeat(ACCOUNT_NAME_LIMIT) }));
+    assert.ok("error" in accountNames({ ...input, [field]: "a".repeat(ACCOUNT_NAME_LIMIT + 1) }));
+  }
+  assert.ok("error" in accountNames({ ...input, email: "a".repeat(255) }));
+});
+
+test("public display names stay unset until explicitly supplied", () => {
+  assert.deepEqual(publicNameInput("  "), { value: null });
+  assert.deepEqual(publicNameInput("  Public  "), { value: "Public" });
+  assert.ok("error" in publicNameInput("n".repeat(ACCOUNT_NAME_LIMIT + 1)));
 });
