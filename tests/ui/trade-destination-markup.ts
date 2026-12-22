@@ -9,4 +9,5 @@ const locations = Array.from({ length: Number(process.argv[2]) }, (_, index) => 
 process.stdout.write(renderToStaticMarkup(React.createElement(TradeDestinationSelect, {
   incomingLineCount: 1,
   locations,
+  optional: process.argv[3] === "optional",
 })));

@@ -1,18 +1,17 @@
 ## Current - Trade holding locations (Claude), December 22, 2026
 
 #1401 (Brian's request): per-member Trade outgoing and Trade received holding
-locations, four PRs. PR 1 merged as #1402 (c74e6359): location kinds, on-demand
-creation, exclusion from pickers and tradeable stock. PR 2 is on
-`feature/trade-pull-holding`: marking a trade line pulled moves all its copies
-into Trade outgoing (splitting the stack and pointing the line at the held lot,
-so holds and the exchange follow), remembering the original stack, location and
-section; unmarking merges them back, or returns them to the old spot, or to
-Unassigned if that spot is gone. Held copies of declined or cancelled trades
-are listed on `/trades/pull` with Put back. Legacy checklist ticks show as not
-pulled. Next: PR 3 (completion lands in Trade received), PR 4 (capacity-aware
-put back and put away, notices). Database checks
-`scripts/verify-trade-holding-locations.ts` and `verify-trade-pull-holding.ts`
-run in CI only (Docker not running locally). Not deployed.
+locations, four PRs. Merged: #1402 (c74e6359, location kinds) and #1403
+(b47e3f88, Mark pulled moves the line into Trade outgoing, unmark puts back).
+PR 3 is on `feature/trade-received-holding`: confirming an exchange without a
+box (Trades page and ChatGPT connector) lands incoming loose cards in Trade
+received; an unusable chosen box falls back there with a notice (was
+Unassigned). Trade received copies are free stock and Inventory's single, bulk
+and deck tools move them out; Trade outgoing copies stay locked like decks and
+count as owned but not available on Wishlist. Next: PR 4 (capacity-aware put
+back and put away, notices). Database checks `verify-trade-holding-locations`,
+`verify-trade-pull-holding` and `verify-trade-received-holding` run in CI only
+(Docker not running locally). Not deployed.
 
 ## Trades tab switches hang (Claude), December 22, 2026 - merged #1400
 

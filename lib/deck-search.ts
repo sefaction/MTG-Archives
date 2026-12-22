@@ -10,7 +10,7 @@ import {
 } from "./scryfall";
 import { leagueInventoryItemWhere } from "./commander-league-inventory";
 import { searchLocalCardCatalog } from "./local-card-search";
-import { isHeldLocationKind, tradeHoldingKinds } from "./location-kinds";
+import { isHeldLocationKind } from "./location-kinds";
 
 export type DeckCardSearchResult = {
   cardId: string;
@@ -359,7 +359,7 @@ export async function searchDeckCardPrintings(input: {
             currentOwnerId: input.ownerPlayerId,
             quantity: { gt: 0 },
             cardId: { in: allCards.map((card) => card.id) },
-            location: { kind: { notIn: [InventoryLocationKind.DECK, ...tradeHoldingKinds] } },
+            location: { kind: { notIn: [InventoryLocationKind.DECK, InventoryLocationKind.TRADE_OUTGOING] } },
           },
           include: { location: true },
           orderBy: [{ location: { name: "asc" } }],

@@ -84,7 +84,7 @@ import {
   filterSelectClass,
   filterTextareaClass,
 } from "./filterStyles";
-import { isHeldLocationKind, type LocationKind } from "@/lib/location-kinds";
+import { isDestinationLocationKind, isLockedSourceLocation, type LocationKind } from "@/lib/location-kinds";
 
 type PickRef = {
   id: string;
@@ -1994,7 +1994,7 @@ export function InventoryBrowser({
     () =>
       locations.filter(
         (location) =>
-          !isHeldLocationKind(location.kind) &&
+          isDestinationLocationKind(location.kind) &&
           location.active !== false &&
           (!editing?.currentOwnerId ||
             !location.ownerPlayerId ||
@@ -3926,9 +3926,10 @@ export function InventoryBrowser({
                 ).map((stack, index) => {
                   const stackId = stack.inventoryItemId || "";
                   const stackKey = stackId || `${stack.locationId}-${index}`;
-                  const isDeckStack =
-                    stack.locationKind === "DECK" ||
-                    stack.locationSystemManaged;
+                  const isDeckStack = isLockedSourceLocation({
+                    kind: stack.locationKind,
+                    systemManaged: stack.locationSystemManaged,
+                  });
                   const stackSummary = [
                     `${stack.quantity} ${stack.quantity === 1 ? "copy" : "copies"}`,
                     stack.foilStatus || editing.foilStatus,
@@ -3992,7 +3993,9 @@ export function InventoryBrowser({
                         </div>
                         {isDeckStack ? (
                           <span className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-400">
-                            Use deck return
+                            {stack.locationKind === "TRADE_OUTGOING"
+                              ? "Held for a trade"
+                              : "Use deck return"}
                           </span>
                         ) : stackId ? (
                           <div className="flex gap-2">

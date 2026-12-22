@@ -1,4 +1,5 @@
 import { matchingBatchSize, matchingInventory } from "./inventory-matching-batches";
+import { isLockedSourceLocation } from "./location-kinds";
 import type { InventoryFilters } from "./inventory-filters";
 import { LocationValidationError } from "./location-validation";
 import { storageSectionKey } from "./storage-layout";
@@ -210,7 +211,7 @@ export async function moveInventoryStorageInTransaction(
       if (!input.skipProtectedStacks) throw new LocationValidationError("Move League season copies through the League workflow.");
       protectedIds.add(row.id);
     }
-    if (row.location?.kind === "DECK" || row.location?.systemManaged) {
+    if (isLockedSourceLocation(row.location)) {
       if (!input.skipProtectedStacks) throw new LocationValidationError("Use the deck return workflow for committed inventory.");
       protectedIds.add(row.id);
     }

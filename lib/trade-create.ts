@@ -22,7 +22,6 @@ import {
   TradeProposalValidationError,
   asTradeProposalValidationError,
 } from "./trade-proposal";
-import { isTradeHoldingKind } from "./location-kinds";
 const activeStatuses: TradeStatus[] = [
   TradeStatus.PROPOSED,
   TradeStatus.ACCEPTED_PENDING_EXCHANGE,
@@ -120,7 +119,7 @@ export async function validateProposedTrade(
           "Cards committed to decks are excluded from normal trade availability. Return them to inventory first.",
         );
       }
-      if (isTradeHoldingKind(item.location?.kind)) {
+      if (item.location?.kind === InventoryLocationKind.TRADE_OUTGOING) {
         throw new TradeProposalValidationError(
           "Cards held for a trade can't be offered again. Put them away first.",
         );

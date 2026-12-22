@@ -4,7 +4,7 @@ import {
   TradeLineSide,
   TradeStatus,
 } from "@prisma/client";
-import { ensureDefaultLocation } from "./inventory-locations";
+import { ensureTradeHoldingLocation } from "./trade-holding-locations";
 import { DeckTradeValidationError } from "./deck-trade-policy";
 import { isTerminalTradeStatus } from "./trade-policy";
 import { fulfillCompletedTradeWishlists } from "./trade-wishlist";
@@ -123,6 +123,12 @@ async function removeFromSource(
   await tx.inventoryItem.delete({ where: { id: item.id } });
 }
 
+/**
+ * Where a member's incoming loose cards land: the box they chose at
+ * confirmation, else their Trade received location to put away later (#1401).
+ * A chosen box that has since become unusable also falls back to Trade
+ * received, except in deck trades where the member must choose again.
+ */
 async function resolveReceivingLocation(tx: Prisma.TransactionClient, ownerId: string, requestedId: string | null,
   allowDefault: boolean) {
   const lockActive = async (id: string) => {
@@ -135,11 +141,12 @@ async function resolveReceivingLocation(tx: Prisma.TransactionClient, ownerId: s
     const chosen = await lockActive(requestedId);
     if (chosen) return chosen;
   }
-  if (!allowDefault) throw new DeckTradeValidationError("A loose-card destination changed. Reload Trades to choose an active box.");
-  const fallback = await ensureDefaultLocation(tx, ownerId);
-  const id = await lockActive(fallback.id);
-  if (!id) throw new Error("The recipient's Unassigned location is unavailable.");
-  return id;
+  if (requestedId && !allowDefault) throw new DeckTradeValidationError("A loose-card destination changed. Reload Trades to choose an active box.");
+  const received = await ensureTradeHoldingLocation(tx, ownerId, InventoryLocationKind.TRADE_RECEIVED);
+  const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "InventoryLocation"
+    WHERE id=${received.id} AND "ownerPlayerId"=${ownerId} AND kind='TRADE_RECEIVED' FOR UPDATE`;
+  if (!locked) throw new Error("The recipient's Trade received location is unavailable.");
+  return locked.id;
 }
 
 async function addToReceiver(
@@ -310,8 +317,10 @@ export async function completeTradeInTransaction(
     if (!resolvedLines.some(line => line.side === recipient.side)) continue;
     const destination = await resolveReceivingLocation(tx, recipient.id, recipient.requested, !trade.deckBundles.length);
     destinations.set(recipient.id, destination);
-    if (!trade.deckBundles.length && destination !== recipient.requested) {
-      fallbackMessages.push(`Incoming cards for ${recipient.name} went to Unassigned.`);
+    if (recipient.requested && destination !== recipient.requested) {
+      fallbackMessages.push(`The box chosen by ${recipient.name} was unavailable, so their incoming cards went to Trade received.`);
+    } else if (!recipient.requested) {
+      fallbackMessages.push(`${recipient.name}'s incoming cards are in Trade received, ready to put away from Inventory.`);
     }
   }
   for (const line of resolvedLines) {
@@ -481,7 +490,8 @@ export async function checkMixedDestination(
   const lock = async (id: string | null) => id && (await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM "InventoryLocation" WHERE id = ${id} AND "ownerPlayerId" = ${owner.id}
     AND active AND kind = 'NORMAL' AND NOT "systemManaged" FOR UPDATE`)[0];
-  if (await lock(saved)) {
+  // No saved box means Trade received, which is always available.
+  if (!saved || await lock(saved)) {
     if (replacing) throw new DeckTradeValidationError(stale);
     return;
   }
@@ -536,13 +546,14 @@ export async function planPhysicalConfirmation(
   if (actor.playerId === trade.proposerPlayerId) {
     if (trade.proposerCommittedAt)
       throw new Error("You have already confirmed this physical exchange.");
-    if (needsLooseDestination)
+    // A box is optional: without one, incoming cards land in Trade received.
+    if (needsLooseDestination && destinationLocationId)
       await assertTradeDestinationLocation(
         db,
         destinationLocationId,
         actor.playerId,
       );
-    data.proposerDestinationLocationId = needsLooseDestination
+    data.proposerDestinationLocationId = needsLooseDestination && destinationLocationId
       ? destinationLocationId
       : null;
     data.proposerCommittedAt = new Date();
@@ -552,13 +563,14 @@ export async function planPhysicalConfirmation(
   } else if (actor.playerId === trade.receiverPlayerId) {
     if (trade.receiverCommittedAt)
       throw new Error("You have already confirmed this physical exchange.");
-    if (needsLooseDestination)
+    // A box is optional: without one, incoming cards land in Trade received.
+    if (needsLooseDestination && destinationLocationId)
       await assertTradeDestinationLocation(
         db,
         destinationLocationId,
         actor.playerId,
       );
-    data.receiverDestinationLocationId = needsLooseDestination
+    data.receiverDestinationLocationId = needsLooseDestination && destinationLocationId
       ? destinationLocationId
       : null;
     data.receiverCommittedAt = new Date();

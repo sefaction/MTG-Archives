@@ -1,4 +1,5 @@
 import { matchingBatchSize, matchingInventory } from "./inventory-matching-batches";
+import { isLockedSourceLocation } from "./location-kinds";
 import type { InventoryFilters } from "./inventory-filters";
 import { LocationValidationError } from "./location-validation";
 import { storageSectionName, storageSectionKey } from "./storage-layout";
@@ -901,11 +902,7 @@ async function validateStackMutationTarget(
   if (input.allowedOwnerId && source.currentOwnerId !== input.allowedOwnerId) {
     throw new Error("You cannot manage this inventory item.");
   }
-  if (
-    source.location &&
-    (source.location.kind === InventoryLocationKind.DECK ||
-      source.location.systemManaged)
-  ) {
+  if (isLockedSourceLocation(source.location)) {
     throw new Error(
       "Committed deck inventory must be changed with the deck return workflow.",
     );
@@ -1204,11 +1201,7 @@ export async function moveInventoryQuantityBetweenLocations(
     ) {
       throw new Error("Cannot move cards to the same location and section.");
     }
-    if (
-      source.location &&
-      (source.location.kind === InventoryLocationKind.DECK ||
-        source.location.systemManaged)
-    ) {
+    if (isLockedSourceLocation(source.location)) {
       throw new Error(
         "Committed deck inventory must be moved with the deck return workflow.",
       );
@@ -1616,12 +1609,7 @@ export async function bulkMoveInventoryToLocation(
     : null;
   if (input.sourceLocationId && !sourceLocation)
     throw new Error("Source location not found.");
-  if (
-    sourceLocation &&
-    (sourceLocation.systemManaged ||
-      sourceLocation.kind === InventoryLocationKind.DECK) &&
-    !input.allowSystemManagedSource
-  ) {
+  if (isLockedSourceLocation(sourceLocation) && !input.allowSystemManagedSource) {
     throw new Error(
       "Deck locations are system-managed. Use Return to inventory from the deck page.",
     );
@@ -1968,12 +1956,7 @@ export async function bulkDeleteInventoryItems(
     : null;
   if (input.sourceLocationId && !sourceLocation)
     throw new Error("Location not found.");
-  if (
-    sourceLocation &&
-    (sourceLocation.systemManaged ||
-      sourceLocation.kind === InventoryLocationKind.DECK) &&
-    !input.allowSystemManagedSource
-  ) {
+  if (isLockedSourceLocation(sourceLocation) && !input.allowSystemManagedSource) {
     throw new Error(
       "Deck locations are system-managed. Return cards from the deck page before deleting committed inventory.",
     );
@@ -2074,7 +2057,7 @@ export async function bulkDeleteInventoryItems(
           throw new Error("Some selected inventory is reserved in active trades and cannot be deleted.");
         if (input.skipProtectedStacks) {
           for (const item of selectedRows) {
-            if (item.seasonCopy || item.location?.kind === InventoryLocationKind.DECK || item.location?.systemManaged)
+            if (item.seasonCopy || isLockedSourceLocation(item.location))
               protectedIds.add(item.id);
           }
         }
