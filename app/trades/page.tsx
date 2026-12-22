@@ -269,16 +269,16 @@ type WishContext = ReturnType<ReturnType<typeof tradeWishlistContext>["forWish"]
 function OtherWishSources({ sources }: { sources: WishContext["otherSources"] }) {
   if (!sources.length) return null;
   return <p className="text-xs text-zinc-300">Also wishlisted from {sources.map((source, i) =>
-    <span key={source.id}>{i > 0 && ", "}<Link href={`/trades?receiverId=${source.id}`} className="underline">{source.label}</Link></span>)}</p>;
+    <span key={source.id}>{i > 0 && ", "}<a href={`/trades?receiverId=${source.id}`} className="underline">{source.label}</a></span>)}</p>;
 }
 
 function WishTradeInfo({ row }: { row: TradeWishlistRow }) {
   return <div className="space-y-1 text-xs text-zinc-300">
     <TradeWishlistOwnership warning={row.ownershipWarning} />
     {row.context.transfers.map(t => <p key={t.tradeId + t.cardId}>
-      <Link className="underline" href={`/trades?view=active&focusTrade=${t.tradeId}#trade-${t.tradeId}`}>
+      <a className="underline" href={`/trades?view=active&focusTrade=${t.tradeId}#trade-${t.tradeId}`}>
         {t.status === "PROPOSED" ? "Proposed" : "Accepted"} &middot; {t.quantity} {row.cancelId ? `from ${t.giverName}` : `to ${row.personLabel}`}
-      </Link>{t.cardId !== row.printingId && " (other printing)"}
+      </a>{t.cardId !== row.printingId && " (other printing)"}
     </p>)}
     <OtherWishSources sources={row.context.otherSources} />
     {row.context.remaining < row.quantity && <p>{row.context.remaining} still wanted of {row.quantity}</p>}
@@ -408,7 +408,7 @@ function TradeDeskLane({
               ) : null}
               <div className="mt-2 flex items-center gap-2">
                 {!row.pairingItem ? (
-                  <Link
+                  <a
                     href={row.negotiateHref}
                     className={cn(
                       filterPrimaryButtonClass,
@@ -416,7 +416,7 @@ function TradeDeskLane({
                     )}
                   >
                     Find tradeable copy
-                  </Link>
+                  </a>
                 ) : (
                   <span className="flex-1 text-[11px] text-zinc-600">
                     Drop onto an opposite card to pair both.
@@ -482,12 +482,12 @@ function TradeWishlistDrawerActions({ row }: { row: TradeWishlistRow }) {
   return (
     <>
       <WishTradeInfo row={row} />
-      <Link
+      <a
         href={row.negotiateHref}
         className={cn(filterPrimaryButtonClass, "text-center text-xs")}
       >
         Add to Trade Desk
-      </Link>
+      </a>
       {row.cancelId ? <TradeWishlistQuantityForm row={row} /> : null}
       {row.cancelId ? (
         <form action={cancelTradeWishlistItem}>
@@ -555,12 +555,12 @@ function TradeWishlistOverviewColumn({
                     {group.rows.length === 1 ? "card" : "cards"}
                   </span>
                 </div>
-                <Link
+                <a
                   href={`/trades?receiverId=${group.personId}`}
                   className={cn(filterPrimaryButtonClass, "text-xs")}
                 >
                   Open Trade Desk
-                </Link>
+                </a>
               </header>
               {mode === "compact" ? (
                 <div>
@@ -676,7 +676,9 @@ function TradeViewNav({
       count: historyTradeCount,
     },
   ];
-  return <TradeViewTabs active={active} options={options} />;
+  // Trades views load as whole pages: Next 15.5's client router can leave a
+  // switch between two /trades addresses suspended indefinitely (issue in PR).
+  return <TradeViewTabs active={active} options={options} fullPage />;
 }
 
 export default async function TradesPage({
@@ -1036,9 +1038,9 @@ export default async function TradesPage({
       {wishPage.totalPages > 1 && <ServerListPagination label="Trade wishlist" page={wishPage}
         query={{ ...params, pageSize: String(wishPage.pageSize) }} path="/trades" />}
       {(tradeView === "desk" || tradeView === "wishlist") && coveredWishes.length > 0 &&
-        <Link className="inline-block text-sm underline" href="/trades?view=active">
+        <a className="inline-block text-sm underline" href="/trades?view=active">
           {coveredWishes.length} {coveredWishes.length === 1 ? "wish covered" : "wishes covered"} by accepted trades
-        </Link>}
+        </a>}
       {tradeView === "wishlist" ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/45 p-3">
@@ -1056,7 +1058,7 @@ export default async function TradesPage({
               role="group"
               aria-label="Trade wishlist view"
             >
-              <Link
+              <a
                 href="/trades?view=wishlist&wishlistMode=compact"
                 aria-current={wishlistMode === "compact" ? "page" : undefined}
                 className={cn(
@@ -1066,8 +1068,8 @@ export default async function TradesPage({
                 )}
               >
                 Compact
-              </Link>
-              <Link
+              </a>
+              <a
                 href="/trades?view=wishlist&wishlistMode=cards"
                 aria-current={wishlistMode === "cards" ? "page" : undefined}
                 className={cn(
@@ -1077,7 +1079,7 @@ export default async function TradesPage({
                 )}
               >
                 Cards
-              </Link>
+              </a>
             </div>
           </div>
           <div className="grid items-start gap-3 xl:grid-cols-2">
@@ -1246,7 +1248,7 @@ export default async function TradesPage({
             </label>
             <input type="hidden" name="pageSize" value={historyFilters.pageSize} />
             <BrowseSubmitButton className={filterButtonClass} pendingLabel="Filtering history...">Filter history</BrowseSubmitButton>
-            <Link href="/trades?view=history" className={filterButtonClass}>Clear filters</Link>
+            <a href="/trades?view=history" className={filterButtonClass}>Clear filters</a>
           </form>
           <ServerListPagination rememberSize label="Trade history" page={historyPage} query={{view:"history", historyQ:historyFilters.query, historyStatus:historyFilters.status, pageSize:String(historyPage.pageSize)}} path="/trades" />
           {!historyTotal ? <p className="app-muted">No matching trade history. Clear the filters to show more.</p> : null}
@@ -1436,7 +1438,7 @@ export default async function TradesPage({
                         </span>
                       ) : null}
                       {trade.status === TradeStatus.PROPOSED && (userIsReceiver || userIsProposer) ? (
-                        <Link
+                        <a
                           href={
                             userIsReceiver ? `/trades?receiverId=${trade.proposerPlayerId}&counterTradeId=${trade.id}` : canUseExactTemplate
                               ? `/trades?receiverId=${trade.receiverPlayerId}&offeredInventoryItemId=${templateOfferedId}&requestedInventoryItemId=${templateRequestedId}`
@@ -1445,7 +1447,7 @@ export default async function TradesPage({
                           className={cn(filterButtonClass, "self-start")}
                         >
                           {userIsReceiver ? "Counter From This" : canUseExactTemplate ? "Use As Template" : "Start New Trade"}
-                        </Link>
+                        </a>
                       ) : null}
                     </div>
                     {trade.message ? (

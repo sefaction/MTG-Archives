@@ -1,3 +1,15 @@
+## Current - Trades tab switches hang (Claude), December 22, 2026
+
+Brian reported 20-30 s Trades Wishlist loads in Chrome. Read-only timing of
+mtgarchive.graymaiden.com (signed in, no server access) found every page
+answers in under 3.3 s, but client-side switches between two `/trades`
+addresses hung 20-90 s or more in Chrome 158 and the Claude browser (4 of 5
+trials; Wishlist tab switches 0 of 5). Next 15.5.25 leaves the navigation
+suspended on its internal never-resolving promise after a lazy page refetch.
+Branch `perf/page-load` makes every link that stays on Trades a full page
+load (as the League trading panel already does) with a static regression test.
+Not deployed; local Docker review pending (about 2 GB free memory).
+
 ## Current - Recognition performance, December 21, 2026
 
 Laptop Codex owns #1386 and #1387 through #1393 for review only.
