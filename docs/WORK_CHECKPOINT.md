@@ -1,17 +1,16 @@
 ## Current - Trade holding locations (Claude), December 22, 2026
 
 #1401 (Brian's request): per-member Trade outgoing and Trade received holding
-locations, four PRs. Merged: #1402 (c74e6359, location kinds) and #1403
-(b47e3f88, Mark pulled moves the line into Trade outgoing, unmark puts back).
-PR 3 is on `feature/trade-received-holding`: confirming an exchange without a
-box (Trades page and ChatGPT connector) lands incoming loose cards in Trade
-received; an unusable chosen box falls back there with a notice (was
-Unassigned). Trade received copies are free stock and Inventory's single, bulk
-and deck tools move them out; Trade outgoing copies stay locked like decks and
-count as owned but not available on Wishlist. Next: PR 4 (capacity-aware put
-back and put away, notices). Database checks `verify-trade-holding-locations`,
-`verify-trade-pull-holding` and `verify-trade-received-holding` run in CI only
-(Docker not running locally). Not deployed.
+locations, four PRs. Merged: #1402 (c74e6359), #1403 (b47e3f88), #1404
+(8c1288e6). PR 4 is on `feature/trade-put-back`: put back recommends the
+original location and section when still legal (active, ordinary, active
+parents, not league season storage) with room, else another section of the same
+location, sibling locations in storage order, bulk locations, then Unassigned;
+room is rechecked under the location lock at the move. The pull page lists
+ended trades' held cards with Put back here / Put all back as shown / Choose
+another spot. Trades and the Dashboard link "N cards received in trades to put
+away" and "N cards to put back from ended trades". Database checks
+`verify-trade-*` run in CI only (Docker not running locally). Not deployed.
 
 ## Trades tab switches hang (Claude), December 22, 2026 - merged #1400
 

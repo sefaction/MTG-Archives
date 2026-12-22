@@ -10,7 +10,7 @@ import { readTradePull } from "@/lib/trade-pull";
 /** One accepted trade's pull list, or every accepted trade's when tradeId is omitted. */
 export async function TradePullPage({ tradeId }: { tradeId?: string }) {
   const user = await requireLogin();
-  const { trades, rows, ended } = await readTradePull(prisma, user, tradeId);
+  const { trades, rows, ended, putBackLocations } = await readTradePull(prisma, user, tradeId);
   if (tradeId && !trades.length) notFound();
   const single = tradeId ? trades[0] : undefined;
   return <main className="inventory-pilot space-y-4 p-4 sm:p-8">
@@ -25,7 +25,7 @@ export async function TradePullPage({ tradeId }: { tradeId?: string }) {
       </div>
       <Link className="inventory-add-action" href="/trades?view=active">Active trades</Link>
     </div>
-    {ended.length ? <TradePutBackList rows={ended} /> : null}
+    {ended.length ? <TradePutBackList rows={ended} locations={putBackLocations} /> : null}
     {!user.playerId ? <p role="status">Link your account to an inventory owner to pull trade cards.</p>
       : !trades.length ? <p role="status" className="rounded border border-zinc-800 p-4">No accepted trades are waiting for an exchange.</p>
       : <>

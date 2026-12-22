@@ -65,6 +65,7 @@ import { selectTradeCardPrice } from "@/lib/trade-value";
 import { TradeValueSummary } from "@/components/TradeValueSummary";
 import { TradePairingCard } from "@/components/TradePairingCard";
 import { TradeDestinationSelect } from "@/components/TradeDestinationSelect";
+import { TradeHoldingNotices } from "@/components/TradeHoldingNotices";
 import type { TradePairingSide } from "@/lib/trade-pairing";
 
 const physicalStatuses: TradeStatus[] = [
@@ -1036,6 +1037,7 @@ export default async function TradesPage({
           </p>
         </div>
       </div>
+      <TradeHoldingNotices playerId={user.playerId} />
       {wishPage.totalPages > 1 && <ServerListPagination label="Trade wishlist" page={wishPage}
         query={{ ...params, pageSize: String(wishPage.pageSize) }} path="/trades" />}
       {(tradeView === "desk" || tradeView === "wishlist") && coveredWishes.length > 0 &&

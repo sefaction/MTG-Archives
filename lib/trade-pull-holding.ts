@@ -1,5 +1,6 @@
 import { InventoryLocationKind, Prisma } from "@prisma/client";
-import { ensureDefaultLocation } from "./inventory-locations";
+import { storageSectionKey } from "./storage-layout";
+import { claimPutBackSpot, loadPutBackPlaces, recommendPutBack } from "./trade-put-back";
 import { ensureTradeHoldingLocation } from "./trade-holding-locations";
 import { ENDED_TRADE_STATUSES, PULLABLE_TRADE_STATUSES, viewerSide } from "./trade-pull";
 
@@ -88,11 +89,14 @@ export async function pullTradeLineIntoHolding(tx: Prisma.TransactionClient, tra
 }
 
 /**
- * Put a pulled line's copies back: into the stack they came from if it still
- * exists, else its location and section if still usable, else Unassigned.
- * Allowed while the trade waits for its exchange and after it ends unexchanged.
+ * Put a pulled line's copies back (#1401). Without a chosen spot they go to the
+ * recommended one: the original location and section when still legal with
+ * room (merging into the original stack if it is still there), else the next
+ * open space. Room is checked again under the location lock. Allowed while the
+ * trade waits for its exchange and after it ends unexchanged.
  */
-export async function putBackTradeLine(tx: Prisma.TransactionClient, tradeLineId: string, actor: Actor) {
+export async function putBackTradeLine(tx: Prisma.TransactionClient, tradeLineId: string, actor: Actor,
+  chosen?: { locationId: string; section: string | null }) {
   const line = await lockLine(tx, tradeLineId, actor);
   const progress = line.pullProgress;
   const originItemId = progress?.originItemId && progress.originItemId !== line.inventoryItemId ? progress.originItemId : null;
@@ -101,35 +105,31 @@ export async function putBackTradeLine(tx: Prisma.TransactionClient, tradeLineId
   if (!held || held.location?.kind !== InventoryLocationKind.TRADE_OUTGOING || held.currentOwnerId !== actor.playerId) {
     // Nothing is held (a checklist tick from before #1401): just clear it.
     await tx.tradePullProgress.deleteMany({ where: { tradeLineId: line.id } });
-    return { destination: null, fallback: false };
+    return { destination: null, reason: null };
   }
+  const spot = chosen
+    ? { ...chosen, reason: "chosen" as const }
+    : recommendPutBack(await loadPutBackPlaces(tx, actor.playerId),
+      { locationId: progress?.originLocationId ?? null, section: progress?.originSection ?? null }, held.quantity);
+  const claimed = await claimPutBackSpot(tx, actor.playerId, spot, held.quantity);
   const origin = items.find(item => item.id === originItemId);
-  const sameCopies = origin && origin.currentOwnerId === held.currentOwnerId && origin.cardId === held.cardId
+  const mergeable = origin && origin.currentOwnerId === held.currentOwnerId && origin.cardId === held.cardId
     && origin.foilStatus === held.foilStatus && origin.foil === held.foil && origin.condition === held.condition
-    && origin.language === held.language && origin.location?.kind === InventoryLocationKind.NORMAL;
-  let destination: string;
-  let fallback = false;
+    && origin.language === held.language && origin.locationId === claimed.locationId
+    && storageSectionKey(origin.locationSection) === storageSectionKey(claimed.section);
   let resultItemId = held.id;
   let after: Record<string, unknown>;
-  if (origin && sameCopies) {
+  if (origin && mergeable) {
     await tx.inventoryItem.update({ where: { id: origin.id }, data: { quantity: { increment: held.quantity } } });
     await tx.tradeLine.update({ where: { id: line.id }, data: { inventoryItemId: origin.id } });
     // Any other lines on the held lot (none expected) follow the copies too.
     await tx.tradeLine.updateMany({ where: { inventoryItemId: held.id }, data: { inventoryItemId: origin.id } });
     await tx.inventoryItem.delete({ where: { id: held.id } });
     resultItemId = origin.id;
-    destination = origin.location?.name ?? "Unassigned";
     after = { ...snapshot(origin), quantity: origin.quantity + held.quantity, mergedInto: origin.id };
   } else {
-    const [usable] = progress?.originLocationId ? await tx.$queryRaw<{ id: string; name: string }[]>`
-      SELECT id, name FROM "InventoryLocation" WHERE id=${progress.originLocationId} AND "ownerPlayerId"=${actor.playerId}
-        AND active AND kind='NORMAL' AND NOT "systemManaged" FOR UPDATE` : [];
-    const target = usable ?? await ensureDefaultLocation(tx, actor.playerId);
-    fallback = !usable;
-    const section = usable ? progress?.originSection ?? null : null;
-    await tx.inventoryItem.update({ where: { id: held.id }, data: { locationId: target.id, locationSection: section } });
-    destination = target.name;
-    after = { ...snapshot(held), locationId: target.id, locationSection: section };
+    await tx.inventoryItem.update({ where: { id: held.id }, data: { locationId: claimed.locationId, locationSection: claimed.section } });
+    after = { ...snapshot(held), locationId: claimed.locationId, locationSection: claimed.section };
   }
   await tx.tradePullProgress.deleteMany({ where: { tradeLineId: line.id } });
   await tx.inventoryAuditLog.create({
@@ -137,9 +137,9 @@ export async function putBackTradeLine(tx: Prisma.TransactionClient, tradeLineId
       inventoryItemId: resultItemId, tradeId: line.tradeId, changedByUserId: actor.userId, changeType: "trade_put_back",
       beforeJson: snapshot(held),
       afterJson: { ...after, quantityMoved: held.quantity, sourceLocationName: held.location?.name ?? "Trade outgoing",
-        destinationLocationName: destination } as Prisma.InputJsonObject,
-      reason: fallback ? "Put back from a trade; the original spot is no longer available." : "Put back from a trade.",
+        destinationLocationName: claimed.label, putBackReason: spot.reason } as Prisma.InputJsonObject,
+      reason: spot.reason === "original" ? "Put back from a trade." : `Put back from a trade into ${claimed.label}.`,
     },
   });
-  return { destination, fallback };
+  return { destination: claimed.label, reason: spot.reason };
 }

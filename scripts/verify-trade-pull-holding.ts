@@ -56,7 +56,7 @@ async function main() {
     await assert.rejects(pull(first.line.id, { userId: taker, playerId: taker }), /not on your side/);
 
     // Put back merges into the original stack and returns its hold.
-    assert.deepEqual(await putBack(first.line.id), { destination: box.name, fallback: false });
+    assert.deepEqual(await putBack(first.line.id), { destination: `${box.name} / Row 2`, reason: "original" });
     assert.equal((await db.inventoryItem.findUniqueOrThrow({ where: { id: origin.id } })).quantity, 3);
     assert.equal(await db.inventoryItem.count({ where: { id: held.id } }), 0);
     assert.equal((await db.tradeLine.findUniqueOrThrow({ where: { id: first.line.id } })).inventoryItemId, origin.id);
@@ -71,13 +71,13 @@ async function main() {
     const returned = await db.inventoryItem.findUniqueOrThrow({ where: { id: whole.id } });
     assert.deepEqual([returned.locationId, returned.locationSection, returned.quantity], [box.id, "Row 2", 2]);
 
-    // After the trade is cancelled the copies can still go back; with the box gone they go to Unassigned.
+    // After the trade is cancelled the copies can still go back; with the box inactive and nowhere else, Unassigned.
     await pull(second.line.id);
     await db.trade.update({ where: { id: second.trade.id }, data: { status: TradeStatus.CANCELLED } });
     await assert.rejects(pull(second.line.id), /no longer waiting/);
     await db.inventoryLocation.update({ where: { id: box.id }, data: { active: false } });
     const fallback = await putBack(second.line.id);
-    assert.deepEqual(fallback, { destination: "Unassigned", fallback: true });
+    assert.deepEqual(fallback, { destination: "Unassigned", reason: "unassigned" });
     const unassigned = await db.inventoryItem.findUniqueOrThrow({ where: { id: whole.id }, include: { location: true } });
     assert.equal(unassigned.location?.name, "Unassigned");
     await db.inventoryLocation.update({ where: { id: box.id }, data: { active: true } });

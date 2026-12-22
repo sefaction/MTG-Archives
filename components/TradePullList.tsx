@@ -2,10 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { setTradeLinePulled } from "@/app/trades/pull-actions";
-import type { TradePullEnded, TradePullRow } from "@/lib/trade-pull";
+import { putBackTradeCards, setTradeLinePulled } from "@/app/trades/pull-actions";
+import type { TradePullEnded, TradePullRow, TradePutBackLocation } from "@/lib/trade-pull";
 import { PullWorkspace } from "./PullWorkspace";
-import { filterButtonClass } from "./filterStyles";
+import { cn, filterButtonClass, filterPrimaryButtonClass, filterSelectClass } from "./filterStyles";
 
 /**
  * A Card Hunt-style pull list for accepted trades. Marking a card pulled moves
@@ -35,26 +35,73 @@ export function TradePullList({ rows }: { rows: TradePullRow[] }) {
   </div>;
 }
 
-/** Copies still in Trade outgoing for trades that were declined or cancelled. */
-export function TradePutBackList({ rows }: { rows: TradePullEnded[] }) {
+/**
+ * Copies still in Trade outgoing for trades that were declined or cancelled
+ * (#1401). Each shows a recommended spot: its original one when that is still
+ * legal with room, else the next open space. Accept one, accept all, or choose
+ * another spot; room is checked again when the cards move.
+ */
+export function TradePutBackList({ rows, locations }: { rows: TradePullEnded[]; locations: TradePutBackLocation[] }) {
   const router = useRouter();
   const [message, setMessage] = useState<{ error?: string; notice?: string }>({});
   const [pending, startTransition] = useTransition();
+  const put = (choices: Parameters<typeof putBackTradeCards>[0]) => startTransition(async () => {
+    setMessage(await putBackTradeCards(choices));
+    router.refresh();
+  });
+  const shown = (row: TradePullEnded) => ({ lineId: row.id, locationId: row.spot.locationId, section: row.spot.section });
   return <section aria-label="Put back" className="space-y-2 rounded border border-amber-700/60 p-3 text-sm">
-    <h2 className="font-semibold">Put these back</h2>
-    <p className="text-[var(--app-muted)]">You pulled these for trades that ended without an exchange.</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 className="font-semibold">Put these back</h2>
+        <p className="text-[var(--app-muted)]">You pulled these for trades that ended without an exchange.</p>
+      </div>
+      {rows.length > 1 ? <button type="button" className={filterPrimaryButtonClass} disabled={pending}
+        onClick={() => put(rows.map(shown))}>Put all back as shown</button> : null}
+    </div>
     {message.error ? <p role="alert" className="text-red-300">{message.error}</p> : null}
     {message.notice ? <p role="status">{message.notice}</p> : null}
-    <ul className="space-y-2">
-      {rows.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2">
-        <span>{row.quantity} × {row.name} <span className="text-[var(--app-muted)]">({row.printing}) · trade with {row.partner} · back to {row.origin}</span></span>
-        <button type="button" className={filterButtonClass} disabled={pending}
-          onClick={() => startTransition(async () => {
-            const result = await setTradeLinePulled(row.id, 0);
-            setMessage(result.error || result.notice ? result : { notice: `${row.name} is back in ${row.origin}.` });
-            router.refresh();
-          })}>Put back</button>
+    <ul className="space-y-3">
+      {rows.map(row => <li key={row.id} className="space-y-1 border-t border-zinc-800 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{row.quantity} × {row.name} <span className="text-[var(--app-muted)]">({row.printing}) · trade with {row.partner}</span></span>
+          <button type="button" className={filterButtonClass} disabled={pending} onClick={() => put([shown(row)])}>Put back here</button>
+        </div>
+        <p>
+          <strong>{row.spot.label}</strong>
+          <span className="text-[var(--app-muted)]"> · {row.why}{row.spot.reason === "original" ? "" : ` (it came from ${row.origin})`}</span>
+        </p>
+        <OtherSpot row={row} locations={locations} disabled={pending}
+          onChoose={(locationId, section) => put([{ lineId: row.id, locationId, section }])} />
       </li>)}
     </ul>
   </section>;
+}
+
+function OtherSpot({ row, locations, disabled, onChoose }: { row: TradePullEnded; locations: TradePutBackLocation[];
+  disabled: boolean; onChoose: (locationId: string, section: string | null) => void }) {
+  const [locationId, setLocationId] = useState("");
+  const [section, setSection] = useState("");
+  const chosen = locations.find(location => location.id === locationId);
+  return <details>
+    <summary className="cursor-pointer text-[var(--app-muted)]">Choose another spot</summary>
+    <div className="mt-2 flex flex-wrap items-end gap-2">
+      <label className="min-w-0 text-xs">Location
+        <select className={cn(filterSelectClass, "mt-1 w-full sm:w-64")} value={locationId}
+          onChange={event => { setLocationId(event.target.value); setSection(""); }}>
+          <option value="">Choose a location</option>
+          {locations.map(location => <option key={location.id} value={location.id}>{location.label}</option>)}
+        </select>
+      </label>
+      {chosen?.sections.length ? <label className="text-xs">Section
+        <select className={cn(filterSelectClass, "mt-1")} value={section} onChange={event => setSection(event.target.value)}>
+          <option value="">No section</option>
+          {chosen.sections.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </label> : null}
+      <button type="button" className={filterButtonClass} disabled={disabled || !locationId}
+        aria-label={`Put ${row.name} back in the chosen spot`}
+        onClick={() => onChoose(locationId, section || null)}>Put back there</button>
+    </div>
+  </details>;
 }
