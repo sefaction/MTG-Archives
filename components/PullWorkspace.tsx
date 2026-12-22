@@ -45,8 +45,9 @@ export function PullWorkspace({
   onPulled,
   onPrinting,
   onSkip,
-  scope,
+  scope = {},
   onScope,
+  label,
   locations = [],
   disabled = false,
   bulk = false,
@@ -60,8 +61,11 @@ export function PullWorkspace({
   onPulled: (row: PullRow, quantity: number) => void;
   onPrinting?: (row: PullRow) => void;
   onSkip?: (row: PullRow) => void;
-  scope: PullScope;
-  onScope: (scope: PullScope) => void;
+  /** Omit both for fixed stock (a trade): the location and section exclusions are hidden. */
+  scope?: PullScope;
+  onScope?: (scope: PullScope) => void;
+  /** Accessible name of the workspace; defaults to the Card Hunt or bulk name. */
+  label?: string;
   locations?: Array<{ id: string; name: string; isBulk?: boolean }>;
   disabled?: boolean;
   bulk?: boolean;
@@ -120,7 +124,7 @@ export function PullWorkspace({
   }
   function applyScope(next: PullScope) {
     resetBox();
-    onScope(next);
+    onScope?.(next);
   }
   const [seen, setSeen] = useState<Record<string, string>>({});
   function remember(row: PullRow) {
@@ -275,7 +279,7 @@ export function PullWorkspace({
               Not found here
             </button>
           )}
-          <button
+          {onScope && <button
             type="button"
             className={filterButtonClass}
             disabled={disabled}
@@ -292,8 +296,8 @@ export function PullWorkspace({
             }
           >
             Exclude this location and re-evaluate
-          </button>
-          {row.section && (
+          </button>}
+          {onScope && row.section && (
             <button
               type="button"
               className={filterButtonClass}
@@ -322,7 +326,7 @@ export function PullWorkspace({
   return (
     <div
       className="space-y-3 min-w-0"
-      aria-label={bulk ? "Bulk pull workspace" : "Card Hunt workspace"}
+      aria-label={label ?? (bulk ? "Bulk pull workspace" : "Card Hunt workspace")}
     >
       <div className="inventory-quick-search">
         <label className="block text-xs font-medium text-zinc-300">
@@ -408,7 +412,7 @@ export function PullWorkspace({
             </div>
           </details>
         </div>
-        <details>
+        {onScope && <details>
           <summary className="text-sm text-[var(--app-accent)]">
             Locations and exclusions (
             {(scope.excludedLocations?.length ?? 0) +
@@ -504,7 +508,7 @@ export function PullWorkspace({
               </button>
             ))}
           </div>
-        </details>
+        </details>}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span>
             {server?.total ?? filtered.length} matching pulls ·{" "}

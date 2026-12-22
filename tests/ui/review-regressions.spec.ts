@@ -484,3 +484,52 @@ test("Matches handles 22,000 grouped set wishes and overlapping variants in both
     }
   }
 });
+
+test("accepted trades get a pull list in storage order with saved progress", async ({ context, page }) => {
+  const giver = await account("Giver", "PLAYER");
+  const taker = await account("Taker", "PLAYER");
+  const box = await db.inventoryLocation.create({ data: { ownerPlayerId: giver.playerId!, name: "Pull box " + tag,
+    normalizedName: "pull box " + tag.toLowerCase() } });
+  const lines = [];
+  for (const [index, name] of ["Pull Beta " + tag, "Pull Alpha " + tag].entries()) {
+    const card = await db.card.create({ data: { name, oracleId: randomUUID(), scryfallId: randomUUID(), typeLine: "Artifact",
+      setCode: "pul", collectorNumber: String(index + 1), rarity: "rare" } });
+    const item = await db.inventoryItem.create({ data: { currentOwnerId: giver.playerId!, cardId: card.id, quantity: 3,
+      condition: "NM", locationId: box.id } });
+    lines.push({ inventoryItemId: item.id, side: "PROPOSER" as const, quantity: 2, position: index, snapshotJson: {} });
+  }
+  const trade = await db.trade.create({ data: { proposerPlayerId: giver.playerId!, receiverPlayerId: taker.playerId!,
+    status: "ACCEPTED_PENDING_EXCHANGE", acceptedAt: new Date(), lines: { create: lines } }, include: { lines: true } });
+
+  await signIn(context, giver);
+  await page.goto("/trades?view=active&focusTrade=" + trade.id);
+  await expect(page.getByRole("link", { name: "Pull cards for all accepted trades" })).toBeVisible();
+  await page.getByRole("link", { name: "Pull my cards for this trade" }).click();
+  await expect(page.getByRole("heading", { name: "Pull cards for your trade with " + taker.displayName })).toBeVisible();
+  const list = page.getByLabel("Trade pull list", { exact: true });
+  await expect(list).toContainText("Pull box " + tag);
+  await expect(page.getByText("0 of 4 copies pulled")).toBeVisible();
+  // Card Hunt's exclusions do not apply to the fixed copies of a trade.
+  await expect(list.getByText("Locations and exclusions")).toHaveCount(0);
+  await list.getByRole("button", { name: "Mark pulled", exact: true }).first().click();
+  await expect(page.getByText("2 of 4 copies pulled")).toBeVisible();
+  await expect.poll(() => db.tradePullProgress.count({ where: { tradeLine: { tradeId: trade.id } } })).toBe(1);
+  await page.reload();
+  await expect(page.getByText("2 of 4 copies pulled")).toBeVisible();
+  // Progress never moves stock or confirms the exchange.
+  expect((await db.trade.findUniqueOrThrow({ where: { id: trade.id } })).status).toBe("ACCEPTED_PENDING_EXCHANGE");
+  expect(await db.inventoryItem.count({ where: { currentOwnerId: giver.playerId!, locationId: box.id, quantity: 3 } })).toBe(2);
+
+  await page.goto("/trades/pull");
+  await expect(page.getByRole("list", { name: "Accepted trades" })).toContainText("With " + taker.displayName + " · 4 cards");
+
+  // The receiver gives nothing here and cannot see or mark the giver's copies.
+  await signIn(context, taker);
+  await page.goto(`/trades/${trade.id}/pull`);
+  await expect(page.getByText("You are not giving any single cards in this trade.")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(context, giver);
+  await page.goto(`/trades/${trade.id}/pull`);
+  await expect(page.getByText("2 of 4 copies pulled")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
+});

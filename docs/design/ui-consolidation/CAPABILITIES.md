@@ -33,6 +33,8 @@ Evidence abbreviations: **I** = InventoryBrowser, InventoryAdvancedSearch and in
 | `/decks/[deckId]/playtest` | Deck tools / Playtest | Device-local/non-authoritative; bounded saves and imports | PlaytestSandbox/AdvancedControls; deck-playtest, playtest-advanced |
 | `/wishlist` | Wishlist | Manual versus derived deck needs; owned printing and quantity semantics | wishlist page/actions, WishlistTable; trade-wishlist |
 | `/trades` | Trades | Partner overview, active/history; own actions and receipt | trades page/actions, TradeBuilder; trade-lifecycle |
+| `/trades/[tradeId]/pull` | Trades / Pull list | Giver's own side of one accepted trade in storage order; saved per-line progress only, no stock move or confirmation | TradePullPage/TradePullList, PullWorkspace, pull-actions; trade-pull, review-regressions |
+| `/trades/pull` | Trades / Pull list | The same list across every accepted trade awaiting exchange | TradePullPage/TradePullList; trade-pull, review-regressions |
 | `/pricing` | Pricing | Current scope, provider/currency, market/data distinctions | pricing page; pricing units, manual chart/status check |
 | `/pricing/card/[cardId]` | Pricing / owned card history | Signed-in owner of this exact card printing, or active admin scope; provider/currency/range context retained | card history page; pricing-owned-movers, pricing-card-history |
 | `/pricing/digest/[observedDate]` | Pricing / dated digest | Signed-in recipient only; validated UTC date and owned notification payload | digest page; pricing-digest |
