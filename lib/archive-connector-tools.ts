@@ -357,45 +357,85 @@ export function registerArchiveTools(
       ),
   );
   server.registerTool(
+    "list_league_rounds",
+    {
+      ...tool(
+        "List rounds in month order for an active membership, including rounds without games. Use a returned id as roundId for games or standings. Continue with nextAfterMonth as afterMonth.",
+      ),
+      inputSchema: {
+        leagueId: id,
+        afterMonth: z.number().int().optional(),
+        limit: paging.limit,
+      },
+    },
+    (input) =>
+      run(false, async (tx, user) => {
+        const where = {
+          leagueId: input.leagueId,
+          league: { members: { some: { userId: user.id, active: true } } },
+        };
+        const rows = await tx.commanderLeagueRound.findMany({
+          where: {
+            ...where,
+            monthNumber: input.afterMonth === undefined ? undefined : { gt: input.afterMonth },
+          },
+          orderBy: { monthNumber: "asc" },
+          take: input.limit + 1,
+          select: {
+            id: true, name: true, monthNumber: true, startDate: true, endDate: true,
+            setCode: true, packsPerPlayer: true, prizePacks: true, tradeLimit: true,
+            _count: { select: { games: { where: { leagueId: input.leagueId, status: "COMPLETED" } } } },
+          },
+        });
+        return {
+          total: await tx.commanderLeagueRound.count({ where }),
+          rows: rows.slice(0, input.limit).map(({ _count, ...round }) => ({
+            ...round,
+            completedGames: _count.games,
+          })),
+          nextAfterMonth: rows.length > input.limit ? rows[input.limit - 1].monthNumber : null,
+        };
+      }),
+  );
+  server.registerTool(
     "list_league_games",
     {
       ...tool(
-        "Find recorded games, participants, results and points in a league you belong to.",
+        "Find games across all statuses, participants, results and points. Use list_league_rounds for a roundId. Total covers every matching page.",
       ),
       inputSchema: { leagueId: id, roundId: id.optional(), ...paging },
     },
     (input) =>
-      run(false, async (tx, user) =>
-        page(
-          await tx.commanderLeagueGame.findMany({
-            where: {
-              ...after(input),
-              leagueId: input.leagueId,
-              roundId: input.roundId,
-              league: { members: { some: { userId: user.id, active: true } } },
-            },
-            select: {
-              id: true,
-              status: true,
-              playedAt: true,
-              round: { select: { id: true, name: true } },
-              participants: {
-                orderBy: { id: "asc" },
-                select: {
-                  member: {
-                    select: { user: { select: { displayName: true } } },
-                  },
-                  result: true,
-                  finishPosition: true,
-                  pointsAwarded: true,
+      run(false, async (tx, user) => {
+        const where = {
+          leagueId: input.leagueId,
+          roundId: input.roundId,
+          league: { members: { some: { userId: user.id, active: true } } },
+          round: { leagueId: input.leagueId },
+        };
+        const rows = await tx.commanderLeagueGame.findMany({
+          where: { ...where, ...after(input) },
+          select: {
+            id: true,
+            status: true,
+            playedAt: true,
+            round: { select: { id: true, name: true } },
+            participants: {
+              orderBy: { id: "asc" },
+              select: {
+                member: {
+                  select: { user: { select: { displayName: true } } },
                 },
+                result: true,
+                finishPosition: true,
+                pointsAwarded: true,
               },
             },
-            ...pageArgs(input),
-          }),
-          input,
-        ),
-      ),
+          },
+          ...pageArgs(input),
+        });
+        return { ...page(rows, input), total: await tx.commanderLeagueGame.count({ where }) };
+      }),
   );
   server.registerTool(
     "get_import_progress",
@@ -981,7 +1021,7 @@ export function registerArchiveTools(
           select: {
             name: true,
             games: {
-              where: { roundId: input.roundId, status: "COMPLETED" },
+              where: { roundId: input.roundId, round: { leagueId: input.leagueId }, status: "COMPLETED" },
               select: {
                 participants: {
                   select: {
@@ -1001,6 +1041,7 @@ export function registerArchiveTools(
         });
         return {
           league: league.name,
+          completedGames: league.games.length,
           standings: buildLeagueStandings(
             league.games.flatMap((game) =>
               game.participants.map((p) => ({

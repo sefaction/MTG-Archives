@@ -19,6 +19,12 @@ Open **Settings → Connections** on the archive to find the server URL and clie
 | “How did our league score? Which rows failed in my import?” | Read games, standings, import status and row messages, check notifications and update workflow defaults. |
 | “Mark my current inbox read.” | Read the unread count with `list_notifications`, then pass its `before` cutoff to `mark_inbox_read`. Later arrivals stay unread. |
 
+## League rounds and results
+
+Ask which rounds are scheduled, even before the first game. With archive read access, use `list_leagues` to choose a league and `list_league_rounds` for its calendar, configured pack and trade values, and completed game counts. Pass `nextAfterMonth` as `afterMonth` until it is null. Only active members can read the rounds.
+
+Use the round ID with `list_league_games` for all statuses or `get_league_standings` for completed games only. Round and game totals cover all matching pages. For games, continue with `nextAfterId` as `afterId`.
+
 ## Questions across inventory, catalog and decks
 
 Set Completion wishes keep their saved set and finish preferences. A matching copy hides the wish from missing targets in the personal Wishlist, the shared Wishlist and ChatGPT. The wish returns after the last match leaves. A more specific missing variant covers a compatible grouped request for the same card and set.
