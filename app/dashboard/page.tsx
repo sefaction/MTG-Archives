@@ -4,6 +4,7 @@ import { filterButtonClass } from "@/components/filterStyles";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { Nav } from "@/components/Nav";
+import { TradeHoldingNotices } from "@/components/TradeHoldingNotices";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { TradeStatus } from "@prisma/client";
 import { getCollectionAdditions } from "@/lib/collection-additions-store";
@@ -121,6 +122,7 @@ export default async function DashboardPage({
           <Link href="/public/inventory" className="underline">Public Inventory</Link>
         </div>
       </div>
+      {user ? <TradeHoldingNotices playerId={user.playerId} /> : null}
       {authMessage ? (
         <p className="rounded border border-amber-800 bg-amber-950/40 p-3 text-amber-100">
           {authMessage}

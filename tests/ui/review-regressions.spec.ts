@@ -492,6 +492,45 @@ test("Matches handles 22,000 grouped set wishes and overlapping variants in both
   }
 });
 
+test("cards pulled for a cancelled trade go back to the next open section, with notices", async ({ context, page }) => {
+  const giver = await account("Putback", "PLAYER");
+  const taker = await account("Putback taker", "PLAYER");
+  const box = await db.inventoryLocation.create({ data: { ownerPlayerId: giver.playerId!, name: "Return box " + tag,
+    normalizedName: "return box " + tag.toLowerCase(),
+    storageLayout: { capacity: null, sections: [{ name: "Row 1", capacity: 2 }, { name: "Row 2", capacity: 5 }] } } });
+  const card = await db.card.create({ data: { name: "Put Back " + tag, oracleId: randomUUID(), scryfallId: randomUUID(), typeLine: "Artifact",
+    setCode: "pbk", collectorNumber: "1", rarity: "rare" } });
+  const item = await db.inventoryItem.create({ data: { currentOwnerId: giver.playerId!, cardId: card.id, quantity: 2, condition: "NM",
+    locationId: box.id, locationSection: "Row 1" } });
+  const trade = await db.trade.create({ data: { proposerPlayerId: giver.playerId!, receiverPlayerId: taker.playerId!,
+    status: "ACCEPTED_PENDING_EXCHANGE", acceptedAt: new Date(),
+    lines: { create: [{ inventoryItemId: item.id, side: "PROPOSER", quantity: 2, position: 0, snapshotJson: {} }] } } });
+
+  await signIn(context, giver);
+  await page.goto(`/trades/${trade.id}/pull`);
+  await page.getByLabel("Trade pull list", { exact: true }).getByRole("button", { name: "Mark pulled", exact: true }).click();
+  await expect(page.getByText("2 of 2 copies pulled")).toBeVisible();
+  // While the cards were out, Row 1 filled up, and then the trade was cancelled.
+  await db.inventoryItem.create({ data: { currentOwnerId: giver.playerId!, cardId: card.id, quantity: 2, condition: "LP",
+    locationId: box.id, locationSection: "Row 1" } });
+  await db.trade.update({ where: { id: trade.id }, data: { status: "CANCELLED" } });
+
+  await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: "2 cards to put back from ended trades" })).toBeVisible();
+  await page.goto("/trades?view=active");
+  await page.getByRole("link", { name: "2 cards to put back from ended trades" }).click();
+  const section = page.getByRole("region", { name: "Put back" });
+  await expect(section).toContainText("Put Back " + tag);
+  await expect(section).toContainText("Return box " + tag + " / Row 2");
+  await expect(section).toContainText("another section of the same box");
+  await section.getByRole("button", { name: "Put back here" }).click();
+  await expect(page.getByRole("region", { name: "Put back" })).toHaveCount(0);
+  await expect.poll(() => db.inventoryItem.count({ where: { locationId: box.id, locationSection: "Row 2", quantity: 2 } })).toBe(1);
+  expect((await db.inventoryItem.aggregate({ where: { locationId: box.id, locationSection: "Row 1" }, _sum: { quantity: true } }))._sum.quantity).toBe(2);
+  await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: /to put back from ended trades/ })).toHaveCount(0);
+});
+
 test("accepted trades get a pull list in storage order with saved progress", async ({ context, page }) => {
   const giver = await account("Giver", "PLAYER");
   const taker = await account("Taker", "PLAYER");
