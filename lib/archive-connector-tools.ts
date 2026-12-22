@@ -873,7 +873,7 @@ export function registerArchiveTools(
           direction,
           totalMatches: matches.length,
           nextOffset: offset + limit < matches.length ? offset + limit : null,
-          rows: matches.slice(offset, offset + limit),
+          rows: matches.slice(offset, offset + limit).map(({ trade: _trade, ...row }) => row),
         };
       }),
   );

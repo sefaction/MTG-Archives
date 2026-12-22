@@ -5,8 +5,10 @@ import type { WishlistParams } from "@/lib/wishlist-browse";
 const inlineInput = "ml-2 w-32 bg-transparent text-[var(--app-text)] outline-none placeholder:text-[var(--app-muted)]";
 
 /** Wishlist-only fields for the Collection tab of the shared filter panel. */
-export function WishlistFilterFields({ params, quantities = true, sources = true }: {
+export function WishlistFilterFields({ params, quantities = true, sources = true, members }: {
   params: WishlistParams;
+  /** Member names for the Matches member filter. */
+  members?: string[];
   /** Ready/Get apply to manual wishes and deck needs only. */
   quantities?: boolean;
   sources?: boolean;
@@ -36,6 +38,13 @@ export function WishlistFilterFields({ params, quantities = true, sources = true
     {sources ? <label className={filterInlineFieldClass}>
       <span className="text-[var(--app-muted)]">Priority</span>
       <input name="priority" defaultValue={params.priority ?? ""} placeholder="Any" className={inlineInput} />
+    </label> : null}
+    {members ? <label className={cn(filterInlineFieldClass, "min-w-44")}>
+      <span className="text-[var(--app-muted)]">Member: </span>
+      <select name="member" defaultValue={params.member ?? ""} className={cn(filterSelectClass, "min-w-32")}>
+        <option className={filterOptionClass} value="">Anyone</option>
+        {members.map(name => <option key={name} className={filterOptionClass} value={name}>{name}</option>)}
+      </select>
     </label> : null}
     <label className={filterInlineFieldClass}>
       <span className="text-[var(--app-muted)]">Any text</span>

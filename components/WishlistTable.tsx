@@ -126,6 +126,12 @@ function RowActionMenu({
             View in inventory
           </Link>
         ) : null}
+        <Link
+          href={`/wishlist?${new URLSearchParams({ reason: "matches", direction: "want", cardName: row.card.name })}`}
+          className="block rounded px-3 py-2 text-sm hover:bg-zinc-800"
+        >
+          Find who has spare
+        </Link>
       </div>
     </details>
   );

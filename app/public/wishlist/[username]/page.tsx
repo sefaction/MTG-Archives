@@ -34,10 +34,14 @@ export default async function PublicWishlistPage({ params, searchParams }: {
   clear.delete("page"); clear.delete("cardName"); if (wishlist.params.category) clear.set("category", wishlist.params.category); else clear.delete("category");
   const clearHref = `${actionPath}?${clear}`;
   const filtered = hasWishlistFilters(flat);
+  // A signed-in member with stock can jump to their own copies that fill these wishes.
+  const fillHrefBase = viewer?.playerId && !viewer.forcePasswordChange && viewer.username !== wishlist.username
+    ? `/wishlist?${new URLSearchParams({ reason: "matches", direction: "have", member: wishlist.username })}` : undefined;
   return <main className="inventory-pilot min-w-0 space-y-4 p-4 sm:p-8">
     <PublicNav />
     <header className="inventory-page-heading">
       <h1 className="break-words">{wishlist.username}&apos;s public Wishlist</h1>
+      {fillHrefBase ? <Link className="inventory-add-action" href={fillHrefBase}>See which of my cards {wishlist.username} wants</Link> : null}
     </header>
     {wishlist.categories.length === 0 ? <p>No Wishlist categories are shared.</p> : <InventoryWorkspace cardName={wishlist.params.cardName}>
       <PublicWishlistCategoryFilter actionPath={actionPath} query={query.toString()} category={wishlist.params.category}
@@ -61,7 +65,7 @@ export default async function PublicWishlistPage({ params, searchParams }: {
           currentPage={wishlist.page} totalPages={wishlist.totalPages} hasNextPage={wishlist.hasNextPage} hasPreviousPage={wishlist.page > 1}
           pageHrefBase={query.toString()} sortActionPath={actionPath} infiniteApiPath={`${apiBase}/list`}
           initialPageSize={wishlist.params.pageSize} initialBrowsingMode={wishlist.params.browse}
-          initialSortField={wishlist.params.sort} initialSortDirection={wishlist.params.sortDir} />
+          initialSortField={wishlist.params.sort} initialSortDirection={wishlist.params.sortDir} fillHrefBase={fillHrefBase} />
       </div>
     </InventoryWorkspace>}
   </main>;

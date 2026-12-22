@@ -4,7 +4,8 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
-import { WishlistMatches } from "@/components/WishlistMatches";
+import { MatchRequestForm } from "@/components/MatchRequestForm";
+import { matchDirection } from "@/lib/owner-wish-category-fields";
 import { WishlistSearchAdd } from "@/components/WishlistSearchAdd";
 import { WishlistTable } from "@/components/WishlistTable";
 import { WishCategoryTable } from "@/components/WishCategoryTable";
@@ -33,7 +34,7 @@ import {
   wishlistFilterChips,
   type WishlistParams,
 } from "@/lib/wishlist-browse";
-import { cn } from "@/components/filterStyles";
+import { cn, filterButtonClass, filterPrimaryButtonClass } from "@/components/filterStyles";
 
 const SET_FILTER_CAPABILITIES = {
   showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showInventoryScopeFilter: false,
@@ -88,18 +89,16 @@ export default async function WishlistPage({
     </div>
   </>;
 
-  if (reason === "matches") {
-    return (
-      <main className="inventory-pilot task-workspace space-y-4 p-4 sm:p-8">
-        {heading}
-        <WishlistMatches viewerId={user.id} params={params} pageSize={pageSize} />
-      </main>
-    );
-  }
-
-  if (reason === "members" || reason === "sets") {
+  if (reason === "members" || reason === "sets" || reason === "matches") {
     const result = await getOwnerCategoryWishes(prisma, user, reason, params, pageSize);
     const allSaved = params.saved === "all";
+    const direction = matchDirection(params.direction);
+    const matchClear = `/wishlist?${new URLSearchParams({ reason: "matches", direction })}`;
+    const chosenMember = reason === "matches" ? result.members.find(member => member.name === params.member) : undefined;
+    const emptyText = reason === "members" ? "No open member wishes."
+      : reason === "matches" ? (direction === "have" ? "No shared wishes or direct requests match your available cards."
+        : "No other member has a matching copy available in public inventory.")
+      : allSaved ? "No saved Set Completion wishes." : "No missing Set Completion wishes.";
     return (
       <main className="inventory-pilot space-y-4 p-4 sm:p-8">
         {heading}
@@ -108,15 +107,50 @@ export default async function WishlistPage({
             suggestionNames={result.names} />
           <InventoryAdvancedSearch key={JSON.stringify(params)} actionPath="/wishlist" params={params} displayMode="exact"
             capabilities={{ ...SET_FILTER_CAPABILITIES, showLanguageFilter: false }} suggestionsEndpoint={null}
-            setOptions={result.setOptions} clearHref={clearHref} title="Wishlist filters" heading="Filter wishlist"
-            collectionLabel="Wishlist" collectionFields={<WishlistFilterFields params={params} quantities={false} sources={false} />}
-            extraChips={chips} preserveParams={[...WISHLIST_PRESERVED_PARAMS, "saved"]} priceLabel="Price" />
+            setOptions={result.setOptions} clearHref={reason === "matches" ? matchClear : clearHref}
+            title="Wishlist filters" heading="Filter wishlist" collectionLabel="Wishlist"
+            collectionFields={<WishlistFilterFields params={params} quantities={false} sources={false}
+              members={reason === "matches" ? result.members.map(member => member.name) : undefined} />}
+            extraChips={chips} preserveParams={[...WISHLIST_PRESERVED_PARAMS, "saved", "direction"]} priceLabel="Price" />
+          {reason === "matches" ? <div className="space-y-2">
+            <nav aria-label="Match direction" className="flex flex-wrap gap-2">
+              {(["want", "have"] as const).map(value => (
+                <Link key={value} href={`/wishlist?${new URLSearchParams({ reason: "matches", direction: value })}`}
+                  aria-current={direction === value ? "page" : undefined}
+                  className={direction === value ? filterPrimaryButtonClass : filterButtonClass}>
+                  {value === "want" ? "Cards I want" : "Cards others want"}
+                </Link>
+              ))}
+            </nav>
+            <p className="text-sm text-[var(--app-muted)]">
+              {direction === "have"
+                ? "Your inventory matched against shared wishes and requests sent to you. Only you see your private copies here."
+                : "All four wishlist categories matched against other members’ public inventory."}
+              {" "}Copies in decks or reserved for trades are excluded.
+              {" "}Deck needs show only what the requester still needs after using their available copies.
+            </p>
+          </div> : null}
           <div className="inventory-results">
-            <p className="inventory-result-summary">
+            {reason === "matches" ? <p className="inventory-result-summary">
+              {result.totalMatchingCount.toLocaleString()} {result.totalMatchingCount === 1 ? "match" : "matches"}
+              {" "}from {result.members.length.toLocaleString()} {result.members.length === 1 ? "member" : "members"}
+              {" "}· Rows can share copies across reasons, so do not add them up as separate stock.
+            </p> : <p className="inventory-result-summary">
               {result.totalMatchingCount.toLocaleString()} {result.totalMatchingCount === 1 ? "wish" : "wishes"} ·{" "}
               {result.totalMatchingCards.toLocaleString()} wanted {result.totalMatchingCards === 1 ? "copy" : "copies"}
               {reason === "members" ? " · Quantities are tracked apart from manual wishes and deck needs." : null}
-            </p>
+            </p>}
+            {reason === "matches" && direction === "want" && result.totalMatchingCount > 0 ? <div className="flex flex-wrap items-center gap-2 text-sm">
+              {chosenMember?.playerId ? <>
+                {result.requestable.length ? <MatchRequestForm requests={result.requestable} className={filterPrimaryButtonClass}
+                  label={`Request all ${result.requestable.length} from ${chosenMember.name}`}
+                  confirmMessage={`Ask ${chosenMember.name} for ${result.requestable.length} ${result.requestable.length === 1 ? "card" : "cards"}? They will see them as member wishes.`} />
+                  : <span className="text-[var(--app-muted)]">Every match from {chosenMember.name} is already requested.</span>}
+                <Link className={filterButtonClass} href={`/trades?${new URLSearchParams({ receiverId: chosenMember.playerId })}`}>
+                  Open trade desk with {chosenMember.name}
+                </Link>
+              </> : <span className="text-[var(--app-muted)]">Filter by member to request all of their matches at once.</span>}
+            </div> : null}
             {reason === "sets" ? <p className="text-sm text-[var(--app-muted)]">
               {allSaved ? "Showing every saved Set Completion target, including ones you already own. "
                 : "Saved wishes appear while you need a matching copy. "}
@@ -125,9 +159,9 @@ export default async function WishlistPage({
                 {allSaved ? "Show missing wishes" : "Manage all saved wishes"}
               </Link>
             </p> : null}
-            {result.totalMatchingCount === 0 ? <EmptyResult filtered={filtered} clearHref={clearHref}
-              emptyText={reason === "members" ? "No open member wishes." : allSaved ? "No saved Set Completion wishes." : "No missing Set Completion wishes."} /> : null}
-            <WishCategoryTable category={reason} rows={result.rows} totalRows={result.totalMatchingCount}
+            {result.totalMatchingCount === 0 ? <EmptyResult filtered={filtered} clearHref={reason === "matches" ? matchClear : clearHref}
+              emptyText={emptyText} /> : null}
+            <WishCategoryTable category={reason} label={reason === "matches" ? "Matching cards" : undefined} rows={result.rows} totalRows={result.totalMatchingCount}
               totalCards={result.totalMatchingCards} page={result.page} totalPages={result.totalPages} pageSize={pageSize}
               cardSize={cardSize} query={params} sortField={result.order.field} sortDirection={result.order.direction} />
           </div>

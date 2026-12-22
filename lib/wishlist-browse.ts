@@ -72,6 +72,7 @@ export function wishlistFilterChips(path: string, params: WishlistParams): Wishl
   add("q", "Text", params.q);
   add("source", "Source", WISHLIST_SOURCE_OPTIONS.find(option => option.value === params.source)?.label ?? params.source);
   add("deck", "Deck", params.deck);
+  add("member", "Member", params.member);
   add("priority", "Priority", params.priority);
   add("color", "Color identity", params.color);
   add("manaMin", "Mana value", params.manaMin && `>= ${params.manaMin}`);
@@ -84,7 +85,7 @@ export function wishlistFilterChips(path: string, params: WishlistParams): Wishl
 const SHARED_FILTER_KEYS = ["cardName", "oracleText", "typeLine", "type", "typeTokens", "set", "rarity", "finish", "colors",
   "colorMode", "colorIdentity", "colorIdentityMode", "mvOp", "mv", "mvMin", "mvMax", "manaValueMin", "manaValueMax",
   "priceMin", "priceMax", "language"];
-const WISHLIST_FILTER_KEYS = ["availability", "tab", "q", "source", "deck", "priority", "color", "manaMin", "manaMax",
+const WISHLIST_FILTER_KEYS = ["availability", "tab", "q", "source", "deck", "member", "priority", "color", "manaMin", "manaMax",
   "missingOnly", "availableToCommit"];
 
 export function hasWishlistFilters(params: WishlistParams) {
