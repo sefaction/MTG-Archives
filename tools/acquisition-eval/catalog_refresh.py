@@ -301,11 +301,35 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--catalog', type=Path, help='Explicit frozen source for local verification')
     parser.add_argument('--encoder', choices=('vgg16', 'dinov2'), default='dinov2')
+    parser.add_argument('--visual-features-mib', type=int, default=0,
+                        help='Optional total visual search feature payload budget (MiB)')
+    parser.add_argument('--printing-features-mib', type=int, default=0,
+                        help='Optional total public printing feature payload budget (MiB)')
+    parser.add_argument('--features-only', action='store_true',
+                        help='Use the current local index without downloads or index replacement')
     parser.add_argument('--loop', action='store_true')
     parser.add_argument('--interval-hours', type=float, default=24)
     args = parser.parse_args()
     if not 1 <= args.interval_hours <= 168:
         parser.error('Maintenance interval must be 1–168 hours')
+    budgets = [(False, args.printing_features_mib), (True, args.visual_features_mib)]
+    if any(size < 0 for _, size in budgets):
+        parser.error('Feature budgets must be nonnegative')
+
+    def build_features():
+        for visual, size in budgets:
+            if size > 0:
+                from printing_features import prepare_published
+                summary = prepare_published(args.index.resolve(), args.references.resolve(),
+                                            size * 1024**2, visual=visual)
+                print(json.dumps(summary), flush=True)
+
+    if args.features_only:
+        if args.loop or args.catalog or not any(size for _, size in budgets):
+            parser.error('Use a positive budget without --loop or --catalog for --features-only')
+        build_features()
+        return
+
     args.state.mkdir(parents=True, exist_ok=True)
     global stopped
     def stop(_signal, _frame):
@@ -332,6 +356,7 @@ def main():
             result = refresh(catalog, args.references.resolve(), args.index.resolve(),
                              args.models, args.state.resolve(), args.encoder)
             print(json.dumps(result), flush=True)
+            build_features()
         except Exception as error:
             print(json.dumps({'event': 'reference-refresh-failed', 'error': type(error).__name__,
                               'indexNotReplaced': (sha256(pointer) if pointer.exists() else None) == before}), flush=True)

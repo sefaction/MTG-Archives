@@ -10,6 +10,9 @@ import hashlib
 import io
 import json
 import re
+import os
+import time
+import printing_features
 from pathlib import Path
 import cv2
 import numpy as np
@@ -28,7 +31,7 @@ MAX_REFERENCE_CACHE_ENTRIES = 48
 # inside the existing 1 GiB worker. Eviction reloads verified full references;
 # it does not change image resolution or feature extraction.
 MAX_REFERENCE_CACHE_ARRAY_BYTES = 64 * 1024 * 1024
-_trim = getattr(ctypes.CDLL(None), 'malloc_trim', None)
+_trim = None if os.name == 'nt' else getattr(ctypes.CDLL(None), 'malloc_trim', None)
 if _trim is not None:
     _trim.argtypes = [ctypes.c_size_t]
     _trim.restype = ctypes.c_int
@@ -49,6 +52,9 @@ def reference_array_bytes(entry):
 
 
 class PrintingRuntime:
+    feature_store = Path('/visual/index') / printing_features.DIRECTORY
+    timings = None
+
     def __init__(self, records, root, labels=LABELS):
         self.root = Path(root).resolve()
         self.records = {r['referenceId']: r for r in records}
@@ -65,6 +71,8 @@ class PrintingRuntime:
 
     def reference(self, identity):
         if identity in self.cache:
+            if self.timings is not None:
+                self.timings['memoryHits'] += 1
             self.cache.move_to_end(identity)
             return self.cache[identity]
         row = self.records[identity]
@@ -83,7 +91,17 @@ class PrintingRuntime:
             del data
             with Image.open(encoded) as source:
                 image = cv2.cvtColor(np.asarray(ImageOps.exif_transpose(source).convert('RGB')), cv2.COLOR_RGB2BGR)
-        entry = image, state, registration_features(image, True)
+        start = time.perf_counter()
+        features = printing_features.load(self.feature_store, printing_features.identity(identity, row['sha256']), image)
+        loaded = time.perf_counter()
+        loaded_features_missing = features is None
+        if loaded_features_missing:
+            features = registration_features(image, True)
+        if self.timings is not None:
+            self.timings['loadMs'] += round((loaded - start)*1000)
+            self.timings['computeMs'] += round((time.perf_counter() - loaded)*1000)
+            self.timings['computed' if loaded_features_missing else 'prepared'] += 1
+        entry = image, state, features
         release_temporary_memory()
         self._remember_reference(identity, entry)
         return entry
@@ -104,6 +122,7 @@ class PrintingRuntime:
     def observe(self, photo, candidates):
         if len(candidates) > 24 or len({c['referenceId'] for c in candidates}) != len(candidates):
             raise ValueError('Printing candidates exceed bound or repeat')
+        self.timings = dict(memoryHits=0, loadMs=0, computeMs=0, computed=0, prepared=0)
         rows = []
         query_features = registration_features(photo)
         release_temporary_memory()

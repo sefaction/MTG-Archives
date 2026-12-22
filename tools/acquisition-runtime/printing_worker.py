@@ -6,6 +6,7 @@ catalog reconciliation. This process only reports observable printing evidence.
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import struct
@@ -64,6 +65,7 @@ def descriptor():
                'referencesSha256': entry['sha256'], 'referenceCount': index['referenceCount'],
                'unavailableCount': index['unavailableCount'],
                'runtimeSha256': sha256(Path(__file__)),
+               'featuresSha256': sha256(Path('/eval/printing_features.py')),
                'registrationSha256': sha256(Path(__file__).with_name('printing.py')),
                'inputSha256': sha256(Path(__file__).with_name('photo_input.py')),
                'preparedSha256': sha256(Path(__file__).with_name('prepared_card.py')),
@@ -196,7 +198,13 @@ def main():
         length = struct.unpack('>I', header)[0]
         if not 0 < length <= MAX_ENVELOPE:
             raise ValueError('Printing frame exceeds bound')
-        output = bounded_detail_response(request(read_exact(length), desc))
+        result = request(read_exact(length), desc)
+        output = bounded_detail_response(result)
+        if os.environ.get('ACQUISITION_TIMINGS') == '1' and getattr(_runtime, 'timings', None):
+            # Never evict evidence to make space for diagnostics.
+            measured = json.dumps({**result, 'referenceTiming': _runtime.timings}, separators=(',', ':'))
+            if len(measured.encode()) <= 65535:
+                output = measured
         release_temporary_memory()
         if len(output.encode()) > 65535:
             raise ValueError('Printing evidence exceeds bound')

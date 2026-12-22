@@ -26,13 +26,14 @@ async function main() {
   const poll = createHandoffPoll(db);
   do {
     phase="ADMISSION";
+    const admissionStart = process.env?.ACQUISITION_TIMINGS === "1" ? performance.now() : undefined;
     await poll(CATALOG_RECONCILIATION_STAGE, () => enqueueCatalogReconciliation(db));
     phase="PROCESSING";
     const result = await runAcquisitionJobsOnce(
       db,
       { [CATALOG_RECONCILIATION_STAGE]: reconcile },
       workerId,
-      { timeoutMs: 180000, leaseMs: 240000 },
+      { ...(admissionStart === undefined ? {} : {admissionMs: performance.now() - admissionStart}), timeoutMs: 180000, leaseMs: 240000 },
     );
     phase="AUTO_CONFIRM";
     const confirmed = await confirmStrongAcquisitionMatches(db);

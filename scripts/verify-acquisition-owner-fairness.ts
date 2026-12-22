@@ -5,11 +5,13 @@ import {createAcquisitionSession, executeAcquisitionCommand, getAcquisitionSessi
 import {acquisitionHandoffQuery} from "../lib/acquisition-handoff";
 import {claimAcquisitionJobs, completeAcquisitionJob, runAcquisitionJobsOnce} from "../lib/acquisition-jobs";
 
-// Called only by the guarded disposable acquisition database verifier.
-export async function verifyAcquisitionOwnerFairness(db: PrismaClient) {
+// Both callers require an isolated disposable acquisition database.
+export type FairnessRun = {id:string;owner:number;artifactId:string;candidateId:string;revision:number};
+export async function verifyAcquisitionOwnerFairness(db: PrismaClient,
+  exercise?: (runs: FairnessRun[], owners: string[]) => Promise<void>) {
   const tag=`owner-fair-${randomUUID()}`;
   const owners=Array.from({length:4},(_,n)=>`${tag}-${n}`);
-  const runs:{id:string;owner:number;artifactId:string;candidateId:string;revision:number}[]=[];
+  const runs:FairnessRun[]=[];
   let tick=Date.now()+1000;
   try {
     for(const [n,id] of owners.entries()) {
@@ -36,6 +38,11 @@ export async function verifyAcquisitionOwnerFairness(db: PrismaClient) {
         runs.push({id:run.id,owner:n,artifactId:run.artifacts[0].id,candidateId:run.candidates[0].id,
           revision:run.candidates[0].revision});
       }
+    }
+    if (exercise) {
+      await exercise(runs, owners);
+      assert.equal(await db.inventoryItem.count({where:{currentOwnerId:{in:owners}}}),0);
+      return;
     }
     async function populate(stage:string) {
       await db.acquisitionProcessingJob.createMany({data:runs.flatMap((run,batch)=>

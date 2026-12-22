@@ -143,6 +143,8 @@ class VisualDescriptorTests(unittest.TestCase):
 
     def test_first_recognition_defers_then_reuses_inference_and_geometry_modules(self):
         module = self.configured()
+        # Drop the cached memory map before TemporaryDirectory removes vectors.npy.
+        self.addCleanup(setattr, module, '_runtime', None)
         descriptor = module.descriptor()
         calls = []
         encoder = types.ModuleType('image_encoder')
