@@ -22,6 +22,7 @@ from manual_card_region import manual_card_region, manual_card_source
 from photo_input import decode_photo_input, MAX_PREPARED_ENVELOPE
 from catalog_index import load_published_index
 from catalog_references import MAX_IMAGE_BYTES, sha256
+from printing_features import visual_features, VISUAL_DIRECTORY
 
 INDEX = Path('/visual/index/index.json')
 if '--manifest' in sys.argv:
@@ -60,6 +61,7 @@ def descriptor():
         'loaderSha256': sha256(Path('/eval/catalog_index.py')),
         'geometricSha256': sha256(Path('/eval/visual_compare.py')),
         'geometricFaces': 40,
+        'featuresSha256': sha256(Path('/eval/printing_features.py')),
         'opencv': cv2.__version__, 'rotations': [0, 90, 180, 270],
     }
     archive = INDEX.with_name(f'manifest-{before}.json')
@@ -158,7 +160,7 @@ def recognize(data, desc):
                     del reference_bytes
                     with Image.open(encoded) as source:
                         reference = cv2.cvtColor(np.asarray(ImageOps.exif_transpose(source).convert('RGB')), cv2.COLOR_RGB2BGR)
-                _reference_features[i] = features(reference, 1000)
+                _reference_features[i] = visual_features(INDEX.parent / VISUAL_DIRECTORY, row, reference, features)
                 if len(_reference_features) > 128:
                     _reference_features.popitem(last=False)
             _reference_features.move_to_end(i)

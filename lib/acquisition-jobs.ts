@@ -1,3 +1,4 @@
+import { attemptTiming, emitTiming } from "./acquisition-timing";
 import { randomUUID } from "node:crypto";
 import {
   Prisma,
@@ -411,7 +412,7 @@ export async function runAcquisitionJobsOnce(
   db: PrismaClient,
   handlers: Record<string, AcquisitionStageHandler>,
   workerId: string,
-  options: { timeoutMs?: number; leaseMs?: number } = {},
+  options: { timeoutMs?: number; leaseMs?: number; admissionMs?: number } = {},
 ) {
   const timeoutMs = z
     .number()
@@ -427,6 +428,7 @@ export async function runAcquisitionJobsOnce(
     .parse(options.leaseMs ?? 60000);
   if (!Object.keys(handlers).length)
     return { claimed: 0, complete: 0, failed: 0, superseded: 0 };
+  const claimStart=Date.now(), beforeClaim=performance.now();
   const jobs = await claimAcquisitionJobs(db, {
     workerId,
     stages: Object.keys(handlers),
@@ -439,6 +441,9 @@ export async function runAcquisitionJobsOnce(
     superseded: 0,
   };
   for (const job of jobs) {
+    const claimed=performance.now();
+    let publishing:number|undefined, observed:Prisma.InputJsonObject|undefined;
+    let outcome:Parameters<typeof attemptTiming>[1]="ERROR";
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -451,19 +456,34 @@ export async function runAcquisitionJobsOnce(
           }, timeoutMs);
         }),
       ]);
+      observed=output;
+      publishing=performance.now();
       const state = await completeAcquisitionJob(db, job, output);
+      outcome=state;
       if (state === "COMPLETE") result.complete++;
       else result.superseded++;
     } catch (error) {
+      publishing ??= performance.now();
       if (error instanceof AcquisitionJobSupersededError) {
         const changed = await db.acquisitionProcessingJob.updateMany({
           where: lease(job, new Date()), data: {status: "SUPERSEDED", leaseToken: null, leaseExpiresAt: null, errorCode: null},
         });
+        outcome=changed.count ? "SUPERSEDED" : "STALE_LEASE";
         if (changed.count) result.superseded++;
-      } else if (await failAcquisitionJob(db, job)) result.failed++;
+      } else if (await failAcquisitionJob(db, job)) {
+        outcome=job.attempts>=job.maxAttempts ? "FAILED" : "PENDING";
+        result.failed++;
+      } else outcome="STALE_LEASE";
     } finally {
       if (timer) clearTimeout(timer);
       controller.abort();
+      if (process.env.ACQUISITION_TIMINGS==="1") {
+        const finished=performance.now();
+        emitTiming(attemptTiming(job,outcome,observed,{
+          admissionMs:options.admissionMs,claimStart,claimMs:claimed-beforeClaim,
+          handlerMs:(publishing??finished)-claimed,publishMs:finished-(publishing??finished),
+        }));
+      }
     }
   }
   return result;
