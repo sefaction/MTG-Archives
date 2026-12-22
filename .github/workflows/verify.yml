@@ -421,6 +421,8 @@ jobs:
         run: npx tsx scripts/verify-card-hunt.ts
       - name: Collector deck ownership, tokens and read-only conservation
         run: npx tsx scripts/verify-collector.ts
+      - name: Trade holding locations are unique, protected and never free stock
+        run: npx tsx scripts/verify-trade-holding-locations.ts
       - name: Install matching PostgreSQL archive tools
         run: bash scripts/ci-postgres-client.sh
       - name: Reversible printing identity backfill and replay

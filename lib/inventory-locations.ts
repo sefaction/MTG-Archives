@@ -270,7 +270,7 @@ export async function updateLocation(
   if (!existing) throw new LocationValidationError("Location not found.");
   if (existing.systemManaged || existing.kind === InventoryLocationKind.DECK) {
     throw new LocationValidationError(
-      "Deck locations are system-managed and cannot be edited here.",
+      "Deck and trade holding locations are managed by Archive and cannot be edited here.",
     );
   }
   if (isDefaultInventoryLocation(existing)) {
@@ -342,7 +342,7 @@ export async function deleteUnusedLocation(
     location?.kind === InventoryLocationKind.DECK
   ) {
     throw new Error(
-      "Deck locations are system-managed and cannot be deleted here.",
+      "Deck and trade holding locations are managed by Archive and cannot be deleted here.",
     );
   }
   const count = await prisma.inventoryItem.count({

@@ -114,6 +114,10 @@ enum CommanderLeagueResult {
 enum InventoryLocationKind {
   NORMAL
   DECK
+  /// Per-owner system location for copies pulled for an accepted trade.
+  TRADE_OUTGOING
+  /// Per-owner system location for copies received in a completed trade.
+  TRADE_RECEIVED
 }
 
 enum TradeWishlistStatus {

@@ -9,6 +9,7 @@ import {
 import { moveInventoryQuantityWithinTransaction } from "./inventory-move";
 import { recordInventoryAudit, inventoryAuditAction } from "./inventory-audit";
 import { bulkReservations } from "./bulk-cleanup-service";
+import { isHeldLocationKind } from "./location-kinds";
 
 export async function commitInventoryToDeckRow(
   tx: Prisma.TransactionClient,
@@ -56,9 +57,9 @@ export async function commitInventoryToDeckRow(
     throw new Error("The selected copy or its storage section changed. Refresh the deck and choose it again.");
   if (source.location && (!source.location.active || source.location.ownerPlayerId !== deck.ownerUser.playerId))
     throw new Error("This storage location is unavailable.");
-  if (source.location?.kind === InventoryLocationKind.DECK) {
+  if (isHeldLocationKind(source.location?.kind)) {
     throw new Error(
-      "Choose available inventory, not a card already committed to a deck.",
+      "Choose available inventory, not a card already committed to a deck or held for a trade.",
     );
   }
   const matchType = matchesDeckCardPrinting(deckCard, {
