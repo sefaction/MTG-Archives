@@ -184,6 +184,9 @@ export async function getOwnerCategoryWishes(db: PrismaClient, owner: {
   return { rows, page, totalPages, totalMatchingCount: filtered.length,
     totalMatchingCards: filtered.reduce((sum, row) => sum + wishQuantity(row.wish.candidate.category), 0),
     members,
+    /** Every filtered match's copy, across all pages, to prefill the trade desk. */
+    tradeLines: filtered.flatMap(row => { const wish = row.wish.candidate.category;
+      return wish.kind === "matches" ? [{ inventoryItemId: wish.inventoryItemId, quantity: wish.suggested }] : []; }),
     /** Every filtered "Cards I want" match not yet requested, across all pages, for one bulk request. */
     requestable: filtered.flatMap(row => { const wish = row.wish.candidate.category;
       return wish.kind === "matches" && wish.direction === "want" && wish.memberPlayerId && !wish.requested

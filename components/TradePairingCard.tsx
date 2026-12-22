@@ -2,8 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import {
-  TRADE_PAIRING_ADD_EVENT,
   TRADE_PAIRING_MIME,
+  addToTradeDraft,
   encodeTradePairingPayload,
   parseTradePairingPayload,
   tradePairingSideMime,
@@ -13,31 +13,27 @@ import {
 import type { TradeBuilderItem } from "@/components/TradeBuilder";
 import { cn, filterPrimaryButtonClass } from "@/components/filterStyles";
 
-function addToDraft(payload: TradePairingPayload) {
-  window.dispatchEvent(
-    new CustomEvent<TradePairingPayload>(TRADE_PAIRING_ADD_EVENT, {
-      detail: payload,
-    }),
-  );
-}
 
 export function TradePairingCard({
   side,
   item,
   addLabel,
+  quantity,
   children,
 }: {
   side: TradePairingSide;
   item?: TradeBuilderItem | null;
   addLabel: string;
+  /** Copies the Add button puts in the draft. */
+  quantity?: number;
   children: ReactNode;
 }) {
   const [pairing, setPairing] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
-  const payload = item ? { side, item } : null;
+  const payload = item ? { side, item, ...(quantity ? { quantity } : {}) } : null;
 
   function addItem(nextPayload: TradePairingPayload) {
-    addToDraft(nextPayload);
+    addToTradeDraft([nextPayload]);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1200);
   }

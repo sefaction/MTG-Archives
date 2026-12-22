@@ -20,7 +20,12 @@ PR 2 is `feature/wishlist-trade-actions`, stacked on PR 1: Matches uses the
 shared browser with Request, Start a trade and a per-member Request all;
 Wishlist rows link to Matches ("Find who has spare"); the public Wishlist
 shows "I can fill this" to signed-in members. Requests reuse member wishes.
-Next: PR 3, fillable wishes on the trade desk with multi-card prefill.
+PR 2 is [#1377](https://github.com/sefaction/MTG-Archives/pull/1377).
+PR 3 is `feature/trade-desk-fillable-wishes`, stacked on PR 2: the trade desk
+lanes list Wishlist matches with the chosen partner (every reason) with Add
+and Add all, and `/trades?offer=` / `request=` prefill several copies with
+quantities. Trades' own filter panel is filed as #1378 (parity).
+Next: PR 4, the trade pull list.
 
 ## Current - December 21 review queue
 
