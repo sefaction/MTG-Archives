@@ -52,6 +52,7 @@ async function main() {
       await setTimeout(1000); continue;
     }
     const { descriptor, native } = generation.current;
+    const admissionStart=performance.now();
     await poll(descriptor.digest, async () => {
       const fallback = await enqueueFailedIdentifierFallback(db, descriptor.digest);
       return fallback + await enqueueReadyVisual(db, descriptor.digest);
@@ -69,7 +70,7 @@ async function main() {
         },
       },
       workerId,
-      { timeoutMs: 120000, leaseMs: 180000 },
+      { admissionMs: performance.now()-admissionStart, timeoutMs: 120000, leaseMs: 180000 },
     );
     if (result.claimed)
       console.log(JSON.stringify({ event: "visual-stage", ...result, inferenceRequests, reuseHits }));

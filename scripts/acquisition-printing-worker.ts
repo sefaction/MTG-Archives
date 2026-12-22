@@ -50,6 +50,7 @@ async function main() {
     }
     const {descriptor, native} = generation.current;
     enterPhase("ADMISSION");
+    const admissionStart=performance.now();
     await poll(descriptor.digest, () => enqueueReadyPrinting(db, descriptor.digest));
     let inferenceRequests = 0, reuseHits = 0;
     enterPhase("PROCESSING");
@@ -61,7 +62,7 @@ async function main() {
         if ((output.printingExecution as {reused: boolean}).reused) reuseHits++;
         return output;
       },
-    }, workerId, {timeoutMs: 120000, leaseMs: 180000});
+    }, workerId, {admissionMs: performance.now()-admissionStart, timeoutMs: 120000, leaseMs: 180000});
     if (result.claimed) console.log(JSON.stringify({event: "printing-stage", ...result, inferenceRequests, reuseHits}));
     if (!stopped && !process.argv.includes("--once")) {
       enterPhase("IDLE_WAIT");
