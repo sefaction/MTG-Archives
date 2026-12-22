@@ -1,5 +1,32 @@
 # Recognition catalogue memory
 
+## Refreshing unchanged catalogs (#1390)
+
+The additive migration `20261222100000_recognition_catalog_signal` signals changes
+to the projected Card columns, including bulk inserts, deletes and truncation.
+The sequence is a hint. A successful probe before a full snapshot can only be
+reused with that snapshot and client. The repeatable-read loader remains the
+source of the content digest. A committed write after the probe advances the
+signal and forces a read at the next ordinary refresh. Writers share an advisory
+transaction lock. Probes cannot cache an uncommitted generation, and retry
+brief reader collisions for at most three additional probes. A writer that
+rolls back can cause a harmless extra read.
+
+An unavailable probe, old schema, disabled trigger or standby uses the full
+loader. The snapshot generation also includes server start and sequence identity.
+Restart workers after out-of-band restores. Never reset the sequence or bypass
+the trigger while workers are live. No new services, worker settings or one-off
+migration commands are needed. Older workers can continue doing full reads.
+
+On disposable PostgreSQL 16 with 4,096 synthetic cards, six simultaneous loads
+read 54 pages in 342 ms including terminal empty pages. Four further six-way
+unchanged rounds read zero pages in 22, 32, 17 and 33 ms (10-12 probes per
+round). Without bounded retries the same overlapping probes still caused
+45-54 page reads per round. These local observations measure query count and
+elapsed time, not production CPU savings. The disposable database verifier
+also covers an uncommitted direct SQL edit, rollback, irrelevant updates,
+digest parity and concurrent paging.
+
 The scanner OCR worker and catalogue reconciliation share an exact recognition catalogue: ordered card IDs, public IDs, names, printed names, face names, set, collector, language and digital status. Refreshing it previously allocated all database rows, transformed cards, a large serialized JSON value and another lookup index alongside the current snapshot. The ordinary67-input source-footer workflow reached the unchanged2GiB OCR limit, with memory reclamation and modest swap but no failed jobs or OOM restart. [#760](https://github.com/sefaction/MTG-Archives/issues/760) records that observation; it does not establish a native OCR leak or a source-footer regression.
 
 The loader now reads512-row pages inside one PostgreSQL REPEATABLE_READ transaction. Concurrent updates, inserts and deletes cannot mix generations across those pages. It incrementally hashes the exact previous canonical JSON representation. If the exact content digest is unchanged, callers retain the existing lookup structures. A changed catalogue receives a new index; counts, timestamps and bulk-import IDs do not substitute for content identity. The transaction closes before index construction/reuse and is bounded to60seconds. Errors propagate without mutating the previous snapshot.
