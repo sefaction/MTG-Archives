@@ -18,7 +18,7 @@ const natural = Prisma.sql`COLLATE "inventory_natural_order"`;
 export async function readInventorySqlPage(db: Db, options: {
   where: Prisma.InventoryItemWhereInput; filters: InventoryFilters; displayMode: "exact" | "grouped";
   grouping: "printing" | "owner" | "public"; preferredProvider?: string | null; sort: string; direction: "asc" | "desc"; skip: number; take: number;
-}): Promise<InventoryGroupPage | null> {
+}, onNextPage?: (page: InventoryGroupPage) => void): Promise<InventoryGroupPage | null> {
   const { where, filters, grouping, sort, direction, skip, take } = options;
   const byName = options.displayMode === "grouped";
   const priceSort = sort === "priceUsd" || sort === "preferredPriceLabel";
@@ -27,6 +27,9 @@ export async function readInventorySqlPage(db: Db, options: {
   if ((!priceSort && !["cardName", "quantity", "setCode", "releasedAt"].includes(sort))
       || !Number.isSafeInteger(skip) || skip < 0 || !Number.isSafeInteger(take) || take < 1 || take > 250
       || filters.keyword) return null;
+  // A grouped rollup already visits the entire selection. Read one more page
+  // from that snapshot when requested, staying within the usual 250-row cap.
+  const limit = onNextPage && take <= 125 ? 2 * take : take;
   const predicate = inventorySqlWhere(where);
   if (!predicate) return null;
   const [capability] = await db.$queryRaw<{ available: boolean }[]>`SELECT to_regcollation('inventory_natural_order') IS NOT NULL AS available`;
@@ -118,17 +121,19 @@ export async function readInventorySqlPage(db: Db, options: {
       ORDER BY ${currencyOrder} ${order} ${dir} NULLS LAST, ${cardId} ${natural},
                ${identity}, ${representativeCopies} ${dir},
                ${cardId}, ${owner}, g."foilStatus", ${condition}, ${language}
-      LIMIT ${take} OFFSET ${skip}
+      LIMIT ${limit} OFFSET ${skip}
     ) p ON true
     ORDER BY ${priceSort ? Prisma.sql`p."currencyRank", p.currency ${natural},` : Prisma.empty} p."primaryOrder" ${dir} NULLS LAST, p."cardId" ${natural}, p."identityOrder", p."representativeCopies" ${dir},
              p."cardId", p."ownerId", p."foilStatus", p.condition, p.language`;
   if (rows[0].unsupported) return null;
-  return {
-    groups: rows.flatMap(row => row.cardId === null ? [] : [{
+  const page = (offset: number): InventoryGroupPage => ({
+    groups: rows.slice(offset, offset + take).flatMap(row => row.cardId === null ? [] : [{
       cardId: row.cardId, ...(row.cardIds ? { cardIds: row.cardIds } : {}), foilStatus: row.foilStatus, currentOwnerId: row.ownerId ?? undefined,
       condition: row.condition ?? undefined, language: row.language ?? undefined,
       _sum: { quantity: Number(row.copies) }, _count: { _all: Number(row.lots) },
     }]),
-    totalGroups: Number(rows[0].totalGroups), totalCopies: Number(rows[0].totalCopies), firstName: rows[0].name,
-  };
+    totalGroups: Number(rows[0].totalGroups), totalCopies: Number(rows[0].totalCopies), firstName: rows[offset].name,
+  });
+  if (onNextPage && rows.length > take) onNextPage(page(take));
+  return page(0);
 }

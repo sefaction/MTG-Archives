@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma";
 import { readInventoryList } from "../../lib/inventory-list";
 import { getBulkContext } from "../../lib/bulk-cleanup-service";
 import { inventoryBrowseRevision } from "../../lib/inventory-browse-revision";
+import { readInventorySqlPage } from "../../lib/inventory-sql-page";
 import { readInventoryGroupPage } from "../../lib/read-inventory-group-page";
 import { parseInventoryFilters } from "../../lib/inventory-filters";
 
@@ -34,12 +35,32 @@ export async function verifyBrowseScale() {
         SELECT ${id} || n, ${id} || ((n-1)/4+1), ${id}, 1+n%2, 'NM', now()
         FROM generate_series(${previous+1}::int, ${lots}::int) n`;
       previous = lots;
+      const coldStart = performance.now();
       const page = await readInventoryGroupPage(db, options);
+      console.log("Inventory", lots * 1.5, "copies, cold grouped price page ms", Math.round(performance.now() - coldStart));
       assert.equal(page.totalCopies, lots * 1.5);
       const afterPage = scans;
       assert.ok(afterPage > 0);
       assert.deepEqual(await readInventoryGroupPage(db, options), page);
       assert.equal(scans, afterPage, "a repeated grouped page must skip the rollup");
+      for (const filters of [options.filters, parseInventoryFilters({ priceMin: "5", priceMax: "30" })]) {
+        const firstOptions = { ...options, filters };
+        const start = performance.now();
+        const firstPage = await readInventoryGroupPage(db, firstOptions);
+        const firstMs = Math.round(performance.now() - start);
+        const beforeNext = scans;
+        const nextOptions = { ...firstOptions, skip: firstOptions.take };
+        const nextStart = performance.now();
+        const nextPage = await readInventoryGroupPage(db, nextOptions);
+        const nextMs = Math.round(performance.now() - nextStart);
+        assert.equal(scans, beforeNext, "first access to page two must reuse the preceding rollup");
+        assert.equal(nextPage.groups.length, options.take);
+        assert.equal(nextPage.totalCopies, firstPage.totalCopies);
+        assert.notEqual(nextPage.groups[0].cardId, firstPage.groups[0].cardId);
+        assert.deepEqual(nextPage, await readInventorySqlPage(db, nextOptions));
+        console.log("Inventory", lots * 1.5, "copies", filters.priceMin ? "price range" : "all",
+          "first page ms", firstMs, "adjacent page ms", nextMs);
+      }
       const timings: number[] = [];
       for (let i = 0; i < 4; i++) {
         const start = performance.now();
@@ -48,10 +69,11 @@ export async function verifyBrowseScale() {
         assert.equal(result.totalMatchingCards, lots * 1.5);
         assert.equal(result.rows.length, 50);
       }
+      const beforeBulk = scans;
       const first = await getBulkContext(db, id);
       assert.equal(first.plan!.totalCopies, lots / 2);
       const count = scans;
-      assert.ok(count > afterPage);
+      assert.ok(count > beforeBulk);
       const before = performance.now();
       const second = await getBulkContext(db, id, { page: 2 });
       assert.equal(second.plan!.page, 2);
@@ -74,6 +96,7 @@ export async function verifyBrowseScale() {
     assert.equal((await readInventoryGroupPage(db, options)).totalCopies, 150000);
     await prisma.inventoryItem.update(change);
     assert.notEqual(await inventoryBrowseRevision(db), rolledBack);
+    assert.equal((await readInventoryGroupPage(db, { ...options, skip: options.take })).totalCopies, 150001);
     assert.equal((await readInventoryGroupPage(db, options)).totalCopies, 150001);
     assert.equal((await getBulkContext(db, id)).plan!.totalCopies, 50001);
   } finally {
