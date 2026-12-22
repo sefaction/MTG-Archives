@@ -31,7 +31,17 @@ PR 4 is `feature/trade-pull-list`, stacked on PR 3: `/trades/<id>/pull` and
 using Card Hunt's pull view. Marking a card pulled saves progress in the new
 `TradePullProgress` table (migration `20261222090000_trade_pull_progress`,
 additive, no backfill); the exchange is still confirmed on the trade.
-Next: PR 5, extras.
+PR 4 is [#1380](https://github.com/sefaction/MTG-Archives/pull/1380).
+PR 5 is `feature/wishlist-overhaul-extras`, stacked on PR 4: request every deck
+shortage from Matches in one step, trade desk suggestions that balance known
+value from the partner's Wishlist, and CSV export for the From members, Set
+Completion and Matches tabs. This completes the agreed five-PR plan.
+Merged December 22 with Brian's approval for each PR: #1376 `3c815d8e`,
+#1377 `424f510d`, #1379 `725ee5c8`, #1380 `654777d8` (adds the
+`TradePullProgress` migration) and PR 5 (#1381) from this head. CI flakes
+seen on the way are filed as #1382 and #1394; #1378 (Trades filter parity)
+stays open. Not deployed; the local Docker desktop/phone review and user
+acceptance are pending.
 
 ## Current - December 21 review queue
 

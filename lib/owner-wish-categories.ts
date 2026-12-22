@@ -9,6 +9,7 @@ import { publicWishlistPrice } from "./public-wishlist-sort";
 import { readWishlistOwnership } from "./trade-wishlist-ownership";
 import { wishCardMatches, wishCardNameMatches, wishlistCardFilters } from "./wishlist-card-filter";
 import { getWishlistMatches } from "./wishlist-matches";
+import { deckShortageRequests } from "./deck-shortage-requests";
 import type { WishlistParams } from "./wishlist-browse";
 
 import { matchDirection, OWNER_CATEGORY_SORT_FIELDS, type OwnerCategoryWish } from "./owner-wish-category-fields";
@@ -184,6 +185,9 @@ export async function getOwnerCategoryWishes(db: PrismaClient, owner: {
   return { rows, page, totalPages, totalMatchingCount: filtered.length,
     totalMatchingCards: filtered.reduce((sum, row) => sum + wishQuantity(row.wish.candidate.category), 0),
     members,
+    /** Filtered "Cards I want" matches that cover deck shortages: one request per card. */
+    deckShortages: deckShortageRequests(filtered.flatMap(row => { const wish = row.wish.candidate.category;
+      return wish.kind === "matches" ? [{ name: row.wish.name, wish }] : []; })),
     /** Every filtered match's copy, across all pages, to prefill the trade desk. */
     tradeLines: filtered.flatMap(row => { const wish = row.wish.candidate.category;
       return wish.kind === "matches" ? [{ inventoryItemId: wish.inventoryItemId, quantity: wish.suggested }] : []; }),
