@@ -384,7 +384,8 @@ export function PairedScanReview({
         <div className="flex flex-wrap items-center gap-3 justify-between">
           <div>
             <h2 className="text-xl font-semibold">
-              Batch {state.batchNumber} · {scanProfileLabels[state.profile]}
+              {/* The page title already names the batch. */}
+              {scanProfileLabels[state.profile]}
             </h2>
             <p>
               Destination:{" "}

@@ -23,7 +23,7 @@ export default async function ScanPage({
   const batch = initialBatch ? await prisma.acquisitionSession.findFirst({
     where: { id: initialBatch, trashedAt: null, deletedAt: null,
       ...(!admin && { ownerPlayerId: user.playerId ?? "__no_owner__" }) },
-    select: { id: true, scanProfile: true, ownerPlayerId: true, createdByUserId: true },
+    select: { id: true, batchNumber: true, scanProfile: true, ownerPlayerId: true, createdByUserId: true },
   }) : null;
   const canOperate = !initialBatch || batch?.createdByUserId === user.id;
   const choices = admin ? await prisma.player.findMany({
@@ -87,8 +87,9 @@ export default async function ScanPage({
     <main className="min-w-0 p-3 sm:p-6 space-y-4">
       <Nav />
       <ImportTaskNav selected={photoInput ?? "scan"} />
-      <div>
-        <h1 className="collection-heading">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : "Scan cards"}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h1 className="collection-heading">{photoInput === "camera" ? "Camera import" : photoInput === "photos" ? "Upload card photos" : batch ? `Batch ${batch.batchNumber}` : "Scan cards"}</h1>
+        {batch ? <a className="text-sm underline" href="/imports/batches">Back to Scan batches</a> : null}
       </div>
       {pairedBatch && admin && <p>Batch owner <strong>{ownerName}</strong></p>}
       {pairedBatch ? <PairedScanReview canOperate={canOperate} connection={connection} batchId={pairedBatch.id} userId={user.id} locations={storage} openerChoices={openerChoices} bulkCleanupEnabled={bulkCleanupEnabled}/> : <AcquisitionCapture

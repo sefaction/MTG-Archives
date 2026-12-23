@@ -3,8 +3,13 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { filterButtonClass as button, filterDangerButtonClass as danger } from "./filterStyles";
 
-export function AcquisitionBatchActions({id, batchNumber, cancelled = false, trashed = false, draining = false, onChanged}: {
-  id: string; batchNumber: number; cancelled?: boolean; trashed?: boolean; draining?: boolean; onChanged?: () => void;
+export function AcquisitionBatchActions({id, batchNumber, cancelled = false, trashed = false, draining = false, closed = false, afterTrashHref, onChanged}: {
+  id: string; batchNumber: number; cancelled?: boolean; trashed?: boolean; draining?: boolean;
+  /** Everything is added or resolved: there is nothing left to cancel. */
+  closed?: boolean;
+  /** Where to go after Move to Trash, when the current page shows only this batch. */
+  afterTrashHref?: string;
+  onChanged?: () => void;
 }) {
   const router = useRouter(), [busy, start] = useTransition();
   const [confirm, setConfirm] = useState<"cancel" | "trash" | null>(null), [error, setError] = useState("");
@@ -16,7 +21,8 @@ export function AcquisitionBatchActions({id, batchNumber, cancelled = false, tra
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Batch action failed. Try again.");
       setConfirm(null);
-      if (action === "restore") router.push(`/imports/batches?${new URLSearchParams({view: result.phase === "CANCELLED" ? "cancelled" : "all", q: String(batchNumber)})}`);
+      if (action === "trash" && afterTrashHref) router.push(afterTrashHref);
+      else if (action === "restore") router.push(`/imports/batches?${new URLSearchParams({view: result.phase === "CANCELLED" ? "cancelled" : "all", q: String(batchNumber)})}`);
       else router.refresh();
       onChanged?.();
     } catch (error) {setError(error instanceof Error ? error.message : "Batch action failed. Try again.");}
@@ -25,7 +31,7 @@ export function AcquisitionBatchActions({id, batchNumber, cancelled = false, tra
     <div className="flex flex-wrap gap-2">
       {trashed ? <button className={button} disabled={busy} onClick={() => run("restore")}>Restore batch</button> : <>
         {cancelled ? <button className={button} disabled={busy || draining} onClick={() => run("resume-processing")}>Resume processing</button> :
-          <button className={button} disabled={busy} onClick={() => setConfirm("cancel")}>Cancel batch</button>}
+          closed ? null : <button className={button} disabled={busy} onClick={() => setConfirm("cancel")}>Cancel batch</button>}
         <button className={button} disabled={busy} onClick={() => setConfirm("trash")}>Move to Trash</button>
       </>}
     </div>

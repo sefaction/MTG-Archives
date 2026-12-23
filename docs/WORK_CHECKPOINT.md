@@ -1,14 +1,26 @@
-## Current - One card drawer everywhere (Claude), December 23, 2026
+## Current - UI consistency batches A-E (Claude), December 23, 2026
 
-Brian's UI consistency request: "a card should be clickable to see the side
-drawer of it no matter where it's at in the app." Audit findings for Trades,
-Wishlist and Scan batches are in the shared session notes
-(`ui-consistency-audit-2026-12-23.md`); this is PR A of five proposed batches.
-Branch `feature/card-drawer-everywhere`: `CardLink`/`CardDrawer` open
-Inventory's drawer body for any card, replacing five separate drawer bodies,
-and finished scan batches show matched card names in Simple mode. Remaining
-batches B-E (Trades shell, primary buttons and repeated copy, one vocabulary,
-scan batch structure) await Brian. Not deployed; local Docker review pending.
+Brian's UI consistency request ("a card should be clickable to see the side
+drawer of it no matter where it's at in the app"). The audit findings are in the
+shared session notes (`ui-consistency-audit-2026-12-23.md`). Brian asked for every
+phase to be done before any merge, so the five PRs are stacked. Merge them in
+order and retarget each one to `main` after the PR below it merges:
+
+1. #1438 `feature/card-drawer-everywhere`: one card drawer everywhere (#1437).
+2. #1439 `feature/trades-shell`: Trades and Wishlist shell, tabs, labels and
+   confirmations.
+3. #1440 `feature/scan-actions-copy`: one main action per step, the selected
+   style, and less repeated scan help.
+4. #1441 `feature/scan-vocabulary`: one name per scan state, phase and
+   destination.
+5. `feature/scan-batch-page`: batch title and Back link, Cancel/Trash inside a
+   batch, and the Scan batches list layout.
+
+None of these PRs is merged or deployed. Local Docker review is still pending
+(Docker is not running on the laptop), and browser tests run in CI only. Left as
+they are on purpose: the partner picker's "Open draft", the collapsed add-cards
+searches, partner name links, the custom saved-card pager, and the cumulative
+totals tiles.
 
 ## Current - Trade holding locations (Claude), December 22, 2026
 
