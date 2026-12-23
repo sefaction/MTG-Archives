@@ -39,3 +39,11 @@ The member tools are `list_open_batches`, `list_batch_cards`, `get_card_review`,
 Focused policy/provenance tests and actual fresh PostgreSQL checks pass for user isolation, explicit admin cross-owner confirmation, image proofs/defaults, stale/replaced-source and saved-human-choice rejection, duplicate concurrent saves, code/refresh replay, revocation, live account/role/password changes, stable pagination and restore rollback/fencing with original/stock conservation. The first harness import accidentally ran a second fixture; the CLI entry guards are corrected and that failure is retained. Dependency audit comparison with main195ab07c reports no new advisories.
 
 Production build, source-bound local HTTPS browser/MCP/consent/settings review and required final-head CI remain pending at this documentation checkpoint. A controlled OAuth callback/reference-image fixture is not a real ChatGPT account-link acceptance or recognition accuracy measurement. Publishing source does not enable the optional feature or deploy it to production.
+
+## Reviewing and changing batches
+
+For several independent choices, use `confirm_cards_bulk`. Supply both image tickets and the exact position and photo for every confirmation. Skip ambiguous inputs with a reason. Check each result before continuing. A partial success leaves the rejected scans for further review.
+
+Use `get_batch_review` for the current destination, defaults and saved decisions. Set an exact position and request its image when correcting a confirmed scan. Compare the new printing against a fresh reference. Present the full `preview_batch_change` result, including affected counts and destination, for each defaults edit, correction or commit. Wait for an explicit reply before sending the signed token to `confirm_batch_change`. A request to review cards does not authorize adding them to Inventory. If the preview goes stale, start again.
+
+Request `scans:manage` together with `scans:read archive:read archive:write` for these reviewed changes. To change another player's batch, an administrator must also authorize `scans:all-users admin:scans:manage` in Admin Mode. Existing review and archive grants stay unchanged. Use Season play for League openings.

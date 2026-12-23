@@ -2,7 +2,7 @@ import { deckLocationName, ensureDeckLocation } from "../lib/deck-commitments";
 import { seedMemberPriceDigest } from "./ci/member-price-digest-fixture";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createScanConnectorServer } from "../lib/scan-connector-tools";
@@ -22,7 +22,7 @@ async function connect(
   userId: string,
   scope: string,
   write: boolean,
-  admin: { adminMode: boolean; userDirectory?: boolean; deliveryHealth?: boolean; processingHealth?: boolean } = { adminMode: false },
+  admin: { adminMode: boolean; userDirectory?: boolean; deliveryHealth?: boolean; processingHealth?: boolean; statistics?: boolean } = { adminMode: false },
 ) {
   const verifier = randomUUID() + randomUUID();
   const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
@@ -1173,5 +1173,59 @@ export async function verifyMemberConnector(db: PrismaClient) {
     await db.player.deleteMany({ where: { id: { in: ids } } });
     await db.card.deleteMany({ where: { name: { in: [tag + " land", tag + " spell"] } } });
     await db.card.deleteMany({ where: { id: { in: [card.id, tag + "-bulk"] } } });
+  }
+}
+
+export async function verifyAdminStatistics(
+  db: PrismaClient, fixture: { ids: string[]; cardId: string; captures: { runId: string }[] },
+) {
+  const [owner, other, admin] = fixture.ids;
+  const scopes = "archive:read admin:statistics:read";
+  const optIn = { adminMode: true, statistics: true };
+  const tool = "get_admin_statistics";
+  const connections: Awaited<ReturnType<typeof connect>>[] = [];
+  const stock = await db.inventoryItem.create({data: {
+    cardId: fixture.cardId, currentOwnerId: other, locationId: other, locationSection: "A", quantity: 4, condition: "NM",
+  }});
+  const runId = fixture.captures[1].runId;
+  const candidate = await db.acquisitionCandidate.findFirstOrThrow({where: {runId}});
+  try {
+    await assert.rejects(connect(db, owner, scopes, false, optIn));
+    await assert.rejects(connect(db, admin, scopes, false, { ...optIn, adminMode: false }));
+    await assert.rejects(connect(db, admin, "archive:read", false, optIn));
+    for (const id of [owner, admin]) {
+      const denied = await connect(db, id, scopes, false);
+      connections.push(denied);
+      await assert.rejects(denied.call(tool), /administrator/);
+    }
+    const reader = await connect(db, admin, scopes, false, optIn);
+    connections.push(reader);
+    const first = await reader.call(tool, {limit: 1});
+    const rest = await reader.call(tool, {afterId: first.nextAfterId});
+    assert.equal(rest.nextAfterId, null);
+    assert.deepEqual(first.overall, rest.overall);
+    const rows = [...first.rows, ...rest.rows];
+    assert.deepEqual(rows.map(row => row.playerId), [...fixture.ids].sort());
+    assert.deepEqual(rows.map(row => row.copies), [0, 4, 23]);
+    assert.deepEqual(rows.map(row => row.unresolvedScans), [0, 1, 50]);
+    const total = await db.inventoryItem.aggregate({ _sum: {quantity: true} });
+    assert.deepEqual(first.overall, {
+      playerId: null, displayName: null, copies: total._sum.quantity, distinctCards: 1, printings: 1,
+      openBatches: 2, unresolvedScans: 51, readyBatches: 0,
+    });
+    assert(!/photoId|passwordHash|imageUri|cardId|grantId|deckId/.test(JSON.stringify(rest)));
+    await db.acquisitionCandidate.update({where: {id: candidate.id}, data: {
+      review: {cardId: fixture.cardId, condition: "NM", language: "en", finish: "NONFOIL"},
+    }});
+    assert.equal((await reader.call(tool)).overall.readyBatches, 1);
+    await db.user.update({where: {id: admin}, data: {role: "PLAYER"}});
+    await assert.rejects(reader.call(tool), /administrator/);
+    await db.user.update({where: {id: admin}, data: {role: "ADMIN"}});
+    await revokeConnectorToken(db, reader.token);
+    await assert.rejects(reader.call(tool), /administrator/);
+  } finally {
+    for (const connection of connections) await connection.close();
+    await db.acquisitionCandidate.update({where: {id: candidate.id}, data: {review: Prisma.DbNull}});
+    await db.inventoryItem.delete({where: {id: stock.id}});
   }
 }
