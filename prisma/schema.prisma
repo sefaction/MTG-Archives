@@ -205,6 +205,7 @@ model User {
   tradePullProgress            TradePullProgress[]
   tradeEvents                  TradeEvent[]
   decks                        Deck[]
+  deckPlanVersions             DeckPlanVersion[]
   deckFolders                  DeckFolder[]
   deckTags                     DeckTag[]
   wishlistItems                WishlistItem[]
@@ -762,6 +763,22 @@ model DeckFolder {
   @@index([parentId])
 }
 
+// Private history belongs to the member who saved it. The source ID survives
+// a deck deletion/undo and never transfers version access with a traded deck.
+model DeckPlanVersion {
+  id           String     @id @default(cuid())
+  ownerUserId  String
+  ownerUser    User       @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  sourceDeckId String
+  name         String
+  deckName     String
+  format       DeckFormat
+  rows         Json
+  createdAt    DateTime   @default(now())
+
+  @@index([ownerUserId, sourceDeckId, createdAt, id])
+}
+
 model DeckCard {
   id          String      @id @default(cuid())
   deckId      String
@@ -774,6 +791,7 @@ model DeckCard {
   section     DeckSection @default(MAINBOARD)
   quantity    Int         @default(1)
   isCommander Boolean     @default(false)
+  requestedFinish FoilStatus?
   notes       String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
