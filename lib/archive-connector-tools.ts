@@ -20,6 +20,7 @@ import {
 import { priceAlertPatch, priceAlertView, savePriceAlerts } from "./pricing-alert-preferences";
 import { deckExportCardSelect, decklistFilename, formatDecklistText } from "./deck-export";
 import { connectorOrigin } from "./scan-connector-policy";
+import { leagueGameOptions } from "./connector-league-game";
 import { readPriceDigest } from "./price-digest-detail";
 import { sampleHandInput, sampleDeckHand, openingOddsInput, openingHandOdds } from "./connector-sample-hands";
 import {
@@ -1237,6 +1238,14 @@ export function registerArchiveTools(
           ),
         };
       }),
+  );
+  server.registerTool(
+    "get_league_game_options",
+    {
+      ...tool("Check your league scoring role, participants and eligible decks. Enable scoring on this connection in Settings, then preview record_league_game and wait for confirmation before recording a completed game."),
+      inputSchema: {leagueId: id, roundId: id},
+    },
+    input => run(false, (tx, user) => leagueGameOptions(tx, user.id, input.leagueId, input.roundId)),
   );
   server.registerTool(
     "find_storage_space",

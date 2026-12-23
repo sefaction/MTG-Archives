@@ -12,7 +12,7 @@ import { redirect } from "next/navigation";
 import { requireLogin, isAdminModeEnabled } from "@/lib/auth";
 import { ensureLocationType } from "@/lib/location-types";
 import { linkSeasonStorage } from "@/lib/league-season-storage";
-import { pointsForResult } from "@/lib/commander-league";
+import { LeagueGameError, recordLeagueGame } from "@/lib/league-game";
 import { prisma } from "@/lib/prisma";
 import { lockDeckOwners, lockDeckRows, assertDeckUnreserved, DeckTradeWriteError } from "@/lib/deck-write-fence";
 
@@ -406,32 +406,6 @@ export async function createLeagueGame(formData: FormData) {
   if (Number.isNaN(playedAt.getTime()))
     fail(`/league/${leagueId}?view=record`, "Enter a valid game date.");
 
-  const league = await prisma.commanderLeague.findUnique({
-    where: { id: leagueId },
-    include: {
-      rounds: true,
-      members: {
-        where: { active: true },
-        include: {
-          user: true,
-          decks: { include: { archiveDeck: { include: { cards: true } } } },
-        },
-      },
-    },
-  });
-  const round = league?.rounds.find((item) => item.id === roundId);
-  if (!league || !round)
-    fail(`/league/${leagueId}?view=record`, "Select a league round.");
-  if (playedAt < round.startDate || playedAt > round.endDate) {
-    fail(
-      `/league/${leagueId}?view=record`,
-      "The game date must fall within the selected monthly round.",
-    );
-  }
-
-  const memberById = new Map(
-    league.members.map((member) => [member.id, member]),
-  );
   const entries = Array.from({ length: participantCount }, (_, index) => {
     const memberId = text(formData, `memberId_${index}`);
     const deckId = text(formData, `deckId_${index}`);
@@ -440,121 +414,14 @@ export async function createLeagueGame(formData: FormData) {
     const finishPosition = finishRaw ? Number(finishRaw) : null;
     return { memberId, deckId, result, finishPosition };
   });
-  if (
-    entries.some(
-      (entry) => !Object.values(CommanderLeagueResult).includes(entry.result),
-    )
-  ) {
-    fail(
-      `/league/${leagueId}?view=record`,
-      "Select a valid result for every player.",
-    );
+  try {
+    await prisma.$transaction(tx => recordLeagueGame(tx, user.id, {
+      leagueId, roundId, playedAt, notes: text(formData, "notes") || null, participants: entries,
+    }));
+  } catch (error) {
+    if (error instanceof LeagueGameError) fail(`/league/${leagueId}?view=record`, error.message);
+    throw error;
   }
-  if (new Set(entries.map((entry) => entry.memberId)).size !== entries.length) {
-    fail(
-      `/league/${leagueId}?view=record`,
-      "Each game participant must be unique.",
-    );
-  }
-  if (entries.some((entry) => !memberById.has(entry.memberId))) {
-    fail(
-      `/league/${leagueId}?view=record`,
-      "Every participant must be an active league player.",
-    );
-  }
-  const allDraw = entries.every(
-    (entry) => entry.result === CommanderLeagueResult.DRAW,
-  );
-  if (allDraw) {
-    if (entries.some((entry) => entry.finishPosition !== null)) {
-      fail(
-        `/league/${leagueId}?view=record`,
-        "Drawn games should not include an elimination order.",
-      );
-    }
-  } else {
-    const winners = entries.filter(
-      (entry) => entry.result === CommanderLeagueResult.WIN,
-    );
-    const positions = entries.map((entry) => entry.finishPosition);
-    if (
-      winners.length !== 1 ||
-      winners[0].finishPosition !== 1 ||
-      entries.some((entry) => entry.result === CommanderLeagueResult.DRAW) ||
-      positions.some(
-        (position) =>
-          !Number.isInteger(position) ||
-          !position ||
-          position < 1 ||
-          position > participantCount,
-      ) ||
-      new Set(positions).size !== participantCount
-    ) {
-      fail(
-        `/league/${leagueId}?view=record`,
-        "Completed games need one winner in first place and a unique elimination finish for every player.",
-      );
-    }
-  }
-
-  const prepared = entries.map((entry) => {
-    const member = memberById.get(entry.memberId)!;
-    const deck = member.decks.find(
-      (candidate) => candidate.id === entry.deckId,
-    );
-    if (!deck)
-      fail(
-        `/league/${leagueId}?view=record`,
-        `Select a deck owned by ${member.user.displayName}.`,
-      );
-    if (deck.roundId !== roundId) {
-      fail(
-        `/league/${leagueId}?view=record`,
-        `Select ${round.name}'s submitted deck for ${member.user.displayName}.`,
-      );
-    }
-    return { entry, deck };
-  });
-
-  await prisma.$transaction(async (tx) => {
-    const game = await tx.commanderLeagueGame.create({
-      data: {
-        leagueId,
-        roundId,
-        playedAt,
-        notes: text(formData, "notes") || null,
-        createdByUserId: user.id,
-      },
-    });
-    for (const { entry, deck } of prepared) {
-      await tx.commanderLeagueGameParticipant.create({
-        data: {
-          gameId: game.id,
-          memberId: entry.memberId,
-          result: entry.result,
-          finishPosition: entry.finishPosition,
-          pointsAwarded: pointsForResult(entry.result, league),
-          deckSubmission: {
-            create: {
-              sourceLeagueDeckId: deck.id,
-              deckName: deck.archiveDeck.name,
-              cards: {
-                create: deck.archiveDeck.cards.map((card) => ({
-                  cardId: card.cardId,
-                  scryfallId: card.scryfallId,
-                  oracleId: card.oracleId,
-                  cardName: card.cardName,
-                  section: card.section,
-                  quantity: card.quantity,
-                  isCommander: card.isCommander,
-                })),
-              },
-            },
-          },
-        },
-      });
-    }
-  });
   revalidatePath(`/league/${leagueId}`);
   redirect(`/league/${leagueId}?view=history`);
 }

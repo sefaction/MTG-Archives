@@ -2,6 +2,7 @@ import { correctStock, returnStock, describeCorrection, describeReturn, applyCor
 import { editStorage, describeStorage, applyStorage } from "./connector-edit-storage";
 import { bulkCleanupChange, confirmBulkCleanup, describeBulkCleanup } from "./connector-bulk-cleanup";
 import { applyLibraryChange, describeLibraryChange, libraryChange } from "./connector-deck-folders";
+import { leagueGameChange, authorizeLeagueGame, describeLeagueGame, applyLeagueGame } from "./connector-league-game";
 import { MemberInputError } from "./connector-input-error";
 import { applyDeckLabels, deckLabelsChange, describeDeckLabels } from "./connector-deck-labels";
 import { deckPlanChange, describeDeckPlan, applyDeckPlan } from "./connector-deck-plan";
@@ -90,6 +91,7 @@ export const memberChange = z.discriminatedUnion("kind", [
     decision: z.enum(["accept", "decline", "cancel"]),
     reason: z.string().max(500).optional(),
   }),
+  leagueGameChange,
   z.object({ kind: z.literal("give_cards"), handoff: handoffInput }),
   z.object({
     kind: z.literal("delete_stack"),
@@ -112,7 +114,7 @@ const ticket = z.object({
 });
 type Change = z.infer<typeof memberChange>;
 type Tx = Prisma.TransactionClient;
-type Grant = Pick<ScanConnectorGrant, "id" | "securityKey">;
+type Grant = Pick<ScanConnectorGrant, "id" | "securityKey" | "scopes" | "leagueScoring">;
 type Actor = { id: string; displayName: string; playerId: string | null };
 export { MemberInputError } from "./connector-input-error";
 
@@ -286,6 +288,7 @@ async function describe(tx: Tx, actor: Actor, change: Change, confirming = false
       throw error;
     }
   }
+  if (change.kind === "record_league_game") return describeLeagueGame(tx, actor.id, change, confirming);
   if (change.kind === "manage_deck_folder")
     return { action: change.kind, ...await describeLibraryChange(tx, actor.id, change.operation, confirming) };
   if (change.kind === "save_simulation") return describeSimulation(tx, actor.id, change);
@@ -575,6 +578,7 @@ export async function previewChange(
   grant: Grant,
   change: Change,
 ) {
+  if (change.kind === "record_league_game") await authorizeLeagueGame(tx, actor.id, grant, change.leagueId);
   const summary = await describe(tx, actor, change);
   const expiresAt = Date.now() + 10 * 60_000;
   const body = Buffer.from(
@@ -615,6 +619,7 @@ export async function confirmChange(
   );
   if (payload.grantId !== grant.id || payload.expiresAt <= Date.now())
     throw invalid();
+  if (payload.change.kind === "record_league_game") await authorizeLeagueGame(tx, actor.id, grant, payload.change.leagueId);
   const auditId = "mcp-confirm-" + payload.nonce;
   const receipt = await tx.inventoryAuditLog.findUnique({
     where: { id: auditId },
@@ -709,6 +714,8 @@ async function applyReviewedChange(
       );
       break;
     }
+    case "record_league_game":
+      return applyLeagueGame(tx, actor.id, change);
     case "respond_to_trade":
       result = await respondToTrade(tx, actor, false, {
         tradeId: change.tradeId,
