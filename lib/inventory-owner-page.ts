@@ -9,6 +9,13 @@ export function unfilteredPrintingOwner(where: Prisma.InventoryItemWhereInput): 
   return where.currentOwnerId;
 }
 
+// Alias o is the owner header in the same statement as the printing rows.
+export function currentOwnerStock(owner: string) {
+  return Prisma.sql`o.owner_id=${owner}
+      AND o.generation=coalesce((SELECT generation FROM inventory_page_catalog WHERE singleton),0)
+      AND NOT EXISTS (SELECT FROM inventory_page_dirty WHERE owner_id=${owner})`;
+}
+
 type Row = { copies: bigint; groups: bigint; name: string | null; card_id: string | null;
   finish: FoilStatus; group_copies: bigint; lots: bigint };
 
@@ -26,9 +33,7 @@ export async function readInventoryOwnerPage(db: Pick<PrismaClient, "$queryRaw">
       ORDER BY sort_key ${order},card_id COLLATE inventory_natural_order,
         finish_order,card_id LIMIT ${take} OFFSET ${skip}
     ) p ON true
-    WHERE o.owner_id=${owner}
-      AND o.generation=coalesce((SELECT generation FROM inventory_page_catalog WHERE singleton),0)
-      AND NOT EXISTS (SELECT FROM inventory_page_dirty WHERE owner_id=${owner})
+    WHERE ${currentOwnerStock(owner)}
       AND NOT EXISTS (SELECT FROM inventory_page_printing WHERE owner_id=${owner} AND NOT indexable)
     ORDER BY p.sort_key ${order},p.card_id COLLATE inventory_natural_order,
       p.finish_order,p.card_id`;

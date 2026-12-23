@@ -377,6 +377,7 @@ model Season {
 
 model Player {
   inventoryPageOwner          InventoryPageOwner?
+  inventoryOwnerPriceBlocks   InventoryOwnerPriceBlock[]
   inventoryPageDirty          InventoryPageDirty[]
   acquisitionSessions         AcquisitionSession[]
   // Explicit owner setting; snapshots are frozen when each scan is uploaded.
@@ -408,6 +409,21 @@ model Player {
   tradesReceived              Trade[]                             @relation("TradeReceiver")
   tradeEvents                 TradeEvent[]
   wishlistNotificationTargets TradeWishlistNotificationActivity[]
+}
+
+// Disposable ordering for grouped USD pages. The migration makes this table unlogged.
+model InventoryOwnerPriceBlock {
+  ownerId     String  @map("owner_id")
+  owner       Player  @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  descending  Boolean
+  blockNo     Int     @map("block_no")
+  revision    BigInt
+  totalGroups BigInt  @map("total_groups")
+  totalCopies BigInt  @map("total_copies")
+  entries     Json    @db.Json
+
+  @@id([ownerId, descending, blockNo])
+  @@map("inventory_owner_price_block")
 }
 
 // The Inventory name index is derived from positive lots. Its partial,
