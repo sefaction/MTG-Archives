@@ -515,7 +515,7 @@ test("a card opens the same drawer from the Dashboard and a trade put-back row",
     lines: { create: [{ inventoryItemId: item.id, side: "PROPOSER", quantity: 1, position: 0, snapshotJson: {} }] } } });
   await page.goto(`/trades/${trade.id}/pull`);
   await page.getByLabel("Trade pull list", { exact: true }).getByRole("button", { name: "Mark pulled", exact: true }).click();
-  await expect(page.getByText("1 of 1 copies pulled")).toBeVisible();
+  await expect(page.getByText("1 of 1 copy pulled")).toBeVisible();
   await db.trade.update({ where: { id: trade.id }, data: { status: "CANCELLED" } });
   await page.goto("/trades/pull");
   await page.getByRole("region", { name: "Put back" }).getByRole("button", { name: "Drawer Card " + tag, exact: true }).click();
