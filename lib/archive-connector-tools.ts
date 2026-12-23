@@ -1,5 +1,8 @@
 import { MAX_DECK_TAG_LENGTH, normalizeDeckTagName } from "./deck-tags";
 import { inventoryBrowseRevision } from "./inventory-browse-revision";
+import { availableCardsInput, searchAvailableCards, proxyReplacementsInput, findProxyReplacements, unusedCardsInput, findUnusedCards, crossDeckDemandInput, getCrossDeckDemand } from "./connector-availability";
+import { purchasePrioritiesInput, findPurchasePriorities, acquisitionCostInput, getDeckAcquisitionCost, tradeOpportunitiesInput, findTradeOpportunities } from "./connector-supply";
+import { readDeckProxies } from "./connector-deck-settings";
 import { bulkOwner, readBulkPlan } from "./bulk-cleanup-service";
 import { saveBulkSettingsInTransaction } from "./bulk-cleanup-actions";
 import { bulkSettingsInput } from "./bulk-cleanup-policy";
@@ -518,6 +521,62 @@ export function registerArchiveTools(
       ),
   );
 
+  server.registerTool(
+    "search_available_cards",
+    {
+      ...tool("Search your physical paper cards by face, rules, cost, format, printing, recent receipts and storage. Compare total, reserved, committed and usable copies. Continue with nextOffset."),
+      inputSchema: availableCardsInput.shape,
+    },
+    input => run(false, (tx, user) => searchAvailableCards(tx, user, input)),
+  );
+  server.registerTool(
+    "find_proxy_replacements",
+    {
+      ...tool("Allocate real copies to your explicit proxies once in priority order. Review exact printing, alternatives and physical route. Use find_functional_alternatives for different cards if available. This plan reserves nothing."),
+      inputSchema: proxyReplacementsInput.shape,
+    },
+    input => run(false, (tx, user) => findProxyReplacements(tx, user, input, readDeckProxies)),
+  );
+  server.registerTool(
+    "find_unused_cards",
+    {
+      ...tool("Read idle copies, including competing needs. Set spareOnly to see surplus after deck demand."),
+      inputSchema: unusedCardsInput.shape,
+    },
+    input => run(false, (tx, user) => findUnusedCards(tx, user, input, readDeckProxies)),
+  );
+  server.registerTool(
+    "get_cross_deck_demand",
+    {
+      ...tool("Compare missing copies across your decks. Model releasing a deck with releaseDeckId. This does not dismantle a deck."),
+      inputSchema: crossDeckDemandInput.shape,
+    },
+    input => run(false, (tx, user) => getCrossDeckDemand(tx, user, input, readDeckProxies)),
+  );
+  server.registerTool(
+    "find_purchase_priorities",
+    {
+      ...tool("Rank purchases for your selected decks in deckIds priority order after sharing free stock. Report missing or stale prices separately."),
+      inputSchema: purchasePrioritiesInput.shape,
+    },
+    input => run(false, (tx, user) => findPurchasePriorities(tx, user, input)),
+  );
+  server.registerTool(
+    "get_deck_acquisition_cost",
+    {
+      ...tool("Estimate remaining costs in USD for deckIds in priority order. Distinguish quoted subtotals from unknown prices, shipping and taxes."),
+      inputSchema: acquisitionCostInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckAcquisitionCost(tx, user, input)),
+  );
+  server.registerTool(
+    "find_trade_opportunities",
+    {
+      ...tool("Look for mutually useful matches using public stock and shared wishes. Treat each pair as an alternative. Recheck via propose_trade preview before any offer."),
+      inputSchema: tradeOpportunitiesInput.shape,
+    },
+    input => run(false, (tx, user) => findTradeOpportunities(tx, user, input)),
+  );
   server.registerTool(
     "search_inventory",
     {
