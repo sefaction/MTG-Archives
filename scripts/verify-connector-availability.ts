@@ -68,6 +68,12 @@ async function verify(tx: Prisma.TransactionClient) {
   assert.equal((await search({ finish: "FOIL" })).total, 0);
   assert.equal((await search({})).total, 1);
   assert.equal((await plan({})).route[0].deckId, a.id);
+  await tx.deckCard.update({where: {id: a.cards[0].id}, data: {requestedFinish: "FOIL"}});
+  const exactFoil = await plan({deckId: a.id, exactOnly: true});
+  assert.equal(exactFoil.route.length, 0);
+  assert.equal(exactFoil.rows[0].blocked, "Requested finish unavailable");
+  assert.equal((await plan({deckId: a.id})).route[0].match, "alternate");
+  await tx.deckCard.update({where: {id: a.cards[0].id}, data: {requestedFinish: null}});
   const preferred = await plan({ priorityDeckIds: [b.id] });
   assert.equal(preferred.route.length, 1);
   assert.equal(preferred.route[0].deckId, b.id);

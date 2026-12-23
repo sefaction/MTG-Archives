@@ -40,7 +40,7 @@ export async function readDeckDemand(tx: Tx, user: Member, options: DeckScope, r
       tradeBundles: { where: { trade: { status: { in: activeTradeStatuses } } }, take: 1, select: { id: true } },
       cards: {
         orderBy: [{ section: "asc" }, { id: "asc" }],
-        select: { id: true, quantity: true, cardName: true, section: true, cardId: true,
+        select: { id: true, quantity: true, cardName: true, section: true, cardId: true, requestedFinish: true,
           oracleId: true, card: { select: { oracleId: true } } },
       },
     },
@@ -84,6 +84,7 @@ export async function readDeckDemand(tx: Tx, user: Member, options: DeckScope, r
       return {
         deckId: deck.id, deckName: deck.name, deckCardId: row.id, cardId: row.cardId, name: row.cardName,
         identity, quantity: row.quantity, section: row.section,
+        ...(row.requestedFinish ? {requestedFinish: row.requestedFinish} : {}),
         committed: physical, missing, proxies: proxyCount, unfilled: missing - proxyCount, locked,
       };
     });
@@ -97,6 +98,10 @@ export type DeckNeed = Awaited<ReturnType<typeof readDeckDemand>>["needs"][numbe
 
 function sum<T>(rows: T[], field: (row: T) => number) {
   return rows.reduce((total, row) => total + field(row), 0);
+}
+
+function requestedCopy(need: DeckNeed, lot: AvailableLot) {
+  return lot.cardId === need.cardId && (!need.requestedFinish || lot.finish === need.requestedFinish);
 }
 
 // Give every row a chance at its requested printing before using substitutes.
@@ -115,7 +120,7 @@ export function planReplacements(needs: DeckNeed[], lots: AvailableLot[], priori
     for (const exact of exactOnly ? [true] : [true, false]) for (const plan of tier) {
       for (const lot of groups.get(plan.need.identity) ?? []) {
         if (!plan.remaining) break;
-        if (exact !== (lot.cardId === plan.need.cardId)) continue;
+        if (exact !== requestedCopy(plan.need, lot)) continue;
         const available = left.get(lot.id) ?? 0;
         const quantity = Math.min(available, plan.remaining);
         if (!quantity) continue;
@@ -127,12 +132,13 @@ export function planReplacements(needs: DeckNeed[], lots: AvailableLot[], priori
   }
   return plans.map(({ need, remaining, picks }) => {
     const matching = groups.get(need.identity) ?? [];
-    const eligible = matching.filter(lot => !exactOnly || lot.cardId === need.cardId);
+    const eligible = matching.filter(lot => !exactOnly || requestedCopy(need, lot));
     const counts = totals(eligible);
     const allocated = need.proxies - remaining;
     const blocked = !remaining ? null : need.locked ? "Deck reserved for trade" :
       counts.usable > allocated ? "Competing proxy request" :
       counts.committed ? "Committed elsewhere" : counts.reserved ? "Reserved for trade" :
+      exactOnly && matching.some(lot => lot.usable && lot.cardId === need.cardId) ? "Requested finish unavailable" :
       exactOnly && matching.some(lot => lot.usable) ? "Only alternate printings available" :
       counts.restricted ? "Restricted storage" : "Unavailable in this pool";
     return { ...need, allocated, remaining, blocked, picks };
