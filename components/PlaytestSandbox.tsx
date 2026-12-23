@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmAction } from "./feedback/confirmAction";
+import { CardLink } from "./CardLink";
 import {
   useMemo,
   useReducer,
@@ -972,7 +973,7 @@ export function PlaytestSandbox({
                         className="rounded border border-[var(--app-border)] bg-[var(--app-surface)] p-1.5"
                       >
                         <p className="truncate text-xs text-[var(--app-text)]">
-                          {card.entry.cardName}
+                          <CardLink name={card.entry.cardName} cardId={card.entry.cardId ?? undefined} />
                         </p>
                         <div className="mt-1 flex gap-1">
                           {(["hand", "battlefield", "graveyard"] as const).map(

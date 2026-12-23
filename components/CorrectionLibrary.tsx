@@ -3,12 +3,15 @@ import { ViewerTime } from "@/components/ViewerTime";
 import { useEffect, useRef, useState } from "react";
 import { filterPanelClass as panel, filterButtonClass as button, filterSelectClass as select } from "./filterStyles";
 import { CorrectionReviewHistory } from "./CorrectionReviewHistory";
+import { CardLink } from "./CardLink";
 import type { getCorrectionLibrary } from "@/lib/acquisition-correction-access";
 type Library = Awaited<ReturnType<typeof getCorrectionLibrary>>;
 type Example = Library["examples"][number];
 function title(example: Example) {
-  const label = example.label as { printing?: { name?: string; setCode?: string; collectorNumber?: string } } | null;
-  return label?.printing?.name ? `${label.printing.name} · ${label.printing.setCode ?? ""} ${label.printing.collectorNumber ?? ""}` : "No current label";
+  const label = example.label as { printing?: { id?: string; name?: string; setCode?: string; collectorNumber?: string } } | null;
+  const printing = label?.printing;
+  return printing?.name ? <><CardLink name={printing.name} cardId={typeof printing.id === "string" ? printing.id : undefined}
+    setCode={printing.setCode} collectorNumber={printing.collectorNumber} />{` · ${printing.setCode ?? ""} ${printing.collectorNumber ?? ""}`}</> : "No current label";
 }
 function CorrectionOriginal({ owner, exampleId }: { owner: string; exampleId: string }) {
   const [attempt, setAttempt] = useState(0);

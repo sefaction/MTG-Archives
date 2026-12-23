@@ -1535,6 +1535,7 @@ function CardDetail({
           {onGive ? <button type="button" onClick={onGive} className={cn(filterPrimaryButtonClass,"px-2 py-1")}>Give / trade away</button> : null}
           {capabilities.canEdit && onEdit ? (
             <button
+              type="button"
               onClick={onEdit}
               className={cn(filterButtonClass, "px-2 py-1")}
             >
@@ -1543,6 +1544,7 @@ function CardDetail({
           ) : null}
           {capabilities.canViewAuditTrail && onAudit ? (
             <button
+              type="button"
               onClick={onAudit}
               className={cn(filterButtonClass, "px-2 py-1")}
             >
@@ -1561,6 +1563,7 @@ function CardDetail({
             </button>
           ) : null}
           <button
+            type="button"
             onClick={onClose}
             className={cn(filterButtonClass, "px-2 py-1")}
           >

@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/format-money";
 import { DeckSection, FoilStatus } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SetSymbol } from "@/components/mtg/CardSymbols";
+import { CardLink } from "@/components/CardLink";
 import { deckSectionLabel, deckSections } from "@/lib/decks";
 import type {
   DeckImportResolution,
@@ -858,7 +859,7 @@ function ReviewLine({
         {line.selectedCardSummary ? (
           <div>
             <div className="font-medium text-sky-100">
-              {line.selectedCardSummary.name}
+              <CardLink name={line.selectedCardSummary.name} cardId={line.selectedCardSummary.cardId} />
             </div>
             <div className="flex items-center gap-2 text-xs text-zinc-400">
               <SetSymbol

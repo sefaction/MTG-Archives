@@ -3,6 +3,7 @@
 import { CardDrawer, CardDrawerFacts } from "./CardLink";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/components/filterStyles";
+import { useTradeCardView } from "./TradeCardView";
 
 export type TradeCardSummary = {
   id: string;
@@ -35,15 +36,18 @@ function drawerFinish(value?: string) {
 export function TradeCardPreview({
   card,
   compact = false,
-  variant = "row",
+  variant: chosen,
   drawerActions,
 }: {
   card: TradeCardSummary;
   compact?: boolean;
+  /** Leave unset to follow the card view setting: Compact list, Table or Binder. */
   variant?: "row" | "spoiler" | "text";
   drawerActions?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [view] = useTradeCardView();
+  const variant = chosen ?? (view === "compact" ? "text" : view === "binder" ? "spoiler" : "row");
   const setLabel = [
     card.setCode ? card.setCode.toUpperCase() : "",
     card.collectorNumber ? `#${card.collectorNumber}` : "",
@@ -74,7 +78,7 @@ export function TradeCardPreview({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="group block w-full rounded border border-zinc-800 bg-zinc-950/60 p-2 text-left transition-colors hover:border-sky-700 hover:bg-zinc-900/80"
+          className="group block w-full max-w-[13rem] rounded border border-zinc-800 bg-zinc-950/60 p-2 text-left transition-colors hover:border-sky-700 hover:bg-zinc-900/80"
           aria-label={`Open details for ${card.name}`}
         >
           <span className="block overflow-hidden rounded">

@@ -419,12 +419,20 @@ function AnalysisCardImage({
   }
   return (
     <div className={cn("space-y-1.5", className)}>
-      <img
+      {entry ? <CardLink name={entry.cardName} cardId={entry.cardId} className="block w-full"
+        aria-label={`Open details for ${entry.cardName}`}>
+        <img
+          src={image}
+          alt={`${entry.cardName}${showBack ? " back face" : ""}`}
+          className="aspect-[488/680] w-full rounded-lg object-cover shadow-lg shadow-black/30"
+          loading="lazy"
+        />
+      </CardLink> : <img
         src={image}
-        alt={`${entry?.cardName ?? "Card"}${showBack ? " back face" : ""}`}
+        alt={`Card${showBack ? " back face" : ""}`}
         className="aspect-[488/680] w-full rounded-lg object-cover shadow-lg shadow-black/30"
         loading="lazy"
-      />
+      />}
       {images.back ? (
         <button
           type="button"
@@ -596,7 +604,7 @@ function SelectedManaCurveCards({
         >
           <AnalysisCardImage entry={preview.source} />
           <p className="mt-1 truncate text-center text-[10px] text-stone-400">
-            {preview.curveCard.cardName}
+            <CardLink name={preview.curveCard.cardName} cardId={preview.source?.cardId} />
           </p>
         </aside>
       ) : null}

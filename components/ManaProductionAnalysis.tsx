@@ -7,6 +7,7 @@ import {
 } from "@/lib/deck-analysis";
 import type { DeckSnapshotEntry } from "@/lib/deck-snapshot";
 import { ManaSymbol } from "./mtg/ManaSymbol";
+import { CardLink } from "./CardLink";
 import { cn } from "./filterStyles";
 
 const colorPresentation: Record<
@@ -290,7 +291,7 @@ function ContributorList({
                 className="flex items-start justify-between gap-3 rounded bg-black/15 px-2 py-1.5 text-sm"
               >
                 <span className="font-medium text-stone-200">
-                  {card.quantity}× {card.cardName}
+                  {card.quantity}× <CardLink name={card.cardName} />
                 </span>
                 <span className="max-w-[55%] text-right text-xs text-stone-500">
                   {card.detail}

@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { ViewerTime } from "@/components/ViewerTime";
 import type { ReactNode } from "react";
 import { Nav } from "@/components/Nav";
+import { CardLink } from "@/components/CardLink";
 import { requireLogin } from "@/lib/auth";
 import { money } from "@/lib/pricing-analytics";
 import { getCollectionValueSummary, getOwnedPriceScope, type CollectionValueRow } from "@/lib/pricing-collection";
@@ -78,6 +79,12 @@ function StatCard({
       ) : null}
     </div>
   );
+}
+
+/** The drawer's printing finish for the movers' price finish. */
+function moverFinish(finish: string) {
+  const value = finish.toUpperCase();
+  return value === "FOIL" || value === "ETCHED" ? value : "NONFOIL";
 }
 
 function cardLabel(row: PricingDashboardMover) {
@@ -532,16 +539,29 @@ function MoversTable({
               rows.map((row) => (
                 <tr key={row.mtgjsonUuid} className="border-t border-zinc-900">
                   <td className="max-w-[24rem] px-4 py-2 text-zinc-100">
-                    {row.cardId ? (
-                      <a
-                        className="text-sky-200 underline underline-offset-2"
-                        href={`/pricing/card/${encodeURIComponent(row.cardId)}?${new URLSearchParams({ provider, finish, priceType, currency, range: "90", marketFilters })}`}
-                      >
-                        {cardLabel(row)}
-                      </a>
+                    {row.cardName ? (
+                      <>
+                        <CardLink
+                          name={row.cardName}
+                          cardId={row.cardId}
+                          setCode={row.setCode ?? undefined}
+                          collectorNumber={row.collectorNumber ?? undefined}
+                          finish={moverFinish(finish)}
+                        />
+                        {cardLabel(row).slice(row.cardName.length)}
+                      </>
                     ) : (
                       cardLabel(row)
                     )}
+                    {row.cardId ? (
+                      <a
+                        className="ml-2 text-xs text-sky-200 underline underline-offset-2"
+                        href={`/pricing/card/${encodeURIComponent(row.cardId)}?${new URLSearchParams({ provider, finish, priceType, currency, range: "90", marketFilters })}`}
+                        aria-label={`Price history for ${cardLabel(row)}`}
+                      >
+                        Price history
+                      </a>
+                    ) : null}
                     {row.isStale ? (
                       <span className="ml-2 rounded border border-amber-700 px-1 py-0.5 text-xs text-amber-200">
                         Stale observation

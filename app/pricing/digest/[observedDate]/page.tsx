@@ -34,6 +34,10 @@ export default async function PricingDigestPage({
         })
       : [];
   const ownedIds = new Set(owned.map((item) => item.cardId));
+  const priceHistoryHref = (cardId: string) =>
+    `/pricing/card/${encodeURIComponent(cardId)}?${new URLSearchParams({ provider: data.provider, finish: data.finish, priceType: data.priceType, currency: data.currency, range: "all" })}`;
+  const upperFinish = data.finish.toUpperCase();
+  const drawerFinish = upperFinish === "FOIL" || upperFinish === "ETCHED" ? upperFinish : "NONFOIL";
   return (
     <main className="task-workspace min-w-0 space-y-4 p-4 sm:p-8">
       <Nav />
@@ -94,21 +98,20 @@ export default async function PricingDigestPage({
                   className="border-t border-zinc-800 text-zinc-200"
                 >
                   <td className="p-2">
+                    {item.cardName ? <CardLink name={item.cardName} cardId={item.cardId} setCode={item.setCode}
+                      collectorNumber={item.collectorNumber} finish={drawerFinish}>{label}</CardLink> : label}
                     {item.cardId && ownedIds.has(item.cardId) ? (
                       <a
-                        className="text-sky-200 underline"
-                        href={`/pricing/card/${encodeURIComponent(item.cardId)}?${new URLSearchParams({ provider: data.provider, finish: data.finish, priceType: data.priceType, currency: data.currency, range: "all" })}`}
+                        className="ml-2 text-xs text-sky-200 underline"
+                        href={priceHistoryHref(item.cardId)}
+                        aria-label={`Price history for ${label}`}
                       >
-                        {label}
+                        Price history
                       </a>
                     ) : (
-                      <>
-                        {item.cardName ? <CardLink name={item.cardName} cardId={item.cardId} setCode={item.setCode}
-                          collectorNumber={item.collectorNumber}>{label}</CardLink> : label}
-                        <span className="block text-xs text-zinc-500">
-                          No longer owned
-                        </span>
-                      </>
+                      <span className="block text-xs text-zinc-500">
+                        No longer owned
+                      </span>
                     )}
                   </td>
                   <td className="whitespace-nowrap p-2">
@@ -150,12 +153,15 @@ export default async function PricingDigestPage({
           <ul className="space-y-2 text-sm">
             {data.retractedMovers.map((item) => (
               <li key={`${item.mtgjsonUuid}:${item.currentDate}`} className="border-t border-zinc-800 pt-2">
-                {item.cardId && ownedIds.has(item.cardId) ? (
-                  <a className="text-sky-200 underline" href={`/pricing/card/${encodeURIComponent(item.cardId)}?${new URLSearchParams({ provider: data.provider, finish: data.finish, priceType: data.priceType, currency: data.currency, range: "all" })}`}>
-                    {item.cardName ?? item.mtgjsonUuid}
-                  </a>
-                ) : item.cardName ? <CardLink name={item.cardName} cardId={item.cardId} /> : item.mtgjsonUuid}
+                {item.cardName ? <CardLink name={item.cardName} cardId={item.cardId} finish={drawerFinish} /> : item.mtgjsonUuid}
                 {` (${item.currentDate}): previously alerted at ${money(item.previouslyAlertedPrice, data.currency)}, corrected to ${money(item.currentPrice, data.currency)}; movement from ${money(item.startPrice, data.currency)} is now ${money(item.absoluteChange, data.currency)}.`}
+                {item.cardId && ownedIds.has(item.cardId) ? (
+                  <>
+                    {" "}
+                    <a className="text-xs text-sky-200 underline" href={priceHistoryHref(item.cardId)}
+                      aria-label={`Price history for ${item.cardName ?? item.mtgjsonUuid}`}>Price history</a>
+                  </>
+                ) : null}
               </li>
             ))}
           </ul>

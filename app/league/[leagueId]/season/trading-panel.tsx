@@ -2,6 +2,7 @@ import { TradePairingCard } from "@/components/TradePairingCard";
 import { TradeBuilder } from "@/components/TradeBuilder";
 import { TradeViewTabs } from "@/components/TradeViewTabs";
 import { TradeCardPreview } from "@/components/TradeCardPreview";
+import { CardLink } from "@/components/CardLink";
 import { leagueTradeStock } from "@/lib/league-trade-stock";
 import { leagueInventoryScope } from "@/lib/league-inventory-scope";
 import { toTradeBuilderItem } from "@/lib/trade-builder-item";
@@ -119,7 +120,7 @@ export async function TradingPanel({
             updatedAt: true,
             currentOwner: { select: { displayName: true } },
             card: {
-              select: { name: true, setCode: true, collectorNumber: true },
+              select: { id: true, name: true, setCode: true, collectorNumber: true },
             },
           },
           orderBy: { card: { name: "asc" } },
@@ -287,7 +288,8 @@ export async function TradingPanel({
                 >
                   <p>
                     {item.currentOwner.displayName} · {item.quantity} ×{" "}
-                    {item.card.name} · {item.card.setCode.toUpperCase()} #
+                    <CardLink name={item.card.name} cardId={item.card.id} setCode={item.card.setCode}
+                      collectorNumber={item.card.collectorNumber} /> · {item.card.setCode.toUpperCase()} #
                     {item.card.collectorNumber}
                   </p>
                 </SeasonForm>
@@ -392,7 +394,11 @@ export async function TradingPanel({
                 <ul className="mt-2 divide-y divide-zinc-800">
                   {lane.rows.map((w) => (
                     <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <a className="underline" href={`/league/${leagueId}/inventory?${new URLSearchParams({ cardName: w.cardName })}`}>{w.cardName}</a>
+                      <span className="flex flex-wrap items-baseline gap-2">
+                        <CardLink name={w.cardName} />
+                        <a className="text-sm underline" href={`/league/${leagueId}/inventory?${new URLSearchParams({ cardName: w.cardName })}`}
+                          aria-label={`Find ${w.cardName} in league inventory`}>In league inventory</a>
+                      </span>
                       {w.memberId !== me.id && (
                         <a className="text-sm underline" href={`?tab=trades&month=${month}&player=${w.memberId}`}>
                           Trade with {memberName(w.memberId)}
@@ -475,18 +481,28 @@ export async function TradingPanel({
                 )}
                 <h3 className="font-semibold">
                   {memberName(t.proposerId)} offers{" "}
+                  <CardLink
+                    name={t.offeredCopy.inventoryItem.card.name}
+                    cardId={t.offeredCopy.inventoryItem.card.id}
+                  />{" "}
                   <Link
-                    className="underline"
+                    className="text-sm font-normal underline"
                     href={`/league/${leagueId}/season/copies/${t.offeredCopyId}`}
+                    aria-label={`Copy history for ${t.offeredCopy.inventoryItem.card.name}`}
                   >
-                    {t.offeredCopy.inventoryItem.card.name}
+                    (copy history)
                   </Link>{" "}
                   for {memberName(t.receiverId)}&apos;s{" "}
+                  <CardLink
+                    name={t.requestedCopy.inventoryItem.card.name}
+                    cardId={t.requestedCopy.inventoryItem.card.id}
+                  />{" "}
                   <Link
-                    className="underline"
+                    className="text-sm font-normal underline"
                     href={`/league/${leagueId}/season/copies/${t.requestedCopyId}`}
+                    aria-label={`Copy history for ${t.requestedCopy.inventoryItem.card.name}`}
                   >
-                    {t.requestedCopy.inventoryItem.card.name}
+                    (copy history)
                   </Link>
                 </h3>
                 <p>

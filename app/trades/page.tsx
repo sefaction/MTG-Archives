@@ -67,6 +67,7 @@ import {
 import { selectTradeCardPrice } from "@/lib/trade-value";
 import { TradeValueSummary } from "@/components/TradeValueSummary";
 import { TradePairingCard } from "@/components/TradePairingCard";
+import { ByTradeCardView, TradeCardViewSwitch } from "@/components/TradeCardView";
 import { TradeDestinationSelect } from "@/components/TradeDestinationSelect";
 import { TradeHoldingNotices } from "@/components/TradeHoldingNotices";
 import type { TradePairingSide } from "@/lib/trade-pairing";
@@ -95,7 +96,6 @@ type SearchParams = {
   pageSize?: string;
 };
 type TradePageView = "desk" | "wishlist" | "active" | "history";
-type TradeWishlistMode = "compact" | "cards";
 type TradeSnapshot = {
   cardName?: string;
   setCode?: string;
@@ -184,7 +184,8 @@ function toTradeCardSummary({
     id,
     cardId: resolvedCard?.id ?? item?.cardId ?? undefined,
     name: resolvedCard?.name ?? snap.cardName ?? "Transferred inventory item",
-    imageUri: cardImage(item, snap),
+    // Wishes without a chosen copy still name a printing: show its picture.
+    imageUri: cardImage(resolvedCard ? { card: resolvedCard } : null, snap),
     setCode: resolvedCard?.setCode ?? snap.setCode ?? "",
     collectorNumber:
       resolvedCard?.collectorNumber ?? snap.collectorNumber ?? "",
@@ -508,13 +509,11 @@ function TradeWishlistOverviewColumn({
   subtitle,
   rows,
   emptyMessage,
-  mode,
 }: {
   title: string;
   subtitle: string;
   rows: TradeWishlistRow[];
   emptyMessage: string;
-  mode: TradeWishlistMode;
 }) {
   const groups = groupTradeWishlistRows(rows);
   return (
@@ -557,7 +556,7 @@ function TradeWishlistOverviewColumn({
                   Open trade desk
                 </a>
               </header>
-              {mode === "compact" ? (
+              <ByTradeCardView compact={
                 <div>
                   <div className="hidden grid-cols-[minmax(0,1fr)_8rem_6rem] gap-3 border-b border-zinc-800 bg-zinc-950/40 px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-zinc-600 sm:grid">
                     <span>Card</span>
@@ -591,7 +590,7 @@ function TradeWishlistOverviewColumn({
                     ))}
                   </div>
                 </div>
-              ) : (
+              } pictures={
                 <div className="grid gap-2 p-2 sm:grid-cols-2">
                   {group.rows.map((row) => (
                     <article
@@ -621,7 +620,7 @@ function TradeWishlistOverviewColumn({
                     </article>
                   ))}
                 </div>
-              )}
+              } />
             </section>
           ))
         ) : (
@@ -702,8 +701,6 @@ export default async function TradesPage({
     params.view === "history"
       ? params.view
       : "desk";
-  const wishlistMode: TradeWishlistMode =
-    params.wishlistMode === "cards" ? "cards" : "compact";
   if (!isAdmin && !user.playerId)
     return (
       <main className="task-workspace p-8">
@@ -1053,22 +1050,7 @@ export default async function TradesPage({
                 a partner&apos;s desk to pair cards and build a proposal.
               </p>
             </div>
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Trade wishlist view">
-              <a
-                href="/trades?view=wishlist&wishlistMode=compact"
-                aria-current={wishlistMode === "compact" ? "page" : undefined}
-                className={cn(filterButtonClass, "px-2 py-1", wishlistMode === "compact" && "!bg-[var(--app-accent-soft)]")}
-              >
-                Compact
-              </a>
-              <a
-                href="/trades?view=wishlist&wishlistMode=cards"
-                aria-current={wishlistMode === "cards" ? "page" : undefined}
-                className={cn(filterButtonClass, "px-2 py-1", wishlistMode === "cards" && "!bg-[var(--app-accent-soft)]")}
-              >
-                Cards
-              </a>
-            </div>
+            <TradeCardViewSwitch />
           </div>
           <div className="grid items-start gap-3 xl:grid-cols-2">
             <TradeWishlistOverviewColumn
@@ -1076,14 +1058,12 @@ export default async function TradesPage({
               subtitle="Cards you have requested from other owners."
               rows={myTradeWishlistRows}
               emptyMessage="You have no open trade-wishlist requests."
-              mode={wishlistMode}
             />
             <TradeWishlistOverviewColumn
               title="Wanted from me"
               subtitle="Cards other owners have requested from you."
               rows={wantedFromMeRows}
               emptyMessage="No one currently has an open request from your inventory."
-              mode={wishlistMode}
             />
           </div>
         </section>
@@ -1099,6 +1079,7 @@ export default async function TradesPage({
                 Choose who you want to trade with.
               </p>
             </div>
+            {receiverId ? <TradeCardViewSwitch /> : null}
             <form method="get" className="flex flex-wrap items-end gap-2">
               {params.offerDeckId ? <input type="hidden" name="offerDeckId" value={params.offerDeckId} /> : null}
               {isAdmin ? (
