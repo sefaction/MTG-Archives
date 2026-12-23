@@ -218,6 +218,7 @@ test("A mixed trade can replace an unavailable box and admins can only force eli
   await page.reload();
   await expect(force(ordinary.id)).toBeVisible();
   await force(ordinary.id).locator("..").getByLabel("Force complete reason").fill("test");
+  page.once("dialog", (dialog) => dialog.accept());
   await force(ordinary.id).click();
   await expect(page.getByText("One or more traded cards are no longer available.")).toBeVisible();
   expect(await db.tradeEvent.count({ where: { tradeId: ordinary.id, eventType: "admin_force_complete" } })).toBe(0);
