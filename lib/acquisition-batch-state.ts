@@ -7,10 +7,11 @@ export type AcquisitionBatchStates = {
 };
 
 const stages = [
-  {key: "queued", label: "Queued / evaluating"},
-  {key: "evaluated", label: "Evaluated · unconfirmed"},
-  {key: "confirmed", label: "Confirmed · not added"},
-  {key: "inventory", label: "In Inventory"},
+  // The same names as a batch's progress chips and Show cards filter.
+  {key: "queued", label: "Checking"},
+  {key: "evaluated", label: "To review"},
+  {key: "confirmed", label: "Ready to add"},
+  {key: "inventory", label: "Added"},
   {key: "ignored", label: "Ignored"},
 ] as const;
 

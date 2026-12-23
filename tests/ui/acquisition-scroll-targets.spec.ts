@@ -97,7 +97,7 @@ for (const width of [1366, 320]) test(`scan jumps clear changing sticky progress
     await showConfirmed();
     await expect(inventory).toBeFocused();
     await clearTarget(page, inventory, "bulk-inventory");
-    await inventory.getByRole("button", { name: "Back to matches", exact: true }).click();
+    await inventory.getByRole("button", { name: "Back to review", exact: true }).click();
     await clearTarget(page, review, "back-matches");
     await (await openScanTools(page, "Review")).getByRole("link", {name: "Review saved cards", exact: true }).click();
     const card = page.getByTestId("capture-card-1"), pending = page.getByTestId("capture-card-4");
@@ -116,7 +116,7 @@ for (const width of [1366, 320]) test(`scan jumps clear changing sticky progress
     }
     // A real blocked handoff inserts an alert outside the sticky toolbar.
     await page.setViewportSize({ width: 320, height: 900 });
-    await inventory.getByRole("button", { name: "Back to matches", exact: true }).click();
+    await inventory.getByRole("button", { name: "Back to review", exact: true }).click();
     await handoff.evaluate((button, key) => {
       localStorage.setItem(key, "controlled unreadable correction"); (button as HTMLButtonElement).click(); localStorage.removeItem(key);
     }, acquisitionDraftKey({ userId: tag, batchId: batch, photoId: photos[0] }));

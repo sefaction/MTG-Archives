@@ -145,7 +145,7 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     // Neither dirty saved review was committed, nor was its local correction cleared.
     expect(await page.evaluate(key => localStorage.getItem(key), keyFor(photos[0]))).not.toBeNull();
     expect(await page.evaluate(key => localStorage.getItem(key), keyFor(photos[13]))).not.toBeNull();
-    await page.getByRole("button", { name: "Back to matches", exact: true }).click();
+    await page.getByRole("button", { name: "Back to review", exact: true }).click();
     await first.scrollIntoViewIfNeeded();
     await first.getByRole("button", { name: "Save card review", exact: true }).click();
     await expect(first.getByRole("checkbox", { name: "Select card 1 for Inventory", exact: true })).toBeEnabled();
@@ -160,13 +160,13 @@ test("unsaved corrections protect bulk reviews and Inventory while clean cards s
     await openCardSelection(page);
     await inventory.getByRole("button", { name: "Preview selected cards", exact: true }).click();
     await expect(inventory.getByRole("button", { name: "Add 1 copy to Inventory", exact: true })).toBeEnabled();
-    await page.getByRole("button", { name: "Back to matches", exact: true }).click();
+    await page.getByRole("button", { name: "Back to review", exact: true }).click();
     await first.getByRole("button", { name: "Correct", exact: true }).click();
     await first.getByRole("combobox", { name: "Card condition", exact: true }).selectOption("MP");
     await openCardSelection(page);
     await expect(inventory.getByRole("button", { name: "Add 1 copy to Inventory", exact: true })).toBeDisabled();
     await expect(inventory.getByRole("button", { name: "Preview selected cards", exact: true })).toBeDisabled();
-    await page.getByRole("button", { name: "Back to matches", exact: true }).click();
+    await page.getByRole("button", { name: "Back to review", exact: true }).click();
     await first.getByRole("button", { name: "Cancel changes", exact: true }).click();
     await expect(first.getByRole("checkbox", { name: "Select card 1 for Inventory", exact: true })).toBeEnabled();
     await openCardSelection(page);

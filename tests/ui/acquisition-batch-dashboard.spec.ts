@@ -38,7 +38,10 @@ test("batch dashboard keeps card totals distinct and cancels, trashes and restor
     await page.getByRole("button", {name: "Search", exact: true}).click();
     const card = page.getByRole("article", {name: `Batch ${batch.batchNumber}`, exact: true});
     await expect(card.getByRole("figure", {name: "Batch card states"})).toContainText("2 saved cards");
-    await expect(card).toContainText("1 match needs confirmation"); await expect(card).toContainText("1 confirmed card awaits Inventory addition");
+    // One card still needs review (checking or to review); the other is ready to add.
+    expect(await card.locator('[data-state="queued"], [data-state="evaluated"]')
+      .evaluateAll(nodes => nodes.reduce((sum, node) => sum + Number((node as HTMLElement).dataset.count), 0))).toBe(1);
+    await expect(card.locator('[data-state-label="confirmed"]')).toContainText("Ready to add1");
     const totals = page.getByRole("region", {name: "Card totals"});
     await expect(totals).toContainText("Saved cards2"); await expect(totals).toContainText("Evaluated1");
     await expect(totals).toContainText("Assigned to storage2"); await expect(totals).toContainText("Confirmed matches1"); await expect(totals).toContainText("Added to Inventory0");

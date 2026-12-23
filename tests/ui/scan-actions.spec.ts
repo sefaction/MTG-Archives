@@ -56,7 +56,7 @@ for(const width of [1366,390,320])test(`bulk exclusions and one-confirmation Inv
         identifiers:{setCodes:[],collectors:[],...record.evidence?.identifiers,languages:i===1?["fr"]:i===5?["EN"]:[]}}}});
   });
   await page.setViewportSize({width,height:900});await page.goto(`/imports/scan?batch=${f.batch}`);
-  await expect(page.getByTestId("scan-batch-destination")).toContainText("Review box → Section A");
+  await expect(page.getByTestId("scan-batch-destination")).toContainText("Review box / Section A");
   const bulk=page.getByRole("region",{name:"Bulk match review",exact:true});
   await bulk.getByRole("button",{name:"Bulk Confirm Match",exact:true}).click();
   await expect(bulk.getByRole("button",{name:"Confirm 8 selected matches",exact:true})).toBeEnabled();

@@ -1,5 +1,6 @@
 "use client";
 import { storageSectionKey } from "@/lib/storage-layout";
+import { acquisitionPhaseLabel } from "@/lib/acquisition-phase-label";
 import { ViewerTime } from "@/components/ViewerTime";
 import type {CSSProperties} from "react";
 import { ScanToolbar, ScanGroup, ScanCardWorkspace } from "./ScanToolbar";
@@ -851,7 +852,7 @@ export function AcquisitionCapture({
     else if (needsNextSection) setupRequirements.push({ key: "destination", state: "blocked", label: "Choose the next section",
       detail: `${destination.name} is chosen. Pick the section this batch fills.`,
       fix: { label: "Choose section", onClick: () => openSetupControl("Destination", destinationArea, "h3[tabindex]") } });
-    else setupRequirements.push({ key: "destination", state: "done", label: section.trim() ? `${destination.name} → ${section}` : `${destination.name} (no section)`,
+    else setupRequirements.push({ key: "destination", state: "done", label: section.trim() ? `${destination.name} / ${section}` : `${destination.name} (no section)`,
       fix: { label: "Change", onClick: chooseDestination } });
     if (destination) {
       if (refreshingCapacity) setupRequirements.push({ key: "space", state: "waiting", label: "Refreshing free space" });
@@ -1111,7 +1112,7 @@ export function AcquisitionCapture({
                       className="underline"
                       href={`/imports/scan?batch=${r.id}`}
                     >
-                      Batch {r.batchNumber} · {r.phase.toLowerCase()}
+                      Batch {r.batchNumber} · {acquisitionPhaseLabel(r.phase)}
                     </a>
                   </li>
                 ))}
@@ -1128,7 +1129,7 @@ export function AcquisitionCapture({
                 <h2 className="text-base font-semibold">Batch {progress.batchNumber}</h2>
                 <p className="text-sm" data-testid="scan-batch-destination">
                   Inventory destination: <strong>{locations.find(location=>location.id===saveDestination.locationId)?.name ?? "Choose a box"}</strong>
-                  {" \u2192 "}<strong>{saveDestination.section || "No section"}</strong>
+                  {" / "}<strong>{saveDestination.section || "No section"}</strong>
                 </p>
               </div>
             </div>
@@ -1357,16 +1358,17 @@ export function AcquisitionCapture({
                       setVisibleCount(12);
                     }}
                   >
-                    <option value="all">Active cards ({reviewCounts.all})</option>
+                    <option value="all">All active cards ({reviewCounts.all})</option>
                     <option value="ignored">Ignored ({reviewCounts.ignored})</option>
+                    {/* The same names as the progress chips: To review, Ready to add, Added, Ignored. */}
                     <option value="awaiting">
-                      Pending ({reviewCounts.awaiting})
+                      To review ({reviewCounts.awaiting})
                     </option>
                     <option value="ready">
-                      Ready to preview ({reviewCounts.ready})
+                      Ready to add ({reviewCounts.ready})
                     </option>
                     <option value="added">
-                      Added to Inventory ({reviewCounts.added})
+                      Added ({reviewCounts.added})
                     </option>
                     <optgroup label="Review problems">
                       {(Object.keys(acquisitionReviewProblemLabels) as AcquisitionReviewProblem[]).map(problem =>
@@ -1404,7 +1406,7 @@ export function AcquisitionCapture({
                       onChange={event => { const slot = filteredSlots.find(slot => slot.id === event.target.value); if (slot) revealCard(slot.position); }}>
                       {focusedSlot && focusedIndex < 0 && <option value={focusedSlot.id}>Card {focusedSlot.position + 1} · outside filter</option>}
                       {!focusedSlot && <option value="">No matching cards</option>}
-                      {filteredSlots.map(slot => <option key={slot.id} value={slot.id}>Card {slot.position + 1} · {slot.ignored ? "Ignored" : hasDraft(slot) ? "Unsaved correction" : slot.committed ? "Added" : acquisitionSlotReviewState(slot) === "ready" ? "Confirmed" : "Pending"}</option>)}
+                      {filteredSlots.map(slot => <option key={slot.id} value={slot.id}>Card {slot.position + 1} · {slot.ignored ? "Ignored" : hasDraft(slot) ? "Unsaved correction" : slot.committed ? "Added" : acquisitionSlotReviewState(slot) === "ready" ? "Ready to add" : "To review"}</option>)}
                     </select>
                   </label>
                 </div>
@@ -1485,7 +1487,7 @@ export function AcquisitionCapture({
                 Add all confirmed cards to Inventory
               </a>}
               <div id="scan-inventory" tabIndex={-1} className="scroll-mt-[var(--scan-scroll-offset,14rem)]">
-                <button className={button + " mb-2"} onClick={() => { setTools(null); requestAnimationFrame(() => scrollScanTarget(document.getElementById("scan-review"))); }}>Back to matches</button>
+                <button className={button + " mb-2"} onClick={() => { setTools(null); requestAnimationFrame(() => scrollScanTarget(document.getElementById("scan-review"))); }}>Back to review</button>
                 <AcquisitionCommitControls canOperate={canOperate} key={`commit:${batchId}`} progress={progress} locations={locations}
                   blockedPhotos={blockedPhotos} draftsReady={cachedDrafts.ready} canUsePhotos={canUsePhotos}
                   previewRequest={inventoryPreviewRequest} onDestinationChange={updateInventoryDestination}
@@ -1718,7 +1720,7 @@ export function AcquisitionCapture({
               </div>
               {!shownSlots.length && (
                 <p className="text-sm">
-                  No cards in this view. Choose All to return to the batch.
+                  No cards in this view. Choose All active cards to return to the batch.
                 </p>
               )}
               {visibleCount < filteredSlots.length && (
