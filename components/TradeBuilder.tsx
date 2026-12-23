@@ -538,25 +538,14 @@ export function TradeBuilder({
       />
 
       <div>
-        {counterTradeId ? (
-          <div className="mb-3 rounded-lg border border-amber-800 bg-amber-950/25 px-3 py-2 text-xs text-amber-100">
-            Counter proposal: submitting this draft will decline and replace the
-            original proposal.
-          </div>
-        ) : null}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-semibold text-sky-100">Proposal draft</h2>
-            <p className="text-xs text-zinc-400">
-              {leagueSeason ? `Exchange one physical copy each with ${receiverName} for ${leagueSeason.roundName}.` : `Build a multi-card exchange or trade whole decks with ${receiverName}.`}
+            <h2 className="font-semibold text-sky-100">{counterTradeId ? "Counter offer" : "Proposal draft"}</h2>
+            <p className={cn("text-xs", counterTradeId ? "text-amber-200" : "text-zinc-400")}>
+              {counterTradeId ? `Sending this replaces ${receiverName}'s original proposal.`
+                : leagueSeason ? `Exchange one physical copy each with ${receiverName} for ${leagueSeason.roundName}.` : `Build a multi-card exchange or trade whole decks with ${receiverName}.`}
             </p>
           </div>
-          <span className="rounded border border-zinc-800 px-2 py-1 text-xs text-zinc-400">
-            {leagueSeason ? `${offered.length} offered / ${requested.length} requested` : [
-              `${offered.length} card lines + ${offeredDecks.length} decks offered`,
-              `${requested.length} card lines + ${requestedDecks.length} decks requested`,
-            ].join(" / ")}
-          </span>
         </div>
         <div className="space-y-2">
           <TradeSlot

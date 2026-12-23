@@ -57,7 +57,7 @@ export default async function PublicWishlistPage({ params, searchParams }: {
       <div className="inventory-results">
         <p className="inventory-result-summary">{wishlist.totalMatchingCount.toLocaleString()} {wishlist.totalMatchingCount === 1 ? "wish" : "wishes"} · {wishlist.totalMatchingCards.toLocaleString()} requested {wishlist.totalMatchingCards === 1 ? "copy" : "copies"}</p>
         {!wishlist.rows.length ? <div className="rounded border border-zinc-800 p-4 text-zinc-400">
-          <p>{filtered ? "No wishes match these filters." : "No wishes in this category."}</p><Link href={clearHref} className="mt-2 inline-block underline">Clear filters</Link>
+          <p>{filtered ? "No wishes match these filters." : "No wishes in this category."}</p>{filtered ? <Link href={clearHref} className="mt-2 inline-block underline">Clear filters</Link> : null}
         </div> : null}
         <InventoryBrowser collectionPilot rows={wishlist.rows} players={[]} locations={[]} cardLabels={{}} isAdmin={false}
           uiMode="public-readonly" collectionKind="wishlist" displayMode="exact" showPricing={wishlist.showPricing}

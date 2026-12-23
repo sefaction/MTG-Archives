@@ -31,7 +31,7 @@ test("trades page renders the searchable trade builder instead of active invento
 });
 
 test("trade desk groups wishlist queues around the selected partner", () => {
-  assert.match(tradesPage, /Trade Desk/);
+  assert.match(tradesPage, /Trade desk/);
   assert.match(tradesPage, /TradeDeskLane/);
   assert.match(tradesPage, /title="Cards I want"/);
   assert.match(tradesPage, /title="Wanted from me"/);
@@ -92,7 +92,8 @@ test("trade wishlist cards can be cancelled without deleting history", () => {
     /You can only cancel your own trade wishlist cards/,
   );
   assert.match(tradesPage, /name="tradeWishlistItemId"/);
-  assert.match(tradesPage, />\s*Cancel\s*</);
+  assert.match(tradesPage, />\s*Remove request\s*</);
+  assert.match(tradesPage, /confirmMessage="Remove this request from the Trade wishlist\?"/);
 });
 
 test("owners can edit the quantity of an open trade wishlist card", () => {
@@ -115,10 +116,10 @@ test("owners can edit the quantity of an open trade wishlist card", () => {
 test("trade desk, active trades, and history have separate tabs", () => {
   assert.match(tradesPage, /view\?: string/);
   assert.match(tradesPage, /TradePageView/);
-  assert.match(tradesPage, /label: "Trade Desk"/);
-  assert.match(tradesPage, /label: "Trade Wishlist"/);
+  assert.match(tradesPage, /label: "Trade desk"/);
+  assert.match(tradesPage, /label: "Trade wishlist"/);
   assert.match(tradesPage, /\/trades\?view=wishlist/);
-  assert.match(tradesPage, /label: "Active Trades"/);
+  assert.match(tradesPage, /label: "Active trades"/);
   assert.match(tradesPage, /\/trades\?view=active/);
   assert.match(tradesPage, /\/trades\?view=history/);
   assert.match(tradesPage, /tradeView === "desk"/);
@@ -141,7 +142,7 @@ test("global trade wishlist groups every open want by person", () => {
   assert.match(tradesPage, /tradeView === "wishlist"/);
   assert.match(tradesPage, /rows=\{myTradeWishlistRows\}/);
   assert.match(tradesPage, /rows=\{wantedFromMeRows\}/);
-  assert.match(tradesPage, /Open Trade Desk/);
+  assert.match(tradesPage, /Open trade desk/);
   assert.match(tradesPage, /Every open person-to-person want/);
 });
 
@@ -178,7 +179,9 @@ test("trade rows stay collapsed behind viewer-oriented compact summaries", () =>
   assert.match(tradesPage, /leftLines=\{displayLeftCards\}/);
   assert.match(tradesPage, /rightLines=\{displayRightCards\}/);
   assert.match(tradesPage, /group-open:hidden/);
-  assert.match(tradesPage, /statusLabel\(trade\.status\)\.replaceAll/);
+  // Statuses and timeline events read as words, not stored codes.
+  assert.match(tradesPage, /\{tradeStatusLabel\(trade\.status\)\}/);
+  assert.match(tradesPage, /\{tradeEventLabel\(event\.eventType\)\}/);
 });
 
 test("trades page avoids mojibake separators in visible copy", () => {
@@ -188,18 +191,18 @@ test("trades page avoids mojibake separators in visible copy", () => {
 });
 
 test("active trades are grouped into prioritized action queues", () => {
-  assert.match(tradesPage, /Needs My Response/);
-  assert.match(tradesPage, /Needs My Physical Confirmation/);
-  assert.match(tradesPage, /Waiting On Partner/);
+  assert.match(tradesPage, /Needs my response/);
+  assert.match(tradesPage, /Needs my exchange confirmation/);
+  assert.match(tradesPage, /Waiting on partner/);
   assert.match(tradesPage, /prioritizedActiveTradeIds/);
-  assert.match(tradesPage, /Counter From This/);
-  assert.match(tradesPage, /Use As Template/);
+  assert.match(tradesPage, /Counter offer/);
+  assert.match(tradesPage, /Use as template/);
 });
 
 test("counter proposals explicitly replace their source trade", () => {
   assert.match(tradesPage, /counterTradeId=\$\{trade\.id\}/);
   assert.match(tradeBuilder, /name="counterTradeId"/);
-  assert.match(tradeBuilder, /decline and replace/);
+  assert.match(tradeBuilder, /Sending this replaces \$\{receiverName\}'s original proposal\./);
   assert.match(tradeActions, /ignoredReservationTradeId/);
   assert.match(tradeActions, /id: \{ not: ignoredReservationTradeId \}/);
   assert.match(tradeActions, /assertCanCounterTrade/);

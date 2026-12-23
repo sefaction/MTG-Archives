@@ -1,4 +1,5 @@
 import { listPageSize } from "@/lib/list-browse";
+import { SectionTabs } from "@/components/TradeViewTabs";
 import { formatMoney } from "@/lib/format-money";
 export const dynamic = "force-dynamic";
 
@@ -68,15 +69,8 @@ export default async function WishlistPage({
   const filtered = hasWishlistFilters(params);
   const chips = wishlistFilterChips("/wishlist", params);
 
-  const navigation = <nav className="flex flex-wrap gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-1" aria-label="Wishlist reason">
-    {OWNER_WISHLIST_TABS.map(option => (
-      <Link key={option.value} href={ownerWishlistHref(option.value)} aria-current={reason === option.value ? "page" : undefined}
-        className={cn("rounded-md px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100",
-          reason === option.value && "bg-sky-950/60 font-semibold text-sky-100")}>
-        {option.label}
-      </Link>
-    ))}
-  </nav>;
+  const navigation = <SectionTabs label="Wishlist reason" active={reason}
+    options={OWNER_WISHLIST_TABS.map(option => ({ value: option.value, label: option.label, href: ownerWishlistHref(option.value) }))} />;
   const heading = <>
     <Nav sectionNavigation={navigation} />
     <div className="inventory-page-heading">
@@ -86,7 +80,7 @@ export default async function WishlistPage({
       </div>
       {reason === "combined" || reason === "manual" ? <a className="inventory-add-action" href="#add-wish">Add a card</a>
         : reason === "sets" ? <a className="inventory-add-action" href="/collector">Open Collector</a>
-        : reason === "members" ? <a className="inventory-add-action" href="/trades?view=wishlist">Trade desk</a>
+        : reason === "members" ? <a className="inventory-add-action" href="/trades?view=wishlist">Open Trade wishlist</a>
         : reason === "decks" ? <a className="inventory-add-action" href="/wishlist?reason=matches&direction=want">Find spare copies from members</a> : null}
     </div>
   </>;
@@ -115,22 +109,19 @@ export default async function WishlistPage({
               members={reason === "matches" ? result.members.map(member => member.name) : undefined} />}
             extraChips={chips} preserveParams={[...WISHLIST_PRESERVED_PARAMS, "saved", "direction"]} priceLabel="Price" />
           {reason === "matches" ? <div className="space-y-2">
-            <nav aria-label="Match direction" className="flex flex-wrap gap-2">
-              {(["want", "have"] as const).map(value => (
-                <Link key={value} href={`/wishlist?${new URLSearchParams({ reason: "matches", direction: value })}`}
-                  aria-current={direction === value ? "page" : undefined}
-                  className={direction === value ? filterPrimaryButtonClass : filterButtonClass}>
-                  {value === "want" ? "Cards I want" : "Cards others want"}
-                </Link>
-              ))}
-            </nav>
-            <p className="text-sm text-[var(--app-muted)]">
-              {direction === "have"
-                ? "Your inventory matched against shared wishes and requests sent to you. Only you see your private copies here."
-                : "All four wishlist categories matched against other members’ public inventory."}
-              {" "}Copies in decks or reserved for trades are excluded.
-              {" "}Deck needs show only what the requester still needs after using their available copies.
-            </p>
+            <SectionTabs label="Match direction" active={direction} options={(["want", "have"] as const).map(value => ({
+              value, label: value === "want" ? "Cards I want" : "Cards others want",
+              href: `/wishlist?${new URLSearchParams({ reason: "matches", direction: value })}` }))} />
+            <details className="text-sm text-[var(--app-muted)]">
+              <summary className="cursor-pointer">How matches work</summary>
+              <p className="mt-1">
+                {direction === "have"
+                  ? "Your inventory matched against shared wishes and requests sent to you. Only you see your private copies here."
+                  : "All four wishlist categories matched against other members’ public inventory."}
+                {" "}Copies in decks or reserved for trades are excluded.
+                {" "}Deck needs show only what the requester still needs after using their available copies.
+              </p>
+            </details>
           </div> : null}
           <div className="inventory-results">
             {reason === "matches" ? <p className="inventory-result-summary">

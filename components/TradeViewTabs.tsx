@@ -1,35 +1,37 @@
 import Link from "next/link";
-import { cn } from "./filterStyles";
+import type { ReactNode } from "react";
+import { cn, filterButtonClass } from "./filterStyles";
 
-export function TradeViewTabs({
-  active,
-  options,
-  fullPage = false,
-}: {
-  active: string;
+type SectionTab = { value: string; label: string; href: string; count?: number };
+
+/**
+ * The one section tab strip, styled like Inventory's sections in
+ * ArchiveNavigation: outlined buttons, the current one filled with the accent.
+ */
+export function SectionTabs({ label, active, options, fullPage = false, children }: {
+  label: string; active: string; options: SectionTab[];
+  /** Load each tab as a whole page (Trades: see TradeViewNav). */
   fullPage?: boolean;
-  options: { value: string; label: string; href: string; count?: number }[];
+  children?: ReactNode;
 }) {
   const TabLink = fullPage ? "a" : Link;
   return (
-    <nav
-      className="flex flex-wrap gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-1"
-      aria-label="Trade view"
-    >
+    <nav className="archive-section-tabs flex flex-wrap gap-2" aria-label={label}>
       {options.map((option) => (
-        <TabLink
-          key={option.value}
-          href={option.href}
+        <TabLink key={option.value || "all"} href={option.href}
           aria-current={active === option.value ? "page" : undefined}
-          className={cn(
-            "rounded-md px-3 py-2 text-sm text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100",
-            active === option.value && "bg-sky-950/60 text-sky-100",
-          )}
-        >
+          className={cn(filterButtonClass, active === option.value && "border-[var(--app-accent)] bg-[var(--app-accent-soft)] font-semibold")}>
           {option.label}
-          {typeof option.count === "number" ? ` (${option.count})` : ""}
+          {typeof option.count === "number" ? ` (${option.count.toLocaleString()})` : ""}
         </TabLink>
       ))}
+      {children}
     </nav>
   );
+}
+
+export function TradeViewTabs({ active, options, fullPage = false }: {
+  active: string; fullPage?: boolean; options: SectionTab[];
+}) {
+  return <SectionTabs label="Trade view" active={active} options={options} fullPage={fullPage} />;
 }

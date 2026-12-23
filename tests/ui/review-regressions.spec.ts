@@ -199,7 +199,7 @@ test("A mixed trade can replace an unavailable box and admins can only force eli
   await signIn(context, first);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/trades?view=active");
-  await expect(page.getByText("Choose a Receiving Location", { exact: true })).toBeVisible();
+  await expect(page.getByText("Choose a receiving location", { exact: true })).toBeVisible();
   await expect(page.getByText(/Exchange paused/)).toBeVisible();
   await page.locator("select[name=destinationLocationId]").selectOption(replacement.id);
   await page.getByRole("button", { name: "Update receiving location" }).click();
@@ -211,13 +211,14 @@ test("A mixed trade can replace an unavailable box and admins can only force eli
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto("/trades?view=active&focusTrade=" + ordinary.id);
   const force = (id: string) => page.locator('form').filter({ has: page.locator('input[name=tradeId][value="' + id + '"]') })
-    .getByRole("button", { name: "Force Complete", includeHidden: true });
+    .getByRole("button", { name: "Force complete", includeHidden: true });
   await expect(force(ordinary.id)).toHaveCount(0);
   await expect(force(trade.id)).toHaveCount(0);
   await db.trade.update({ where: { id: ordinary.id }, data: { status: "ACCEPTED_PENDING_EXCHANGE" } });
   await page.reload();
   await expect(force(ordinary.id)).toBeVisible();
-  await force(ordinary.id).locator("..").getByPlaceholder("force complete reason").fill("test");
+  await force(ordinary.id).locator("..").getByLabel("Force complete reason").fill("test");
+  page.once("dialog", (dialog) => dialog.accept());
   await force(ordinary.id).click();
   await expect(page.getByText("One or more traded cards are no longer available.")).toBeVisible();
   expect(await db.tradeEvent.count({ where: { tradeId: ordinary.id, eventType: "admin_force_complete" } })).toBe(0);
@@ -398,10 +399,10 @@ test("Matches subtracts the requester's spare copies once across decks in both d
   await expect(alsoWanted).toContainText(name);
   await expect(alsoWanted).toContainText("Deck needs × 1");
   await alsoWanted.getByRole("button", { name: "Add all 1 to the trade" }).click();
-  await expect(page.getByText("0 card lines + 0 decks offered / 1 card lines + 0 decks requested")).toBeVisible();
+  await expect(page.getByText("0 cards offered · 1 requested")).toBeVisible();
   // Several copies can arrive prefilled from a link, with quantities.
   await page.goto(`/trades?receiverId=${supplier.playerId}&request=${spare.id}:2`);
-  await expect(page.getByText("0 card lines + 0 decks offered / 1 card lines + 0 decks requested")).toBeVisible();
+  await expect(page.getByText("0 cards offered · 2 requested")).toBeVisible();
   await expect(page.getByLabel("Qty").first()).toHaveValue("2");
   await signIn(context, supplier);
   await page.setViewportSize({ width: 390, height: 844 });

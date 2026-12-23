@@ -48,7 +48,7 @@ for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 
     await expect(memberWish.getByRole("cell", { name: "4", exact: true })).toBeVisible();
     await memberWish.getByLabel("Actions for Shared Wishlist Card").click();
     await expect(page.getByRole("link", { name: "Open trade desk with Fixture trade partner" })).toHaveAttribute("href", /\/trades\?receiverId=/);
-    await expect(page.getByRole("link", { name: "Trade desk", exact: true })).toHaveAttribute("href", "/trades?view=wishlist");
+    await expect(page.getByRole("link", { name: "Open Trade wishlist", exact: true })).toHaveAttribute("href", "/trades?view=wishlist");
     await expect(page.getByText("Private trade partner")).toHaveCount(0);
 
     await reasons.getByRole("link", { name: "Deck needs" }).click();

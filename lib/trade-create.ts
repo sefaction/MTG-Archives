@@ -334,8 +334,8 @@ export async function createTradeInTransaction(
         type: "trade.countered",
         title: `${actor.displayName} countered your trade`,
         message: bundles.length
-          ? "Review the updated whole decks and cards in Active Trades."
-          : "Review the updated card exchange in Active Trades.",
+          ? "Review the updated whole decks and cards in Active trades."
+          : "Review the updated card exchange in Active trades.",
         recipientPlayerIds: [data.receiverPlayerId],
       },
     });
@@ -353,8 +353,8 @@ export async function createTradeInTransaction(
       type: "trade.proposed",
       title: `${actor.displayName} sent you a trade proposal`,
       message: bundles.length
-        ? "Review the offered and requested whole decks and cards in Active Trades."
-        : "Review the offered and requested cards in Active Trades.",
+        ? "Review the offered and requested whole decks and cards in Active trades."
+        : "Review the offered and requested cards in Active trades.",
       recipientPlayerIds: [data.receiverPlayerId],
     },
   });

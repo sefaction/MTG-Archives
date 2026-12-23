@@ -46,9 +46,9 @@ const archiveSections: Record<string, NavigationLinks> = {
     ["/wishlist?reason=matches", "Matches"],
   ],
   "/trades": [
-    ["/trades", "Trade Desk"],
-    ["/trades?view=wishlist", "Trade Wishlist"],
-    ["/trades?view=active", "Active Trades"],
+    ["/trades", "Trade desk"],
+    ["/trades?view=wishlist", "Trade wishlist"],
+    ["/trades?view=active", "Active trades"],
     ["/trades?view=history", "History"],
   ],
   "/public/inventory": [
