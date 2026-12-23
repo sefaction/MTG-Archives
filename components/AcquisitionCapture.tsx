@@ -13,6 +13,7 @@ import {createVisiblePoller} from "@/lib/visible-poller";
 import type { ScannerContinuation } from "@/lib/scanner-continuation";
 import { readScannerStart, saveScannerStart, clearScannerStart, type PendingScannerStart } from "@/lib/scanner-browser-start";
 import { AcquisitionCommitControls } from "./AcquisitionCommitControls";
+import { AcquisitionBatchActions } from "./AcquisitionBatchActions";
 import { ScannerSourceFields, ScannerRunControls, type ScannerChoice } from "./ScannerBatchControls";
 import { AcquisitionBulkReview } from "./AcquisitionBulkReview";
 import { BulkCleanup } from "./BulkCleanup";
@@ -1121,12 +1122,11 @@ export function AcquisitionCapture({
           </ScanGroup>}
         </ScanToolbar>
       ) : !progress ? (
-        <p role="status">Loading batch...</p>
+        <p role="status" className="text-sm text-[var(--app-muted)]">Loading batch…</p>
       ) : (
         <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <h2 className="text-base font-semibold">Batch {progress.batchNumber}</h2>
                 <p className="text-sm" data-testid="scan-batch-destination">
                   Inventory destination: <strong>{locations.find(location=>location.id===saveDestination.locationId)?.name ?? "Choose a box"}</strong>
                   {" / "}<strong>{saveDestination.section || "No section"}</strong>
@@ -1498,7 +1498,11 @@ export function AcquisitionCapture({
             <ScanGroup label="Batch">
               {progress.correctionLibrary && progress.correctionLibrary.pendingCount > 0 &&
                 <a className={button} href="/imports/corrections">Manage correction photos</a>}
-              <a className={button} href={`/imports/batches?q=${progress.batchNumber}&view=all`}>Manage batch</a>
+              {/* Cancel and Trash work here too, not only on Scan batches. */}
+              {canOperate && <AcquisitionBatchActions id={batchId} batchNumber={progress.batchNumber}
+                cancelled={progress.phase === "CANCELLED"} closed={progress.phase === "COMPLETE" && batchProgress?.stage === "done"}
+                afterTrashHref="/imports/batches?view=trash" onChanged={() => void refresh()} />}
+              <a className="text-sm underline" href={`/imports/batches?q=${progress.batchNumber}&view=all`}>Open in Scan batches</a>
               <div id="scan-defaults" tabIndex={-1}>
               <AcquisitionBatchDefaults
                 key={`defaults:${batchId}`}
