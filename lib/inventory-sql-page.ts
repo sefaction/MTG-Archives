@@ -1,3 +1,4 @@
+import { readOwnerPricePage } from "./inventory-owner-price-page";
 import { inventorySqlColorFilter } from "./inventory-sql-color-filter";
 import { Prisma, type PrismaClient, type FoilStatus } from "@prisma/client";
 import type { InventoryFilters } from "./inventory-filters";
@@ -18,7 +19,7 @@ const natural = Prisma.sql`COLLATE "inventory_natural_order"`;
 export async function readInventorySqlPage(db: Db, options: {
   where: Prisma.InventoryItemWhereInput; filters: InventoryFilters; displayMode: "exact" | "grouped";
   grouping: "printing" | "owner" | "public"; preferredProvider?: string | null; sort: string; direction: "asc" | "desc"; skip: number; take: number;
-}, onNextPage?: (page: InventoryGroupPage) => void): Promise<InventoryGroupPage | null> {
+}, onNextPage?: (page: InventoryGroupPage) => void, revision?: string | null): Promise<InventoryGroupPage | null> {
   const { where, filters, grouping, sort, direction, skip, take } = options;
   const byName = options.displayMode === "grouped";
   const priceSort = sort === "priceUsd" || sort === "preferredPriceLabel";
@@ -32,9 +33,19 @@ export async function readInventorySqlPage(db: Db, options: {
   const limit = onNextPage && take <= 125 ? 2 * take : take;
   const predicate = inventorySqlWhere(where);
   if (!predicate) return null;
-  const [capability] = await db.$queryRaw<{ available: boolean }[]>`SELECT to_regcollation('inventory_natural_order') IS NOT NULL AS available`;
-  if (!capability.available) return null;
   const colorFilter = inventorySqlColorFilter(filters);
+  const priceOwner = byName && grouping !== "public" && priceSort && !colorFilter && !filters.visibility &&
+    (!options.preferredProvider || options.preferredProvider === "scryfall") ? unfilteredPrintingOwner(where) : null;
+  const blocks = priceOwner && revision && !priceFilter ? Prisma.sql`,
+    current_setting('transaction_read_only') = 'off'
+      AND has_table_privilege(to_regclass('inventory_owner_price_block'), 'SELECT')
+      AND has_table_privilege(to_regclass('inventory_owner_price_block'), 'INSERT')
+      AND has_table_privilege(to_regclass('inventory_owner_price_block'), 'UPDATE')
+      AND has_table_privilege(to_regclass('inventory_owner_price_block'), 'DELETE')
+      AND has_table_privilege('"Player"', 'UPDATE') AS "priceBlocks"` : Prisma.empty;
+  const [capability] = await db.$queryRaw<{ available: boolean; priceBlocks?: boolean }[]>`
+    SELECT to_regcollation('inventory_natural_order') IS NOT NULL AS available ${blocks}`;
+  if (!capability.available) return null;
   if (!colorFilter && options.displayMode === "exact" && grouping === "printing" && (sort === "cardName" || sort === "quantity")
       && filters.priceMin === undefined && filters.priceMax === undefined) {
     const owner = unfilteredPrintingOwner(where);
@@ -42,6 +53,16 @@ export async function readInventorySqlPage(db: Db, options: {
       const page = await readInventoryOwnerPage(db, owner, sort, direction, skip, take);
       if (page) return page;
     }
+  }
+  // Match normalizedCardGroupKey, including JavaScript whitespace, empty oracle
+  // IDs and case-sensitive identity. Natural collation is for sorting only.
+  const whitespace = "[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
+  const nameKey = Prisma.sql`COALESCE(NULLIF(c."oracleId", ''), 'name:' ||
+    lower(btrim(regexp_replace(c.name COLLATE "C", ${whitespace}, ' ', 'g')) ${natural})) COLLATE "C"`;
+  if (priceOwner !== null) {
+    return readOwnerPricePage(db, {
+      owner: priceOwner, direction, skip, take, min: filters.priceMin, max: filters.priceMax,
+    }, nameKey, onNextPage, capability.priceBlocks ? revision : null);
   }
   const keys = [Prisma.sql`i."cardId"`, Prisma.sql`i."foilStatus"`];
   if (!byName && grouping === "owner") keys.push(Prisma.sql`i."currentOwnerId"`);
@@ -77,11 +98,6 @@ export async function readInventorySqlPage(db: Db, options: {
   const dir = direction === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
   const identity = Prisma.sql`array_to_json(ARRAY[g."foilStatus"::text, ${owner}, ${condition}, ${language}])::text ${natural}`;
   const memberOrder = Prisma.sql`${currencyOrder} ${order} ${dir} NULLS LAST, g."cardId" ${natural}, g."cardId"`;
-  // Match normalizedCardGroupKey, including JavaScript whitespace, empty oracle
-  // IDs and case-sensitive identity. Natural collation is for sorting only.
-  const whitespace = "[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
-  const nameKey = Prisma.sql`COALESCE(NULLIF(c."oracleId", ''), 'name:' ||
-    lower(btrim(regexp_replace(c.name COLLATE "C", ${whitespace}, ' ', 'g')) ${natural})) COLLATE "C"`;
   const rollup = byName ? Prisma.sql`,
     named AS MATERIALIZED (
       SELECT g."foilStatus", SUM(g.copies)::bigint AS copies, SUM(g.lots)::bigint AS lots,
