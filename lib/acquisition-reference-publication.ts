@@ -1,3 +1,4 @@
+import { jobClockUtc } from "./acquisition-job-time";
 import { Prisma, type AcquisitionProcessingJob } from "@prisma/client";
 import { z } from "zod";
 import { correctionHash } from "./acquisition-correction-policy";
@@ -32,7 +33,7 @@ export async function publishAcquisitionReferenceDescendant(tx:Prisma.Transactio
     await tx.$queryRaw`SELECT id FROM "AcquisitionProcessingJob" WHERE id IN
       (${Prisma.join([source.id,root.root.id,root.primary.id])}) ORDER BY id FOR SHARE`;
     const count=await tx.$executeRaw`UPDATE "AcquisitionProcessingJob" j SET status='COMPLETE',
-      output=${JSON.stringify(output)}::jsonb,"leaseToken"=NULL,"leaseExpiresAt"=NULL,"updatedAt"=clock_timestamp()
+      output=${JSON.stringify(output)}::jsonb,"leaseToken"=NULL,"leaseExpiresAt"=NULL,"updatedAt"=${jobClockUtc}
       FROM "AcquisitionCandidate" c
       JOIN "AcquisitionRun" r ON r.id=c."runId"
       JOIN "AcquisitionSession" s ON s.id=r."sessionId"
@@ -44,7 +45,7 @@ export async function publishAcquisitionReferenceDescendant(tx:Prisma.Transactio
       JOIN "AcquisitionProcessingJob" reference ON reference.id=${root.root.id}
       JOIN "AcquisitionProcessingJob" primary_job ON primary_job.id=${root.primary.id}
       WHERE j.id=${job.id} AND j.status='RUNNING' AND j."leaseToken"=${job.leaseToken}
-        AND j."leaseExpiresAt">clock_timestamp() AND j.input=${JSON.stringify(job.input)}::jsonb
+        AND j."leaseExpiresAt">${jobClockUtc} AND j.input=${JSON.stringify(job.input)}::jsonb
         AND j.stage=${job.stage} AND j."runId"=r.id AND j."artifactId"=${job.artifactId}
         AND j."candidateId"=c.id AND j."candidateRevision"=c.revision AND c.revision=${job.candidateRevision}
         AND NOT c.excluded AND NOT c.ignored AND c.review IS NULL AND c."manualAnalysis" IS NULL
@@ -72,7 +73,7 @@ export async function publishAcquisitionReferenceDescendant(tx:Prisma.Transactio
     if(count)return "COMPLETE" as const;
   }
   const retired=await tx.$executeRaw`UPDATE "AcquisitionProcessingJob" SET status='SUPERSEDED',"leaseToken"=NULL,
-    "leaseExpiresAt"=NULL,"errorCode"='INPUT_CHANGED',"updatedAt"=clock_timestamp()
-    WHERE id=${job.id} AND status='RUNNING' AND "leaseToken"=${job.leaseToken} AND "leaseExpiresAt">clock_timestamp()`;
+    "leaseExpiresAt"=NULL,"errorCode"='INPUT_CHANGED',"updatedAt"=${jobClockUtc}
+    WHERE id=${job.id} AND status='RUNNING' AND "leaseToken"=${job.leaseToken} AND "leaseExpiresAt">${jobClockUtc}`;
   return retired?"SUPERSEDED" as const:"STALE_LEASE" as const;
 }

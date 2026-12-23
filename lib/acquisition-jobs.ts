@@ -1,3 +1,4 @@
+import { jobClockUtc, jobTimeUtc } from "./acquisition-job-time";
 import { attemptTiming, emitTiming } from "./acquisition-timing";
 import { randomUUID } from "node:crypto";
 import {
@@ -43,6 +44,7 @@ export async function claimAcquisitionJobs(
   now = new Date(),
 ): Promise<ClaimedAcquisitionJob[]> {
   const options = optionsSchema.parse(value);
+  const utcNow = jobTimeUtc(now);
   const sharedRecognition=options.stages.includes(REFERENCE_REFINEMENT_STAGE)&&options.stages.includes("photo-recognition-v1");
   const jobQueueStage=Prisma.sql`CASE WHEN ${sharedRecognition} AND j.stage=${REFERENCE_REFINEMENT_STAGE}
     THEN 'photo-recognition-v1' ELSE j.stage END`;
@@ -54,11 +56,11 @@ export async function claimAcquisitionJobs(
   // photo bytes and deliberately keeps its separate completion fence below.
   await db.$executeRaw`
     UPDATE "AcquisitionProcessingJob" j SET status='SUPERSEDED',
-      "leaseToken"=NULL, "leaseExpiresAt"=NULL, "errorCode"='INPUT_CHANGED', "updatedAt"=${now}
+      "leaseToken"=NULL, "leaseExpiresAt"=NULL, "errorCode"='INPUT_CHANGED', "updatedAt"=${utcNow}
     FROM "AcquisitionCandidate" c
     WHERE c.id=j."candidateId" AND j.stage IN (${Prisma.join(options.stages)})
       AND j.stage<>'photo-canonical-v1'
-      AND (j.status='PENDING' OR (j.status='RUNNING' AND j."leaseExpiresAt"<=${now}))
+      AND (j.status='PENDING' OR (j.status='RUNNING' AND j."leaseExpiresAt"<=${utcNow}))
       AND (c.revision<>j."candidateRevision" OR NOT ${acquisitionAnalysisJobSql()}
         OR EXISTS (SELECT 1 FROM "AcquisitionCommitMember" m WHERE m."candidateId"=c.id))`;
   // Exhausted crashes become visible failures; no forever-RUNNING rows.
@@ -104,8 +106,8 @@ export async function claimAcquisitionJobs(
       JOIN "Player" p ON p.id=s."ownerPlayerId"
       JOIN "User" u ON u.id=s."createdByUserId"
       WHERE j.stage IN (${Prisma.join(options.stages)}) AND j.attempts<j."maxAttempts"
-        AND ((j.status='PENDING' AND j."availableAt"<=${now})
-          OR (j.status='RUNNING' AND j."leaseExpiresAt"<=${now}))
+        AND ((j.status='PENDING' AND j."availableAt"<=${utcNow})
+          OR (j.status='RUNNING' AND j."leaseExpiresAt"<=${utcNow}))
         AND s.phase NOT IN ('DRAFT','CANCELLED') AND s."cancelledAt" IS NULL AND s."trashedAt" IS NULL AND s."deletedAt" IS NULL
         AND p.active AND u."isActive" AND NOT u."forcePasswordChange"
         AND (j.stage='photo-canonical-v1' OR
@@ -155,7 +157,7 @@ export async function claimAcquisitionJobs(
       });
       if (claimed.count) await tx.$executeRaw`
         INSERT INTO "AcquisitionProcessingTurn" ("runId", stage, "lastClaimedAt")
-        VALUES (${candidate.runId}, ${candidate.stage}, ${now})
+        VALUES (${candidate.runId}, ${candidate.stage}, ${utcNow})
         ON CONFLICT ("runId", stage) DO UPDATE SET "lastClaimedAt"=
           GREATEST("AcquisitionProcessingTurn"."lastClaimedAt", EXCLUDED."lastClaimedAt")`;
       return claimed;
@@ -243,7 +245,7 @@ export async function completeAcquisitionJob(
         acquisitionAnalysisOutputMatches(job.input, output, job.stage);
       const completed = await tx.$executeRaw`
         UPDATE "AcquisitionProcessingJob" j SET status='COMPLETE', output=${JSON.stringify(output)}::jsonb,
-          "leaseToken"=NULL, "leaseExpiresAt"=NULL, "updatedAt"=clock_timestamp()
+          "leaseToken"=NULL, "leaseExpiresAt"=NULL, "updatedAt"=${jobClockUtc}
         FROM "AcquisitionCandidate" c
         JOIN "AcquisitionRun" r ON r.id=c."runId"
         JOIN "AcquisitionSession" s ON s.id=r."sessionId"
@@ -255,7 +257,7 @@ export async function completeAcquisitionJob(
           AND j.stage=${VISUAL_STAGE} AND j."candidateRevision"=${job.candidateRevision}
           AND j."runId"=${job.runId} AND j."candidateId"=${job.candidateId} AND j."artifactId"=${job.artifactId}
           AND j.input=${JSON.stringify(job.input)}::jsonb
-          AND j."leaseExpiresAt">clock_timestamp() AND j."runId"=r.id AND j."candidateId"=c.id
+          AND j."leaseExpiresAt">${jobClockUtc} AND j."runId"=r.id AND j."candidateId"=c.id
           AND c.revision=${job.candidateRevision} AND ${acquisitionAnalysisJobSql()}
           AND s.phase NOT IN ('DRAFT','CANCELLED') AND s."cancelledAt" IS NULL AND s."trashedAt" IS NULL AND s."deletedAt" IS NULL AND p.active AND u."isActive" AND NOT u."forcePasswordChange"
           AND ${valid}
@@ -267,9 +269,9 @@ export async function completeAcquisitionJob(
       if (completed) { await captureCorrectionPublication(tx, job, output); return "COMPLETE" as const; }
       const superseded = await tx.$executeRaw`
         UPDATE "AcquisitionProcessingJob" SET status='SUPERSEDED', "leaseToken"=NULL,
-          "leaseExpiresAt"=NULL, "errorCode"='INPUT_CHANGED', "updatedAt"=clock_timestamp()
+          "leaseExpiresAt"=NULL, "errorCode"='INPUT_CHANGED', "updatedAt"=${jobClockUtc}
         WHERE id=${job.id} AND status='RUNNING' AND "leaseToken"=${job.leaseToken}
-          AND "leaseExpiresAt">clock_timestamp()`;
+          AND "leaseExpiresAt">${jobClockUtc}`;
       return superseded ? "SUPERSEDED" as const : "STALE_LEASE" as const;
     }
     if (job.stage === PRINTING_STAGE) {
@@ -280,7 +282,7 @@ export async function completeAcquisitionJob(
       // must not turn an earlier handler check into publication authority.
       const completed = await tx.$executeRaw`
         UPDATE "AcquisitionProcessingJob" j SET status='COMPLETE', output=${JSON.stringify(output)}::jsonb,
-          "leaseToken"=NULL, "leaseExpiresAt"=NULL, "updatedAt"=clock_timestamp()
+          "leaseToken"=NULL, "leaseExpiresAt"=NULL, "updatedAt"=${jobClockUtc}
         FROM "AcquisitionCandidate" c
         JOIN "AcquisitionRun" r ON r.id=c."runId"
         JOIN "AcquisitionSession" s ON s.id=r."sessionId"
@@ -293,7 +295,7 @@ export async function completeAcquisitionJob(
           AND j.stage=${PRINTING_STAGE} AND j."candidateRevision"=${job.candidateRevision}
           AND j."runId"=${job.runId} AND j."candidateId"=${job.candidateId} AND j."artifactId"=${job.artifactId}
           AND j.input=${JSON.stringify(job.input)}::jsonb
-          AND j."leaseExpiresAt">clock_timestamp() AND j."runId"=r.id AND j."candidateId"=c.id
+          AND j."leaseExpiresAt">${jobClockUtc} AND j."runId"=r.id AND j."candidateId"=c.id
           AND c.revision=${job.candidateRevision} AND ${acquisitionAnalysisJobSql()}
           AND s.phase NOT IN ('DRAFT','CANCELLED') AND s."cancelledAt" IS NULL AND s."trashedAt" IS NULL AND s."deletedAt" IS NULL AND p.active AND u."isActive" AND NOT u."forcePasswordChange"
           AND (${!scope.success} OR s."ownerPlayerId"=${scope.success ? scope.data.ownerPlayerId : ""})
@@ -311,9 +313,9 @@ export async function completeAcquisitionJob(
       if (completed) { await captureCorrectionPublication(tx, job, output); return "COMPLETE" as const; }
       const superseded = await tx.$executeRaw`
         UPDATE "AcquisitionProcessingJob" SET status='SUPERSEDED', "leaseToken"=NULL,
-          "leaseExpiresAt"=NULL, "errorCode"='INPUT_CHANGED', "updatedAt"=clock_timestamp()
+          "leaseExpiresAt"=NULL, "errorCode"='INPUT_CHANGED', "updatedAt"=${jobClockUtc}
         WHERE id=${job.id} AND status='RUNNING' AND "leaseToken"=${job.leaseToken}
-          AND "leaseExpiresAt">clock_timestamp()`;
+          AND "leaseExpiresAt">${jobClockUtc}`;
       return superseded ? "SUPERSEDED" as const : "STALE_LEASE" as const;
     }
     if (job.stage === "photo-canonical-v1") {
@@ -335,12 +337,15 @@ export async function completeAcquisitionJob(
       candidateFence = { excluded: false };
     }
     if (job.stage !== "photo-canonical-v1") {
-      const [scoped] = await tx.$queryRaw<{id: string}[]>`
-        SELECT j.id FROM "AcquisitionProcessingJob" j
+      const [scoped] = await tx.$queryRaw<{matches: boolean | null}[]>`
+        SELECT (j.input=${JSON.stringify(job.input)}::jsonb AND ${acquisitionAnalysisJobSql()}) AS matches
+        FROM "AcquisitionProcessingJob" j
         JOIN "AcquisitionCandidate" c ON c.id=j."candidateId"
-        WHERE j.id=${job.id} AND j.input=${JSON.stringify(job.input)}::jsonb
-          AND j."leaseExpiresAt">clock_timestamp() AND ${acquisitionAnalysisJobSql()}`;
-      canonicalCurrent = Boolean(scoped) && acquisitionAnalysisOutputMatches(job.input, output, job.stage);
+        WHERE j.id=${job.id} AND j."leaseExpiresAt">${jobClockUtc}`;
+      // Expiry while waiting for the session lock leaves the job reclaimable.
+      // Only a live attempt can be superseded for a change to its input.
+      if (!scoped) return "STALE_LEASE" as const;
+      canonicalCurrent = scoped.matches === true && acquisitionAnalysisOutputMatches(job.input, output, job.stage);
     }
     const completed = await tx.acquisitionProcessingJob.updateMany({
       where: {
