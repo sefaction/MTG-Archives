@@ -151,6 +151,8 @@ model LegacyAdminRoleCandidate {
 }
 
 model User {
+  privateDeckSettings DeckOwnerSettings[]
+  privateProxyCounts DeckProxyCount[]
   legacyAdminRoleCandidate LegacyAdminRoleCandidate?
   handoffRejections CardHandoffRejection[]
   storageMoveUndo StorageMoveUndo?
@@ -669,6 +671,7 @@ model Pull {
 }
 
 model Deck {
+  privateSettings DeckOwnerSettings[]
   id                  String               @id @default(cuid())
   ownerUserId         String
   ownerUser           User                 @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
@@ -780,6 +783,7 @@ model DeckPlanVersion {
 }
 
 model DeckCard {
+  proxyCounts DeckProxyCount[]
   id          String      @id @default(cuid())
   deckId      String
   deck        Deck        @relation(fields: [deckId], references: [id], onDelete: Cascade)
@@ -2387,4 +2391,26 @@ model PublicSubmissionThrottle {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+model DeckOwnerSettings {
+  ownerUserId String
+  ownerUser   User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  deckId      String
+  deck        Deck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  preferences Json
+
+  @@id([ownerUserId, deckId])
+  @@index([deckId])
+}
+
+model DeckProxyCount {
+  ownerUserId String
+  ownerUser   User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  deckCardId  String
+  deckCard    DeckCard @relation(fields: [deckCardId], references: [id], onDelete: Cascade)
+  quantity    Int
+
+  @@id([ownerUserId, deckCardId])
+  @@index([deckCardId])
 }
