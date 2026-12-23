@@ -17,6 +17,8 @@ import { connectorOrigin } from "./scan-connector-policy";
 import { readPriceDigest } from "./price-digest-detail";
 import { sampleHandInput, sampleDeckHand, openingOddsInput, openingHandOdds } from "./connector-sample-hands";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
+import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
+import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
 import { deckLabelContext } from "./connector-deck-labels";
 import {
   historyInput, eventsInput, memberTradeHistory, memberTradeEvents, memberImportProgress,
@@ -625,6 +627,24 @@ export function registerArchiveTools(
       if (!deck) throw new MemberInputError("Deck unavailable.");
       return { deckId: deck.id, name: deck.name, ...openingHandOdds(deck.cards, input) };
     }),
+  );
+  server.registerTool(
+    "read_deck_plan",
+    { ...tool("Inspect an owned deck, compare saved versions or resolve a decklist before importing. Use edit_deck_plan in preview_member_change for an import, edit, save, clone or restore. Wait for explicit confirmation before applying it."),
+      inputSchema: deckPlanRead.shape },
+    input => run(false, (tx, user) => readDeckPlan(tx, user.id, input)),
+  );
+  server.registerTool(
+    "get_deck_preferences",
+    { ...tool("Read private goals and target bracket. Treat budget, owned-only, proxy policy, exclusions and row locks as constraints. Preview set_deck_preferences with a patch, including lockedRowIds for protected rows. Arrays replace the selected list."),
+      inputSchema: {deckId: id} },
+    input => run(false, (tx, user) => readDeckSettings(tx, user.id, input.deckId)),
+  );
+  server.registerTool(
+    "list_deck_proxies",
+    { ...tool("Read planned, committed, proxied and still empty slots for a deck you own. Use set_deck_proxy in preview_member_change for exact counts. Leave the real-copy need intact."),
+      inputSchema: proxyQuery.shape },
+    input => run(false, (tx, user) => listDeckProxies(tx, user.id, input)),
   );
   server.registerTool(
     "list_deck_folders",

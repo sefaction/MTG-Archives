@@ -19,6 +19,8 @@ import {
   InventoryLocationKind,
   Visibility,
 } from "@prisma/client";
+import { proxyChange, describeDeckSettings, applyDeckSettings } from "@/lib/connector-deck-settings";
+import { replaceDeckProxies } from "@/lib/deck-proxy-replacement";
 import { getAccessScope, requireLogin } from "@/lib/auth";
 import { findOrImportCard, normalizeCardName } from "@/lib/card-import";
 import {
@@ -664,6 +666,20 @@ export async function addDeckCard(fd: FormData) {
   revalidatePath("/locations");
 }
 
+export async function setDeckProxyCount(fd: FormData) {
+  const user = await requireLogin();
+  const change = proxyChange.parse({kind: "set_deck_proxy", deckId: formString(fd, "deckId"),
+    deckCardId: formString(fd, "deckCardId"), quantity: Number(formString(fd, "quantity") || "invalid")});
+  await prisma.$transaction(async tx => {
+    const summary = await describeDeckSettings(tx, user.id, change, true);
+    if (summary.action !== "set_deck_proxy" || String(summary.before.proxies) !== fd.get("previous") ||
+        String(summary.before.realNeeded) !== fd.get("realNeeded"))
+      throw new Error("Deck or inventory changed. Refresh this row before saving proxies.");
+    await applyDeckSettings(tx, user.id, summary);
+  }, { isolationLevel: "Serializable" });
+  revalidatePath(`/decks/${change.deckId}`);
+}
+
 export async function updateDeckCard(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const deckCardId = formString(fd, "deckCardId");
@@ -709,6 +725,12 @@ export async function updateDeckCard(fd: FormData) {
           );
         }
       }
+    }
+    if (quantity < deckCard.quantity || section !== deckCard.section) {
+      const marked = await tx.deckProxyCount.findUnique({where: {
+        ownerUserId_deckCardId: {ownerUserId: deck.ownerUserId, deckCardId},
+      }});
+      if (marked) throw new Error("Clear proxy markings in Inventory before reducing or moving this row.");
     }
     if (ownerPlayerId && quantity < deckCard.quantity) {
       const stock = await selectedDeckStock(tx, deckId, ownerPlayerId, [deckCard.id]);
@@ -1043,6 +1065,7 @@ export async function bulkCommitDeckCardsToDeck(fd: FormData) {
         ),
         reason: `Bulk committed ${quantityToMove} ${source.card.name} to ${deck.name}.`,
       });
+      await replaceDeckProxies(tx, deck.ownerUserId, deckCard.id, quantityToMove);
       committedByRow.set(deckCard.id, committed + quantityToMove);
       source.quantity = move.sourceAfterQuantity;
       stockById.set(move.destinationInventoryItemId, {

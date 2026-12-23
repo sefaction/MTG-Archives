@@ -1,8 +1,8 @@
-import { DeckSection } from "@prisma/client";
+import { DeckSection, type FoilStatus } from "@prisma/client";
 import { deckSectionLabel, deckSections } from "./decks";
 
 export const deckExportCardSelect = {
-  section: true, quantity: true, cardName: true,
+  section: true, quantity: true, cardName: true, requestedFinish: true,
   card: { select: { setCode: true, collectorNumber: true } },
 } as const;
 
@@ -10,6 +10,7 @@ type ExportCard = {
   section: DeckSection;
   quantity: number;
   cardName: string;
+  requestedFinish?: FoilStatus | null;
   card: { setCode: string; collectorNumber: string } | null;
 };
 
@@ -31,7 +32,8 @@ export function formatDecklistText(cards: ExportCard[]) {
         const printing = set && number && /^[A-Za-z0-9]{2,6}$/.test(set) &&
           /^[A-Za-z0-9-]+$/.test(number)
           ? ` (${set.toUpperCase()}) ${number}` : "";
-        return `${card.quantity} ${name}${printing}`;
+        const finish = card.requestedFinish === "FOIL" ? " *F*" : card.requestedFinish === "ETCHED" ? " *E*" : "";
+        return `${card.quantity} ${name}${printing}${finish}`;
       });
     return lines.length ? [`${deckSectionLabel(section)}\n${lines.join("\n")}`] : [];
   });

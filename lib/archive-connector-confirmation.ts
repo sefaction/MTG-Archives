@@ -2,6 +2,8 @@ import { bulkCleanupChange, confirmBulkCleanup, describeBulkCleanup } from "./co
 import { applyLibraryChange, describeLibraryChange, libraryChange } from "./connector-deck-folders";
 import { MemberInputError } from "./connector-input-error";
 import { applyDeckLabels, deckLabelsChange, describeDeckLabels } from "./connector-deck-labels";
+import { deckPlanChange, describeDeckPlan, applyDeckPlan } from "./connector-deck-plan";
+import { preferencesChange, proxyChange, describeDeckSettings, applyDeckSettings } from "./connector-deck-settings";
 import { readWishlistOwnership } from "./trade-wishlist-ownership";
 import { matchesDeckCardPrinting } from "./deck-commitments";
 import { getDeckRowCommittedQuantity } from "./deck-committed-printings";
@@ -55,6 +57,7 @@ const lines = z
 export const memberChange = z.discriminatedUnion("kind", [
   deckLabelsChange, bulkCleanupChange,
   libraryChange,
+  deckPlanChange, preferencesChange, proxyChange,
   z.object({
     kind: z.literal("wish_from_member"),
     inventoryItemId: id,
@@ -266,6 +269,9 @@ export async function tradeDetails(tx: Tx, actor: Actor, tradeId: string) {
 }
 
 async function describe(tx: Tx, actor: Actor, change: Change, confirming = false) {
+  if (change.kind === "edit_deck_plan") return describeDeckPlan(tx, actor.id, change, confirming);
+  if (change.kind === "set_deck_preferences" || change.kind === "set_deck_proxy")
+    return describeDeckSettings(tx, actor.id, change, confirming);
   if (change.kind === "record_bulk_cleanup") {
     try {
       return await describeBulkCleanup(tx, actor.id, change);
@@ -632,6 +638,13 @@ async function applyReviewedChange(
     case "manage_deck_folder":
       result = await applyLibraryChange(tx, actor.id, change.operation);
       break;
+    case "edit_deck_plan":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this deck plan.");
+      return applyDeckPlan(tx, actor.id, change, summary);
+    case "set_deck_preferences":
+    case "set_deck_proxy":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this deck.");
+      return applyDeckSettings(tx, actor.id, summary);
     case "organize_decks":
       if (summary.action !== "organize_decks") throw new MemberInputError("Request a new deck preview.");
       result = { decks: await applyDeckLabels(tx, actor.id, summary.decks) };

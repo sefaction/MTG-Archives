@@ -151,6 +151,8 @@ model LegacyAdminRoleCandidate {
 }
 
 model User {
+  privateDeckSettings DeckOwnerSettings[]
+  privateProxyCounts DeckProxyCount[]
   legacyAdminRoleCandidate LegacyAdminRoleCandidate?
   handoffRejections CardHandoffRejection[]
   storageMoveUndo StorageMoveUndo?
@@ -205,6 +207,7 @@ model User {
   tradePullProgress            TradePullProgress[]
   tradeEvents                  TradeEvent[]
   decks                        Deck[]
+  deckPlanVersions             DeckPlanVersion[]
   deckFolders                  DeckFolder[]
   deckTags                     DeckTag[]
   wishlistItems                WishlistItem[]
@@ -668,6 +671,7 @@ model Pull {
 }
 
 model Deck {
+  privateSettings DeckOwnerSettings[]
   id                  String               @id @default(cuid())
   ownerUserId         String
   ownerUser           User                 @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
@@ -762,7 +766,24 @@ model DeckFolder {
   @@index([parentId])
 }
 
+// Private history belongs to the member who saved it. The source ID survives
+// a deck deletion/undo and never transfers version access with a traded deck.
+model DeckPlanVersion {
+  id           String     @id @default(cuid())
+  ownerUserId  String
+  ownerUser    User       @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  sourceDeckId String
+  name         String
+  deckName     String
+  format       DeckFormat
+  rows         Json
+  createdAt    DateTime   @default(now())
+
+  @@index([ownerUserId, sourceDeckId, createdAt, id])
+}
+
 model DeckCard {
+  proxyCounts DeckProxyCount[]
   id          String      @id @default(cuid())
   deckId      String
   deck        Deck        @relation(fields: [deckId], references: [id], onDelete: Cascade)
@@ -774,6 +795,7 @@ model DeckCard {
   section     DeckSection @default(MAINBOARD)
   quantity    Int         @default(1)
   isCommander Boolean     @default(false)
+  requestedFinish FoilStatus?
   notes       String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
@@ -2369,4 +2391,26 @@ model PublicSubmissionThrottle {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+model DeckOwnerSettings {
+  ownerUserId String
+  ownerUser   User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  deckId      String
+  deck        Deck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  preferences Json
+
+  @@id([ownerUserId, deckId])
+  @@index([deckId])
+}
+
+model DeckProxyCount {
+  ownerUserId String
+  ownerUser   User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  deckCardId  String
+  deckCard    DeckCard @relation(fields: [deckCardId], references: [id], onDelete: Cascade)
+  quantity    Int
+
+  @@id([ownerUserId, deckCardId])
+  @@index([deckCardId])
 }
