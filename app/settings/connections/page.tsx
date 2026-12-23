@@ -16,6 +16,7 @@ async function loadConnections(userId: string) {
     select: {
       id: true,
       scopes: true,
+      leagueScoring: true,
       createdAt: true,
       expiresAt: true,
       revokedAt: true,
@@ -40,6 +41,18 @@ export default async function ConnectionsPage() {
     /* optional service disabled */
   }
   const grants = await loadConnections(user.id);
+  async function setLeagueScoring(form: FormData) {
+    "use server";
+    const actor = await requireLogin();
+    await prisma.scanConnectorGrant.updateMany({
+      where: {
+        id: String(form.get("grantId") ?? ""), userId: actor.id,
+        revokedAt: null, expiresAt: { gt: new Date() }, scopes: { has: "archive:write" },
+      },
+      data: { leagueScoring: form.get("score") === "allow" },
+    });
+    revalidatePath("/settings/connections");
+  }
   async function revoke(form: FormData) {
     "use server";
     const actor = await requireLogin();
@@ -141,6 +154,18 @@ export default async function ConnectionsPage() {
             <p className="text-sm">
               Expires {grant.expiresAt.toISOString().slice(0, 10)}
             </p>
+            {grant.status === "Connected" && grant.scopes.includes("archive:write") && (
+              <form action={setLeagueScoring} className="space-y-2">
+                <input type="hidden" name="grantId" value={grant.id} />
+                <p className="text-sm">
+                  Scoring is {grant.leagueScoring ? "on" : "off"} for this connection.
+                  You can record confirmed games in leagues you administer.
+                </p>
+                <button name="score" value={grant.leagueScoring ? "deny" : "allow"} className="rounded border px-3 py-2">
+                  {grant.leagueScoring ? "Disable league scoring" : "Allow league scoring"}
+                </button>
+              </form>
+            )}
             {!grant.revokedAt && (
               <form action={revoke}>
                 <input type="hidden" name="grantId" value={grant.id} />

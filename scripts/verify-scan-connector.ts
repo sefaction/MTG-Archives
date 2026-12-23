@@ -1,6 +1,7 @@
 import { verifyMemberConnector } from "./verify-member-connector";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
+import {verifyConnectorLeagueGame} from "./verify-connector-league-game";
 import {basename} from "node:path";
 import {PrismaClient} from "@prisma/client";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
@@ -90,6 +91,7 @@ async function verifyAdminBatchTool(db:PrismaClient,tokens:{member:string;adminO
 
 export async function verifyScanConnector(db:PrismaClient){
   assert.equal(await db.acquisitionSession.count(),0,"Fresh disposable acquisition database required");
+  await verifyConnectorLeagueGame(db);
   await verifyMemberConnector(db);
   const fixture=await seedScanConnectorFixture(db,"connector-"+randomUUID()),[owner,other,admin]=fixture.ids;
   const batch=fixture.captures[0];const imageUri="https://cards.scryfall.io/normal/front/a/b/connector-fixture.jpg";
