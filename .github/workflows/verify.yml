@@ -514,7 +514,9 @@ jobs:
   inventory-delete-reservations:
     name: Inventory deletion reservation integrity
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # #1382: limit with headroom for slower runners; the two scale-heavy steps
+    # run in inventory-scale-pages so neither job nears its limit.
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -557,24 +559,57 @@ jobs:
         run: npx tsx scripts/ci/unused-location-undo.ts
       - name: Deck list deletion and exact restore
         run: npx tsx scripts/ci/deck-list-undo.ts
-      - name: Inventory stack edit and split reservations and concurrency
-        run: npx tsx scripts/ci/inventory-stack-reservations.ts
-        env:
-          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/inventory_delete_fixture?schema=public&connection_limit=6
       - name: Wishlist details survive quick-add and partial edits
         run: npx tsx scripts/ci/manual-wishlist-details.ts
       - name: Undo expiration and connector credential retention
         run: npx tsx scripts/ci/expired-records.ts
-      - name: Compare SQL Inventory pages with existing owner, admin and public results
-        run: |
-          npx tsx scripts/ci/inventory-group-pages.ts
-          npx tsx scripts/ci/inventory-owner-name-pages.ts
       - name: Deck commits respect active trade reservations and concurrent commits
         run: npx tsx scripts/ci/deck-commit-reservations.ts
       - name: Immediate card handoff ownership, stock, replay and rollback
         run: npx tsx scripts/verify-card-handoffs.ts --run
         env:
           MTG_HANDOFF_TEST: "1"
+
+  inventory-scale-pages:
+    # Split from inventory-delete-reservations (#1382): these two steps seed
+    # 15,000 and 150,000 copies and take 4-7 minutes depending on the runner.
+    name: Inventory stack reservations and SQL page scale
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: inventory_delete_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d inventory_delete_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # This fixture name also turns on the 150,000-copy browse scale check.
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/inventory_delete_fixture?schema=public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - name: Inventory stack edit and split reservations and concurrency
+        run: npx tsx scripts/ci/inventory-stack-reservations.ts
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/inventory_delete_fixture?schema=public&connection_limit=6
+      - name: Compare SQL Inventory pages with existing owner, admin and public results
+        run: |
+          npx tsx scripts/ci/inventory-group-pages.ts
+          npx tsx scripts/ci/inventory-owner-name-pages.ts
 
   trade-wishlist-integrity:
     name: Trade wishlist PostgreSQL conservation
