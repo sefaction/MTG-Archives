@@ -1,26 +1,17 @@
-## Current - UI consistency batches A-E (Claude), December 23, 2026
+## UI consistency batches A-E (Claude), December 23, 2026 - merged
 
-Brian's UI consistency request ("a card should be clickable to see the side
-drawer of it no matter where it's at in the app"). The audit findings are in the
-shared session notes (`ui-consistency-audit-2026-12-23.md`). Brian asked for every
-phase to be done before any merge, so the five PRs are stacked. Merge them in
-order and retarget each one to `main` after the PR below it merges:
+Brian approved all five ("Approve all five"), and they were merged in order on
+main. #1438 141e7f32 (one card drawer everywhere, which closes #1437), #1439
+31456860 (Trades and Wishlist), #1440 8d021405 (one main button per step),
+#1441 0b7e22e2 (one name per scan state) and #1442 452f2e79 (scan batch page
+and list). Each PR's CI passed on its final commit. #1441 needed one rerun
+after a network reset in a test.
 
-1. #1438 `feature/card-drawer-everywhere`: one card drawer everywhere (#1437).
-2. #1439 `feature/trades-shell`: Trades and Wishlist shell, tabs, labels and
-   confirmations.
-3. #1440 `feature/scan-actions-copy`: one main action per step, the selected
-   style, and less repeated scan help.
-4. #1441 `feature/scan-vocabulary`: one name per scan state, phase and
-   destination.
-5. `feature/scan-batch-page`: batch title and Back link, Cancel/Trash inside a
-   batch, and the Scan batches list layout.
-
-None of these PRs is merged or deployed. Local Docker review is still pending
-(Docker is not running on the laptop), and browser tests run in CI only. Left as
-they are on purpose: the partner picker's "Open draft", the collapsed add-cards
-searches, partner name links, the custom saved-card pager, and the cumulative
-totals tiles.
+Still pending: desktop and phone review in local Docker, deployment, and Brian's
+acceptance. Audit findings are in the shared session notes
+(`ui-consistency-audit-2026-12-23.md`). Left as they are on purpose: the partner
+picker's "Open draft", the collapsed add-cards searches, partner name links, the
+saved-card pager, and the cumulative totals tiles.
 
 ## Current - Trade holding locations (Claude), December 22, 2026
 
