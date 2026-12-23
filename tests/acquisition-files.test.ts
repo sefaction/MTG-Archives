@@ -63,6 +63,7 @@ test("private photo bytes, format/size/path checks and canonical orientation", a
     );
     assert.equal(canonical.width, 120);
     assert.equal(canonical.height, 80);
+    assert.equal(canonical.pipeline, `sharp-${sharp.versions.sharp}-orient-1600-v1`);
     const preview = await readAcquisitionPhotoBytes(
       id,
       "preview",
