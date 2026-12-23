@@ -114,3 +114,11 @@ The standard database migration expands the existing grant scope constraint. The
 ## Organize Deck Library folders
 
 Ask ChatGPT to create, rename or move one of your folders, file a deck, or delete a folder. It previews the change before asking for confirmation. Deleting a folder moves its direct decks and child folders to its parent, or to the library root. For five minutes you can undo your latest eligible folder move or deletion from ChatGPT or the Deck Library. A changed or expired selection requires a fresh review.
+
+## Collection and review totals
+
+An administrator can authorize `archive:read admin:statistics:read` in Admin Mode after applying the database migration. This is a separate choice from reviewing scans, listing users or inspecting job health. See [batch review](CHATGPT_BATCH_REVIEW.md) for changing a batch.
+
+`get_admin_statistics` returns a fresh database snapshot on each call. Follow `nextAfterId` for active players, including empty collections. Overall figures cover every page. Count copies from positive stock, distinct cards by case-insensitive name, and printings by local catalog ID. A shared printing counts once overall. An access or query failure returns an error, never a zero total.
+
+Open phone and scanner batches include unfinished capture or outstanding scans. Cancelled, trashed and deleted batches are excluded. Ignored, excluded and already committed candidates do not contribute to the backlog. A scan needs review if printing, language, condition or finish is missing. Ready counts completed, settled batches with ordinary storage and a reviewed remainder. Check live capacity, eligibility and the exact destination in the commit preview.

@@ -123,6 +123,9 @@ export default async function ConnectionsPage() {
             <p>
               {[
                 grant.scopes.includes("archive:read") && "Read archive",
+                grant.scopes.includes("scans:manage") && "Change and commit your scan batches",
+                grant.scopes.includes("admin:scans:manage") && "Change and commit other players’ scan batches",
+                grant.scopes.includes("admin:statistics:read") && "Read collection and scan totals for all players",
                 grant.scopes.includes("admin:processing:read") && "Read administrator processing health",
                 grant.scopes.includes("admin:deliveries:read") && "Read administrator notification delivery health",
                 grant.scopes.includes("admin:users:read") && "Read administrator account directory",

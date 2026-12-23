@@ -2,7 +2,8 @@ import {createHash, randomBytes} from "node:crypto";
 import {z} from "zod";
 
 export const CONNECTOR_CLIENT_ID = "mtg-archives-chatgpt";
-export const connectorScopes = ["scans:read", "scans:confirm", "scans:all-users", "archive:read", "archive:write", "admin:users:read", "admin:deliveries:read", "admin:processing:read"] as const;
+export const connectorScopes = ["scans:read", "scans:confirm", "scans:all-users", "archive:read", "archive:write", "admin:users:read", "admin:deliveries:read", "admin:processing:read",
+  "scans:manage", "admin:scans:manage", "admin:statistics:read"] as const;
 export const opaqueCredential = () => randomBytes(32).toString("base64url");
 export const credentialDigest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 export const pkceChallenge = (value: string) => createHash("sha256").update(value).digest("base64url");
@@ -24,6 +25,8 @@ export function parseConnectorScopes(value: string) {
   const hasScanRead = scopes.includes("scans:read");
   const hasArchiveRead = scopes.includes("archive:read");
   if ((!hasScanRead && !hasArchiveRead) ||
+    (scopes.includes("scans:manage") && !scopes.includes("archive:write")) ||
+    (scopes.includes("admin:scans:manage") && (!scopes.includes("scans:manage") || !scopes.includes("scans:all-users"))) ||
     (!hasScanRead && scopes.some(scope => scope.startsWith("scans:"))) ||
     (!hasArchiveRead && (scopes.includes("archive:write") || scopes.some(scope => scope.startsWith("admin:")))) || scopes.some(scope => !connectorScopes.includes(scope as typeof connectorScopes[number])))
     throw new Error("Unsupported connector permissions");
@@ -40,7 +43,7 @@ export const connectorAuthorizationSchema = z.object({
   response_type: z.literal("code"), client_id: z.literal(CONNECTOR_CLIENT_ID),
   redirect_uri: z.string().max(500).refine(validConnectorRedirect),
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: z.literal("S256"),
-  resource: z.string().max(500), scope: z.string().max(200).default("scans:read scans:confirm"),
+  resource: z.string().max(500), scope: z.string().max(512).default("scans:read scans:confirm"),
   state: z.string().min(1).max(2000),
 });
 export function connectorAuthorization(params: URLSearchParams) {

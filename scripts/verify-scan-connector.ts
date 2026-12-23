@@ -1,4 +1,5 @@
-import { verifyMemberConnector } from "./verify-member-connector";
+import { verifyConnectorScanBatch } from "./verify-connector-scan-batch";
+import { verifyAdminStatistics, verifyMemberConnector } from "./verify-member-connector";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {basename} from "node:path";
@@ -91,11 +92,13 @@ async function verifyAdminBatchTool(db:PrismaClient,tokens:{member:string;adminO
 export async function verifyScanConnector(db:PrismaClient){
   assert.equal(await db.acquisitionSession.count(),0,"Fresh disposable acquisition database required");
   await verifyMemberConnector(db);
+  await verifyConnectorScanBatch(db);
   const fixture=await seedScanConnectorFixture(db,"connector-"+randomUUID()),[owner,other,admin]=fixture.ids;
   const batch=fixture.captures[0];const imageUri="https://cards.scryfall.io/normal/front/a/b/connector-fixture.jpg";
   await db.card.update({where:{id:fixture.cardId},data:{imageUri}});
   try{
     const normal=await issueConnectorFixtureToken(db,owner),foreign=await issueConnectorFixtureToken(db,other),adminOwn=await issueConnectorFixtureToken(db,admin),adminAll=await issueConnectorFixtureToken(db,admin,true),readOnly=await issueConnectorFixtureToken(db,owner,false,false),adminReadAll=await issueConnectorFixtureToken(db,admin,true,false);
+    await verifyAdminStatistics(db, fixture);
     await verifyAdminBatchTool(db,{member:normal.token.access_token,adminOwn:adminOwn.token.access_token,adminReadAll:adminReadAll.token.access_token},fixture.captures.map(capture=>capture.sessionId));
     console.log("Connector MCP PASS: separate admin read scope in discovery and challenge; members/own-only admins denied; read-only admin sees both owned fixtures");
     assert.equal((await listConnectorBatches(db,normal.token.access_token,{allUsers:false,afterBatchNumber:0})).batches.length,1);
