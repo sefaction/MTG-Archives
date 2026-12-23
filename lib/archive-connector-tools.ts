@@ -7,6 +7,9 @@ import { bulkOwner, readBulkPlan } from "./bulk-cleanup-service";
 import { saveBulkSettingsInTransaction } from "./bulk-cleanup-actions";
 import { bulkSettingsInput } from "./bulk-cleanup-policy";
 import { bulkScopeInput, pullBrowseInput } from "./pull-scope";
+import { deckAnalysisContextInput, getDeckAnalysisContext, deckRolesInput, getDeckRoles, deckLegalityInput, getDeckLegality, functionalAlternativesInput, findFunctionalAlternatives, synergyCandidatesInput, findSynergyCandidates, upgradeCandidatesInput, findUpgradeCandidates } from "./connector-strategy";
+import { recentUpgradesInput, findRecentUpgrades, buildFromPoolInput, planDeckFromPool } from "./connector-build";
+import { readDeckProxies as readBuildProxies, readDeckSettings as readBuildSettings } from "./connector-deck-settings";
 import { syncExistingDeckLocation } from "./deck-commitments";
 import { analyzeManaCurve, analyzeManaProduction } from "./deck-analysis";
 import { loadVisibleDeckSnapshot } from "./deck-snapshot";
@@ -834,6 +837,70 @@ export function registerArchiveTools(
           input,
         ),
       ),
+  );
+  server.registerTool(
+    "get_deck_analysis_context",
+    {
+      ...tool("Read deck revision, commander, mana and evidence for roles. Use known goals and distinguish incomplete information."),
+      inputSchema: deckAnalysisContextInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckAnalysisContext(tx, user, input)),
+  );
+  server.registerTool(
+    "get_deck_roles",
+    {
+      ...tool("Inspect overlapping functional groups and card-level evidence. Keep inferred roles and user corrections distinct."),
+      inputSchema: deckRolesInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckRoles(tx, user, input)),
+  );
+  server.registerTool(
+    "get_deck_legality",
+    {
+      ...tool("Check the current list or proposed variant. Separate format and pool restrictions from bracket guidance and possible interactions. Identify missing rules data."),
+      inputSchema: deckLegalityInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckLegality(tx, user, input)),
+  );
+  server.registerTool(
+    "find_functional_alternatives",
+    {
+      ...tool("Find substitutes for an expensive or proxied card in your deck with evidence, tradeoffs and availability. These are different cards, never exact replacements."),
+      inputSchema: functionalAlternativesInput.shape,
+    },
+    input => run(false, (tx, user) => findFunctionalAlternatives(tx, user, input)),
+  );
+  server.registerTool(
+    "find_synergy_candidates",
+    {
+      ...tool("Find supported interactions for an owned deck and show their setup, limitations and strategy constraints."),
+      inputSchema: synergyCandidatesInput.shape,
+    },
+    input => run(false, (tx, user) => findSynergyCandidates(tx, user, input)),
+  );
+  server.registerTool(
+    "find_upgrade_candidates",
+    {
+      ...tool("Compare paired cuts and additions for one deck. Preserve favorites, review legality and ask before previewing any edit."),
+      inputSchema: upgradeCandidatesInput.shape,
+    },
+    input => run(false, (tx, user) => findUpgradeCandidates(tx, user, input)),
+  );
+  server.registerTool(
+    "find_recent_upgrades",
+    {
+      ...tool("Identify improvements and proxy replacements from recent stock across your decks. A recommendation does not commit cards."),
+      inputSchema: recentUpgradesInput.shape,
+    },
+    input => run(false, (tx, user) => findRecentUpgrades(tx, user, input, readBuildProxies, readBuildSettings)),
+  );
+  server.registerTool(
+    "plan_deck_from_pool",
+    {
+      ...tool("Draft from available personal or bulk stock under stated constraints. Review missing requirements and the pull plan before any separate import."),
+      inputSchema: buildFromPoolInput.shape,
+    },
+    input => run(false, (tx, user) => planDeckFromPool(tx, user, input)),
   );
   server.registerTool(
     "analyze_deck_mana",
