@@ -1,4 +1,5 @@
 import { ViewerTime } from "@/components/ViewerTime";
+import { CardLink } from "@/components/CardLink";
 import Link from "next/link";
 import { requireLogin, getAccessScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -157,7 +158,8 @@ export default async function HandoffHistory({
             )}
             <div className="min-w-0 flex-1">
               <p className="break-words font-semibold">
-                {row.quantity} × {row.cardName}
+                {row.quantity} × <CardLink name={row.cardName} setCode={row.facts.card.setCode}
+                  collectorNumber={row.facts.card.collectorNumber} />
               </p>
               <p className="break-words">
                 {row.incoming

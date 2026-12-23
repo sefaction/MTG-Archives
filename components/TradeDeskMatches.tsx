@@ -6,6 +6,7 @@ import { readEmptyTradeDraft, readTradeDraft, subscribeTradeDraft, suggestBalanc
 import { formatTradeMoney } from "@/lib/trade-value";
 import type { TradeBuilderItem } from "./TradeBuilder";
 import { TradePairingCard } from "./TradePairingCard";
+import { CardLink } from "./CardLink";
 import { cn, filterButtonClass } from "./filterStyles";
 
 export type TradeDeskMatch = {
@@ -62,7 +63,8 @@ export function TradeDeskMatches({ title, description, side, rows, addLabel }: {
       </button>
     </div> : null}
     {rows.map(row => <TradePairingCard key={row.key} side={side} item={row.item} addLabel={addLabel} quantity={row.suggested}>
-      <p className="font-medium text-zinc-100">{row.item.cardName}</p>
+      <p className="font-medium"><CardLink name={row.item.cardName} cardId={row.item.cardId} setCode={row.item.setCode}
+        collectorNumber={row.item.collectorNumber} /></p>
       <p className="text-xs text-zinc-400">
         {row.item.setCode.toUpperCase()} #{row.item.collectorNumber} · {row.item.foilStatus.toLowerCase()} · {row.item.condition}
         {row.item.priceLabel ? ` · ${row.item.priceLabel}` : ""}

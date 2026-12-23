@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { CardLink } from "@/components/CardLink";
 import { notFound } from "next/navigation";
 import { LeagueNav } from "@/components/league/LeagueNav";
 import { ColorIdentitySymbols } from "@/components/mtg/ColorIdentitySymbols";
@@ -455,7 +456,7 @@ export default async function CommanderLeagueStatsPage({
               {stats.signatureCards.map((card) => (
                 <div key={card.key} className="border-b border-zinc-800 pb-2">
                   <div className="flex justify-between gap-3">
-                    <span className="font-medium">{card.cardName}</span>
+                    <CardLink name={card.cardName} />
                     <span className="text-sm text-cyan-300">
                       {percent(card.signatureShare)} theirs
                     </span>

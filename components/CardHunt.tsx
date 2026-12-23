@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { CardDetailButton } from "./PersonalCardDetail";
+import { CardLink } from "./CardLink";
 import { PullWorkspace, type PullRow } from "./PullWorkspace";
 import { HuntPrintingPicker } from "./HuntPrintingPicker";
 import { pullCardRow } from "@/lib/pull-card-row";
@@ -771,7 +771,7 @@ export function CardHunt({
                 : "Choose a saved deck to look for alternate prints."}</p>}
             {result.lines.filter(line => line.decklistAlternate || line.swappableCopies?.length).map(line =>
               <div key={line.request.id} className="border-t border-[var(--app-border)] pt-3">
-                <p className="font-semibold"><CardDetailButton target={line.request} /> <span className="text-sm font-normal">{line.request.sourceLabel}</span></p>
+                <p className="font-semibold"><CardLink name={line.request.name} cardId={line.request.cardId} oracleId={line.request.oracleId} /> <span className="text-sm font-normal">{line.request.sourceLabel}</span></p>
                 {line.swappableCopies?.map(copy => <div key={copy.id} className="my-2 flex flex-wrap items-center justify-between gap-2">
                   <span>In deck · {copy.setCode.toUpperCase()} #{copy.collectorNumber} · {finishLabel(copy.finish)}</span>
                   <button className={filterButtonClass} disabled={busy || blocked} onClick={() =>
@@ -791,7 +791,7 @@ export function CardHunt({
               const line = result.lines.find(line => line.request.id === id);
               const pick = allPicks.find(pick => pick.requestId === id);
               return <div key={id} className="flex flex-wrap items-center justify-between gap-2">
-                <span>{line ? <CardDetailButton target={line.request} /> : "Card"} · {line?.request.sourceLabel}
+                <span>{line ? <CardLink name={line.request.name} cardId={line.request.cardId} oracleId={line.request.oracleId} /> : "Card"} · {line?.request.sourceLabel}
                   {pick && <> · Pull {pick.setCode.toUpperCase()} #{pick.collectorNumber} ({finishLabel(pick.finish)}) from {[pick.sourceLocationName, pick.section].filter(Boolean).join(" / ")}</>}
                   {" · "}{choice.returnTo === "SOURCE" ? "Return old copy to pull location" : "Return old copy to Unassigned"}</span>
                 <button className={filterButtonClass} disabled={busy || blocked}
@@ -829,7 +829,7 @@ export function CardHunt({
                   .filter((line) => line.shortage > 0)
                   .map((line) => (
                     <li key={line.request.id}>
-                      {line.shortage} × <CardDetailButton target={line.request} /> ·{" "}
+                      {line.shortage} × <CardLink name={line.request.name} cardId={line.request.cardId} oracleId={line.request.oracleId} /> ·{" "}
                       {line.request.sourceLabel}
                       <button
                         type="button"

@@ -1,5 +1,6 @@
 "use client";
 
+import { CardDrawer, CardLink } from "./CardLink";
 import { useViewPreference } from "./AccountViewPreferences";
 import { useWorkflowDefaults } from "./WorkflowDefaults";
 import { defaultDeckView } from "@/lib/view-preferences";
@@ -8,8 +9,6 @@ import { confirmAction } from "./feedback/confirmAction";
 import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { PersonalCardDetail } from "./PersonalCardDetail";
-import { CardDetailDrawer } from "./CardDetailDrawer";
 import { DeckWorkspaceDialog } from "./DeckWorkspaceDialog";
 import { DeckStorageDestination } from "./DeckStorageDestination";
 import type { StorageLocation } from "@/lib/storage-sections";
@@ -1366,7 +1365,7 @@ function DeckPreviewRail({
         <DeckCardImageFlipper key={row.id} row={row} />
         <div>
           <h2 className="text-base font-semibold text-cyan-100">
-            {row.cardName}
+            <CardLink name={row.cardName} cardId={row.card?.id} />
           </h2>
           <p className="mt-1 text-xs text-stone-400">
             {row.quantity} in {deckSectionLabel(row.section)}
@@ -1857,12 +1856,9 @@ function DeckEntryDrawer({
   ] as const;
 
   return (
-    <CardDetailDrawer label={row.cardName} onClose={closeDrawer} className="deck-task-dialog">
-      <header className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="text-lg font-semibold">{row.cardName}</h2>
-        <button type="button" autoFocus className="deck-workspace-button" onClick={closeDrawer}>Close</button>
-      </header>
-      <div ref={drawerRef} onResetCapture={afterReset}>
+    <CardDrawer target={{ name: row.cardName, cardId: row.card?.id }} onClose={closeDrawer}
+      personal={showPrivateInventory && !row.leaguePoolStatus}
+      below={<div ref={drawerRef} onResetCapture={afterReset} className="deck-task-dialog">
         <div className="border-b border-zinc-800 pb-3">
           <div>
             <p className="text-xs uppercase tracking-wide text-zinc-500">
@@ -1912,8 +1908,6 @@ function DeckEntryDrawer({
           </div>
         </div>
         <div className="space-y-3 pt-4">
-          {activeTab === "overview" && !row.leaguePoolStatus && showPrivateInventory &&
-            <PersonalCardDetail target={{ name: row.cardName, cardId: row.card?.id }} />}
           <RowEditor
             deckId={deckId}
             row={row}
@@ -1927,8 +1921,7 @@ function DeckEntryDrawer({
             previewCheapest={previewCheapest}
           />
         </div>
-      </div>
-    </CardDetailDrawer>
+      </div>} />
   );
 }
 

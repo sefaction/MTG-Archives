@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { CardLink } from "@/components/CardLink";
 import { notFound } from "next/navigation";
 import { Nav } from "@/components/Nav";
 import { getAccessScope, requireLogin } from "@/lib/auth";
@@ -131,7 +132,7 @@ export default async function CardPricingPage({
       </a>
       <section className="space-y-3 rounded border border-zinc-800 bg-zinc-950/60 p-4">
         <h1 className="text-2xl font-semibold text-zinc-100">
-          {card.name} · {card.setCode.toUpperCase()} #{card.collectorNumber}
+          <CardLink name={card.name} cardId={card.id} className="card-link text-2xl" /> · {card.setCode.toUpperCase()} #{card.collectorNumber}
         </h1>
         <p className="text-sm text-zinc-400">
           Exact-printing observations from {provider} / {finish} / {priceType} /{" "}

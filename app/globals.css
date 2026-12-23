@@ -1071,6 +1071,9 @@ a:hover {
 .inventory-pilot .inventory-card-title { display: inline-flex; gap: 9px; align-items: center; text-align: left; color: var(--app-link); font-weight: 600; }
 .inventory-pilot .inventory-card-title:hover { text-decoration: underline; }
 .inventory-card-title small { display: block; font-size: .8rem; color: var(--app-muted); font-weight: 400; }
+/* Shared card link (#1437): every card name opens the card drawer. */
+.card-link { display: inline; padding: 0; border: 0; background: none; text-align: left; color: var(--app-link); font: inherit; font-weight: 600; cursor: pointer; }
+.card-link:hover, .card-link:focus-visible { text-decoration: underline; }
 .inventory-printing-thumb { width: 64px; height: 90px; flex: none; object-fit: contain; border-radius: 3px; }
 .inventory-pilot tbody td { font-variant-numeric: tabular-nums; }
 .inventory-pilot :is(.inventory-card-title,.inventory-add-action):focus-visible { outline: 3px solid var(--app-link); outline-offset: 2px; }

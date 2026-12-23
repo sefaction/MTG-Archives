@@ -260,7 +260,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     await search
       .getByLabel("Search cards", { exact: true })
       .fill(f.cards[2].name);
-    await search.getByRole("button", { name: new RegExp("Cedar") }).click();
+    await search.getByRole("button", { name: new RegExp("^Add .*Cedar") }).click();
     await bob
       .getByRole("button", { name: "Review proposal", exact: true })
       .click();

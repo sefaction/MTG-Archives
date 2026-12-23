@@ -35,6 +35,7 @@ import { finishForPrinting } from "@/lib/acquisition-finish";
 import type { AcquisitionReviewMode } from "@/lib/acquisition-review-display";
 import { readAcquisitionDraft, saveAcquisitionDraft, clearAcquisitionDraft } from "@/lib/acquisition-browser-review-draft";
 import { rememberCorrectionDisplay, type CorrectionDisplayTokens } from "@/lib/acquisition-correction-display";
+import { CardLink } from "./CardLink";
 
 const conditions = [
   ["NM", "Near mint"],
@@ -1016,7 +1017,7 @@ export function AcquisitionPhotoReview({
               {!simple && (
                 <>
                   <p className="font-semibold text-sm mt-2 break-words">
-                    {selected?.name ?? "Choose a printing below"}
+                    {selected ? <CardLink name={selected.name} cardId={selected.id} /> : "Choose a printing below"}
                   </p>
                   {selected && (
                     <p className="text-sm break-words">
@@ -1055,7 +1056,7 @@ export function AcquisitionPhotoReview({
             {simple && (
               <div className={`min-w-0 self-start ${reviewStyles.details}`}>
                 <p className="font-semibold break-words">
-                  {selected?.name ?? "No proposed printing yet"}
+                  {selected ? <CardLink name={selected.name} cardId={selected.id} /> : "No proposed printing yet"}
                 </p>
                 {selected && (
                   <p className="text-sm break-words">

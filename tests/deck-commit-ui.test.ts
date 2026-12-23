@@ -136,7 +136,7 @@ test("deck list rows stay compact and delegate details to a responsive drawer", 
   assert.match(source, /function DeckEntryDrawer/);
   assert.match(
     source,
-    /<CardDetailDrawer label=\{row.cardName\} onClose=\{closeDrawer\}/,
+    /<CardDrawer target=\{\{ name: row.cardName, cardId: row.card\?\.id \}\} onClose=\{closeDrawer\}/,
   );
   assert.match(source, /useFormDiscardGuard\(\s*drawerRef,\s*editVersion,?\s*\)/);
   const dialog = readFileSync("components/DeckWorkspaceDialog.tsx", "utf8");

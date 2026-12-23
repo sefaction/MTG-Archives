@@ -1,5 +1,6 @@
 "use client";
 
+import { CardLink } from "./CardLink";
 import { useMemo, useState } from "react";
 import { getInventoryCardImagePair } from "@/lib/inventory-card-images";
 import {
@@ -143,7 +144,7 @@ function SampleHandCardView({
       <div className="mt-1.5 min-w-0">
         <div className="flex min-h-5 items-start justify-between gap-1.5">
           <p className="truncate text-xs font-semibold text-[var(--app-text)]">
-            {card.entry.cardName}
+            <CardLink name={card.entry.cardName} cardId={card.entry.card?.id} />
           </p>
           <CardManaCost card={cardManaCost(card)} />
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { CardLink } from "./CardLink";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActionRequirements, actionRequirementsReady, type ActionRequirement } from "./ActionRequirements";
 import { CardDetailDrawer } from "./CardDetailDrawer";
@@ -236,7 +237,7 @@ function CardRequestDrawer({ ownerName, submitPath, items, update, onClose }: {
           Cards aren’t held for you, so a card can still sell before the store gathers your request.</p>
         <ul className="divide-y divide-[var(--app-border)] rounded border border-[var(--app-border)]">
           {state.items.map((item) => <li key={item.key} className="flex justify-between gap-3 p-2 text-sm">
-            <span className="min-w-0"><span className="font-medium">{item.cardName}</span>
+            <span className="min-w-0"><CardLink name={item.cardName} cardId={item.cardId} />
               <span className="block text-xs text-[var(--app-muted)]">{item.printing}</span></span>
             <span className="shrink-0">×{item.quantity}</span>
           </li>)}
@@ -275,7 +276,7 @@ function CardRequestDrawer({ ownerName, submitPath, items, update, onClose }: {
             data-issue={problem?.reason}>
             {item.imageSmall ? <img src={item.imageSmall} alt="" width={40} height={56} loading="lazy" className="h-14 w-10 shrink-0 rounded object-cover" /> : null}
             <div className="min-w-0 flex-1 basis-40">
-              <p className="font-medium break-words">{item.cardName}</p>
+              <p className="break-words"><CardLink name={item.cardName} cardId={item.cardId} /></p>
               <p className="text-xs text-[var(--app-muted)]">{item.printing}</p>
               {problem ? <p className="mt-1 text-sm text-amber-500">
                 {problem.reason === "not_listed" ? "No longer listed." : `Only ${problem.available} available now.`}{" "}

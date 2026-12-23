@@ -1,5 +1,6 @@
 import { formatMoney } from "@/lib/format-money";
 export const dynamic = "force-dynamic";
+import { CardLink } from "@/components/CardLink";
 import { filterButtonClass } from "@/components/filterStyles";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -216,11 +217,16 @@ export default async function DashboardPage({
                 key={item.id}
                 className="flex justify-between gap-3 border-b border-zinc-900 pb-2"
               >
-                <Link className="underline" href={`/inventory?${new URLSearchParams({cardName: item.card.name, set: item.card.setCode, ...(item.locationId ? {locationId: item.locationId} : {}), ...(item.locationSection ? {locationSection: item.locationSection, locationSectionMatch: "exact"} : {})})}`}>
-                  {item.card.name} ({item.card.setCode.toUpperCase()} #
-                  {item.card.collectorNumber})
-                </Link>
-                <span className="text-zinc-400">qty {item.quantity}</span>
+                <span className="min-w-0">
+                  <CardLink name={item.card.name} cardId={item.cardId} />{" "}
+                  ({item.card.setCode.toUpperCase()} #{item.card.collectorNumber})
+                </span>
+                <span className="shrink-0 text-zinc-400">
+                  qty {item.quantity} ·{" "}
+                  <Link className="underline" href={`/inventory?${new URLSearchParams({cardName: item.card.name, set: item.card.setCode, ...(item.locationId ? {locationId: item.locationId} : {}), ...(item.locationSection ? {locationSection: item.locationSection, locationSectionMatch: "exact"} : {})})}`}>
+                    In Inventory
+                  </Link>
+                </span>
               </li>
             ))}
           </ul>

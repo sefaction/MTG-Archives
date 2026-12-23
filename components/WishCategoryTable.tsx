@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ColumnDef, VisibilityState } from "@tanstack/react-table";
 import { InventoryBrowser, type InventoryRow } from "./InventoryBrowser";
-import { CardDetailDrawer } from "./CardDetailDrawer";
+import { CardDrawer, CardDrawerFacts } from "./CardLink";
 import { SubmitButton } from "./feedback/SubmitButton";
 import { TradeWishlistOwnership } from "./TradeWishlistOwnership";
 import { CardManaCost, ColorIdentityIcons, SetSymbol } from "./mtg/CardSymbols";
@@ -80,48 +80,32 @@ function RowActions({ row, onDetails }: { row: InventoryRow; onDetails: () => vo
 
 function CategoryDrawer({ row, onClose }: { row: InventoryRow; onClose: () => void }) {
   const wish = wishOf(row);
-  return <CardDetailDrawer label={row.cardName} onClose={onClose}>
-    <div className="mb-4 flex items-start justify-between gap-4">
-      <div>
-        <h2 className="text-xl font-bold">{row.cardName}</h2>
-        <p className="text-sm text-[var(--app-muted)]">
-          {wish.kind === "members" ? `Wanted ${wish.quantity} from ${wish.memberName}`
-            : wish.kind === "matches" ? `${wish.available} available ${wish.direction === "want" ? "from" : "for"} ${wish.member}`
-            : `Set Completion · ${wish.preferenceLabel}`}
-        </p>
-      </div>
-      <button type="button" onClick={onClose} className={filterButtonClass}>Close</button>
-    </div>
-    <section className="grid gap-4 md:grid-cols-[220px_1fr]">
-      <div className="rounded border border-[var(--app-border)] p-2">
-        {row.imageUri ? <img src={row.imageUri} alt={row.cardName} className="w-full rounded" />
-          : <div className="flex aspect-[63/88] items-center justify-center text-sm text-[var(--app-muted)]">No image</div>}
-      </div>
-      <div className="space-y-2 text-sm">
-        <p><b>Printing:</b> {wish.printingLabel}</p>
-        {row.typeLine ? <p><b>Type line:</b> {row.typeLine}</p> : null}
-        {row.manaCost ? <p><b>Mana cost:</b> <CardManaCost card={row} showFaceNames /></p> : null}
-        <p><b>Price:</b> {row.preferredPriceLabel}</p>
-        {wish.kind === "members" && wish.notes ? <p><b>Notes:</b> {wish.notes}</p> : null}
-        {wish.kind === "matches" ? <p><b>{wish.direction === "want" ? "You want it for" : `${wish.member} wants it for`}:</b> {reasonText(wish)}</p> : null}
-        {wish.kind === "members" ? <TradeWishlistOwnership warning={wish.ownedWarning} /> : null}
-      </div>
-    </section>
-    {wish.kind === "sets" ? <form action={updateSetCompletionPreferences} className="mt-4 space-y-2 rounded border border-[var(--app-border)] p-3 text-sm">
-      <h3 className="font-semibold">Accepted copies</h3>
-      <input type="hidden" name="wishId" value={wish.id} />
-      <label className="flex items-center gap-2"><input type="checkbox" name="allowOtherSets" defaultChecked={wish.allowOtherSets} /> Allow another set</label>
-      <label className="flex items-center gap-2"><input type="checkbox" name="allowOtherFinishes" defaultChecked={wish.allowOtherFinishes} /> Allow a different finish</label>
-      <SubmitButton className={filterButtonClass} pendingLabel="Saving…">Save preferences</SubmitButton>
-    </form> : null}
-    <div className="mt-4 flex flex-wrap gap-2">
+  return <CardDrawer row={row} onClose={onClose}
+    subtitle={wish.kind === "members" ? `Wanted ${wish.quantity} from ${wish.memberName}`
+      : wish.kind === "matches" ? `${wish.available} available ${wish.direction === "want" ? "from" : "for"} ${wish.member}`
+      : `Set Completion · ${wish.preferenceLabel}`}
+    actions={<>
       {wish.kind === "members"
         ? <Link className={filterButtonClass} href={tradeDeskHref(wish)}>Open trade desk with {wish.memberName}</Link>
         : wish.kind === "sets" ? <Link className={filterButtonClass} href={wish.collectorHref}>Open in Collector</Link>
         : <MatchActions wish={wish} cardName={row.cardName} className={filterButtonClass} />}
       <RemoveWishForm wish={wish} cardName={row.cardName} className={filterDangerButtonClass} />
-    </div>
-  </CardDetailDrawer>;
+    </>}
+    context={<CardDrawerFacts title="Wishlist" facts={[
+      ["Printing", wish.printingLabel],
+      ["Price", row.preferredPriceLabel],
+      ["Notes", wish.kind === "members" ? wish.notes : undefined],
+      ...(wish.kind === "matches" ? [[wish.direction === "have" ? `${wish.member} wants it for` : "You want it for", reasonText(wish)] as [string, string]] : []),
+    ]}>
+      {wish.kind === "members" ? <TradeWishlistOwnership warning={wish.ownedWarning} /> : null}
+      {wish.kind === "sets" ? <form action={updateSetCompletionPreferences} className="space-y-2">
+        <h3 className="font-semibold">Accepted copies</h3>
+        <input type="hidden" name="wishId" value={wish.id} />
+        <label className="flex items-center gap-2"><input type="checkbox" name="allowOtherSets" defaultChecked={wish.allowOtherSets} /> Allow another set</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="allowOtherFinishes" defaultChecked={wish.allowOtherFinishes} /> Allow a different finish</label>
+        <SubmitButton className={filterButtonClass} pendingLabel="Saving…">Save preferences</SubmitButton>
+      </form> : null}
+    </CardDrawerFacts>} />;
 }
 
 const visibility = (category: Category): VisibilityState => ({

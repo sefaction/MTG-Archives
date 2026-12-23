@@ -1,4 +1,5 @@
 import { ServerListPagination } from "@/components/ServerListPagination";
+import { CardLink } from "@/components/CardLink";
 import { listPage, listPageInfo, listPageSize } from "@/lib/list-browse";
 import { CatalogCardNameInput } from "@/components/CatalogCardNameInput";
 import {
@@ -2277,7 +2278,7 @@ export default async function ImportsPage({
                   <div className="h-20 w-14 border border-[var(--app-border)] rounded" />
                 )}
                 <div className="flex-1 text-sm">
-                  <div className="font-semibold">{card.name}</div>
+                  <div><CardLink name={card.name} scryfallId={card.id} /></div>
                   <div>
                     {card.set_name} ({card.set.toUpperCase()}) #
                     {card.collector_number} • {card.rarity}

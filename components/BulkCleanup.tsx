@@ -1,4 +1,5 @@
 "use client";
+import { CardLink } from "./CardLink";
 import { storageSectionKey } from "@/lib/storage-layout";
 import { ViewerTime } from "@/components/ViewerTime";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -844,7 +845,7 @@ export function BulkCleanup({
                             {row.position && (
                               <span className="mr-2">#{row.position}</span>
                             )}
-                            {row.name}
+                            <CardLink name={row.name} cardId={row.cardId} />
                           </div>
                           <p className="break-words">
                             {row.setCode.toUpperCase()} · #{row.collectorNumber}{" "}
@@ -949,7 +950,8 @@ export function BulkCleanup({
                   <summary>Cards</summary>
                   {row.result.items.map((item, index) => (
                     <p key={index}>
-                      {item.quantity} × {item.name} · {item.setCode} #
+                      {item.quantity} × <CardLink name={item.name} setCode={item.setCode}
+                        collectorNumber={item.collectorNumber} /> · {item.setCode} #
                       {item.collectorNumber} · {item.finish} · {item.language}
                     </p>
                   ))}
@@ -1062,7 +1064,7 @@ export function BulkCleanup({
             {chosen.map((row) => (
               <li key={row.id}>
                 {row.position && `#${row.position} · `}
-                {selected[row.id]} × {row.name} · {row.setCode.toUpperCase()} #
+                {selected[row.id]} × <CardLink name={row.name} cardId={row.cardId} /> · {row.setCode.toUpperCase()} #
                 {row.collectorNumber} · {row.finish} · {row.language}
                 {!batchId &&
                   ` · ${row.location}${row.section ? ` / ${row.section}` : ""}`}

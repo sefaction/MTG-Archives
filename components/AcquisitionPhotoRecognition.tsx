@@ -1,4 +1,5 @@
 "use client";
+import { CardLink } from "./CardLink";
 import { useEffect, useState } from "react";
 import { acquisitionCatalogMessage } from "@/lib/acquisition-catalog-status";
 import {
@@ -135,7 +136,7 @@ export function AcquisitionPhotoRecognition({
       <ol className="mt-2 space-y-2 list-decimal pl-4">
         {result.proposals.map(({ card }) => (
           <li key={card.id} className="break-words">
-            {card.name} — {card.setCode.toUpperCase()} {card.collectorNumber} (
+            <CardLink name={card.name} cardId={card.id} /> — {card.setCode.toUpperCase()} {card.collectorNumber} (
             {card.lang ?? "unknown language"})
           </li>
         ))}
