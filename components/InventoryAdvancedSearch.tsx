@@ -560,7 +560,7 @@ function FilterChip({
   );
 }
 
-function FilterChipBar({ chips }: { chips: FilterChipItem[] }) {
+export function FilterChipBar({ chips }: { chips: FilterChipItem[] }) {
   if (!chips.length) return null;
   return (
     <div className="flex flex-wrap gap-1" aria-label="Active filters">

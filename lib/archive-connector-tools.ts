@@ -1,9 +1,15 @@
 import { MAX_DECK_TAG_LENGTH, normalizeDeckTagName } from "./deck-tags";
 import { inventoryBrowseRevision } from "./inventory-browse-revision";
+import { availableCardsInput, searchAvailableCards, proxyReplacementsInput, findProxyReplacements, unusedCardsInput, findUnusedCards, crossDeckDemandInput, getCrossDeckDemand } from "./connector-availability";
+import { purchasePrioritiesInput, findPurchasePriorities, acquisitionCostInput, getDeckAcquisitionCost, tradeOpportunitiesInput, findTradeOpportunities } from "./connector-supply";
+import { readDeckProxies } from "./connector-deck-settings";
 import { bulkOwner, readBulkPlan } from "./bulk-cleanup-service";
 import { saveBulkSettingsInTransaction } from "./bulk-cleanup-actions";
 import { bulkSettingsInput } from "./bulk-cleanup-policy";
 import { bulkScopeInput, pullBrowseInput } from "./pull-scope";
+import { deckAnalysisContextInput, getDeckAnalysisContext, deckRolesInput, getDeckRoles, deckLegalityInput, getDeckLegality, functionalAlternativesInput, findFunctionalAlternatives, synergyCandidatesInput, findSynergyCandidates, upgradeCandidatesInput, findUpgradeCandidates } from "./connector-strategy";
+import { recentUpgradesInput, findRecentUpgrades, buildFromPoolInput, planDeckFromPool } from "./connector-build";
+import { readDeckProxies as readBuildProxies, readDeckSettings as readBuildSettings } from "./connector-deck-settings";
 import { syncExistingDeckLocation } from "./deck-commitments";
 import { analyzeManaCurve, analyzeManaProduction } from "./deck-analysis";
 import { loadVisibleDeckSnapshot } from "./deck-snapshot";
@@ -14,9 +20,16 @@ import {
 import { priceAlertPatch, priceAlertView, savePriceAlerts } from "./pricing-alert-preferences";
 import { deckExportCardSelect, decklistFilename, formatDecklistText } from "./deck-export";
 import { connectorOrigin } from "./scan-connector-policy";
+import { leagueGameOptions } from "./connector-league-game";
 import { readPriceDigest } from "./price-digest-detail";
 import { sampleHandInput, sampleDeckHand, openingOddsInput, openingHandOdds } from "./connector-sample-hands";
+import {
+  simulateDeckInput, simulateDeck, compareSimulationsInput, compareSimulations, playtestHistoryInput, getPlaytestHistory,
+} from "./connector-simulations";
+import { deckPerformanceInput, getDeckPerformance, matchupStatisticsInput, getMatchupStatistics } from "./connector-results";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
+import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
+import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
 import { deckLabelContext } from "./connector-deck-labels";
 import {
   historyInput, eventsInput, memberTradeHistory, memberTradeEvents, memberImportProgress,
@@ -519,6 +532,62 @@ export function registerArchiveTools(
   );
 
   server.registerTool(
+    "search_available_cards",
+    {
+      ...tool("Search your physical paper cards by face, rules, cost, format, printing, recent receipts and storage. Compare total, reserved, committed and usable copies. Continue with nextOffset."),
+      inputSchema: availableCardsInput.shape,
+    },
+    input => run(false, (tx, user) => searchAvailableCards(tx, user, input)),
+  );
+  server.registerTool(
+    "find_proxy_replacements",
+    {
+      ...tool("Allocate real copies to your explicit proxies once in priority order. Review exact printing, alternatives and physical route. Use find_functional_alternatives for different cards if available. This plan reserves nothing."),
+      inputSchema: proxyReplacementsInput.shape,
+    },
+    input => run(false, (tx, user) => findProxyReplacements(tx, user, input, readDeckProxies)),
+  );
+  server.registerTool(
+    "find_unused_cards",
+    {
+      ...tool("Read idle copies, including competing needs. Set spareOnly to see surplus after deck demand."),
+      inputSchema: unusedCardsInput.shape,
+    },
+    input => run(false, (tx, user) => findUnusedCards(tx, user, input, readDeckProxies)),
+  );
+  server.registerTool(
+    "get_cross_deck_demand",
+    {
+      ...tool("Compare missing copies across your decks. Model releasing a deck with releaseDeckId. This does not dismantle a deck."),
+      inputSchema: crossDeckDemandInput.shape,
+    },
+    input => run(false, (tx, user) => getCrossDeckDemand(tx, user, input, readDeckProxies)),
+  );
+  server.registerTool(
+    "find_purchase_priorities",
+    {
+      ...tool("Rank purchases for your selected decks in deckIds priority order after sharing free stock. Report missing or stale prices separately."),
+      inputSchema: purchasePrioritiesInput.shape,
+    },
+    input => run(false, (tx, user) => findPurchasePriorities(tx, user, input)),
+  );
+  server.registerTool(
+    "get_deck_acquisition_cost",
+    {
+      ...tool("Estimate remaining costs in USD for deckIds in priority order. Distinguish quoted subtotals from unknown prices, shipping and taxes."),
+      inputSchema: acquisitionCostInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckAcquisitionCost(tx, user, input)),
+  );
+  server.registerTool(
+    "find_trade_opportunities",
+    {
+      ...tool("Look for mutually useful matches using public stock and shared wishes. Treat each pair as an alternative. Recheck via propose_trade preview before any offer."),
+      inputSchema: tradeOpportunitiesInput.shape,
+    },
+    input => run(false, (tx, user) => findTradeOpportunities(tx, user, input)),
+  );
+  server.registerTool(
     "search_inventory",
     {
       ...tool(
@@ -609,6 +678,36 @@ export function registerArchiveTools(
       ),
   );
   server.registerTool(
+    "simulate_deck",
+    { ...tool("Run seeded trials for an owned deck or version. Report assumptions, unknowns, completed trials and uncertainty. This models opening hands, mana and line access only. Use save_simulation in a confirmed member change to keep a private summary."),
+      inputSchema: simulateDeckInput.shape },
+    (input, extra) => run(false, (tx, user) => simulateDeck(tx, user.id, input, extra.signal)),
+  );
+  server.registerTool(
+    "compare_simulations",
+    { ...tool("Compare two versions or an edited plan under one seed and scenario. Keep modeled differences separate from recorded results."),
+      inputSchema: compareSimulationsInput.shape },
+    (input, extra) => run(false, (tx, user) => compareSimulations(tx, user.id, input, extra.signal)),
+  );
+  server.registerTool(
+    "get_playtest_history",
+    { ...tool("Read your private saved simulations. Check the model and source versions when comparing runs."),
+      inputSchema: playtestHistoryInput.shape },
+    input => run(false, (tx, user) => getPlaytestHistory(tx, user.id, input)),
+  );
+  server.registerTool(
+    "get_deck_performance",
+    { ...tool("Review observed games tied to your saved deck versions. Use record_game_result in a member change to preview a private entry or correction. Never use playtest data to award league points."),
+      inputSchema: deckPerformanceInput.shape },
+    input => run(false, (tx, user) => getDeckPerformance(tx, user.id, input)),
+  );
+  server.registerTool(
+    "get_matchup_statistics",
+    { ...tool("Compare real matchup outcomes across your deck versions. Show sample sizes, exclusions and uncertainty."),
+      inputSchema: matchupStatisticsInput.shape },
+    input => run(false, (tx, user) => getMatchupStatistics(tx, user.id, input)),
+  );
+  server.registerTool(
     "sample_deck_hand",
     { ...tool("Deal a simulated opening hand for an owned or public deck. Reuse its seed and revision to reproduce it, mulligan, keep with bottomInstanceIds (empty to keep the first seven), or draw additional cards. Sideboards and commanders stay outside the library."), inputSchema: sampleHandInput.shape },
     input => run(false, async (tx, user) => {
@@ -625,6 +724,24 @@ export function registerArchiveTools(
       if (!deck) throw new MemberInputError("Deck unavailable.");
       return { deckId: deck.id, name: deck.name, ...openingHandOdds(deck.cards, input) };
     }),
+  );
+  server.registerTool(
+    "read_deck_plan",
+    { ...tool("Inspect an owned deck, compare saved versions or resolve a decklist before importing. Use edit_deck_plan in preview_member_change for an import, edit, save, clone or restore. Wait for explicit confirmation before applying it."),
+      inputSchema: deckPlanRead.shape },
+    input => run(false, (tx, user) => readDeckPlan(tx, user.id, input)),
+  );
+  server.registerTool(
+    "get_deck_preferences",
+    { ...tool("Read private goals and target bracket. Treat budget, owned-only, proxy policy, exclusions and row locks as constraints. Preview set_deck_preferences with a patch, including lockedRowIds for protected rows. Arrays replace the selected list."),
+      inputSchema: {deckId: id} },
+    input => run(false, (tx, user) => readDeckSettings(tx, user.id, input.deckId)),
+  );
+  server.registerTool(
+    "list_deck_proxies",
+    { ...tool("Read planned, committed, proxied and still empty slots for a deck you own. Use set_deck_proxy in preview_member_change for exact counts. Leave the real-copy need intact."),
+      inputSchema: proxyQuery.shape },
+    input => run(false, (tx, user) => listDeckProxies(tx, user.id, input)),
   );
   server.registerTool(
     "list_deck_folders",
@@ -721,6 +838,70 @@ export function registerArchiveTools(
           input,
         ),
       ),
+  );
+  server.registerTool(
+    "get_deck_analysis_context",
+    {
+      ...tool("Read deck revision, commander, mana and evidence for roles. Use known goals and distinguish incomplete information."),
+      inputSchema: deckAnalysisContextInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckAnalysisContext(tx, user, input)),
+  );
+  server.registerTool(
+    "get_deck_roles",
+    {
+      ...tool("Inspect overlapping functional groups and card-level evidence. Keep inferred roles and user corrections distinct."),
+      inputSchema: deckRolesInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckRoles(tx, user, input)),
+  );
+  server.registerTool(
+    "get_deck_legality",
+    {
+      ...tool("Check the current list or proposed variant. Separate format and pool restrictions from bracket guidance and possible interactions. Identify missing rules data."),
+      inputSchema: deckLegalityInput.shape,
+    },
+    input => run(false, (tx, user) => getDeckLegality(tx, user, input)),
+  );
+  server.registerTool(
+    "find_functional_alternatives",
+    {
+      ...tool("Find substitutes for an expensive or proxied card in your deck with evidence, tradeoffs and availability. These are different cards, never exact replacements."),
+      inputSchema: functionalAlternativesInput.shape,
+    },
+    input => run(false, (tx, user) => findFunctionalAlternatives(tx, user, input)),
+  );
+  server.registerTool(
+    "find_synergy_candidates",
+    {
+      ...tool("Find supported interactions for an owned deck and show their setup, limitations and strategy constraints."),
+      inputSchema: synergyCandidatesInput.shape,
+    },
+    input => run(false, (tx, user) => findSynergyCandidates(tx, user, input)),
+  );
+  server.registerTool(
+    "find_upgrade_candidates",
+    {
+      ...tool("Compare paired cuts and additions for one deck. Preserve favorites, review legality and ask before previewing any edit."),
+      inputSchema: upgradeCandidatesInput.shape,
+    },
+    input => run(false, (tx, user) => findUpgradeCandidates(tx, user, input)),
+  );
+  server.registerTool(
+    "find_recent_upgrades",
+    {
+      ...tool("Identify improvements and proxy replacements from recent stock across your decks. A recommendation does not commit cards."),
+      inputSchema: recentUpgradesInput.shape,
+    },
+    input => run(false, (tx, user) => findRecentUpgrades(tx, user, input, readBuildProxies, readBuildSettings)),
+  );
+  server.registerTool(
+    "plan_deck_from_pool",
+    {
+      ...tool("Draft from available personal or bulk stock under stated constraints. Review missing requirements and the pull plan before any separate import."),
+      inputSchema: buildFromPoolInput.shape,
+    },
+    input => run(false, (tx, user) => planDeckFromPool(tx, user, input)),
   );
   server.registerTool(
     "analyze_deck_mana",
@@ -1057,6 +1238,14 @@ export function registerArchiveTools(
           ),
         };
       }),
+  );
+  server.registerTool(
+    "get_league_game_options",
+    {
+      ...tool("Check your league scoring role, participants and eligible decks. Enable scoring on this connection in Settings, then preview record_league_game and wait for confirmation before recording a completed game."),
+      inputSchema: {leagueId: id, roundId: id},
+    },
+    input => run(false, (tx, user) => leagueGameOptions(tx, user.id, input.leagueId, input.roundId)),
   );
   server.registerTool(
     "find_storage_space",
@@ -1895,7 +2084,7 @@ export function registerArchiveTools(
     "preview_member_change",
     {
       ...tool(
-        "Preview creating, renaming, moving, deleting or restoring your own folders and filing decks with manage_deck_folder. Preview tag and bracket changes for your own decks with organize_decks, review personal physical bulk moves, removals or handoffs with record_bulk_cleanup, or prepare a wishlist request from a member, card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. For physical Bulk Cleanup, show each selected source, quantity and destination and confirm that the user completed the physical action before recording it. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
+        "Review precise inventory attribute corrections (update_inventory_bulk), storage names or full layouts (update_location), and physical returns preserving the plan (uncommit_deck_card). Confirm a physical return with the user before recording it. Preview creating, renaming, moving, deleting or restoring your own folders and filing decks with manage_deck_folder. Preview tag and bracket changes for your own decks with organize_decks, review personal physical bulk moves, removals or handoffs with record_bulk_cleanup, or prepare a wishlist request from a member, card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. For physical Bulk Cleanup, show each selected source, quantity and destination and confirm that the user completed the physical action before recording it. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
       ),
       _meta: { securitySchemes: [{ type: "oauth2", scopes: writeScopes }] },
       inputSchema: { change: memberChange },

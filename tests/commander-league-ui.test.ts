@@ -20,6 +20,7 @@ const sharedDeckMigration = readFileSync(
   "utf8",
 );
 const actions = readFileSync("app/league/actions.ts", "utf8");
+const gameService = readFileSync("lib/league-game.ts", "utf8");
 const archiveDeckActions = readFileSync("app/decks/actions.ts", "utf8");
 const dashboard = readFileSync("app/league/[leagueId]/page.tsx", "utf8");
 const deckLibrary = readFileSync(
@@ -72,16 +73,17 @@ test("commander league uses an isolated modern domain model", () => {
 });
 
 test("game entry freezes decks without inventory commitment", () => {
-  assert.match(actions, /deckSubmission:\s*\{/);
-  assert.match(actions, /cards:\s*\{/);
-  assert.doesNotMatch(actions, /moveInventory|commitDeck|InventoryAudit/);
+  assert.match(gameService, /deckSubmission:\s*\{/);
+  assert.match(gameService, /cards:\s*\{/);
+  assert.match(actions, /recordLeagueGame\(tx, user\.id/);
+  assert.doesNotMatch(actions + gameService, /moveInventory|commitDeck|InventoryAudit/);
   assert.match(dashboard, /immutable (?:game )?snapshot/i);
 });
 
 test("league numeric bounds explicitly reject NaN and fractional values", () => {
   assert.match(actions, /!Number\.isInteger\(year\)/);
   assert.match(actions, /!Number\.isInteger\(participantCount\)/);
-  assert.match(actions, /!Number\.isInteger\(position\)/);
+  assert.match(gameService, /!Number\.isInteger\(position\)/);
 });
 
 test("successful game entry clears stale validation query feedback", () => {
@@ -102,8 +104,8 @@ test("league metadata is isolated while deck contents use the Archive deck domai
   assert.match(actions, /tx\.commanderLeagueDeck\.create/);
   assert.match(actions, /tx\.deck\.create/);
   assert.match(actions, /archiveDeckId: archiveDeck\.id/);
-  assert.match(actions, /sourceLeagueDeckId: deck\.id/);
-  assert.match(actions, /deck\.archiveDeck\.cards/);
+  assert.match(gameService, /sourceLeagueDeckId: deck\.id/);
+  assert.match(gameService, /deck\.archiveDeck\.cards/);
   assert.match(schema, /archiveDeckId\s+String\s+@unique/);
   assert.match(sharedDeckMigration, /INSERT INTO "Deck"/);
   assert.match(sharedDeckMigration, /'PUBLIC'::"Visibility"/);
@@ -122,7 +124,7 @@ test("league deck submissions capture player and monthly round at creation", () 
   assert.match(deckMonthMigration, /CommanderLeagueDeck_memberId_roundId_key/);
   assert.match(deckLibrary, /name="memberId"/);
   assert.match(deckLibrary, /name="roundId"/);
-  assert.match(actions, /deck\.roundId !== roundId/);
+  assert.match(gameService, /deck\.roundId !== roundId/);
 });
 
 test("league decks open the exact Archive builder and retain its tools", () => {

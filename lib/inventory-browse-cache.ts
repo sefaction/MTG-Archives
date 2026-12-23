@@ -32,7 +32,7 @@ export async function readOwnerBrowsePage(db: PrismaClient, options: Options) {
   if (version && found?.version === version && found.expires > Date.now()) return structuredClone(found.data);
 
   let next: InventoryGroupPage | undefined;
-  const data = await readInventorySqlPage(db, options, version ? page => { next = page; } : undefined);
+  const data = await readInventorySqlPage(db, options, version ? page => { next = page; } : undefined, version);
   // Both pages came from one statement. A modification during the read
   // invalidates both, even if it affected only the following page.
   if (data && version && await inventoryBrowseRevision(db) === version) {

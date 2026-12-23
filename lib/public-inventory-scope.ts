@@ -5,6 +5,7 @@ export type PublicInventoryMember = {
   ownerPlayerId: string;
   displayName: string;
   hidePricing: boolean;
+  hideDecks: boolean;
   acceptsCardRequests?: boolean;
 };
 
@@ -16,6 +17,8 @@ export function scopedPublicInventoryParams(params: PublicInventoryParams, membe
   const next = { ...params };
   delete next.owner;
   delete next.ownerId;
+  delete next.hideDecks;
+  delete next.publicInventoryHideDecks;
   if (member.hidePricing) {
     delete next.priceMin;
     delete next.priceMax;

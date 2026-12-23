@@ -1,3 +1,4 @@
+import { replaceDeckProxies } from "./deck-proxy-replacement";
 import { rejectedStockWrite, stockRejectionMessage } from "./stock-write-rejection";
 import { ordinaryTradeStock } from "./trade-inventory";
 import { Prisma, type InventoryItem, type PrismaClient } from "@prisma/client";
@@ -386,6 +387,7 @@ async function apply(
       };
       await moveHuntLot(tx, userId, item, move.quantity, locations.get(deck.id)!, null,
         "bulk_committed_to_deck", metadata, `Committed ${move.quantity} ${request.name} to ${deck.name} from Card Hunt.`);
+      if (!request.replacement) await replaceDeckProxies(tx, userId, request.deckCardId!, move.quantity);
       if (request.replacement) {
         const returned = await tx.inventoryItem.findUniqueOrThrow({ where: { id: request.replacement.outgoing.id } });
         const sameBox = request.replacement.returnTo === "SOURCE";

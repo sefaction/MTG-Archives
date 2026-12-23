@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { scopedPublicInventoryParams, publicInventoryRowsWithoutPricing } from "../lib/public-inventory-scope";
+import { buildPublicInventoryWhere } from "../lib/public-collection";
 import { inventorySortHref } from "../components/inventorySortNavigation";
 
-const member = { username: "shop", ownerPlayerId: "store-player", displayName: "Local Store", hidePricing: true };
+const member = { username: "shop", ownerPlayerId: "store-player", displayName: "Local Store", hidePricing: true, hideDecks: false };
 
 test("sorting stays on the personalized collection route and resets only pagination", () => {
   const url = new URL(inventorySortHref("/public/inventory/shop", "cardName=Bolt&page=3&displayMode=grouped", "quantity", "desc"), "https://example.test");
@@ -23,6 +24,19 @@ test("personalized browsing removes arbitrary owner overrides while preserving c
   assert.equal(next.cardName, "Bolt");
   assert.equal(next.page, "2");
   assert.deepEqual(params.owner, ["heather", "brian"]);
+});
+
+test("a personalized owner can exclude physical deck locations without changing general visibility", () => {
+  const overrides = { owner: "other", ownerId: "visitor", hideDecks: "0", publicInventoryHideDecks: "0" };
+  const scoped = { ...member, hideDecks: true };
+  assert.deepEqual(scopedPublicInventoryParams(overrides, scoped), {});
+  const where = buildPublicInventoryWhere(overrides, scoped);
+  assert.deepEqual(where, buildPublicInventoryWhere({}, scoped));
+  assert.doesNotMatch(JSON.stringify(where), /DECK|other|visitor/);
+  assert.match(JSON.stringify(where), /"locationId":null/);
+  assert.deepEqual(buildPublicInventoryWhere(overrides, { ...member, hideDecks: false }),
+    buildPublicInventoryWhere({ owner: member.ownerPlayerId }));
+  assert.match(JSON.stringify(buildPublicInventoryWhere(overrides)), /DECK/);
 });
 
 test("price-free links discard price filters/sort but normal views retain them", () => {

@@ -1,8 +1,15 @@
+import { correctStock, returnStock, describeCorrection, describeReturn, applyCorrection, applyReturn } from "./connector-physical-stock";
+import { editStorage, describeStorage, applyStorage } from "./connector-edit-storage";
 import { bulkCleanupChange, confirmBulkCleanup, describeBulkCleanup } from "./connector-bulk-cleanup";
 import { applyLibraryChange, describeLibraryChange, libraryChange } from "./connector-deck-folders";
+import { leagueGameChange, authorizeLeagueGame, describeLeagueGame, applyLeagueGame } from "./connector-league-game";
 import { MemberInputError } from "./connector-input-error";
 import { applyDeckLabels, deckLabelsChange, describeDeckLabels } from "./connector-deck-labels";
+import { deckPlanChange, describeDeckPlan, applyDeckPlan } from "./connector-deck-plan";
+import { preferencesChange, proxyChange, describeDeckSettings, applyDeckSettings } from "./connector-deck-settings";
 import { readWishlistOwnership } from "./trade-wishlist-ownership";
+import { saveSimulationChange, describeSimulation, applySimulation } from "./connector-simulations";
+import { gameResultChange, describeGameResult, applyGameResult } from "./connector-results";
 import { matchesDeckCardPrinting } from "./deck-commitments";
 import { getDeckRowCommittedQuantity } from "./deck-committed-printings";
 import { readPublicWishTarget, savePublicTradeWish } from "./public-trade-wish";
@@ -53,8 +60,10 @@ const lines = z
     "Select each stack once.",
   );
 export const memberChange = z.discriminatedUnion("kind", [
+  correctStock, returnStock, editStorage,
   deckLabelsChange, bulkCleanupChange,
   libraryChange,
+  deckPlanChange, preferencesChange, proxyChange,
   z.object({
     kind: z.literal("wish_from_member"),
     inventoryItemId: id,
@@ -75,12 +84,14 @@ export const memberChange = z.discriminatedUnion("kind", [
     counterTradeId: id.optional(),
     message: z.string().max(500).optional(),
   }),
+  saveSimulationChange, gameResultChange,
   z.object({
     kind: z.literal("respond_to_trade"),
     tradeId: id,
     decision: z.enum(["accept", "decline", "cancel"]),
     reason: z.string().max(500).optional(),
   }),
+  leagueGameChange,
   z.object({ kind: z.literal("give_cards"), handoff: handoffInput }),
   z.object({
     kind: z.literal("delete_stack"),
@@ -103,7 +114,7 @@ const ticket = z.object({
 });
 type Change = z.infer<typeof memberChange>;
 type Tx = Prisma.TransactionClient;
-type Grant = Pick<ScanConnectorGrant, "id" | "securityKey">;
+type Grant = Pick<ScanConnectorGrant, "id" | "securityKey" | "scopes" | "leagueScoring">;
 type Actor = { id: string; displayName: string; playerId: string | null };
 export { MemberInputError } from "./connector-input-error";
 
@@ -266,6 +277,9 @@ export async function tradeDetails(tx: Tx, actor: Actor, tradeId: string) {
 }
 
 async function describe(tx: Tx, actor: Actor, change: Change, confirming = false) {
+  if (change.kind === "edit_deck_plan") return describeDeckPlan(tx, actor.id, change, confirming);
+  if (change.kind === "set_deck_preferences" || change.kind === "set_deck_proxy")
+    return describeDeckSettings(tx, actor.id, change, confirming);
   if (change.kind === "record_bulk_cleanup") {
     try {
       return await describeBulkCleanup(tx, actor.id, change);
@@ -274,12 +288,18 @@ async function describe(tx: Tx, actor: Actor, change: Change, confirming = false
       throw error;
     }
   }
+  if (change.kind === "record_league_game") return describeLeagueGame(tx, actor.id, change, confirming);
   if (change.kind === "manage_deck_folder")
     return { action: change.kind, ...await describeLibraryChange(tx, actor.id, change.operation, confirming) };
+  if (change.kind === "save_simulation") return describeSimulation(tx, actor.id, change);
+  if (change.kind === "record_game_result") return describeGameResult(tx, actor.id, change, confirming);
   if (change.kind === "organize_decks")
     return { action: change.kind, decks: await describeDeckLabels(tx, actor.id, change.decks, confirming) };
   if (!actor.playerId)
     throw new MemberInputError("A linked player is required.");
+  if (change.kind === "update_inventory_bulk") return describeCorrection(tx, actor.playerId, change, confirming);
+  if (change.kind === "update_location") return describeStorage(tx, actor.playerId, change);
+  if (change.kind === "uncommit_deck_card") return describeReturn(tx, actor.id, actor.playerId, change);
   if (change.kind === "wish_from_member") {
     const item = await readPublicWishTarget(tx, actor, change.inventoryItemId);
     const ownership = await readWishlistOwnership(tx, actor.playerId, [item.cardId]);
@@ -558,6 +578,7 @@ export async function previewChange(
   grant: Grant,
   change: Change,
 ) {
+  if (change.kind === "record_league_game") await authorizeLeagueGame(tx, actor.id, grant, change.leagueId);
   const summary = await describe(tx, actor, change);
   const expiresAt = Date.now() + 10 * 60_000;
   const body = Buffer.from(
@@ -598,6 +619,7 @@ export async function confirmChange(
   );
   if (payload.grantId !== grant.id || payload.expiresAt <= Date.now())
     throw invalid();
+  if (payload.change.kind === "record_league_game") await authorizeLeagueGame(tx, actor.id, grant, payload.change.leagueId);
   const auditId = "mcp-confirm-" + payload.nonce;
   const receipt = await tx.inventoryAuditLog.findUnique({
     where: { id: auditId },
@@ -629,9 +651,25 @@ async function applyReviewedChange(
     );
   let result;
   switch (change.kind) {
+    case "update_inventory_bulk":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this selection.");
+      return applyCorrection(tx, actor.id, summary);
+    case "update_location":
+      if (summary.action !== change.kind || !actor.playerId) throw new MemberInputError("Refresh this location.");
+      return applyStorage(tx, actor.id, actor.playerId, summary);
+    case "uncommit_deck_card":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this commitment.");
+      return applyReturn(tx, actor.id, summary);
     case "manage_deck_folder":
       result = await applyLibraryChange(tx, actor.id, change.operation);
       break;
+    case "edit_deck_plan":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this deck plan.");
+      return applyDeckPlan(tx, actor.id, change, summary);
+    case "set_deck_preferences":
+    case "set_deck_proxy":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this deck.");
+      return applyDeckSettings(tx, actor.id, summary);
     case "organize_decks":
       if (summary.action !== "organize_decks") throw new MemberInputError("Request a new deck preview.");
       result = { decks: await applyDeckLabels(tx, actor.id, summary.decks) };
@@ -676,6 +714,8 @@ async function applyReviewedChange(
       );
       break;
     }
+    case "record_league_game":
+      return applyLeagueGame(tx, actor.id, change);
     case "respond_to_trade":
       result = await respondToTrade(tx, actor, false, {
         tradeId: change.tradeId,
@@ -690,6 +730,12 @@ async function applyReviewedChange(
         change.handoff,
       );
       break;
+    case "save_simulation":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this simulation.");
+      return applySimulation(tx, actor.id, summary);
+    case "record_game_result":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this game.");
+      return applyGameResult(tx, actor.id, change, summary);
     case "delete_stack":
       await deleteInventoryStack(
         tx,

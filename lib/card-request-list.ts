@@ -37,7 +37,9 @@ export const REQUEST_LIST_VERSION = 1;
 export const REQUEST_LIST_MAX_ITEMS = 200;
 export const REQUEST_LIST_MAX_QUANTITY = 999;
 
-export function requestListStorageKey(username: string) {
+export function requestListStorageKey(username: string, hideDecks = false) {
+  // A draft from before the owner hid decks may name cards no longer listed.
+  if (hideDecks) return `mtg-card-request:loose:v${REQUEST_LIST_VERSION}:${username}`;
   return `mtg-card-request:v${REQUEST_LIST_VERSION}:${username}`;
 }
 

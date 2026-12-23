@@ -5,6 +5,11 @@ Older installations can have a root-only webhook key, private scan photos or
 host-owned directories. Changing the image user before checking these paths
 can prevent startup or interrupt workers.
 
+This optional check leaves the runtime user and the
+[normal stop, pull and start workflow](UNRAID_UPDATES.md) unchanged. It
+checks an existing installation after its first web startup. A fresh
+installation has no generated key yet.
+
 ## Check the installed project
 
 Save the private installed Compose file, its private environment settings,
@@ -24,9 +29,17 @@ docker compose run --rm --no-deps --pull never --user node --entrypoint node web
 
 The check reads directory entries and permissions without opening personal
 files or printing names. It verifies access as the actual container user,
-requires five distinct mounts and rejects nested mounts and symbolic links.
+requires five distinct directory mounts and rejects nested mounts and symbolic links.
 The backup path inside the container is `BACKUP_DIR`. Its host source can
 have a different name in `BACKUPS_DATA_PATH`.
+
+The backup check requires `$BACKUP_DIR/.system-secrets` (mode `0700`) and
+its existing `notification-webhook.key` (mode `0600`) to be owned by the
+container's `node` user. The key must be a nonempty regular file with one
+hard link. If it is missing, verify the mount and recover the original key
+from protected storage before starting web. Startup can generate a new key
+that cannot decrypt saved webhook destinations. The check never reads key
+contents, so it cannot confirm key identity or validate decryption.
 
 A blocked count or nonzero exit means the proposed identity is unqualified.
 Check the affected role privately and arrange an attended permission review.

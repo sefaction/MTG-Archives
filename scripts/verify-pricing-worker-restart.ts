@@ -41,8 +41,12 @@ async function main() {
     await once(server, "listening");
     const addr = server.address();
     assert(addr && typeof addr === "object");
+    // The scheduler keys retries by CURRENT_DATE. Keep every worker's psql
+    // session at least six hours from midnight when this short test starts.
+    const { rows: [{ hour }] } = await db.query("SELECT EXTRACT(HOUR FROM now() AT TIME ZONE 'UTC')::int AS hour");
     const childEnv = {
       ...env, PRICING_DATABASE_URL: url.href, APP_DATABASE_URL: url.href,
+      PGTZ: hour >= 6 && hour < 18 ? "UTC" : "Etc/GMT+12",
       PRICING_WORKER_ID: "same-configured-worker-name",
       PRICING_AUTO_SCHEDULE_ENABLED: "1", PRICING_DAILY_IDENTIFIER_MAPPING_ENABLED: "0",
       PRICING_RAW_ARCHIVE_RETENTION_ENABLED: "0", PRICING_ARCHIVE_MAINTENANCE_ENABLED: "0",
@@ -104,14 +108,15 @@ async function main() {
     const final = await jobs();
     assert.equal(responses.length, 2);
     assert.equal(final.length, 3);
-    const replacement = final.find(job => job.status === "SUCCEEDED");
-    assert(replacement);
+    const schedules = (await db.query("SELECT * FROM price_scheduler_runs")).rows;
+    assert.equal(schedules.length, 1, "the same daily schedule must be retried");
+    const replacement = final.find(job => job.id === schedules[0].job_id);
+    assert(replacement, "the schedule must point to the replacement job");
+    assert.equal(replacement.status, "SUCCEEDED");
+    assert.deepEqual(final.filter(job => job.id !== replacement.id), failed);
     assert.equal(replacement.payload_json.retryOf, scheduled.id);
     assert.equal(replacement.processed_count, 1);
     assert.equal(replacement.inserted_count, 1);
-    const schedules = (await db.query("SELECT * FROM price_scheduler_runs")).rows;
-    assert.equal(schedules.length, 1);
-    assert.equal(schedules[0].job_id, replacement.id);
     assert.equal((await db.query("SELECT price FROM price_snapshots")).rows[0].price, "1.2500");
 
     const card = (await db.query('SELECT prices, "priceLastFetchedAt" FROM "Card"')).rows[0];

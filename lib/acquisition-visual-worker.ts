@@ -1,3 +1,4 @@
+import { jobClockUtc } from "./acquisition-job-time";
 import { acquisitionManualAnalysisSchema } from "./acquisition-manual-region";
 import { acquisitionAnalysisForPhoto, acquisitionAnalysisReadySql, acquisitionAnalysisJobSql } from "./acquisition-analysis-scope";
 import {admitAcquisitionHandoff} from "./acquisition-handoff-admission";
@@ -190,7 +191,7 @@ export async function retrieveAcquisitionVisual(
       WHERE j.id=${job.id} AND j.status='RUNNING' AND j."leaseToken"=${job.leaseToken}
         AND j.stage=${VISUAL_STAGE} AND j."candidateRevision"=${job.candidateRevision}
         AND j."runId"=${job.runId} AND j."candidateId"=${job.candidateId} AND j."artifactId"=${job.artifactId}
-        AND j.input=${JSON.stringify(job.input)}::jsonb AND j."leaseExpiresAt">clock_timestamp()
+        AND j.input=${JSON.stringify(job.input)}::jsonb AND j."leaseExpiresAt">${jobClockUtc}
         AND c.revision=${job.candidateRevision} AND ${acquisitionAnalysisJobSql()}
         AND s.phase NOT IN ('DRAFT','CANCELLED') AND p.active AND u."isActive" AND NOT u."forcePasswordChange"
         AND s."ownerPlayerId"=${run.session.ownerPlayerId}

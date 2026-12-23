@@ -76,16 +76,19 @@ export default async function SettingsPage({
   }
   const scope = await getAccessScope(user);
   const adminModeActive = scope?.mode === "admin";
-  async function updatePublicInventoryPricing(fd: FormData) {
+  async function updatePublicInventorySharing(fd: FormData) {
     "use server";
     const actor = await requireLogin();
     const hidePricing = fd.get("hidePricing") === "on";
+    const hideDecks = fd.get("hideDecks") === "on";
     const acceptRequests = fd.get("acceptCardRequests") === "on";
     await prisma.$transaction(async tx => {
-      const before = await tx.user.findUniqueOrThrow({ where: { id: actor.id }, select: { publicInventoryHidePricing: true, publicCardRequestsEnabled: true } });
-      await tx.user.update({ where: { id: actor.id }, data: { publicInventoryHidePricing: hidePricing, publicCardRequestsEnabled: acceptRequests } });
+      const before = await tx.user.findUniqueOrThrow({ where: { id: actor.id }, select: { publicInventoryHidePricing: true, publicInventoryHideDecks: true, publicCardRequestsEnabled: true } });
+      await tx.user.update({ where: { id: actor.id }, data: { publicInventoryHidePricing: hidePricing, publicInventoryHideDecks: hideDecks, publicCardRequestsEnabled: acceptRequests } });
       if (before.publicInventoryHidePricing !== hidePricing)
         await tx.inventoryAuditLog.create({ data: { changedByUserId: actor.id, changeType: "public_inventory_pricing_updated", beforeJson: { publicInventoryHidePricing: before.publicInventoryHidePricing }, afterJson: { publicInventoryHidePricing: hidePricing } } });
+      if (before.publicInventoryHideDecks !== hideDecks)
+        await tx.inventoryAuditLog.create({ data: { changedByUserId: actor.id, changeType: "public_inventory_hide_decks_updated", beforeJson: { publicInventoryHideDecks: before.publicInventoryHideDecks }, afterJson: { publicInventoryHideDecks: hideDecks } } });
       // New requests are emailed by default; an existing choice is kept.
       if (acceptRequests && !before.publicCardRequestsEnabled)
         await tx.notificationPreference.upsert({
@@ -566,9 +569,11 @@ export default async function SettingsPage({
         <p className="text-sm app-muted">Your personalized link stays on your collection. Share it directly or use it as the destination for your store’s QR code.</p>
         <PublicShareLink href={publicInventoryLink(user.username)} label="Your public inventory" />
         {params.inventorySharingSaved === "1" && <p role="status">Inventory sharing saved.</p>}
-        <form action={updatePublicInventoryPricing} className="space-y-3">
+        <form action={updatePublicInventorySharing} className="space-y-3">
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="hidePricing" defaultChecked={user.publicInventoryHidePricing} />Hide pricing on my personalized inventory page</label>
           <p className="text-sm app-muted">Removes prices from the table, column choices and card details on this link. Your private Inventory pricing stays available.</p>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="hideDecks" defaultChecked={user.publicInventoryHideDecks} />Hide cards in decks from my personalized inventory page</label>
+          <p className="text-sm app-muted">Only loose copies appear on this link and count toward guest requests. Public deck pages and the general public inventory stay the same.</p>
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="acceptCardRequests" defaultChecked={user.publicCardRequestsEnabled} />Let visitors send me card requests</label>
           <p className="text-sm app-muted">Visitors to this link can pick cards and quantities and send you the list with their name. Requests don’t hold any cards. Off by default.</p>
           {user.publicCardRequestsEnabled ? <p className="text-sm app-muted">New requests appear in <Link className="underline" href="/card-requests">Card requests</Link> and your notifications. Email is set in <Link className="underline" href="/settings/email">Email notifications</Link>.</p> : null}

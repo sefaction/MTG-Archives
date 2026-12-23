@@ -151,6 +151,8 @@ model LegacyAdminRoleCandidate {
 }
 
 model User {
+  privateDeckSettings DeckOwnerSettings[]
+  privateProxyCounts DeckProxyCount[]
   legacyAdminRoleCandidate LegacyAdminRoleCandidate?
   handoffRejections CardHandoffRejection[]
   storageMoveUndo StorageMoveUndo?
@@ -187,6 +189,7 @@ model User {
   deckDefaultVisibility        DefaultCollectionVisibility         @default(PRIVATE)
   publicDisplayName            String?
   publicInventoryHidePricing   Boolean                             @default(false)
+  publicInventoryHideDecks     Boolean                             @default(false)
   publicCardRequestsEnabled    Boolean                             @default(false)
   bulkCleanupEnabled           Boolean                             @default(false)
   bulkCleanupMaxCopies         Int                                 @default(4)
@@ -205,6 +208,8 @@ model User {
   tradePullProgress            TradePullProgress[]
   tradeEvents                  TradeEvent[]
   decks                        Deck[]
+  deckPlanVersions             DeckPlanVersion[]
+  connectorSimulations         ConnectorSimulation[]
   deckFolders                  DeckFolder[]
   deckTags                     DeckTag[]
   wishlistItems                WishlistItem[]
@@ -227,6 +232,7 @@ model User {
 }
 
 model ScanConnectorGrant {
+  leagueScoring Boolean @default(false)
   id          String @id @default(uuid())
   userId      String
   user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -371,6 +377,7 @@ model Season {
 
 model Player {
   inventoryPageOwner          InventoryPageOwner?
+  inventoryOwnerPriceBlocks   InventoryOwnerPriceBlock[]
   inventoryPageDirty          InventoryPageDirty[]
   acquisitionSessions         AcquisitionSession[]
   // Explicit owner setting; snapshots are frozen when each scan is uploaded.
@@ -402,6 +409,21 @@ model Player {
   tradesReceived              Trade[]                             @relation("TradeReceiver")
   tradeEvents                 TradeEvent[]
   wishlistNotificationTargets TradeWishlistNotificationActivity[]
+}
+
+// Disposable ordering for grouped USD pages. The migration makes this table unlogged.
+model InventoryOwnerPriceBlock {
+  ownerId     String  @map("owner_id")
+  owner       Player  @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  descending  Boolean
+  blockNo     Int     @map("block_no")
+  revision    BigInt
+  totalGroups BigInt  @map("total_groups")
+  totalCopies BigInt  @map("total_copies")
+  entries     Json    @db.Json
+
+  @@id([ownerId, descending, blockNo])
+  @@map("inventory_owner_price_block")
 }
 
 // The Inventory name index is derived from positive lots. Its partial,
@@ -668,6 +690,7 @@ model Pull {
 }
 
 model Deck {
+  privateSettings DeckOwnerSettings[]
   id                  String               @id @default(cuid())
   ownerUserId         String
   ownerUser           User                 @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
@@ -762,7 +785,60 @@ model DeckFolder {
   @@index([parentId])
 }
 
+// Private history belongs to the member who saved it. The source ID survives
+// a deck deletion/undo and never transfers version access with a traded deck.
+model DeckPlanVersion {
+  privateResults DeckGameResult[]
+  id           String     @id @default(cuid())
+  ownerUserId  String
+  ownerUser    User       @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  sourceDeckId String
+  name         String
+  deckName     String
+  format       DeckFormat
+  rows         Json
+  createdAt    DateTime   @default(now())
+
+  @@unique([ownerUserId, sourceDeckId, id])
+  @@index([ownerUserId, sourceDeckId, createdAt, id])
+}
+
+model ConnectorSimulation {
+  id           String   @id @default(cuid())
+  ownerUserId  String
+  ownerUser    User     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  sourceDeckId String
+  summary      Json
+  createdAt    DateTime @default(now())
+
+  @@index([ownerUserId, createdAt, id])
+  @@index([ownerUserId, sourceDeckId, createdAt, id])
+}
+
+model DeckGameResult {
+  id           String          @id @default(uuid())
+  ownerUserId  String
+  sourceDeckId String
+  versionId    String
+  version      DeckPlanVersion @relation(fields: [ownerUserId, sourceDeckId, versionId], references: [ownerUserId, sourceDeckId, id], onDelete: Cascade)
+  revision     Int             @default(1)
+  gameType     String
+  leagueGameId String?
+  playedOn     DateTime?       @db.Date
+  playerCount  Int?
+  outcome      String?
+  turns        Int?
+  opponents    Json
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([ownerUserId, leagueGameId])
+  @@index([ownerUserId, sourceDeckId, versionId])
+}
+
 model DeckCard {
+  proxyCounts DeckProxyCount[]
   id          String      @id @default(cuid())
   deckId      String
   deck        Deck        @relation(fields: [deckId], references: [id], onDelete: Cascade)
@@ -774,6 +850,7 @@ model DeckCard {
   section     DeckSection @default(MAINBOARD)
   quantity    Int         @default(1)
   isCommander Boolean     @default(false)
+  requestedFinish FoilStatus?
   notes       String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
@@ -2369,4 +2446,26 @@ model PublicSubmissionThrottle {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+model DeckOwnerSettings {
+  ownerUserId String
+  ownerUser   User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  deckId      String
+  deck        Deck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  preferences Json
+
+  @@id([ownerUserId, deckId])
+  @@index([deckId])
+}
+
+model DeckProxyCount {
+  ownerUserId String
+  ownerUser   User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  deckCardId  String
+  deckCard    DeckCard @relation(fields: [deckCardId], references: [id], onDelete: Cascade)
+  quantity    Int
+
+  @@id([ownerUserId, deckCardId])
+  @@index([deckCardId])
 }
