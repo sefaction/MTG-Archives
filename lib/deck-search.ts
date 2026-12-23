@@ -84,7 +84,10 @@ function playableSortPenalty(
   return penalty;
 }
 
-export function compareCheapestPlayableCards(a: Card, b: Card) {
+type PlayablePrinting = Pick<Card, "digital" | "lang" | "oversized" | "layout" | "setType" | "games" |
+  "prices" | "releasedAt" | "setCode" | "collectorNumber">;
+
+export function compareCheapestPlayableCards(a: PlayablePrinting, b: PlayablePrinting) {
   const playable = playableSortPenalty(a) - playableSortPenalty(b);
   if (playable !== 0) return playable;
   const aPrice = cardPriceUsd(a);

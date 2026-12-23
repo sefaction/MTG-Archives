@@ -1,3 +1,4 @@
+import { readDeckProxies } from "@/lib/connector-deck-settings";
 import { formatMoney } from "@/lib/format-money";
 export const dynamic = "force-dynamic";
 
@@ -396,6 +397,8 @@ export default async function DeckDetailPage({
   const storagePaths = new Map(normalReturnLocations.map(location => [location.id, location.name]));
   const held = canEdit && inventoryCommitmentEnabled ? await bulkReservations(prisma, inventoryItems.map(item => item.id)) : new Map<string, number>();
   const { plans, lots } = deckRowStock(deck.cards, inventoryItems.filter(item => item.location?.deckId === deck.id));
+  const privateProxies = user?.id === deck.ownerUserId && canEdit && inventoryCommitmentEnabled && !leagueDeck
+    ? await readDeckProxies(prisma, user.id, [deck.id]) : null;
   const committedPrintingPlans = new Map(plans.map(plan => [plan.rowId, plan]));
   const mismatchedPrintings = [...committedPrintingPlans.values()].filter(plan => plan.changed).length;
   const editorRows = deck.cards.map((deckCard) => {
@@ -470,6 +473,8 @@ export default async function DeckDetailPage({
       matchType: owned.matchType,
       locationSummary: canEdit ? owned.locationSummary : "",
       committedQuantity: committedPrintingPlans.get(deckCard.id)?.committed ?? 0,
+      ...(privateProxies ? {proxyQuantity: Math.min(privateProxies.get(deckCard.id) ?? 0,
+        Math.max(0, deckCard.quantity - (committedPrintingPlans.get(deckCard.id)?.committed ?? 0)))} : {}),
       createdAt: deckCard.createdAt.toISOString(),
       card: deckCard.card
         ? {

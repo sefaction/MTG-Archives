@@ -1,3 +1,4 @@
+import { replaceDeckProxies } from "./deck-proxy-replacement";
 import { InventoryLocationKind, type Prisma } from "@prisma/client";
 import { lockWritableDeck } from "./deck-write-fence";
 import { getDeckRowCommittedQuantity, syncCommittedDeckPrintings } from "./deck-committed-printings";
@@ -104,6 +105,7 @@ export async function commitInventoryToDeckRow(
     toLocationId: deckLocation.id,
     quantity,
   });
+  await replaceDeckProxies(tx, ownerUserId, deckCard.id, quantity);
   if (matchType === "other") await syncCommittedDeckPrintings(tx, deck.id, deck.ownerUser.playerId, [deckCard.id]);
   const metadata = deckMoveAuditMetadata({
     deckId: deck.id,

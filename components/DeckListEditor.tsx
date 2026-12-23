@@ -29,6 +29,7 @@ import {
   movePhysicalDeckCopy,
   removeDeckCard,
   updateDeckCard,
+  setDeckProxyCount,
 } from "@/app/decks/actions";
 import { deckSectionLabel, deckTotalQuantity } from "@/lib/decks";
 import { deckCommitSourceLabel } from "@/lib/deck-commit-source";
@@ -105,6 +106,7 @@ export type DeckEditorRow = {
   matchType: string;
   locationSummary: string;
   committedQuantity: number;
+  proxyQuantity?: number;
   createdAt: string;
   card: {
     id: string;
@@ -1516,6 +1518,7 @@ function CompactDeckRow({
         title={row.cardName}
       >
         {row.cardName}
+        {!!row.proxyQuantity && <span className="ml-2 text-xs text-amber-200">Proxy ×{row.proxyQuantity}</span>}
       </button>
       <div className="flex items-center gap-1">
         {props.showOwnership && <span
@@ -1654,6 +1657,7 @@ function TextDeckRow({
           onFocus={() => props.setPreviewRowId(row.id)}
         >
           {row.cardName}
+          {!!row.proxyQuantity && <span className="ml-2 text-xs text-amber-200">Proxy ×{row.proxyQuantity}</span>}
         </button>
         {row.card ? (
           <div className="text-[11px] text-stone-500">
@@ -1994,6 +1998,22 @@ function RowEditor({
         ) : null}
         {activeTab === "inventory" ? (
           <div className="space-y-3">
+            {row.proxyQuantity !== undefined && showPrivateInventory && canEdit && (
+              <form action={setDeckProxyCount} className="space-y-2 rounded border border-zinc-700 p-3 text-sm">
+                <input type="hidden" name="deckId" value={deckId} />
+                <input type="hidden" name="deckCardId" value={row.id} />
+                <input type="hidden" name="previous" value={row.proxyQuantity} />
+                <input type="hidden" name="realNeeded" value={row.commitmentMissing} />
+                <p>{row.quantity} planned · {row.committedQuantity} physical · {row.proxyQuantity} proxies · {row.commitmentMissing - row.proxyQuantity} empty</p>
+                <label className="flex flex-wrap items-center gap-2">
+                  Private proxy count
+                  <input type="number" name="quantity" required min={0} max={row.commitmentMissing}
+                    defaultValue={row.proxyQuantity} key={row.proxyQuantity} className="w-20 rounded border border-zinc-700 bg-zinc-900 px-2 py-1" />
+                  <button className={filterPrimaryButtonClass}>Save proxies</button>
+                </label>
+                <p className="text-xs text-zinc-400">You still need {row.commitmentMissing} real copies. Pulling a real card replaces a proxy first.</p>
+              </form>
+            )}
             <InventoryBreakdown
               row={row}
               showPrivateInventory={showPrivateInventory}
