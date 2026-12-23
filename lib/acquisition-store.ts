@@ -1294,7 +1294,7 @@ export async function finalizeAcquisitionPhoto(
         candidateId: candidate.id,
         candidateRevision: candidate.revision,
         stage: "photo-canonical-v1",
-        versionKey: "sharp-0.35.4-orient-1600-v1",
+        versionKey: "sharp-0.35.6-orient-1600-v1",
         input: {
           version: 1,
           photoId: photo.id,
@@ -1302,7 +1302,7 @@ export async function finalizeAcquisitionPhoto(
           inputKind: photo.inputKind,
           versions: {
             pipeline: "orient-1600-v1",
-            runtime: "sharp-0.35.4",
+            runtime: "sharp-0.35.6",
             model: "none",
             catalog: "none",
             index: "none",

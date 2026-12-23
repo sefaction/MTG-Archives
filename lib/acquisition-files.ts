@@ -266,7 +266,7 @@ export async function canonicalizeAcquisitionPhoto(
       height: result.info.height,
       bytes: result.data.length,
       execution: "CPU",
-      pipeline: "sharp-0.35.4-orient-1600-v1",
+      pipeline: `sharp-${sharp.versions.sharp}-orient-1600-v1`,
     };
   } finally {
     signal.removeEventListener("abort", abort);
