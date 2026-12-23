@@ -19,6 +19,10 @@ import { deckExportCardSelect, decklistFilename, formatDecklistText } from "./de
 import { connectorOrigin } from "./scan-connector-policy";
 import { readPriceDigest } from "./price-digest-detail";
 import { sampleHandInput, sampleDeckHand, openingOddsInput, openingHandOdds } from "./connector-sample-hands";
+import {
+  simulateDeckInput, simulateDeck, compareSimulationsInput, compareSimulations, playtestHistoryInput, getPlaytestHistory,
+} from "./connector-simulations";
+import { deckPerformanceInput, getDeckPerformance, matchupStatisticsInput, getMatchupStatistics } from "./connector-results";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
 import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
 import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
@@ -668,6 +672,36 @@ export function registerArchiveTools(
           input,
         ),
       ),
+  );
+  server.registerTool(
+    "simulate_deck",
+    { ...tool("Run seeded trials for an owned deck or version. Report assumptions, unknowns, completed trials and uncertainty. This models opening hands, mana and line access only. Use save_simulation in a confirmed member change to keep a private summary."),
+      inputSchema: simulateDeckInput.shape },
+    (input, extra) => run(false, (tx, user) => simulateDeck(tx, user.id, input, extra.signal)),
+  );
+  server.registerTool(
+    "compare_simulations",
+    { ...tool("Compare two versions or an edited plan under one seed and scenario. Keep modeled differences separate from recorded results."),
+      inputSchema: compareSimulationsInput.shape },
+    (input, extra) => run(false, (tx, user) => compareSimulations(tx, user.id, input, extra.signal)),
+  );
+  server.registerTool(
+    "get_playtest_history",
+    { ...tool("Read your private saved simulations. Check the model and source versions when comparing runs."),
+      inputSchema: playtestHistoryInput.shape },
+    input => run(false, (tx, user) => getPlaytestHistory(tx, user.id, input)),
+  );
+  server.registerTool(
+    "get_deck_performance",
+    { ...tool("Review observed games tied to your saved deck versions. Use record_game_result in a member change to preview a private entry or correction. Never use playtest data to award league points."),
+      inputSchema: deckPerformanceInput.shape },
+    input => run(false, (tx, user) => getDeckPerformance(tx, user.id, input)),
+  );
+  server.registerTool(
+    "get_matchup_statistics",
+    { ...tool("Compare real matchup outcomes across your deck versions. Show sample sizes, exclusions and uncertainty."),
+      inputSchema: matchupStatisticsInput.shape },
+    input => run(false, (tx, user) => getMatchupStatistics(tx, user.id, input)),
   );
   server.registerTool(
     "sample_deck_hand",

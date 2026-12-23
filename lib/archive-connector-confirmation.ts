@@ -5,6 +5,8 @@ import { applyDeckLabels, deckLabelsChange, describeDeckLabels } from "./connect
 import { deckPlanChange, describeDeckPlan, applyDeckPlan } from "./connector-deck-plan";
 import { preferencesChange, proxyChange, describeDeckSettings, applyDeckSettings } from "./connector-deck-settings";
 import { readWishlistOwnership } from "./trade-wishlist-ownership";
+import { saveSimulationChange, describeSimulation, applySimulation } from "./connector-simulations";
+import { gameResultChange, describeGameResult, applyGameResult } from "./connector-results";
 import { matchesDeckCardPrinting } from "./deck-commitments";
 import { getDeckRowCommittedQuantity } from "./deck-committed-printings";
 import { readPublicWishTarget, savePublicTradeWish } from "./public-trade-wish";
@@ -78,6 +80,7 @@ export const memberChange = z.discriminatedUnion("kind", [
     counterTradeId: id.optional(),
     message: z.string().max(500).optional(),
   }),
+  saveSimulationChange, gameResultChange,
   z.object({
     kind: z.literal("respond_to_trade"),
     tradeId: id,
@@ -282,6 +285,8 @@ async function describe(tx: Tx, actor: Actor, change: Change, confirming = false
   }
   if (change.kind === "manage_deck_folder")
     return { action: change.kind, ...await describeLibraryChange(tx, actor.id, change.operation, confirming) };
+  if (change.kind === "save_simulation") return describeSimulation(tx, actor.id, change);
+  if (change.kind === "record_game_result") return describeGameResult(tx, actor.id, change, confirming);
   if (change.kind === "organize_decks")
     return { action: change.kind, decks: await describeDeckLabels(tx, actor.id, change.decks, confirming) };
   if (!actor.playerId)
@@ -703,6 +708,12 @@ async function applyReviewedChange(
         change.handoff,
       );
       break;
+    case "save_simulation":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this simulation.");
+      return applySimulation(tx, actor.id, summary);
+    case "record_game_result":
+      if (summary.action !== change.kind) throw new MemberInputError("Refresh this game.");
+      return applyGameResult(tx, actor.id, change, summary);
     case "delete_stack":
       await deleteInventoryStack(
         tx,

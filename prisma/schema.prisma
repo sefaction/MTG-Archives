@@ -208,6 +208,7 @@ model User {
   tradeEvents                  TradeEvent[]
   decks                        Deck[]
   deckPlanVersions             DeckPlanVersion[]
+  connectorSimulations         ConnectorSimulation[]
   deckFolders                  DeckFolder[]
   deckTags                     DeckTag[]
   wishlistItems                WishlistItem[]
@@ -769,6 +770,7 @@ model DeckFolder {
 // Private history belongs to the member who saved it. The source ID survives
 // a deck deletion/undo and never transfers version access with a traded deck.
 model DeckPlanVersion {
+  privateResults DeckGameResult[]
   id           String     @id @default(cuid())
   ownerUserId  String
   ownerUser    User       @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
@@ -779,7 +781,42 @@ model DeckPlanVersion {
   rows         Json
   createdAt    DateTime   @default(now())
 
+  @@unique([ownerUserId, sourceDeckId, id])
   @@index([ownerUserId, sourceDeckId, createdAt, id])
+}
+
+model ConnectorSimulation {
+  id           String   @id @default(cuid())
+  ownerUserId  String
+  ownerUser    User     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  sourceDeckId String
+  summary      Json
+  createdAt    DateTime @default(now())
+
+  @@index([ownerUserId, createdAt, id])
+  @@index([ownerUserId, sourceDeckId, createdAt, id])
+}
+
+model DeckGameResult {
+  id           String          @id @default(uuid())
+  ownerUserId  String
+  sourceDeckId String
+  versionId    String
+  version      DeckPlanVersion @relation(fields: [ownerUserId, sourceDeckId, versionId], references: [ownerUserId, sourceDeckId, id], onDelete: Cascade)
+  revision     Int             @default(1)
+  gameType     String
+  leagueGameId String?
+  playedOn     DateTime?       @db.Date
+  playerCount  Int?
+  outcome      String?
+  turns        Int?
+  opponents    Json
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([ownerUserId, leagueGameId])
+  @@index([ownerUserId, sourceDeckId, versionId])
 }
 
 model DeckCard {
