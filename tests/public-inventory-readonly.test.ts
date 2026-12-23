@@ -33,7 +33,7 @@ const inventorySearch = fs.readFileSync(
   "utf8",
 );
 const filterSuggestionsApi = fs.readFileSync(
-  "app/api/inventory/filter-suggestions/route.ts",
+  "lib/inventory-filter-suggestion-response.ts",
   "utf8",
 );
 const filterSuggestionScope = fs.readFileSync(
@@ -85,7 +85,7 @@ test("global public inventory query enforces location visibility server-side", (
   assert.doesNotMatch(publicCollectionQueries, /auditLogs:\s*true/);
   assert.match(
     publicCollectionQueries,
-    /constrainInventoryWhereToScryfallQuery\(\s*prisma,\s*buildPublicInventoryWhere\(filters\),\s*filters\.scryfallQuery/,
+    /constrainInventoryWhereToScryfallQuery\(\s*prisma,\s*buildPublicInventoryWhere\(filters, scope\),\s*filters\.scryfallQuery/,
   );
 });
 
@@ -127,7 +127,7 @@ test("grouped public inventory aggregates location breakdown across all printing
 test("public inventory drawers ignore card filters while preserving personalized owner scope", () => {
   assert.match(
     publicCollectionQueries,
-    /allPublicInventory[\s\S]*buildPublicInventoryWhere\(scope \? \{ owner: scope\.ownerPlayerId \} : \{\}\)/,
+    /publicOwnerInventoryWhere = buildPublicInventoryWhere\(\{\}, scope\)[\s\S]*allPublicInventory[\s\S]*\.\.\.publicOwnerInventoryWhere,/,
   );
   assert.match(globalPublicInventoryPage, /result\.allPublicInventory/);
   assert.match(globalPublicInventoryPage, /drawerLocationBreakdown/);

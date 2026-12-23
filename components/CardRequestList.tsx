@@ -60,13 +60,14 @@ function cardLabel(count: number) {
  * wanted cards and send it with their name. The list survives navigation and
  * reloads in this browser only.
  */
-export function CardRequestProvider({ username, ownerName, submitPath, children }: {
+export function CardRequestProvider({ username, ownerName, submitPath, hideDecks, children }: {
+  hideDecks?: boolean;
   username: string;
   ownerName: string;
   submitPath: string;
   children: ReactNode;
 }) {
-  const storageKey = requestListStorageKey(username);
+  const storageKey = requestListStorageKey(username, hideDecks);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Used only when the browser refuses storage, such as some private windows.
   const [memoryList, setMemoryList] = useState<string | null>(null);

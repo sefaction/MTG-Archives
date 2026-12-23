@@ -205,23 +205,30 @@ export function evaluateCardRequestLines(
   stock: StockRow[],
 ) {
   const cardsById = new Map(cards.map((card) => [card.id, card]));
+  const evaluated = lines.map(line => ({ line, card: cardsById.get(line.cardId), available: 0 }));
+  // Exact and grouped views can put the same copies on different lines. Match
+  // the narrowest choices first and spend each copy only once in this list.
+  const priority = ({ line }: typeof evaluated[number]) => line.anyPrinting ? 2 : line.finish ? 0 : 1;
+  const remaining = stock.map(row => Math.max(0, row.quantity));
+  for (const entry of [...evaluated].sort((a, b) => priority(a) - priority(b))) {
+    const { card, line } = entry;
+    if (!card) continue;
+    let needed = line.quantity;
+    stock.forEach((row, index) => {
+      const matches = line.anyPrinting
+        ? samePrintingGroup(card, row.card)
+        : row.cardId === line.cardId && (!line.finish || row.foilStatus === line.finish);
+      if (!matches) return;
+      entry.available += remaining[index];
+      const used = Math.min(remaining[index], needed);
+      remaining[index] -= used;
+      needed -= used;
+    });
+  }
   const issues: CardRequestLineIssue[] = [];
-  const evaluated = lines.map((line, position) => {
-    const card = cardsById.get(line.cardId);
-    const available = card
-      ? stock
-          .filter((row) =>
-            line.anyPrinting
-              ? samePrintingGroup(card, row.card)
-              : row.cardId === line.cardId && (!line.finish || row.foilStatus === line.finish),
-          )
-          .reduce((total, row) => total + Math.max(0, row.quantity), 0)
-      : 0;
-    if (!card || available === 0)
-      issues.push({ position, cardId: line.cardId, requested: line.quantity, available: 0, reason: "not_listed" });
-    else if (line.quantity > available)
-      issues.push({ position, cardId: line.cardId, requested: line.quantity, available, reason: "not_enough" });
-    return { line, card, available };
+  evaluated.forEach(({ line, available }, position) => {
+    if (line.quantity > available)
+      issues.push({ position, cardId: line.cardId, requested: line.quantity, available, reason: available ? "not_enough" : "not_listed" });
   });
   return { evaluated, issues };
 }
@@ -229,7 +236,7 @@ export function evaluateCardRequestLines(
 /** Public copies the owner lists now for each line, with per-line problems. */
 export async function readPublicRequestAvailability(
   db: Pick<PrismaClient, "card" | "inventoryItem">,
-  ownerPlayerId: string,
+  scope: { ownerPlayerId: string; hideDecks: boolean },
   lines: Array<Pick<CardRequestLineInput, "cardId" | "finish" | "anyPrinting" | "quantity">>,
 ) {
   const cards = await db.card.findMany({
@@ -249,7 +256,7 @@ export async function readPublicRequestAvailability(
     ? await db.inventoryItem.findMany({
         where: {
           AND: [
-            buildPublicInventoryWhere({ owner: ownerPlayerId }),
+            buildPublicInventoryWhere({}, scope),
             { quantity: { gt: 0 } },
             {
               OR: [
@@ -313,7 +320,7 @@ export async function submitCardRequest(
 
   const owner = await db.user.findUnique({
     where: { username: input.username },
-    select: { id: true, isActive: true, playerId: true, publicCardRequestsEnabled: true },
+    select: { id: true, isActive: true, playerId: true, publicCardRequestsEnabled: true, publicInventoryHideDecks: true },
   });
   if (!owner?.isActive || !owner.playerId)
     return failure(404, "not_found", "This collection link doesn't exist.");
@@ -337,7 +344,9 @@ export async function submitCardRequest(
   if (lines.length > CARD_REQUEST_LIMITS.maxLines)
     return failure(400, "invalid", `A request can hold at most ${CARD_REQUEST_LIMITS.maxLines} different cards.`);
 
-  const { evaluated, issues } = await readPublicRequestAvailability(db, owner.playerId, lines);
+  const { evaluated, issues } = await readPublicRequestAvailability(db, {
+    ownerPlayerId: owner.playerId, hideDecks: owner.publicInventoryHideDecks,
+  }, lines);
   if (issues.length)
     return failure(
       409,
