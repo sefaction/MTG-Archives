@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/format-money";
 import { useMemo, useState } from "react";
 import { DeckSection } from "@prisma/client";
 import { SetSymbol } from "@/components/mtg/CardSymbols";
+import { CardLink } from "@/components/CardLink";
 import { deckSectionLabel } from "@/lib/decks";
 import type { DeckOptimizationPreview } from "@/lib/deck-optimization";
 
@@ -152,12 +153,13 @@ export function DeckBulkActions({
       </div>
       <div className="max-h-40 overflow-auto rounded border border-zinc-800 p-2 text-sm">
         {rows.map((row) => (
-          <label
+          <div
             key={row.id}
             className="flex items-center gap-2 border-b border-zinc-900 py-1 last:border-0"
           >
             <input
               type="checkbox"
+              aria-label={`Select ${row.cardName}`}
               checked={selected.has(row.id)}
               onChange={(event) =>
                 setSelected((current) => {
@@ -169,14 +171,14 @@ export function DeckBulkActions({
               }
             />
             <span className="flex-1">
-              {row.cardName} · {deckSectionLabel(row.section)} · Qty{" "}
+              <CardLink name={row.cardName} /> · {deckSectionLabel(row.section)} · Qty{" "}
               {row.quantity}
             </span>
             <span className="text-xs text-zinc-400">
               Exact {row.exactOwned} · Other {row.otherOwned} · Missing{" "}
               {row.missing}
             </span>
-          </label>
+          </div>
         ))}
       </div>
       <div className="flex flex-wrap gap-2 text-sm">
@@ -330,7 +332,7 @@ function PrintingSummary({
 }) {
   return (
     <div>
-      <div className="font-medium text-sky-100">{printing.name}</div>
+      <div className="font-medium text-sky-100"><CardLink name={printing.name} setCode={printing.setCode} collectorNumber={printing.collectorNumber} /></div>
       <div className="flex items-center gap-2 text-xs text-zinc-400">
         <SetSymbol
           setCode={printing.setCode}

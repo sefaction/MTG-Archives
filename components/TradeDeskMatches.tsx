@@ -6,7 +6,7 @@ import { readEmptyTradeDraft, readTradeDraft, subscribeTradeDraft, suggestBalanc
 import { formatTradeMoney } from "@/lib/trade-value";
 import type { TradeBuilderItem } from "./TradeBuilder";
 import { TradePairingCard } from "./TradePairingCard";
-import { CardLink } from "./CardLink";
+import { TradeCardPreview } from "./TradeCardPreview";
 import { cn, filterButtonClass } from "./filterStyles";
 
 export type TradeDeskMatch = {
@@ -63,12 +63,9 @@ export function TradeDeskMatches({ title, description, side, rows, addLabel }: {
       </button>
     </div> : null}
     {rows.map(row => <TradePairingCard key={row.key} side={side} item={row.item} addLabel={addLabel} quantity={row.suggested}>
-      <p className="font-medium"><CardLink name={row.item.cardName} cardId={row.item.cardId} setCode={row.item.setCode}
-        collectorNumber={row.item.collectorNumber} /></p>
-      <p className="text-xs text-zinc-400">
-        {row.item.setCode.toUpperCase()} #{row.item.collectorNumber} · {row.item.foilStatus.toLowerCase()} · {row.item.condition}
-        {row.item.priceLabel ? ` · ${row.item.priceLabel}` : ""}
-      </p>
+      {/* Same card preview as the wishes above, so it follows the card view setting. */}
+      <TradeCardPreview compact card={{ ...row.item, name: row.item.cardName, quantity: undefined,
+        roleLabel: row.reasons, ownerLabel: row.item.priceLabel }} />
       <p className="mt-1 text-xs text-zinc-500">{row.reasons} · {row.available} available</p>
     </TradePairingCard>)}
   </section>;

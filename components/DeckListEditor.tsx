@@ -180,9 +180,12 @@ function deckCardImagePair(row: DeckEditorRow) {
 function DeckCardImageFlipper({
   row,
   className,
+  onOpen,
 }: {
   row: DeckEditorRow;
   className?: string;
+  /** Clicking the picture opens the card drawer. */
+  onOpen?: () => void;
 }) {
   const [showBack, setShowBack] = useState(false);
   const { front, back } = deckCardImagePair(row);
@@ -193,6 +196,7 @@ function DeckCardImageFlipper({
     <div className={cn("space-y-2", className)}>
       {front ? (
         <div className="[perspective:1000px]">
+          <DeckCardImageOpener row={row} onOpen={onOpen}>
           <div
             className={cn(
               "relative aspect-[488/680] w-full transition-transform duration-500 motion-reduce:transition-none",
@@ -223,6 +227,7 @@ function DeckCardImageFlipper({
               />
             ) : null}
           </div>
+          </DeckCardImageOpener>
         </div>
       ) : (
         <div className="flex aspect-[488/680] w-full items-center justify-center rounded bg-[#0d1210] text-xs text-stone-500">
@@ -244,6 +249,12 @@ function DeckCardImageFlipper({
       ) : null}
     </div>
   );
+}
+
+function DeckCardImageOpener({ row, onOpen, children }: { row: DeckEditorRow; onOpen?: () => void; children: ReactNode }) {
+  if (!onOpen) return <>{children}</>;
+  return <button type="button" className="block w-full" onClick={onOpen} aria-haspopup="dialog"
+    aria-label={`Open details for ${row.cardName}`}>{children}</button>;
 }
 
 function ownedBadge(row: DeckEditorRow, showLocations: boolean) {
@@ -964,7 +975,9 @@ export function DeckListEditor({
           <ul className="mt-1 list-inside list-disc">
             {outsidePoolRows.slice(0, 3).map((row) => (
               <li key={row.id}>
-                {row.quantity} {row.cardName}
+                {row.quantity}{" "}
+                <button type="button" className="card-link" aria-haspopup="dialog"
+                  onClick={() => setExpanded(row.id)}>{row.cardName}</button>
               </li>
             ))}
           </ul>
@@ -1223,6 +1236,7 @@ export function DeckListEditor({
       <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
         <DeckPreviewRail
           row={previewRow}
+          onOpen={setExpanded}
           showLocations={showPrivateInventory}
           showOwnership={showOwnership}
         />
@@ -1346,8 +1360,10 @@ function DeckPreviewRail({
   row,
   showLocations,
   showOwnership,
+  onOpen,
 }: {
   row: DeckEditorRow | null;
+  onOpen: (rowId: string) => void;
   showOwnership: boolean;
   showLocations: boolean;
 }) {
@@ -1363,7 +1379,7 @@ function DeckPreviewRail({
   return (
     <aside className="hidden xl:block">
       <div className="sticky top-4 space-y-3 rounded-lg border border-[#2a332d] bg-[#101614] p-3 shadow-xl shadow-black/20">
-        <DeckCardImageFlipper key={row.id} row={row} />
+        <DeckCardImageFlipper key={row.id} row={row} onOpen={() => onOpen(row.id)} />
         <div>
           <h2 className="text-base font-semibold text-cyan-100">
             <CardLink name={row.cardName} cardId={row.card?.id} />
@@ -1711,7 +1727,7 @@ function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
                       }
                     />
                   ) : null}
-                  <DeckCardImageFlipper row={row} className="mt-1" />
+                  <DeckCardImageFlipper row={row} className="mt-1" onOpen={() => props.setExpanded(row.id)} />
                   <button
                     type="button"
                     className="mt-1 block w-full text-left"
@@ -2683,7 +2699,7 @@ function PreviewPrinting({
 }) {
   return (
     <div>
-      <div className="font-medium text-sky-100">{printing.name}</div>
+      <div className="font-medium text-sky-100"><CardLink name={printing.name} setCode={printing.setCode} collectorNumber={printing.collectorNumber} /></div>
       <div className="flex items-center gap-2 text-xs text-zinc-400">
         <SetSymbol
           setCode={printing.setCode}
@@ -2754,7 +2770,7 @@ function BulkCommitPreview({
           <tbody>
             {moves.map((move) => (
               <tr key={move.deckCardId} className="border-t border-zinc-800">
-                <td className="p-2">{move.cardName}</td>
+                <td className="p-2"><CardLink name={move.cardName} /></td>
                 <td className="p-2">{move.needed}</td>
                 <td className="p-2">{move.alreadyCommitted}</td>
                 <td className="p-2">{move.availableExact}</td>

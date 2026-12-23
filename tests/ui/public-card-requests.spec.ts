@@ -155,7 +155,7 @@ for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 
       await expect(listed).toContainText("Alex");
       await expect(listed).toContainText("1 Lightning Bolt, 1 Sol Ring, 1 Counterspell");
       await expect(listed).toContainText("Picking up Saturday");
-      await listed.click();
+      await listed.getByRole("link", { name: "Alex" }).click();
       await expect(page.getByRole("heading", { name: "Request from Alex" })).toBeVisible();
       await expect(page.locator("[data-card-request-status]")).toHaveText("New");
       // A copy sold after the request: the owner sees the shortfall before pulling.

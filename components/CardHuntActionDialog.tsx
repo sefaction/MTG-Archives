@@ -7,6 +7,7 @@ import type {
 import type { CardHuntInput } from "@/lib/card-hunt-service";
 import type { getHuntActionContext } from "@/lib/card-hunt-actions";
 import type { HuntPick } from "@/lib/card-hunt";
+import { CardLink } from "./CardLink";
 import {
   verifiedHuntOutcome,
   type FrozenHuntAction,
@@ -318,7 +319,7 @@ export function CardHuntActionDialog({
             {summary.map((line, index) => (
               <li key={index} className="p-3 text-sm">
                 <span className="font-medium">
-                  {line.quantity} × {line.name}
+                  {line.quantity} × <CardLink name={line.name} />
                 </span>
                 <span className="block text-[var(--app-muted)]">
                   {line.printing} · {commit ? "To deck" : "For"}:{" "}

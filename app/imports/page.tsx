@@ -955,7 +955,7 @@ export default async function ImportsPage({
   const addedItem = workspaceView === "add" && params.singleCardAdded === "1" && params.addedItem && user.playerId
     ? await prisma.inventoryItem.findFirst({
         where: { id: params.addedItem, currentOwnerId: user.playerId },
-        select: { card: { select: { name: true, setCode: true, collectorNumber: true } }, location: { select: { id: true, name: true } }, locationSection: true },
+        select: { card: { select: { id: true, name: true, setCode: true, collectorNumber: true } }, location: { select: { id: true, name: true } }, locationSection: true },
       })
     : null;
   const addedFilter = new URLSearchParams();
@@ -1007,7 +1007,7 @@ export default async function ImportsPage({
 
           </p>
           {addedItem && <p role="status" className="app-panel flex flex-wrap items-center justify-between gap-2 p-3">
-            <span>Added {addedItem.card.name} ({addedItem.card.setCode.toUpperCase()} #{addedItem.card.collectorNumber}) to {addedItem.location?.name || "Inventory"}{addedItem.locationSection && `, section ${addedItem.locationSection}`}.</span>
+            <span>Added <CardLink name={addedItem.card.name} cardId={addedItem.card.id} /> ({addedItem.card.setCode.toUpperCase()} #{addedItem.card.collectorNumber}) to {addedItem.location?.name || "Inventory"}{addedItem.locationSection && `, section ${addedItem.locationSection}`}.</span>
             <a href={`/inventory?${addedFilter}`} className="underline">View in Inventory</a>
           </p>}
           {params.alreadyAdded === "1" && <p role="status">This addition was already saved. Your quantity was recorded once.</p>}
@@ -1740,22 +1740,25 @@ export default async function ImportsPage({
                     >
                       <td>{item.rowNumber}</td>
                       <td>{parsed.quantity}</td>
-                      <td>{parsed.name}</td>
+                      <td>{parsed.name ? <CardLink name={parsed.name} cardId={item.cardPrintingId ?? undefined} setCode={item.cardPrinting ? undefined : parsed.setCode} /> : null}</td>
                       <td>
                         {img ? (
-                          <img
-                            src={img}
-                            alt=""
-                            loading="lazy"
-                            className="h-16 rounded"
-                          />
+                          <CardLink name={item.cardPrinting?.name ?? parsed.name} cardId={item.cardPrintingId ?? undefined}
+                            className="block" aria-label={`Open details for ${item.cardPrinting?.name ?? parsed.name}`}>
+                            <img
+                              src={img}
+                              alt=""
+                              loading="lazy"
+                              className="h-16 rounded"
+                            />
+                          </CardLink>
                         ) : (
                           <div className="h-16 w-12 rounded border border-[var(--app-border)] text-[10px] flex items-center justify-center text-zinc-500">
                             No image
                           </div>
                         )}
                       </td>
-                      <td>{item.cardPrinting?.name ?? "—"}</td>
+                      <td>{item.cardPrinting ? <CardLink name={item.cardPrinting.name} cardId={item.cardPrintingId ?? undefined} /> : "—"}</td>
                       <td>
                         {item.cardPrinting?.setCode?.toUpperCase() ??
                           parsed.setCode?.toUpperCase() ??
@@ -2090,18 +2093,21 @@ export default async function ImportsPage({
               <h3 className="font-semibold">Current Match</h3>
               {resolverItem.cardPrinting ? (
                 <>
-                  <p>{resolverItem.cardPrinting.name}</p>
+                  <p><CardLink name={resolverItem.cardPrinting.name} cardId={resolverItem.cardPrintingId ?? undefined} /></p>
                   <p>
                     {resolverItem.cardPrinting.setName} (
                     {resolverItem.cardPrinting.setCode.toUpperCase()}) #
                     {resolverItem.cardPrinting.collectorNumber}
                   </p>
                   {cardImage(resolverItem.cardPrinting) ? (
-                    <img
-                      src={cardImage(resolverItem.cardPrinting)}
-                      alt=""
-                      className="h-28 rounded"
-                    />
+                    <CardLink name={resolverItem.cardPrinting.name} cardId={resolverItem.cardPrintingId ?? undefined}
+                      className="block" aria-label={`Open details for ${resolverItem.cardPrinting.name}`}>
+                      <img
+                        src={cardImage(resolverItem.cardPrinting)}
+                        alt=""
+                        className="h-28 rounded"
+                      />
+                    </CardLink>
                   ) : null}
                 </>
               ) : (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LeagueNav } from "@/components/league/LeagueNav";
+import { CardLink } from "@/components/CardLink";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { dateTime, monthName } from "../../forms";
@@ -91,7 +92,10 @@ export default async function LeagueCopyHistory({
       <Link className="underline" href={`/league/${leagueId}/inventory`}>
         League inventory
       </Link>
-      <h1 className="text-3xl font-bold">{printing(item.card)}</h1>
+      <h1 className="text-3xl font-bold">
+        <CardLink name={item.card.name} cardId={item.card.id} finish={item.foilStatus} />
+        {` · ${item.card.setCode.toUpperCase()} #${item.card.collectorNumber}`}
+      </h1>
       <section className="app-panel space-y-2 p-4">
         <h2 className="text-xl font-semibold">Physical copy</h2>
         <p>

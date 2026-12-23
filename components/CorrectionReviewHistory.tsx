@@ -2,15 +2,21 @@
 import { ViewerTime } from "@/components/ViewerTime";
 import { useEffect, useState } from "react";
 import { filterPanelClass as panel, filterButtonClass as button } from "./filterStyles";
+import { CardLink } from "./CardLink";
 import type { getCorrectionReviewHistory } from "@/lib/acquisition-correction-history";
 import type { CorrectionHistoryEntry } from "@/lib/acquisition-correction-history-dto";
 
 type History = Awaited<ReturnType<typeof getCorrectionReviewHistory>>;
 type Decision = CorrectionHistoryEntry["after"];
+type Printing = NonNullable<CorrectionHistoryEntry["suggestion"]["printing"]>;
+function PrintingLabel({ printing }: { printing: Printing }) {
+  return <><CardLink name={printing.name} cardId={printing.id} setCode={printing.setCode} collectorNumber={printing.collectorNumber} />
+    {` · ${printing.setCode} ${printing.collectorNumber}`}</>;
+}
 function SavedDecision({ decision }: { decision: Decision }) {
   if (decision.state === "PENDING") return <span>No printing selected</span>;
   if (decision.state === "UNKNOWN") return <span>Selection not recorded</span>;
-  return <span>{decision.printing ? `${decision.printing.name} · ${decision.printing.setCode} ${decision.printing.collectorNumber}` : "Printing details not recorded"}
+  return <span>{decision.printing ? <PrintingLabel printing={decision.printing} /> : "Printing details not recorded"}
     <span className="block text-sm">{[decision.finish, decision.condition, decision.language].filter(Boolean).join(" · ") || "Attributes not recorded"}</span>
   </span>;
 }
@@ -47,7 +53,7 @@ export function CorrectionReviewHistory({ owner, exampleId }: { owner: string; e
       <p className="text-sm"><ViewerTime value={entry.savedAt} /> · {entry.origin} · {entry.verification === "UNVERIFIED" ? "Unverified" : "Verification not recorded"}</p>
       <dl className="grid min-w-0 gap-2 mt-2 sm:grid-cols-3">
         <div className="min-w-0 break-words"><dt className="text-sm font-semibold">Suggestion at this review</dt><dd>{entry.suggestion.state === "RECORDED" && entry.suggestion.printing
-          ? `${entry.suggestion.printing.name} · ${entry.suggestion.printing.setCode} ${entry.suggestion.printing.collectorNumber}`
+          ? <PrintingLabel printing={entry.suggestion.printing} />
           : entry.suggestion.state === "NONE" ? "No printing was suggested" : "Suggestion not recorded"}</dd></div>
         <div className="min-w-0 break-words"><dt className="text-sm font-semibold">Previously saved</dt><dd><SavedDecision decision={entry.before} /></dd></div>
         <div className="min-w-0 break-words"><dt className="text-sm font-semibold">Saved choice</dt><dd><SavedDecision decision={entry.after} /></dd></div>

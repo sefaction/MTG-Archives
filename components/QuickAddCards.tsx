@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { FoilStatus } from "@prisma/client";
 import { CardNameSearch, cardSearchUrl, useCardSearch } from "./CardNameSearch";
 import { PrintingPicker } from "./PrintingPicker";
+import { CardLink } from "./CardLink";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import { ActionRequirements, type ActionRequirement } from "./ActionRequirements";
 import { captureUuid } from "@/lib/acquisition-browser-queue";
@@ -264,9 +265,10 @@ function QuickAddForm({ userId, locations }: { userId: string; locations: Storag
       <ul className="space-y-1">
         {recent.map(entry => <li key={entry.requestId} data-status={entry.status}
           className="flex min-w-0 flex-wrap items-center gap-2 rounded border border-[var(--app-border)] p-2 text-sm">
-          {entry.imageUri && <img src={entry.imageUri} alt="" width={32} height={45} loading="lazy" className="h-[45px] w-8 shrink-0 rounded object-cover" />}
+          {entry.imageUri && <CardLink name={entry.name} cardId={entry.cardId} className="block shrink-0" aria-label={`Open details for ${entry.name}`}>
+            <img src={entry.imageUri} alt="" width={32} height={45} loading="lazy" className="h-[45px] w-8 shrink-0 rounded object-cover" /></CardLink>}
           <span className="min-w-0 flex-1 basis-48 break-words">
-            <strong className={entry.status === "undone" ? "line-through" : ""}>{entry.quantity > 1 ? `${entry.quantity} × ` : ""}{entry.name}</strong>
+            <strong className={entry.status === "undone" ? "line-through" : ""}>{entry.quantity > 1 ? `${entry.quantity} × ` : ""}<CardLink name={entry.name} cardId={entry.cardId} /></strong>
             <span className="block text-xs text-[var(--app-muted)]">
               {entry.setCode.toUpperCase()} #{entry.collectorNumber} · {finishLabel(entry.finish)} · {entry.condition} · {entry.language} · {entry.locationName}{entry.section ? `, ${entry.section}` : ""}
             </span>

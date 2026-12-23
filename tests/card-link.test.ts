@@ -58,7 +58,7 @@ test("a catalog card becomes a drawer row without a stack of its own", () => {
 test("cards on trade, scan, deck, wishlist and dashboard surfaces open the drawer", () => {
   for (const [path, pattern] of [
     ["components/TradeBuilder.tsx", /<CardLink \{\.\.\.cardTarget\(item\)\} \/>/],
-    ["components/TradeDeskMatches.tsx", /<CardLink name=\{row\.item\.cardName\}/],
+    ["components/TradeDeskMatches.tsx", /<TradeCardPreview compact card=\{\{ \.\.\.row\.item/],
     ["components/TradePullList.tsx", /<CardLink name=\{row\.name\} cardId=\{row\.cardId\} \/>/],
     ["components/TradeCardPreview.tsx", /<CardDrawer\b/],
     ["components/AcquisitionCapture.tsx", /reviewMode === "advanced" \|\| !photo \|\| photo\.purgedAt/],
@@ -73,5 +73,40 @@ test("cards on trade, scan, deck, wishlist and dashboard surfaces open the drawe
     ["components/CardHunt.tsx", /<CardLink name=\{line\.request\.name\}/],
     ["components/CollectorView.tsx", /<CardLink \{\.\.\.\{/],
     ["app/dashboard/page.tsx", /<CardLink name=\{item\.card\.name\} cardId=\{item\.cardId\} \/>/],
+    ["app/league/[leagueId]/season/trading-panel.tsx", /<CardLink name=\{w\.cardName\} \/>/],
+    ["app/league/[leagueId]/season/opening-panel.tsx", /<CardLink name=\{c\.name\} cardId=\{c\.cardId\}/],
+    ["app/league/[leagueId]/season/copies/[copyId]/page.tsx", /<CardLink name=\{item\.card\.name\} cardId=\{item\.card\.id\}/],
+    ["app/pricing/page.tsx", /<CardLink\s+name=\{row\.cardName\}/],
+    ["app/pricing/digest/[observedDate]/page.tsx", /<CardLink name=\{item\.cardName\} cardId=\{item\.cardId\} finish=\{drawerFinish\} \/>/],
+    ["app/card-requests/page.tsx", /<CardLink name=\{line\.cardName\}/],
+    ["components/CardHuntActionDialog.tsx", /<CardLink name=\{line\.name\} \/>/],
+    ["app/imports/page.tsx", /<CardLink name=\{resolverItem\.cardPrinting\.name\} cardId=\{resolverItem\.cardPrintingId \?\? undefined\}/],
+    ["components/QuickAddCards.tsx", /<CardLink name=\{entry\.name\} cardId=\{entry\.cardId\} className="block shrink-0"/],
+    ["components/CorrectionLibrary.tsx", /<CardLink name=\{printing\.name\}/],
+    ["components/CorrectionReviewHistory.tsx", /<CardLink name=\{printing\.name\} cardId=\{printing\.id\}/],
+    ["components/PairedScanReview.tsx", /<CardLink\s+name=\{chosen\.name\}\s+cardId=\{chosen\.cardId\}\s+className="flex justify-center w-full h-full"/],
+    ["components/DeckListEditor.tsx", /<DeckCardImageFlipper row=\{row\} className="mt-1" onOpen=\{\(\) => props\.setExpanded\(row\.id\)\} \/>/],
+    ["components/DeckBulkActions.tsx", /<CardLink name=\{row\.cardName\} \/>/],
+    ["components/DeckImportPanel.tsx", /<CardLink name=\{line\.selectedCardSummary\.name\}/],
+    ["components/ManaCurveAnalysis.tsx", /<CardLink name=\{entry\.cardName\} cardId=\{entry\.cardId\} className="block w-full"/],
+    ["components/ManaProductionAnalysis.tsx", /<CardLink name=\{card\.cardName\} \/>/],
+    ["components/PlaytestSandbox.tsx", /<CardLink name=\{card\.entry\.cardName\}/],
   ] as const) assert.match(readFileSync(path, "utf8"), pattern, path);
+});
+
+test("the drawer opens outside the page, so its buttons never submit the form a card sits in", () => {
+  const drawer = readFileSync("components/CardDetailDrawer.tsx", "utf8");
+  assert.match(drawer, /return createPortal\(/);
+  assert.match(drawer, /onSubmit=\{stop\}/);
+  // Every button in the shared drawer body says what it is; an untyped one submits.
+  const browser = readFileSync("components/InventoryBrowser.tsx", "utf8");
+  // Everything above InventoryBrowser itself is the drawer body and its parts.
+  const body = browser.slice(0, browser.indexOf("export function InventoryBrowser("));
+  const untyped = body.match(/<button(?![^>]*\btype=)[^>]*>/g) ?? [];
+  assert.deepEqual(untyped, []);
+});
+
+test("trade cards show the wish's own printing picture when no copy is chosen", () => {
+  const page = readFileSync("app/trades/page.tsx", "utf8");
+  assert.match(page, /imageUri: cardImage\(resolvedCard \? \{ card: resolvedCard \} : null, snap\)/);
 });

@@ -1397,19 +1397,19 @@ function PairItem({
                   className="flex justify-center items-center rounded bg-black/10"
                   style={{ height: "var(--paired-image-height)" }}
                 >
-                  {reference ? (
-                    <a
-                      href={reference}
-                      target="_blank"
-                      rel="noreferrer"
+                  {reference && chosen ? (
+                    <CardLink
+                      name={chosen.name}
+                      cardId={chosen.cardId}
                       className="flex justify-center w-full h-full"
+                      aria-label={`Open details for ${chosen.name}`}
                     >
                       <img
                         alt={`Selected reference side ${index + 1}`}
                         src={reference}
                         className="object-contain max-h-full max-w-full"
                       />
-                    </a>
+                    </CardLink>
                   ) : (
                     <p className="text-sm p-2">
                       {nonTokenSide

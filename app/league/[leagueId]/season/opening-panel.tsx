@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CardLink } from "@/components/CardLink";
 import { prisma } from "@/lib/prisma";
 import type { OpeningDraft } from "@/lib/league-season-openings";
 import {
@@ -126,11 +127,20 @@ export async function OpeningPanel({
           <ul className="divide-y">
             {opening.copies.map((c) => (
               <li key={c.id} className="py-2">
+                <CardLink
+                  className="card-link font-semibold"
+                  name={c.inventoryItem.card.name}
+                  cardId={c.inventoryItem.card.id}
+                  finish={c.inventoryItem.foilStatus}
+                />{" "}
+                · {c.inventoryItem.card.setCode.toUpperCase()} #
+                {c.inventoryItem.card.collectorNumber}{" "}
                 <Link
-                  className="font-semibold underline"
+                  className="text-sm underline"
                   href={`/league/${leagueId}/season/copies/${c.id}`}
+                  aria-label={`Copy history for ${label(c.inventoryItem.card)}`}
                 >
-                  {label(c.inventoryItem.card)}
+                  (copy history)
                 </Link>{" "}
                 · {c.inventoryItem.foilStatus} · Held by{" "}
                 {c.inventoryItem.currentOwner.displayName}
@@ -247,7 +257,10 @@ export async function OpeningPanel({
                   <summary>Reviewed scan list</summary>
                   {draft.scanCards.map((c) => (
                     <p key={c.photoId}>
-                      {c.name} · {c.setCode} #{c.collectorNumber} · {c.finish}
+                      <CardLink name={c.name} cardId={c.cardId} setCode={c.setCode}
+                        collectorNumber={c.collectorNumber}
+                        finish={c.finish === "FOIL" || c.finish === "ETCHED" ? c.finish : "NONFOIL"} />
+                      {" "}· {c.setCode} #{c.collectorNumber} · {c.finish}
                     </p>
                   ))}
                 </details>

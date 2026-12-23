@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { CardLink } from "@/components/CardLink";
 import { Nav } from "@/components/Nav";
 import { ServerListPagination } from "@/components/ServerListPagination";
 import { ViewerTime } from "@/components/ViewerTime";
@@ -73,12 +74,20 @@ export default async function CardRequestsPage({ searchParams }: {
         <ul className="space-y-2" aria-label={`${tab.label} requests`}>
           {requests.map((request) => (
             <li key={request.id}>
-              <Link href={cardRequestHref(request.id)} data-card-request={request.reference}
-                className="app-panel flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-3 hover:border-[var(--app-border-strong)]">
+              {/* The request name covers the whole panel; card names sit above it and open the card drawer. */}
+              <div data-card-request={request.reference}
+                className="app-panel relative flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-3 hover:border-[var(--app-border-strong)]">
                 <span className="min-w-0 flex-1 basis-60">
-                  <span className="block font-semibold break-words">{request.guestName ?? "Guest details erased"}</span>
+                  <Link href={cardRequestHref(request.id)}
+                    className="block font-semibold break-words after:absolute after:inset-0 after:content-['']">
+                    {request.guestName ?? "Guest details erased"}
+                  </Link>
                   <span className="block text-sm app-muted">
-                    {request.cardCount} {request.cardCount === 1 ? "card" : "cards"} · {request.lines.map((line) => `${line.quantity} ${line.cardName}`).join(", ")}
+                    {request.cardCount} {request.cardCount === 1 ? "card" : "cards"} ·{" "}
+                    {request.lines.map((line, index) => <span key={index}>
+                      {index ? ", " : ""}{line.quantity}{" "}
+                      <CardLink name={line.cardName} className="card-link relative z-10" />
+                    </span>)}
                     {request.lineCount > request.lines.length ? `, and ${request.lineCount - request.lines.length} more` : ""}
                   </span>
                   {request.note ? <span className="mt-1 block truncate text-sm">“{request.note}”</span> : null}
@@ -87,7 +96,7 @@ export default async function CardRequestsPage({ searchParams }: {
                   <span className="block font-mono tracking-wider">{request.reference}</span>
                   <span className="block app-muted"><ViewerTime value={request.createdAt} /></span>
                 </span>
-              </Link>
+              </div>
             </li>
           ))}
         </ul>

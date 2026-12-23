@@ -146,15 +146,13 @@ test("global trade wishlist groups every open want by person", () => {
   assert.match(tradesPage, /Every open person-to-person want/);
 });
 
-test("trade wishlist offers compact and card views", () => {
-  assert.match(tradesPage, /wishlistMode\?: string/);
-  assert.match(tradesPage, /type TradeWishlistMode = "compact" \| "cards"/);
-  assert.match(tradesPage, /params\.wishlistMode === "cards"/);
-  assert.match(tradesPage, /aria-label="Trade wishlist view"/);
-  assert.match(tradesPage, /wishlistMode=compact/);
-  assert.match(tradesPage, /wishlistMode=cards/);
+test("trade wishlist and desk follow the shared card view setting", () => {
+  // The same Compact list / Table / Binder switch Inventory uses, not a Trades-only toggle.
+  assert.doesNotMatch(tradesPage, /wishlistMode=|aria-label="Trade wishlist view"/);
+  assert.equal(tradesPage.match(/<TradeCardViewSwitch \/>/g)?.length, 2);
+  assert.match(tradesPage, /<ByTradeCardView compact=\{/);
   assert.match(tradesPage, /variant="text"/);
-  assert.match(tradesPage, /mode=\{wishlistMode\}/);
+  assert.match(tradeCardPreview, /const variant = chosen \?\? \(view === "compact" \? "text" : view === "binder" \? "spoiler" : "row"\)/);
   assert.match(tradesPage, /TradeWishlistDrawerActions/);
   assert.match(tradesPage, /drawerActions=/);
   assert.match(tradesPage, />Card</);
