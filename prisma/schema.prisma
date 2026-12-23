@@ -189,6 +189,7 @@ model User {
   deckDefaultVisibility        DefaultCollectionVisibility         @default(PRIVATE)
   publicDisplayName            String?
   publicInventoryHidePricing   Boolean                             @default(false)
+  publicInventoryHideDecks     Boolean                             @default(false)
   publicCardRequestsEnabled    Boolean                             @default(false)
   bulkCleanupEnabled           Boolean                             @default(false)
   bulkCleanupMaxCopies         Int                                 @default(4)

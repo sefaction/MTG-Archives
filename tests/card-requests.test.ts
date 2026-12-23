@@ -101,6 +101,27 @@ test("a valid request is saved with the snapshot the guest saw and no hold", asy
   assert.deepEqual(calls.filter((call) => call.model === "inventoryItem").map((call) => call.method), ["findMany"]);
 });
 
+test("exact, any-finish and grouped guest lines cannot request the same loose copies twice", async () => {
+  const { db, created, calls } = database({
+    owner: { publicInventoryHideDecks: true },
+    stock: [stockRow(bolt, "NONFOIL", 2), stockRow(boltOther, "FOIL", 1)],
+  });
+  const outcome = await submitCardRequest(db, {
+    username: "store", clientAddress: null, now: NOW,
+    body: body({ lines: [
+      { cardId: bolt.id, quantity: 2, anyPrinting: true },
+      { cardId: bolt.id, quantity: 1 },
+      { cardId: bolt.id, quantity: 1, finish: "NONFOIL" },
+    ] }),
+  });
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.status, 409);
+  assert.deepEqual(outcome.issues, [{ position: 0, cardId: bolt.id, requested: 2, available: 1, reason: "not_enough" }]);
+  const where = calls.find((call) => call.model === "inventoryItem")!.query.where;
+  assert.doesNotMatch(JSON.stringify(where), /"DECK"/);
+  assert.equal(created.length, 0);
+});
+
 test("the owner is notified inside the same transaction as the saved request", async () => {
   const { db, created } = database({ stock: [stockRow(bolt, "NONFOIL", 3)] });
   const notified: unknown[] = [];

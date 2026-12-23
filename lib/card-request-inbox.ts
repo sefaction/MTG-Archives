@@ -84,7 +84,7 @@ export async function listCardRequests(
 export async function getOwnedCardRequest(db: InboxStore, ownerUserId: string, id: string) {
   return db.cardRequest.findFirst({
     where: { id, ownerUserId },
-    include: { lines: { orderBy: { position: "asc" } } },
+    include: { lines: { orderBy: { position: "asc" } }, ownerUser: { select: { publicInventoryHideDecks: true } } },
   });
 }
 
@@ -104,7 +104,9 @@ export async function getCardRequestDetail(
   if (!request) return null;
   const lines = request.lines.flatMap(line => line.cardId
     ? [{ cardId: line.cardId, finish: line.finish, anyPrinting: line.anyPrinting, quantity: line.quantity }] : []);
-  const { evaluated } = owner.playerId ? await readPublicRequestAvailability(db, owner.playerId, lines) : { evaluated: [] };
+  const { evaluated } = owner.playerId ? await readPublicRequestAvailability(db, {
+    ownerPlayerId: owner.playerId, hideDecks: request.ownerUser.publicInventoryHideDecks,
+  }, lines) : { evaluated: [] };
   const key = (line: { cardId: string | null; anyPrinting: boolean; finish: string | null }) =>
     JSON.stringify([line.cardId, line.anyPrinting, line.finish]);
   const available = new Map(evaluated.map(entry => [key(entry.line), entry.available]));

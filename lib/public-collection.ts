@@ -18,6 +18,8 @@ import {
 } from "@/lib/inventory-filters";
 import { constrainInventoryWhereToScryfallQuery } from "@/lib/inventory-scryfall-query";
 
+type PublicInventoryScope = { ownerPlayerId: string; hideDecks?: boolean };
+
 export type PublicInventoryFilters = {
   q?: string;
   cardName?: string;
@@ -56,7 +58,15 @@ export type PublicInventoryFilters = {
 
 export function publicInventoryVisibilityWhere(
   defaultVisibility: DefaultCollectionVisibility,
+  hideDecks = false,
 ): Prisma.InventoryItemWhereInput[] {
+  if (hideDecks) {
+    // Planned deck entries do not move stock. Only the physical location counts.
+    return [
+      ...(defaultVisibility === DefaultCollectionVisibility.PUBLIC ? [{ locationId: null }] : []),
+      { location: publicLocationVisibilityWhere(defaultVisibility) },
+    ];
+  }
   if (defaultVisibility === DefaultCollectionVisibility.PUBLIC) {
     return [
       { locationId: null },
@@ -233,26 +243,27 @@ export function globalPublicInventoryLocationWhere(
 
 function publicOwnerVisibilityWhere(
   defaultVisibility: DefaultCollectionVisibility,
+  hideDecks = false,
 ): Prisma.InventoryItemWhereInput {
   return {
     currentOwner: { users: { some: publicUserWhere(defaultVisibility) } },
-    OR: publicInventoryVisibilityWhere(defaultVisibility),
+    OR: publicInventoryVisibilityWhere(defaultVisibility, hideDecks),
   };
 }
 
-export function buildPublicInventoryWhere(filters: PublicInventoryFilters) {
+export function buildPublicInventoryWhere(filters: PublicInventoryFilters, scope?: PublicInventoryScope) {
   const { cardWhere, queryWhere } = buildPublicCardWhere(filters);
   const structured = parseInventoryFilters(filters as any);
   const and: Prisma.InventoryItemWhereInput[] = [
     {
       OR: [
-        publicOwnerVisibilityWhere(DefaultCollectionVisibility.PUBLIC),
-        publicOwnerVisibilityWhere(DefaultCollectionVisibility.PRIVATE),
+        publicOwnerVisibilityWhere(DefaultCollectionVisibility.PUBLIC, scope?.hideDecks),
+        publicOwnerVisibilityWhere(DefaultCollectionVisibility.PRIVATE, scope?.hideDecks),
       ],
     },
   ];
   if (queryWhere) and.push(queryWhere);
-  const publicOwnerIds = publicFilterValues(filters.owner).filter(Boolean);
+  const publicOwnerIds = scope ? [scope.ownerPlayerId] : publicFilterValues(filters.owner).filter(Boolean);
   if (publicOwnerIds.length) {
     and.push({
       currentOwner: {
@@ -357,10 +368,9 @@ const publicInventoryInclude = {
 
 export async function getGlobalPublicInventory(
   filters: PublicInventoryFilters = {},
-  scope?: { ownerPlayerId: string },
+  scope?: PublicInventoryScope,
   preferredPriceProvider?: string | null,
 ) {
-  if (scope) filters = { ...filters, owner: scope.ownerPlayerId };
   const pageSizeOptions = [10, 25, 50, 100, 250];
   const pageSize = pageSizeOptions.includes(Number(filters.pageSize))
     ? Number(filters.pageSize)
@@ -376,16 +386,14 @@ export async function getGlobalPublicInventory(
       : "asc";
   const scryfallConstraint = await constrainInventoryWhereToScryfallQuery(
     prisma,
-    buildPublicInventoryWhere(filters),
+    buildPublicInventoryWhere(filters, scope),
     filters.scryfallQuery,
   );
   const where = scryfallConstraint.where;
   const startedAt = Date.now();
-  const ownerPlayerIds = publicFilterValues(filters.owner).filter(Boolean);
-  const publicOwnerInventoryWhere = buildPublicInventoryWhere(scope ? { owner: scope.ownerPlayerId } : {});
-  const publicLocationInventoryWhere = buildPublicInventoryWhere(
-    ownerPlayerIds.length ? { owner: ownerPlayerIds } : {},
-  );
+  const ownerPlayerIds = scope ? [scope.ownerPlayerId] : publicFilterValues(filters.owner).filter(Boolean);
+  const publicOwnerInventoryWhere = buildPublicInventoryWhere({}, scope);
+  const publicLocationInventoryWhere = scope ? publicOwnerInventoryWhere : buildPublicInventoryWhere({ owner: ownerPlayerIds });
   const [pageData, publicProfiles, publicLocations] = await Promise.all([
     readInventoryGroupPage(prisma, {
       where, filters: parseInventoryFilters(filters as any), displayMode,
@@ -435,7 +443,7 @@ export async function getGlobalPublicInventory(
         }),
         prisma.inventoryItem.findMany({
           where: {
-            ...buildPublicInventoryWhere(scope ? { owner: scope.ownerPlayerId } : {}),
+            ...publicOwnerInventoryWhere,
             cardId: { in: pageCardIds },
           },
           include: publicInventoryInclude,
