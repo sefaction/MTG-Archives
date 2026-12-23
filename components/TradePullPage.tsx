@@ -19,11 +19,12 @@ export async function TradePullPage({ tradeId }: { tradeId?: string }) {
       <div>
         <h1 className="text-3xl font-bold">{single ? `Pull cards for your trade with ${single.partner}` : "Pull cards for accepted trades"}</h1>
         <p className="text-sm text-[var(--app-muted)]">
-          Cards you are giving, in storage order. Marking a card pulled moves it to Trade outgoing until the
-          trade is done; unmark it to put it back. Confirm the exchange on the trade once both sides have their cards.
+          Cards you are giving, in storage order. Pulled cards wait in Trade outgoing until the exchange.
         </p>
       </div>
-      <Link className="inventory-add-action" href="/trades?view=active">Active trades</Link>
+      <Link className={filterButtonClass} href={single ? `/trades?view=active&focusTrade=${single.id}` : "/trades?view=active"}>
+        {single ? "Open this trade" : "Back to Active trades"}
+      </Link>
     </div>
     {ended.length ? <TradePutBackList rows={ended} locations={putBackLocations} /> : null}
     {!user.playerId ? <p role="status">Link your account to an inventory owner to pull trade cards.</p>

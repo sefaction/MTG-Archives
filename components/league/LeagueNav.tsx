@@ -56,8 +56,8 @@ export function LeagueNav({
   const groups: NavigationScope["groups"] = {};
   if (seasonInventory) {
     groups[href.trades] = [
-      [href.trades, "Trade Desk"],
-      [season("trades", "active"), "Active Trades"],
+      [href.trades, "Trade desk"],
+      [season("trades", "active"), "Active trades"],
       [season("trades", "history"), "Trade history"],
     ];
     groups[href.season] = [

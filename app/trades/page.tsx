@@ -1,4 +1,5 @@
 import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
+import { tradeEventLabel, tradeStatusLabel } from "@/lib/trade-labels";
 import { listExportHref } from "@/lib/list-csv";
 import { ViewerTime } from "@/components/ViewerTime";
 import { TradeViewTabs } from "@/components/TradeViewTabs";
@@ -46,7 +47,9 @@ import { buildDeckFolderOptions } from "@/lib/deck-folders";
 import {
   cn,
   filterButtonClass,
+  filterDangerButtonClass,
   filterFieldClass,
+  filterInputClass,
   filterPanelClass,
   filterPrimaryButtonClass,
   filterSelectClass,
@@ -140,9 +143,6 @@ function cardImage(
     snap.imageUri ??
     ""
   );
-}
-function statusLabel(status: TradeStatus) {
-  return status.toLowerCase();
 }
 function cardName(item: TradeCard, snap: TradeSnapshot) {
   return item?.card.name ?? snap.cardName ?? "Transferred inventory item";
@@ -410,20 +410,11 @@ function TradeDeskLane({
               ) : null}
               <div className="mt-2 flex items-center gap-2">
                 {!row.pairingItem ? (
-                  <a
-                    href={row.negotiateHref}
-                    className={cn(
-                      filterPrimaryButtonClass,
-                      "flex-1 text-center",
-                    )}
-                  >
-                    Find tradeable copy
-                  </a>
-                ) : (
-                  <span className="flex-1 text-[11px] text-zinc-600">
-                    Drop onto an opposite card to pair both.
+                  // No spare copy is available to pair, so there is nothing to open.
+                  <span className="flex-1 text-[11px] text-zinc-500">
+                    No spare copy to trade right now.
                   </span>
-                )}
+                ) : <span className="flex-1" />}
                 {row.cancelId ? (
                   <form action={cancelTradeWishlistItem}>
                     <input
@@ -432,10 +423,11 @@ function TradeDeskLane({
                       value={row.cancelId}
                     />
                     <SubmitButton
-                      pendingLabel="..."
+                      pendingLabel="Removing..."
                       className={cn(filterButtonClass, "px-2 py-1.5 text-xs")}
+                      confirmMessage="Remove this request from the Trade wishlist?"
                     >
-                      Cancel
+                      Remove request
                     </SubmitButton>
                   </form>
                 ) : null}
@@ -488,7 +480,7 @@ function TradeWishlistDrawerActions({ row }: { row: TradeWishlistRow }) {
         href={row.negotiateHref}
         className={cn(filterPrimaryButtonClass, "text-center text-xs")}
       >
-        Add to Trade Desk
+        Open trade desk
       </a>
       {row.cancelId ? <TradeWishlistQuantityForm row={row} /> : null}
       {row.cancelId ? (
@@ -499,10 +491,11 @@ function TradeWishlistDrawerActions({ row }: { row: TradeWishlistRow }) {
             value={row.cancelId}
           />
           <SubmitButton
-            pendingLabel="Cancelling..."
+            pendingLabel="Removing..."
             className={cn(filterButtonClass, "text-xs")}
+            confirmMessage="Remove this request from the Trade wishlist?"
           >
-            Cancel request
+            Remove request
           </SubmitButton>
         </form>
       ) : null}
@@ -559,9 +552,9 @@ function TradeWishlistOverviewColumn({
                 </div>
                 <a
                   href={`/trades?receiverId=${group.personId}`}
-                  className={cn(filterPrimaryButtonClass, "text-xs")}
+                  className={cn(filterButtonClass, "text-xs")}
                 >
-                  Open Trade Desk
+                  Open trade desk
                 </a>
               </header>
               {mode === "compact" ? (
@@ -658,16 +651,16 @@ function TradeViewNav({
     href: string;
     count?: number;
   }> = [
-    { value: "desk", label: "Trade Desk", href: "/trades" },
+    { value: "desk", label: "Trade desk", href: "/trades" },
     {
       value: "wishlist",
-      label: "Trade Wishlist",
+      label: "Trade wishlist",
       href: "/trades?view=wishlist",
       count: wishlistCount,
     },
     {
       value: "active",
-      label: "Active Trades",
+      label: "Active trades",
       href: "/trades?view=active",
       count: activeTradeCount,
     },
@@ -725,6 +718,7 @@ export default async function TradesPage({
   if (user.playerId) await ensureDefaultLocation(prisma, user.playerId);
   const visibilityWhere = tradeVisibilityWhere(isAdmin, user.playerId);
   const historyFilters = readTradeHistory(params, user.listPageSize ?? 25);
+  const historyFiltered = Boolean(historyFilters.query || historyFilters.status);
   const [tradeCounts, historyTotal] = await Promise.all([
     prisma.trade.groupBy({ by: ["status"], where: visibilityWhere, _count: { _all: true } }),
     tradeView === "history" ? prisma.trade.count({ where: tradeHistoryWhere(visibilityWhere, params) }) : Promise.resolve(0),
@@ -905,12 +899,12 @@ export default async function TradesPage({
       activeStatuses.includes(t.status) && !prioritizedActiveTradeIds.has(t.id),
   );
   const activeSections = [
-    ...(needsReceivingLocation.length ? [["Choose a Receiving Location", needsReceivingLocation] as const] : []),
-    ["Needs My Response", needsMyResponse],
-    ["Needs My Physical Confirmation", needsMyPhysicalConfirmation],
-    ["Waiting On Partner", waitingOnPartnerResponse],
-    ["Waiting On Partner Physical Confirmation", waitingOnPartnerPhysical],
-    ["Other Active Trades", otherActiveTrades],
+    ...(needsReceivingLocation.length ? [["Choose a receiving location", needsReceivingLocation] as const] : []),
+    ["Needs my response", needsMyResponse],
+    ["Needs my exchange confirmation", needsMyPhysicalConfirmation],
+    ["Waiting on partner", waitingOnPartnerResponse],
+    ["Waiting on partner's exchange confirmation", waitingOnPartnerPhysical],
+    ["Other active trades", otherActiveTrades],
   ] as const;
   const historySections = [
     [
@@ -918,7 +912,7 @@ export default async function TradesPage({
       visibleTrades.filter((t) => t.status === TradeStatus.COMPLETED),
     ],
     [
-      "Cancelled / Declined",
+      "Cancelled or declined",
       visibleTrades.filter(
         (t) =>
           t.status !== TradeStatus.COMPLETED &&
@@ -926,12 +920,14 @@ export default async function TradesPage({
       ),
     ],
   ] as const;
-  const sections =
+  // Only sections with trades show; an empty Active or History view gets one empty state.
+  const sections = (
     tradeView === "history"
       ? historySections
       : tradeView === "active"
         ? activeSections
-        : [];
+        : []
+  ).filter(([, trades]) => trades.length > 0);
   const activeTradeCount = tradeStatusTotal(tradeCounts, activeStatuses);
   const historyTradeCount = tradeStatusTotal(tradeCounts, terminalStatuses);
   const myTradeWishlistRows: TradeWishlistRow[] = myTradeWishlist.map(
@@ -1021,7 +1017,7 @@ export default async function TradesPage({
     : { want: [], have: [] };
 
   return (
-    <main className="space-y-5 p-4 sm:p-6 xl:p-8">
+    <main className="task-workspace space-y-5 p-4 sm:p-6 xl:p-8">
       <Nav sectionNavigation={
         <TradeViewNav
           active={tradeView}
@@ -1050,37 +1046,25 @@ export default async function TradesPage({
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/45 p-3">
             <div>
               <h2 className="text-lg font-semibold text-zinc-100">
-                Trade Wishlist
+                Trade wishlist
               </h2>
               <p className="mt-1 text-xs text-zinc-500">
                 Every open person-to-person want, grouped by trade partner. Open
                 a partner&apos;s desk to pair cards and build a proposal.
               </p>
             </div>
-            <div
-              className="flex rounded-lg border border-zinc-800 bg-zinc-950 p-1"
-              role="group"
-              aria-label="Trade wishlist view"
-            >
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Trade wishlist view">
               <a
                 href="/trades?view=wishlist&wishlistMode=compact"
                 aria-current={wishlistMode === "compact" ? "page" : undefined}
-                className={cn(
-                  "rounded px-3 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:text-zinc-100",
-                  wishlistMode === "compact" &&
-                    "bg-zinc-800 text-zinc-100 shadow-sm",
-                )}
+                className={cn(filterButtonClass, "px-2 py-1", wishlistMode === "compact" && "!bg-[var(--app-accent-soft)]")}
               >
                 Compact
               </a>
               <a
                 href="/trades?view=wishlist&wishlistMode=cards"
                 aria-current={wishlistMode === "cards" ? "page" : undefined}
-                className={cn(
-                  "rounded px-3 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:text-zinc-100",
-                  wishlistMode === "cards" &&
-                    "bg-zinc-800 text-zinc-100 shadow-sm",
-                )}
+                className={cn(filterButtonClass, "px-2 py-1", wishlistMode === "cards" && "!bg-[var(--app-accent-soft)]")}
               >
                 Cards
               </a>
@@ -1109,7 +1093,7 @@ export default async function TradesPage({
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/45 p-3">
             <div>
               <h2 className="text-lg font-semibold text-zinc-100">
-                Trade Desk
+                Trade desk
               </h2>
               <p className="text-xs text-zinc-500">
                 Choose who you want to trade with.
@@ -1156,6 +1140,11 @@ export default async function TradesPage({
             </form>
           </div>
 
+          {!receiverId ? (
+            <div className="rounded-lg border border-dashed border-zinc-800 px-3 py-8 text-center text-sm text-zinc-500">
+              Choose a trade partner to see what you each want and start a proposal.
+            </div>
+          ) : null}
           {receiverId && (
           <div className="grid items-start gap-3 xl:grid-cols-[minmax(15rem,0.85fr)_minmax(23rem,1.3fr)_minmax(15rem,0.85fr)]">
             <TradeDeskLane
@@ -1170,7 +1159,7 @@ export default async function TradesPage({
                 description={`Spare copies ${selectedPartner?.displayName || "this partner"} has that match your Wishlist.`} />}
             />
             <div className="xl:sticky xl:top-3">
-              {params.counterTradeId && !counter ? <p role="status" className="mb-2 rounded border border-amber-800 p-2 text-sm text-amber-200">This counter is unavailable. Open the current offer in Active Trades.</p> : null}
+              {params.counterTradeId && !counter ? <p role="status" className="mb-2 rounded border border-amber-800 p-2 text-sm text-amber-200">This counter is unavailable. Open the current offer in Active trades.</p> : null}
               {counterUnavailable ? <p role="status" className="mb-2 rounded border border-amber-800 p-2 text-sm text-amber-200">{counterUnavailable} original selections are unavailable from this account. Review the remaining draft and replace them before proposing a counter.</p> : null}
               <TradeBuilder
                 key={[
@@ -1237,25 +1226,29 @@ export default async function TradesPage({
 
       {tradeView === "history" ? (
         <section className="app-panel min-w-0 space-y-3 p-4" aria-label="Trade history controls">
-          <a className="inline-flex rounded border px-3 py-2" download href={listExportHref("/api/trades/history/export", { historyQ: historyFilters.query, historyStatus: historyFilters.status })}>Export filtered CSV</a>
-          <Link href="/inventory/handoffs" className="inline-block underline">Gifts and traded-away cards · including people outside Archive</Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <a className={filterButtonClass} download href={listExportHref("/api/trades/history/export", { historyQ: historyFilters.query, historyStatus: historyFilters.status })}>Export filtered CSV</a>
+            <Link href="/inventory/handoffs" className="text-sm underline">Gifts and traded-away cards · including people outside Archive</Link>
+          </div>
           <form key={JSON.stringify(params)} className="flex min-w-0 flex-wrap items-end gap-3">
             <input type="hidden" name="view" value="history" />
             <label className="min-w-full flex-1 text-sm sm:min-w-0">Search trade history
-              <input type="search" name="historyQ" defaultValue={historyFilters.query} maxLength={200} placeholder="Partner, message or trade ID" className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2" />
+              <input type="search" name="historyQ" defaultValue={historyFilters.query} maxLength={200} placeholder="Partner, message or trade ID" className={cn(filterInputClass, "mt-1 w-full")} />
             </label>
             <label className="min-w-0 max-w-full text-sm">History status
-              <select name="historyStatus" defaultValue={historyFilters.status || ""} className="mt-1 block max-w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2">
+              <select name="historyStatus" defaultValue={historyFilters.status || ""} className={cn(filterSelectClass, "mt-1 block max-w-full")}>
                 <option value="">All finished trades</option>
-                {terminalStatuses.filter(status => status !== TradeStatus.CANCELED).map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
+                {terminalStatuses.filter(status => status !== TradeStatus.CANCELED).map(status => <option key={status} value={status}>{tradeStatusLabel(status)}</option>)}
               </select>
             </label>
             <input type="hidden" name="pageSize" value={historyFilters.pageSize} />
-            <BrowseSubmitButton className={filterButtonClass} pendingLabel="Filtering history...">Filter history</BrowseSubmitButton>
-            <a href="/trades?view=history" className={filterButtonClass}>Clear filters</a>
+            <BrowseSubmitButton className={filterPrimaryButtonClass} pendingLabel="Filtering history...">Filter history</BrowseSubmitButton>
+            {historyFiltered ? <a href="/trades?view=history" className={filterButtonClass}>Clear filters</a> : null}
           </form>
           <ServerListPagination rememberSize label="Trade history" page={historyPage} query={{view:"history", historyQ:historyFilters.query, historyStatus:historyFilters.status, pageSize:String(historyPage.pageSize)}} path="/trades" />
-          {!historyTotal ? <p className="app-muted">No matching trade history. Clear the filters to show more.</p> : null}
+          {!historyTotal ? historyFiltered
+            ? <p className="app-muted">No matching trade history. <a href="/trades?view=history" className="underline">Clear the filters</a> to show more.</p>
+            : <p className="app-muted">No finished trades yet. Completed, declined and withdrawn trades appear here.</p> : null}
         </section>
       ) : null}
 
@@ -1419,8 +1412,8 @@ export default async function TradesPage({
                       </span>
                     </div>
                     <div className="flex items-center justify-end gap-2">
-                      <span className="rounded-full border border-zinc-700 px-2 py-1 text-xs capitalize text-zinc-400">
-                        {statusLabel(trade.status).replaceAll("_", " ")}
+                      <span className="rounded-full border border-zinc-700 px-2 py-1 text-xs text-zinc-400">
+                        {tradeStatusLabel(trade.status)}
                       </span>
                       <span className="text-xs text-zinc-500 group-open:hidden">
                         Open
@@ -1436,11 +1429,6 @@ export default async function TradesPage({
                         {displayLeftPlayer.displayName} {"<->"}{" "}
                         {displayRightPlayer.displayName}
                       </p>
-                      {receiverNeedsAction || userNeedsPhysical || needsNewBox ? (
-                        <span className="rounded border border-amber-700 px-2 py-1 text-xs text-amber-200">
-                          Action needed
-                        </span>
-                      ) : null}
                       {trade.status === TradeStatus.PROPOSED && (userIsReceiver || userIsProposer) ? (
                         <a
                           href={
@@ -1450,7 +1438,7 @@ export default async function TradesPage({
                           }
                           className={cn(filterButtonClass, "self-start")}
                         >
-                          {userIsReceiver ? "Counter From This" : canUseExactTemplate ? "Use As Template" : "Start New Trade"}
+                          {userIsReceiver ? "Counter offer" : canUseExactTemplate ? "Use as template" : "Start new trade"}
                         </a>
                       ) : null}
                     </div>
@@ -1508,7 +1496,7 @@ export default async function TradesPage({
                             className="border-l border-zinc-700 pl-2"
                           >
                             <span className="font-semibold">
-                              {event.eventType}
+                              {tradeEventLabel(event.eventType)}
                             </span>{" "}
                             - <ViewerTime value={event.createdAt} />{" "}
                             {event.actorPlayer
@@ -1535,7 +1523,7 @@ export default async function TradesPage({
                               pendingLabel="Accepting trade..."
                               name="action"
                               value="accept"
-                              className="border px-3 py-2"
+                              className={filterPrimaryButtonClass}
                             >
                               Accept
                             </SubmitButton>
@@ -1604,12 +1592,13 @@ export default async function TradesPage({
                             value="Cancelled by proposer."
                           />
                           <SubmitButton
-                            pendingLabel="Cancelling trade..."
+                            pendingLabel="Withdrawing proposal..."
                             name="action"
                             value="cancel"
-                            className="border px-3 py-2"
+                            className={filterButtonClass}
+                            confirmMessage="Withdraw this proposal? Your partner can no longer accept it."
                           >
-                            Cancel
+                            Withdraw proposal
                           </SubmitButton>
                         </form>
                       ) : null}
@@ -1637,7 +1626,7 @@ export default async function TradesPage({
                             pendingLabel="Confirming exchange..."
                             className={filterPrimaryButtonClass}
                           >
-                            Confirm Physical Trade
+                            Confirm exchange
                           </SubmitButton>
                         </ParticipantTradeForm>
                       ) : null}
@@ -1646,7 +1635,7 @@ export default async function TradesPage({
                           <input type="hidden" name="tradeId" value={trade.id} />
                           <input type="hidden" name="finishConfirmed" value="1" />
                           <p>Both participants have confirmed the physical exchange.</p>
-                          <SubmitButton pendingLabel="Finishing...">Finish exchange</SubmitButton>
+                          <SubmitButton pendingLabel="Finishing..." className={filterPrimaryButtonClass}>Finish exchange</SubmitButton>
                         </TradeActionForm>
                       ) : null}
                       {needsNewBox ? (
@@ -1661,43 +1650,41 @@ export default async function TradesPage({
                       ) : null}
                       {userConfirmedPhysical && !bothConfirmed && !needsNewBox ? (
                         <span className="rounded border border-emerald-800 px-3 py-2 text-sm text-emerald-200">
-                          You have confirmed physical exchange.
+                          You confirmed the exchange.
                         </span>
                       ) : null}
                       {physicalStatuses.includes(trade.status) &&
                       !userNeedsPhysical && !needsNewBox &&
                       waitingPlayer ? (
                         <span className="rounded border border-zinc-800 px-3 py-2 text-sm text-zinc-300">
-                          Waiting for {waitingPlayer} to confirm physical
-                          exchange.
+                          Waiting for {waitingPlayer} to confirm the exchange.
                         </span>
                       ) : null}
                       {isAdmin && !terminalStatuses.includes(trade.status) ? (
                         <>
-                          <form action={actOnTrade} className="flex gap-1">
+                          <form action={actOnTrade} className="flex flex-wrap items-end gap-2">
                             <input
                               type="hidden"
                               name="tradeId"
                               value={trade.id}
                             />
-                            <input
-                              name="reason"
-                              required
-                              placeholder="admin cancel reason"
-                              className="border p-2 bg-zinc-900"
-                            />
+                            <label className={filterFieldClass}>
+                              Cancel reason
+                              <input name="reason" required className={cn(filterInputClass, "mt-1")} />
+                            </label>
                             <SubmitButton
                               pendingLabel="Cancelling trade..."
                               name="action"
                               value="cancel"
-                              className="border px-3 py-2"
+                              className={filterDangerButtonClass}
+                              confirmMessage="Cancel this trade for both members?"
                             >
-                              Admin Cancel
+                              Cancel as admin
                             </SubmitButton>
                           </form>
                           {physicalStatuses.includes(trade.status) && !trade.deckBundles.length ? <TradeActionForm
                             action={confirmPhysicalTradeWithFeedback}
-                            className="flex min-w-0 flex-wrap gap-1"
+                            className="flex min-w-0 flex-wrap items-end gap-2"
                           >
                             <input
                               type="hidden"
@@ -1709,17 +1696,16 @@ export default async function TradesPage({
                               name="forceComplete"
                               value="1"
                             />
-                            <input
-                              name="reason"
-                              required
-                              placeholder="force complete reason"
-                              className="border p-2 bg-zinc-900"
-                            />
+                            <label className={filterFieldClass}>
+                              Force complete reason
+                              <input name="reason" required className={cn(filterInputClass, "mt-1")} />
+                            </label>
                             <SubmitButton
                               pendingLabel="Force completing..."
-                              className="border px-3 py-2"
+                              className={filterButtonClass}
+                              confirmMessage="Complete this trade now and move the cards?"
                             >
-                              Force Complete
+                              Force complete
                             </SubmitButton>
                           </TradeActionForm> : null}
                         </>
@@ -1734,6 +1720,13 @@ export default async function TradesPage({
           )}
         </CompactSection>
       ))}
+      {tradeView === "active" && !sections.length ? (
+        <section className={cn(filterPanelClass, "space-y-2")}>
+          <h2 className="text-lg font-semibold">No active trades</h2>
+          <p className="text-sm text-zinc-400">Proposals you send or receive appear here until they finish.</p>
+          <a href="/trades" className={cn(filterButtonClass, "inline-flex")}>Open the Trade desk</a>
+        </section>
+      ) : null}
     </main>
   );
 }

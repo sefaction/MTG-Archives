@@ -59,7 +59,7 @@ test("trade wishlist stays separate from the normal wishlist", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Trades" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Trade Desk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Trade desk" })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Cards I want" }),
   ).toBeVisible();
@@ -92,7 +92,7 @@ test("trade wishlist stays separate from the normal wishlist", async ({
   await page.goto("/trades?counterTradeId=counter-test");
   await expect(
     page.getByText(
-      /Counter proposal: submitting this draft will decline and replace/,
+      /Sending this replaces .*original proposal\./,
     ),
   ).toBeVisible();
   await expect(page.locator('input[name="counterTradeId"]')).toHaveValue(
@@ -128,7 +128,7 @@ test("trade wishlist stays separate from the normal wishlist", async ({
 
   await page.goto("/trades?view=wishlist");
   await expect(
-    page.getByRole("heading", { level: 2, name: "Trade Wishlist" }),
+    page.getByRole("heading", { level: 2, name: "Trade wishlist" }),
   ).toBeVisible();
   await expect(
     page.getByText(/Every open person-to-person want/),

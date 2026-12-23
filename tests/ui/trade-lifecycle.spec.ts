@@ -210,10 +210,11 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
         `return p.trade.count({where:{createdByUserId:${quote(f.people[0].id)}}});`,
       ),
     ).toBe(1);
+    alice.once("dialog", (dialog) => dialog.accept());
     await (
       await openTrade(alice, cancelled)
     )
-      .getByRole("button", { name: "Cancel", exact: true })
+      .getByRole("button", { name: "Withdraw proposal", exact: true })
       .click();
     await expect.poll(() => state(cancelled).status).toBe("CANCELLED");
     expect(await available(alice, 0, 0)).toBe(4);
@@ -221,7 +222,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     const declined = await propose("Decline fixture");
     const declinePanel = await openTrade(bob, declined);
     await expect(
-      declinePanel.getByRole("button", { name: "Cancel", exact: true }),
+      declinePanel.getByRole("button", { name: "Withdraw proposal", exact: true }),
     ).toHaveCount(0);
     await declinePanel
       .locator("summary")
@@ -239,7 +240,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     const original = await propose("Counter fixture");
     const originalPanel = await openTrade(bob, original);
     await originalPanel
-      .getByRole("link", { name: "Counter From This" })
+      .getByRole("link", { name: "Counter offer" })
       .click();
     await expect(bob.locator('input[name="counterTradeId"]')).toHaveValue(
       original,
@@ -330,7 +331,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       };
       await page.route("**/trades*", handler);
       try {
-        const [receipt] = await Promise.all([backend, detail.getByRole("button", { name: "Confirm Physical Trade" }).click()]);
+        const [receipt] = await Promise.all([backend, detail.getByRole("button", { name: "Confirm exchange" }).click()]);
         console.log(`PASS physical rejection ${caseName}: complete real response ${receipt.status}, ${receipt.bytes} bytes`);
       } finally { clearTimeout(timer); await page.unroute("**/trades*", handler); }
       expect(snapshot()).toEqual(before);
@@ -364,10 +365,10 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       }
     }
     await aliceConfirm
-      .getByRole("button", { name: "Confirm Physical Trade" })
+      .getByRole("button", { name: "Confirm exchange" })
       .scrollIntoViewIfNeeded();
     const confirmBounds = await aliceConfirm
-      .getByRole("button", { name: "Confirm Physical Trade" })
+      .getByRole("button", { name: "Confirm exchange" })
       .boundingBox();
     expect(confirmBounds).not.toBeNull();
     expect(confirmBounds!.x).toBeGreaterThanOrEqual(0);
@@ -376,7 +377,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       .getByRole("combobox")
       .selectOption(f.people[0].destinationId);
     await aliceConfirm
-      .getByRole("button", { name: "Confirm Physical Trade" })
+      .getByRole("button", { name: "Confirm exchange" })
       .click();
     await expect.poll(() => state(counter).status).toBe("PARTIALLY_COMMITTED");
     expect(total()).toBe(16);
@@ -400,7 +401,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       .getByRole("combobox")
       .selectOption(f.people[1].destinationId);
     await bobConfirm
-      .getByRole("button", { name: "Confirm Physical Trade" })
+      .getByRole("button", { name: "Confirm exchange" })
       .click();
     await expect.poll(() => state(counter).status).toBe("COMPLETED");
     expect(total()).toBe(16);
@@ -493,14 +494,14 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
       const gift = database<string>(`return (await p.trade.findFirstOrThrow({where:{createdByUserId:${quote(f.people[proposerIndex].id)},message:${quote(message)}}})).id;`);
       const giftPanel = await openTrade(recipient, gift);
       await expect(giftPanel.getByText('Nothing offered.', { exact: true })).toHaveCount(1);
-      await expect(giftPanel.getByRole('link', { name: 'Counter From This', exact: true })).toHaveAttribute('href', new RegExp(`counterTradeId=${gift}`));
+      await expect(giftPanel.getByRole('link', { name: 'Counter offer', exact: true })).toHaveAttribute('href', new RegExp(`counterTradeId=${gift}`));
       await giftPanel.getByRole('button', { name: 'Accept', exact: true }).click();
       await expect.poll(() => state(gift).status).toBe('ACCEPTED_PENDING_EXCHANGE');
       for (const [index, person] of [[proposerIndex, proposer], [recipientIndex, recipient]] as const) {
-        const confirm = (await openTrade(person, gift)).locator('form').filter({ has: person.getByRole('button', { name: 'Confirm Physical Trade' }) });
+        const confirm = (await openTrade(person, gift)).locator('form').filter({ has: person.getByRole('button', { name: 'Confirm exchange' }) });
         await confirm.getByRole('combobox').selectOption(f.people[index].destinationId);
         if (index === proposerIndex) await person.screenshot({ path: test.info().outputPath(requestOnly ? 'gift-request-phone.png' : 'gift-offer-desktop.png'), fullPage: true });
-        await confirm.getByRole('button', { name: 'Confirm Physical Trade' }).click();
+        await confirm.getByRole('button', { name: 'Confirm exchange' }).click();
         await expect.poll(() => state(gift).status).toBe(index === proposerIndex ? 'PARTIALLY_COMMITTED' : 'COMPLETED');
         expect(total()).toBe(16);
         expect(database<number>(`return p.inventoryAuditLog.count({where:{tradeId:${quote(gift)}}});`)).toBe(index === proposerIndex ? 0 : 2);

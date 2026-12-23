@@ -136,7 +136,7 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     const panel = await openTrade(bob, original);
     await expect(panel.getByRole("region", { name: `Whole deck: ${f.decks[0].name}` })).toContainText("55 committed copies");
     expect(await panel.locator(".trade-card-preview").count()).toBeLessThan(55);
-    await panel.getByRole("link", { name: "Counter From This", exact: true }).click();
+    await panel.getByRole("link", { name: "Counter offer", exact: true }).click();
     await expect(bob.locator('input[name="offeredDecksJson"]')).toHaveValue(new RegExp(f.decks[3].id));
     expect(JSON.parse(await bob.locator('input[name="offeredDecksJson"]').inputValue())).toHaveLength(2);
     expect(JSON.parse(await bob.locator('input[name="requestedDecksJson"]').inputValue())).toHaveLength(2);
@@ -159,11 +159,11 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     await (await openTrade(alice,counter)).getByRole("button", { name:"Accept",exact:true }).click();
     await expect.poll(()=>state(counter).status).toBe("ACCEPTED_PENDING_EXCHANGE");
     async function confirm(page: Page, person: number, incoming: Deck[], first: boolean, tradeId=counter, loose=true) {
-      const trade = await openTrade(page,tradeId), form = trade.locator("form").filter({ has: page.getByRole("button", { name:"Confirm Physical Trade",exact:true }) });
+      const trade = await openTrade(page,tradeId), form = trade.locator("form").filter({ has: page.getByRole("button", { name:"Confirm exchange",exact:true }) });
       if (incoming.length) {
         const beforeStatus=state(tradeId).status;
         expect(await form.getByRole("combobox", { name:incoming[0].name+" visibility",exact:true }).evaluate((select:HTMLSelectElement)=>select.validity.valueMissing)).toBe(true);
-        await form.getByRole("button", { name:"Confirm Physical Trade",exact:true }).click();
+        await form.getByRole("button", { name:"Confirm exchange",exact:true }).click();
         expect(state(tradeId).status).toBe(beforeStatus);
       }
       for(const [index,deck] of incoming.entries()){
@@ -177,7 +177,7 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
       await page.screenshot({path:test.info().outputPath(`receipt-${person}-${tradeId}.png`),fullPage:true});
       await form.scrollIntoViewIfNeeded();
       await page.screenshot({path:test.info().outputPath(`receipt-viewport-${person}-${tradeId}.png`)});
-      await form.getByRole("button", { name:"Confirm Physical Trade",exact:true }).click();
+      await form.getByRole("button", { name:"Confirm exchange",exact:true }).click();
       await expect.poll(()=>state(tradeId).status).toBe(first?"PARTIALLY_COMMITTED":"COMPLETED");
     }
     await confirm(bob,1,[f.decks[0],f.decks[2]],true);

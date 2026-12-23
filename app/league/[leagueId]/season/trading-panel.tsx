@@ -197,16 +197,16 @@ export async function TradingPanel({
   const href = (section: string) =>
     `?tab=trades&month=${month}&view=${section}&player=${partner?.id ?? me.id}`;
   const options = [
-    { value: "desk", label: "Trade Desk", href: href("desk") },
+    { value: "desk", label: "Trade desk", href: href("desk") },
     {
       value: "wishlist",
-      label: "Trade Wishlist",
+      label: "Trade wishlist",
       href: href("wishlist"),
       count: wanted.length,
     },
     {
       value: "active",
-      label: "Active Trades",
+      label: "Active trades",
       href: href("active"),
       count: active.length,
     },
@@ -230,7 +230,7 @@ export async function TradingPanel({
       <TradeViewTabs active={section} options={options} fullPage />
       {section === "desk" && (
         <section className="app-panel space-y-3 p-4">
-          <h2 className="text-xl font-semibold">Trade Desk</h2>
+          <h2 className="text-xl font-semibold">Trade desk</h2>
           <form className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="tab" value="trades" />
             <input type="hidden" name="month" value={month} />

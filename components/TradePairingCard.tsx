@@ -11,7 +11,7 @@ import {
   type TradePairingSide,
 } from "@/lib/trade-pairing";
 import type { TradeBuilderItem } from "@/components/TradeBuilder";
-import { cn, filterPrimaryButtonClass } from "@/components/filterStyles";
+import { cn, filterButtonClass } from "@/components/filterStyles";
 
 
 export function TradePairingCard({
@@ -88,30 +88,27 @@ export function TradePairingCard({
           "scale-[1.015] border-sky-500 bg-sky-950/35 shadow-lg shadow-sky-950/50",
       )}
     >
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-600">
-          {payload
-            ? pairing
-              ? "Drop to pair both cards"
-              : "Drag to proposal or opposite card"
-            : "No exact inventory copy"}
-        </span>
-        {payload ? (
-          <span
-            className="select-none text-sm text-zinc-600"
-            aria-hidden="true"
-          >
+      {/* The drag hint lives on the grip, not as text repeated on every card. */}
+      {payload ? (
+        <div className="mb-1 flex items-center justify-end gap-2">
+          {pairing ? (
+            <span className="mr-auto text-[10px] font-semibold uppercase tracking-wide text-sky-300">
+              Drop to pair both cards
+            </span>
+          ) : null}
+          <span className="select-none text-sm text-zinc-600" aria-hidden="true"
+            title="Drag to the proposal, or onto a card on the other side to pair them">
             ⠿
           </span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {children}
       {payload ? (
         <button
           type="button"
           onClick={() => addItem(payload)}
           className={cn(
-            filterPrimaryButtonClass,
+            filterButtonClass,
             "mt-2 w-full text-center text-xs",
             justAdded && "border-emerald-600 bg-emerald-950 text-emerald-100",
           )}
