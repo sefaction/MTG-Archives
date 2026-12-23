@@ -1,5 +1,6 @@
 import { deckLocationName, ensureDeckLocation } from "../lib/deck-commitments";
 import { seedMemberPriceDigest } from "./ci/member-price-digest-fixture";
+import { verifyPhysicalStock } from "./verify-physical-stock";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
@@ -114,6 +115,7 @@ export async function verifyMemberConnector(db: PrismaClient) {
       reader = await member(ids[0], "archive:read archive:write");
     const owner = await member(ids[0], "archive:read archive:write", true),
       other = await member(ids[1], "archive:read archive:write", true);
+    await verifyPhysicalStock(db, owner, other, ids, card.id);
     // Discover round IDs without requiring an existing game or guessing another league's IDs.
     const leagueId = tag + "-season";
     try {
