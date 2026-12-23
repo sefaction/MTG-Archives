@@ -34,6 +34,7 @@ import {
 import {
   filterButtonClass as button,
   filterPrimaryButtonClass as primary,
+  filterSelectedClass as selectedClass,
   filterInputClass as input,
   filterPanelClass as panel,
 } from "./filterStyles";
@@ -577,7 +578,7 @@ export function PairedScanReview({
               {(["focus", "list"] as const).map((value) => (
                 <button
                   key={value}
-                  className={layout === value ? primary : button}
+                  className={button + (layout === value ? " " + selectedClass : "")}
                   aria-pressed={layout === value}
                   disabled={busy}
                   onClick={() => {
@@ -600,7 +601,7 @@ export function PairedScanReview({
               {(["simple", "advanced"] as const).map((value) => (
                 <button
                   key={value}
-                  className={mode === value ? primary : button}
+                  className={button + (mode === value ? " " + selectedClass : "")}
                   aria-pressed={mode === value}
                   onClick={() => {
                     setMode(value);

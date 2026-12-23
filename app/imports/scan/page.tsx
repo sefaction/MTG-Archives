@@ -76,7 +76,10 @@ export default async function ScanPage({
   const scanUrl = "/imports/scan?input=scanner" + (delegated ? "&scanAs=" + encodeURIComponent(ownerPlayerId) : "");
   const connection = !photoInput && (
     <section id="scanner-connection" tabIndex={-1} aria-label="Scanner connection and setup">
-          <p role="note" className="text-sm">Ordinary scanning uses the Cards profile with Pre-Pick Off. Token and art-card duplex profiles require helper 0.5.0 or later.</p>
+          <details className="text-sm">
+            <summary className="cursor-pointer">Scanner profiles</summary>
+            <p className="mt-1">Ordinary scanning uses the Cards profile with Pre-Pick Off. Token and art-card duplex profiles require helper 0.5.0 or later.</p>
+          </details>
           <ScannerConnections newBatchHref={scanUrl + "#new-scan-batch"} sourceHref={initialBatch ? scanUrl + "#scanner-source" : "#scanner-source"} />
       </section>
   );

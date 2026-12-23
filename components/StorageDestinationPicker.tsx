@@ -368,7 +368,7 @@ export function StorageDestinationPicker({
             {section
               ? "Selected: " + section + ". "
               : "No section — cards will go directly into this location."}
-            {" " + capacityHint}
+            {capacityHint ? " " + capacityHint : ""}
           </p>}
           {showCapacitySummary && selectedSection && (
             <p role="status" className="text-sm">

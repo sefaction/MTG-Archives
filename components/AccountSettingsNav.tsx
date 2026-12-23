@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { filterButtonClass, filterPrimaryButtonClass } from "./filterStyles";
+import { cn, filterButtonClass, filterPrimaryButtonClass, filterSelectedClass } from "./filterStyles";
 
 const destinations = [
   ["/settings", "Preferences"],
@@ -15,7 +15,7 @@ export function AccountSettingsNav({ current }: { current: (typeof destinations)
     <nav aria-label="Account and settings" className="flex flex-wrap items-center gap-2">
       {destinations.map(([href, label]) => (
         <Link key={href} href={href} aria-current={current === href ? "page" : undefined}
-          className={current === href ? filterPrimaryButtonClass : filterButtonClass}>{label}</Link>
+          className={cn(filterButtonClass, current === href && filterSelectedClass)}>{label}</Link>
       ))}
     </nav>
   );

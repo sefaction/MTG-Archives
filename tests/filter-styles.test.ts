@@ -213,3 +213,16 @@ test("deck and wishlist filter controls use shared filter styles", () => {
   assertUsesSharedStyles(deckWorkspace, "decks workspace");
   assertUsesSharedStyles(wishlistPage, "wishlist filter fields");
 });
+
+test("a chosen tab or toggle uses the selected style, never the primary button", async () => {
+  // Primary marks the one main action on a screen; "this option is chosen" is filterSelectedClass.
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : /\.tsx$/.test(name) ? [path] : [];
+  });
+  const offenders = [...walk("components"), ...walk("app")].filter(path =>
+    /===\s*[\w.]+\s*\?\s*(primary|filterPrimaryButtonClass)\s*:\s*(button|filterButtonClass)/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(offenders, []);
+});
