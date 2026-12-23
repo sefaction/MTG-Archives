@@ -8,7 +8,7 @@ import { InventoryBrowser, type InventoryRow } from "./InventoryBrowser";
 import { ownerWishlistRow, ownerWishFromRow, type OwnerWish as WishlistTableRow } from "@/lib/owner-wishlist-row";
 import { ownerWishOrder, ownerWishSortFields } from "@/lib/owner-wishlist-sort";
 
-import { CardDetailDrawer } from "./CardDetailDrawer";
+import { CardDrawer, CardDrawerFacts } from "./CardLink";
 import { WishlistBulkActions } from "./WishlistBulkActions";
 import { wishlistRevision, wishlistSelectionRow, type WishlistSelectionRow } from "@/lib/wishlist-selection";
 import Link from "next/link";
@@ -236,67 +236,12 @@ function WishlistDetailDrawer({
 }) {
   const [removeError, remove] = useActionState(removeManualWishlistItem, "");
   return (
-    <CardDetailDrawer label={row.card.name} onClose={onClose}>
+    <CardDrawer target={{ name: row.card.name, cardId: row.card.id }} onClose={onClose}
+      subtitle={`${row.sourceLabel} · need ${row.needQuantity} · ready ${row.readyQuantity} · get ${row.getQuantity}`}
+      context={<CardDrawerFacts title="Wishlist" facts={[["Source", row.sourceLabel], ["Price", row.priceLabel]]} />}
+      below={<>
         {removeError && <p role="alert">{removeError}</p>}
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-sky-100">{row.card.name}</h2>
-            <p className="text-sm text-zinc-400">
-              {row.sourceLabel} · need {row.needQuantity} · ready{" "}
-              {row.readyQuantity} · get {row.getQuantity}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded border border-zinc-700 px-3 py-1"
-          >
-            Close
-          </button>
-        </div>
-
-        <section className="grid gap-4 md:grid-cols-[220px_1fr]">
-          <div className="rounded border border-zinc-800 bg-zinc-900 p-2">
-            {row.card.imageUri ? (
-              <img
-                src={row.card.imageUri}
-                alt={row.card.name}
-                className="w-full rounded"
-              />
-            ) : (
-              <div className="flex aspect-[63/88] items-center justify-center text-sm text-zinc-400">
-                No image
-              </div>
-            )}
-          </div>
-          <div className="space-y-3 text-sm">
-            <h3 className="font-semibold">Card summary</h3>
-            <p>
-              <b>Mana Cost:</b> <CardManaCost card={row.card} showFaceNames />
-            </p>
-            <p>
-              <b>Type Line:</b> {row.card.typeLine}
-            </p>
-            <p>
-              <b>Set:</b> {row.card.setCode.toUpperCase()} #
-              {row.card.collectorNumber}
-            </p>
-            <p>
-              <b>Rarity:</b> {row.card.rarity}
-            </p>
-            <p>
-              <b>Color Identity:</b>{" "}
-              <ColorIdentityIcons value={row.colorIdentityLabel} />
-            </p>
-            <p>
-              <b>Price:</b> {row.priceLabel}
-            </p>
-            <p>
-              <b>Source:</b> {row.sourceLabel}
-            </p>
-          </div>
-        </section>
-
-        <section className="mt-4 space-y-2">
+        <section className="space-y-2">
           <h3 className="font-semibold">Quantity summary</h3>
           <p className="text-sm text-zinc-400">
             Ready counts uncommitted copies that can fill deck needs. Manual
@@ -658,7 +603,7 @@ function WishlistDetailDrawer({
             </p>
           )}
         </section>
-    </CardDetailDrawer>
+      </>} />
   );
 }
 

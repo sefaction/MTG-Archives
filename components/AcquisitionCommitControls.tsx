@@ -1,4 +1,5 @@
 "use client";
+import { CardLink } from "./CardLink";
 import { useEffect, useRef, useState } from "react";
 import { useWorkflowDefaults } from "./WorkflowDefaults";
 import { StorageDestinationPicker } from "./StorageDestinationPicker";
@@ -344,7 +345,7 @@ export function AcquisitionCommitControls({
             <ul className="text-sm max-h-52 overflow-y-auto break-words">
               {preview.cards.slice(0,detailCount).map((c) => (
                 <li key={c.photoId}>
-                  Card {c.position + 1}: {c.name} ({c.setCode} #
+                  Card {c.position + 1}: <CardLink name={c.name} setCode={c.setCode} collectorNumber={c.collectorNumber} /> ({c.setCode} #
                   {c.collectorNumber}) · {c.finish.toLowerCase()} ·{" "}
                   {c.condition} · {c.language} · Original opener: {c.openerName ?? "Unknown"}
                 </li>

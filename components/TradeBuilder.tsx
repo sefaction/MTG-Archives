@@ -1,5 +1,6 @@
 "use client";
 
+import { CardLink } from "./CardLink";
 import { CardNameSearch, cardSearchUrl, useCardSearch } from "./CardNameSearch";
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
@@ -32,8 +33,15 @@ import {
   filterTextareaClass,
 } from "@/components/filterStyles";
 
+/** Opens the shared card drawer for a tradeable copy. */
+function cardTarget(item: TradeBuilderItem) {
+  return { name: item.cardName, cardId: item.cardId, setCode: item.setCode, collectorNumber: item.collectorNumber,
+    finish: ["NONFOIL", "FOIL", "ETCHED"].includes(item.foilStatus) ? item.foilStatus as "NONFOIL" | "FOIL" | "ETCHED" : undefined };
+}
+
 export type TradeBuilderItem = {
   id: string;
+  cardId?: string;
   cardName: string;
   setCode: string;
   collectorNumber: string;
@@ -184,20 +192,22 @@ function TradeSlot({
               key={item.id}
               className="grid grid-cols-[3rem_1fr_auto] gap-2 rounded border border-zinc-800 bg-zinc-950/70 p-2"
             >
-              {item.imageUri ? (
-                <img
-                  src={item.imageUri}
-                  alt=""
-                  className="h-16 w-12 rounded object-cover"
-                />
-              ) : (
-                <div className="flex h-16 w-12 items-center justify-center rounded border border-zinc-800 text-[10px] text-zinc-500">
-                  No image
-                </div>
-              )}
+              <CardLink {...cardTarget(item)} className="block" aria-label={`Open details for ${item.cardName}`}>
+                {item.imageUri ? (
+                  <img
+                    src={item.imageUri}
+                    alt=""
+                    className="h-16 w-12 rounded object-cover"
+                  />
+                ) : (
+                  <span className="flex h-16 w-12 items-center justify-center rounded border border-zinc-800 text-[10px] text-zinc-500">
+                    No image
+                  </span>
+                )}
+              </CardLink>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-zinc-100">
-                  {item.cardName}
+                <p className="truncate text-sm">
+                  <CardLink {...cardTarget(item)} />
                 </p>
                 <p className="truncate text-xs text-zinc-400">
                   {formatItemMeta(item)}
@@ -316,19 +326,12 @@ function TradeInventorySearch({
               const selected = selectedIds.includes(item.id);
               const unavailable = item.available < 1;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={unavailable}
-                  onClick={() => onSelect(item)}
-                  className={cn(
-                    "grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-2 rounded border p-2 text-left transition-colors",
-                    selected
-                      ? "border-sky-600 bg-sky-950/40"
-                      : "border-zinc-800 bg-zinc-950 hover:bg-zinc-900",
-                    unavailable && "cursor-not-allowed opacity-45",
-                  )}
-                >
+                <div key={item.id} className={cn(
+                  "grid grid-cols-[2.5rem_1fr] items-center gap-2 rounded border p-2 transition-colors",
+                  selected ? "border-sky-600 bg-sky-950/40" : "border-zinc-800 bg-zinc-950 hover:bg-zinc-900",
+                  unavailable && "opacity-45",
+                )}>
+                <CardLink {...cardTarget(item)} className="block" aria-label={`Open details for ${item.cardName}`}>
                   {item.imageUri ? (
                     <img
                       src={item.imageUri}
@@ -336,8 +339,17 @@ function TradeInventorySearch({
                       className="h-14 w-10 rounded object-cover"
                     />
                   ) : (
-                    <div className="h-14 w-10 rounded border border-zinc-800" />
+                    <span className="block h-14 w-10 rounded border border-zinc-800" />
                   )}
+                </CardLink>
+                <button
+                  type="button"
+                  disabled={unavailable}
+                  onClick={() => onSelect(item)}
+                  aria-label={`Add ${item.cardName} to the proposal`}
+                  className={cn("grid w-full grid-cols-[1fr_auto] items-center gap-2 text-left",
+                    unavailable && "cursor-not-allowed")}
+                >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-zinc-100">
                       {item.cardName}
@@ -362,6 +374,7 @@ function TradeInventorySearch({
                     </span>
                   </span>
                 </button>
+                </div>
               );
             })
           ) : (
@@ -644,7 +657,7 @@ export function TradeBuilder({
           {[{ label: give, lines: offered, decks: offeredDecks }, { label: receive, lines: requested, decks: requestedDecks }].map(group => (
             <section key={group.label}>
               <h3 className="font-semibold">{group.label}</h3>
-              <ul>{group.lines.map(({ item, quantity }) => <li key={item.id}>{quantity} &times; {item.cardName} ({item.setCode.toUpperCase()} #{item.collectorNumber}) &middot; {item.foilStatus} &middot; {item.condition}</li>)}
+              <ul>{group.lines.map(({ item, quantity }) => <li key={item.id}>{quantity} &times; <CardLink {...cardTarget(item)} /> ({item.setCode.toUpperCase()} #{item.collectorNumber}) &middot; {item.foilStatus} &middot; {item.condition}</li>)}
                 {group.decks.map(deck => <li key={deck.deckId}>{deck.name} &middot; whole deck, {deck.committedCopies} committed copies</li>)}
               </ul>
               {!group.lines.length && !group.decks.length && <p>Nothing &middot; one-sided gift</p>}

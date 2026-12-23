@@ -1,5 +1,6 @@
 "use client";
 
+import { CardLink } from "./CardLink";
 import { useEffect, useRef, useState } from "react";
 import type { acquisitionProgressDto } from "@/lib/acquisition-api";
 import {acquisitionPreferredPrinting, acquisitionOpenerName, type AcquisitionOpenerChoice, type AcquisitionCardReview, type AcquisitionDefaults} from "@/lib/acquisition-review";
@@ -206,7 +207,8 @@ export function AcquisitionBulkReview({ batchId, slots, defaults, refresh, onOpe
                     selections.current.set(row.photoId, { printingId: printing!.id, checked });
                     setRows(current => current.map(item => item.photoId === row.photoId ? { ...item, checked } : item));
                   }} />{" "}
-                  Card {row.position}: {printing?.name ?? "No proposal"}</label>
+                  Card {row.position}:</label>{" "}
+                {printing ? <CardLink name={printing.name} cardId={printing.id} className="card-link mr-auto" /> : <span className="mr-auto">No proposal</span>}
                 <a className="underline text-sm" href={`#capture-card-${row.position}`} onClick={event => {
                   if (onInspect) { event.preventDefault(); close(); onInspect(row.position); }
                 }}>Inspect or correct</a>
@@ -217,7 +219,9 @@ export function AcquisitionBulkReview({ batchId, slots, defaults, refresh, onOpe
               {proposedFinish && proposedFinish !== defaults.finish && <p className="text-sm">This printing supports only {proposedFinish.toLowerCase()}; bulk review will use that finish.</p>}
               <div className="grid grid-cols-2 gap-2 mt-2 max-w-3xl">
                 <AcquisitionScanImage src={`/api/acquisition/${batchId}/photos/${row.photoId}`} evidence={row.record.evidence} active position={row.position} compact />
-                {printing?.imageUri ? <img loading="lazy" className="w-full max-h-96 object-contain bg-black/10" src={printing.imageUri} alt={`Proposed ${printing.name}`} /> : <span>No printing image</span>}
+                {printing?.imageUri ? <CardLink name={printing.name} cardId={printing.id} className="block" aria-label={`Open details for ${printing.name}`}>
+                  <img loading="lazy" className="w-full max-h-96 object-contain bg-black/10" src={printing.imageUri} alt={`Proposed ${printing.name}`} />
+                </CardLink> : <span>No printing image</span>}
               </div>
               {row.error && <p role="alert" className="text-sm">{row.error}</p>}
               {(row.record.review || row.saved) && <p className="text-sm">Review saved</p>}

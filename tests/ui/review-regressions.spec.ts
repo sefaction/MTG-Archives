@@ -492,6 +492,37 @@ test("Matches handles 22,000 grouped set wishes and overlapping variants in both
   }
 });
 
+test("a card opens the same drawer from the Dashboard and a trade put-back row", async ({ context, page }) => {
+  const owner = await account("Drawer", "PLAYER");
+  const partner = await account("Drawer partner", "PLAYER");
+  const card = await db.card.create({ data: { name: "Drawer Card " + tag, oracleId: randomUUID(), scryfallId: randomUUID(),
+    typeLine: "Sorcery", setCode: "drw", collectorNumber: "7", rarity: "uncommon",
+    oracleText: "Draw two cards for drawer " + tag + "." } });
+  const item = await db.inventoryItem.create({ data: { currentOwnerId: owner.playerId!, cardId: card.id, quantity: 3, condition: "NM" } });
+  await signIn(context, owner);
+
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Drawer Card " + tag, exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Drawer Card " + tag, exact: true });
+  await expect(drawer.getByText("Draw two cards for drawer " + tag + ".")).toBeVisible();
+  await expect(drawer.getByRole("region", { name: "Your collection" })).toContainText("3 copies owned");
+  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+
+  // The same drawer from a put-back row of a cancelled trade.
+  const trade = await db.trade.create({ data: { proposerPlayerId: owner.playerId!, receiverPlayerId: partner.playerId!,
+    status: "ACCEPTED_PENDING_EXCHANGE", acceptedAt: new Date(),
+    lines: { create: [{ inventoryItemId: item.id, side: "PROPOSER", quantity: 1, position: 0, snapshotJson: {} }] } } });
+  await page.goto(`/trades/${trade.id}/pull`);
+  await page.getByLabel("Trade pull list", { exact: true }).getByRole("button", { name: "Mark pulled", exact: true }).click();
+  await expect(page.getByText("1 of 1 copies pulled")).toBeVisible();
+  await db.trade.update({ where: { id: trade.id }, data: { status: "CANCELLED" } });
+  await page.goto("/trades/pull");
+  await page.getByRole("region", { name: "Put back" }).getByRole("button", { name: "Drawer Card " + tag, exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Drawer Card " + tag, exact: true })
+    .getByText("Draw two cards for drawer " + tag + ".")).toBeVisible();
+});
+
 test("cards pulled for a cancelled trade go back to the next open section, with notices", async ({ context, page }) => {
   const giver = await account("Putback", "PLAYER");
   const taker = await account("Putback taker", "PLAYER");

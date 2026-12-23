@@ -3,6 +3,7 @@ import { selectTradeCardPrice } from "./trade-value";
 export function toTradeBuilderItem(
   item: {
     id: string;
+    cardId?: string;
     condition: string;
     foilStatus: string;
     quantity: number;
@@ -31,6 +32,7 @@ export function toTradeBuilderItem(
   );
   return {
     id: item.id,
+    cardId: item.cardId,
     cardName: item.card.name,
     setCode: item.card.setCode,
     collectorNumber: item.card.collectorNumber,

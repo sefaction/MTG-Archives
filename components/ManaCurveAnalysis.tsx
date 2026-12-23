@@ -6,6 +6,7 @@ import { analyzeManaCurve, type ManaCurveBucket } from "@/lib/deck-analysis";
 import type { DeckSnapshotEntry } from "@/lib/deck-snapshot";
 import { getInventoryCardImagePair } from "@/lib/inventory-card-images";
 import { CardManaCost } from "./mtg/CardManaCost";
+import { CardLink } from "./CardLink";
 import { ManaProductionAnalysis } from "./ManaProductionAnalysis";
 import { cn, filterFieldClass, filterSelectClass } from "./filterStyles";
 
@@ -480,7 +481,7 @@ function SelectedManaCurveCards({
               >
                 <td className="px-3 py-2">{curveCard.quantity}</td>
                 <th className="px-3 py-2 font-medium text-stone-100">
-                  {curveCard.cardName}
+                  <CardLink name={curveCard.cardName} cardId={source?.cardId} />
                 </th>
                 <td className="px-3 py-2">
                   <CardManaCost card={cardManaCost(source)} />
@@ -511,7 +512,7 @@ function SelectedManaCurveCards({
           <article key={curveCard.id} className="app-card p-2">
             <AnalysisCardImage entry={source} />
             <p className="mt-2 font-medium text-cyan-100">
-              {curveCard.quantity}× {curveCard.cardName}
+              {curveCard.quantity}× <CardLink name={curveCard.cardName} cardId={source?.cardId} />
             </p>
             <div className="mt-1 flex items-center justify-between gap-2">
               <CardSectionLabel entry={source} />
@@ -534,7 +535,7 @@ function SelectedManaCurveCards({
             <AnalysisCardImage entry={source} />
             <div className="min-w-0">
               <p className="text-lg font-semibold text-cyan-100">
-                {curveCard.quantity}× {curveCard.cardName}
+                {curveCard.quantity}× <CardLink name={curveCard.cardName} cardId={source?.cardId} />
               </p>
               <div className="mt-2">
                 <CardManaCost card={cardManaCost(source)} showFaceNames />

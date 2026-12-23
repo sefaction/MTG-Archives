@@ -24,6 +24,7 @@ import { StorageDestinationPicker } from "./StorageDestinationPicker";
 import { ActionRequirements, type ActionRequirement } from "./ActionRequirements";
 import { AcquisitionBatchProgress } from "./AcquisitionBatchProgress";
 import { acquisitionBatchCounts, acquisitionBatchProgress, type AcquisitionNextStep } from "@/lib/acquisition-batch-progress";
+import { CardLink } from "./CardLink";
 import {
   AcquisitionBatchDefaults,
   AcquisitionPhotoReview,
@@ -1627,16 +1628,19 @@ export function AcquisitionCapture({
                               : "Awaiting photo"}
                           </p>
                         )}
-                        {slot.review && reviewMode === "advanced" && (
+                        {/* Without its photo panel a card still shows what it was matched to (#1437). */}
+                        {slot.review && (reviewMode === "advanced" || !photo || photo.purgedAt) && (
                           <p className="text-sm break-words">
-                            {slot.review.cardName ?? "Selected printing"} ·{" "}
+                            {slot.review.cardName && slot.review.cardId
+                              ? <CardLink name={slot.review.cardName} cardId={slot.review.cardId} />
+                              : slot.review.cardName ?? "Selected printing"} ·{" "}
                             {slot.review.setCode?.toUpperCase()} #
                             {slot.review.collectorNumber} {" · "}
                             {slot.review.finish.toLowerCase()} ·{" "}
                             {slot.review.condition}
                           </p>
                         )}
-                        {slot.committed && reviewMode === "advanced" && (
+                        {slot.committed && (reviewMode === "advanced" || !photo || photo.purgedAt) && (
                           <p className="text-sm font-semibold">
                             Added to Inventory
                           </p>

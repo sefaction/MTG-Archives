@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { CardLink } from "./CardLink";
+import { useCallback, useEffect, useId, useMemo, useState, useRef } from "react";
 import type {
   readPairedScanBatch,
   pairedCatalogChoices,
@@ -1885,13 +1886,18 @@ function CatalogPicker({
       ]),
     ).values(),
   ];
+  const labelId = useId();
   const chosen =
     value ??
     all.find((c) => c.cardId === saved?.cardId && c.face === saved.face) ??
     null;
   return (
-    <fieldset className="min-w-0 space-y-2" disabled={disabled}>
-      <legend className="font-semibold">{label}</legend>
+    // The group keeps its plain label as its name; the chosen card beside it opens the drawer.
+    <fieldset className="min-w-0 space-y-2" disabled={disabled} aria-labelledby={labelId}>
+      <legend className="font-semibold">
+        <span id={labelId}>{label}</span>
+        {chosen ? <>{" · "}<CardLink name={chosen.name} cardId={chosen.cardId} /></> : null}
+      </legend>
       <select
         className={input + " w-full"}
         value={chosen ? chosen.cardId + ":" + chosen.face : ""}

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { CardLink } from "@/components/CardLink";
 import type { CardRequestStatus } from "@prisma/client";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -95,7 +96,7 @@ export default async function CardRequestPage({ params, searchParams }: {
                 return (
                   <tr key={line.id} className="border-t border-[var(--app-border)]" data-card-request-line={line.cardName}>
                     <td className="p-2">
-                      <span className="font-medium">{line.cardName}</span>
+                      <CardLink name={line.cardName} {...(line.anyPrinting ? {} : { setCode: line.setCode, collectorNumber: line.collectorNumber })} />
                       <span className="block text-xs app-muted">
                         {line.anyPrinting ? "Any printing" : `${line.setCode.toUpperCase()} #${line.collectorNumber} · ${line.finish ? finishLabel[line.finish] : "Any finish"}`}
                       </span>

@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { saveListPageSize } from "@/app/list-preferences/actions";
 import { listPageInfo } from "@/lib/list-browse";
@@ -193,6 +194,8 @@ export type InventoryRow = {
   categoryWish?: import("@/lib/owner-wish-category-fields").OwnerCategoryWish;
   leagueStock?: LeagueStockActionsProps["stock"];
   pull?: {quantity:number;location?:string;destination?:string};
+  /** A catalog card opened from outside Inventory: no stack of its own. */
+  catalog?: boolean;
   wishlist?: { category: string; categoryLabel: string; printing: string; finish: string };
   id: string;
   cardId: string;
@@ -1263,8 +1266,20 @@ function CardDetail({
   showPricing,
   personalDetails,
   cardRequests = false,
+  subtitle,
+  extraActions,
+  context,
+  bare = false,
 }: {
   cardRequests?: boolean;
+  /** One line under the card name saying why this card is shown here. */
+  subtitle?: ReactNode;
+  /** Actions for the page that opened the drawer, before Close. */
+  extraActions?: ReactNode;
+  /** Replaces the Inventory block with the opening page's own details. */
+  context?: ReactNode;
+  /** Render only the body, for a drawer the caller opened. */
+  bare?: boolean;
   row: InventoryRow;
   onClose: () => void;
   capabilities: InventoryCapabilities;
@@ -1352,9 +1367,8 @@ function CardDetail({
   const visibleLocationBreakdown =
     row.drawerLocationBreakdown ?? row.locationBreakdown ?? [];
   const tradeWishlistTargets = row.tradeWishlistTargets ?? [];
-  return (
-    <CardDetailDrawer label={huntOpen ? "Find available copies of " + row.cardName : row.cardName}
-      onClose={closeView} className="inventory-card-detail">
+  const content = (
+    <>
       {huntOpen && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1374,10 +1388,14 @@ function CardDetail({
       )}
       <div hidden={huntOpen}>
       <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
-        <h2 id={titleId} className="min-w-0 break-words text-xl font-bold">
-          {row.cardName}
-        </h2>
+        <div className="min-w-0">
+          <h2 id={titleId} className="break-words text-xl font-bold">
+            {row.cardName}
+          </h2>
+          {subtitle ? <p className="text-sm app-muted">{subtitle}</p> : null}
+        </div>
         <div className="flex max-w-full flex-wrap justify-end gap-2">
+          {extraActions}
           {cardRequests ? <CardRequestRowControl row={row} /> : null}
           {canHunt && (
             <button ref={huntButton} type="button" onClick={openHunt} className={cn(filterButtonClass, "px-2 py-1")}>
@@ -1563,13 +1581,13 @@ function CardDetail({
             finish: row.displayMode === "grouped" || mixedFinishes ? undefined : row.foilStatus,
           }} />}
           <MeldPartnerLink row={row} />
-          <InventoryDetailPanel
+          {context ?? (row.catalog ? null : <InventoryDetailPanel
             row={row}
             capabilities={capabilities}
             visibleLocationBreakdown={visibleLocationBreakdown}
             priceLabel={priceLabel}
             showPricing={showPricing}
-          />
+          />)}
           {showPricing && capabilities.canViewPrivateSourceInfo ? (
             mixedFinishes ? (
               Array.from(new Set(row.locationBreakdown?.map((stack) => stack.foilStatus))).map(
@@ -1708,12 +1726,24 @@ function CardDetail({
         </div>
       </div>
       </div>
+    </>
+  );
+  // A bare body sits inside a drawer the caller already opened (components/CardLink.tsx).
+  return bare ? content : (
+    <CardDetailDrawer label={huntOpen ? "Find available copies of " + row.cardName : row.cardName}
+      onClose={closeView} className="inventory-card-detail">
+      {content}
     </CardDetailDrawer>
   );
 }
 
-export function InventoryCardDetails({ row, onClose }: { row: InventoryRow; onClose: () => void }) {
-  return <CardDetail row={row} onClose={onClose} capabilities={READ_ONLY_CAPABILITIES} deckTargets={[]} canHunt={false} showPricing={false} personalDetails />;
+/** The read-only card drawer every page shares (see components/CardLink.tsx). */
+export function InventoryCardDetails({ row, onClose, subtitle, actions, context, bare, personalDetails = true }: {
+  row: InventoryRow; onClose: () => void; subtitle?: ReactNode; actions?: ReactNode; context?: ReactNode; bare?: boolean;
+  personalDetails?: boolean;
+}) {
+  return <CardDetail row={row} onClose={onClose} capabilities={READ_ONLY_CAPABILITIES} deckTargets={[]} canHunt={false}
+    showPricing={false} personalDetails={personalDetails} subtitle={subtitle} extraActions={actions} context={context} bare={bare} />;
 }
 
 // Public browsing omits private storage. Keep that default stable so the

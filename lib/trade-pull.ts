@@ -99,7 +99,7 @@ export async function readTradePull(db: PrismaClient, viewer: Viewer, tradeId?: 
     const origin = originId ? [paths.get(originId) ?? "Unknown location", line.pullProgress?.originSection].filter(Boolean).join(" / ") : "Unassigned";
     const spot = recommendPutBack(places, { locationId: originId ?? null, section: line.pullProgress?.originSection ?? null }, item.quantity);
     reservePutBack(places, spot, item.quantity);
-    return { id: line.id, name: item.card.name, quantity: item.quantity, partner, origin, spot, why: putBackReasonText(spot),
+    return { id: line.id, cardId: item.cardId, name: item.card.name, quantity: item.quantity, partner, origin, spot, why: putBackReasonText(spot),
       printing: `${item.card.setCode.toUpperCase()} #${item.card.collectorNumber}` };
   });
   // Places a member may choose instead: legal ordinary locations, in storage order.

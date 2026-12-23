@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { CardLink } from "./CardLink";
 import { putBackTradeCards, setTradeLinePulled } from "@/app/trades/pull-actions";
 import type { TradePullEnded, TradePullRow, TradePutBackLocation } from "@/lib/trade-pull";
 import { PullWorkspace } from "./PullWorkspace";
@@ -64,7 +65,7 @@ export function TradePutBackList({ rows, locations }: { rows: TradePullEnded[]; 
     <ul className="space-y-3">
       {rows.map(row => <li key={row.id} className="space-y-1 border-t border-zinc-800 pt-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>{row.quantity} × {row.name} <span className="text-[var(--app-muted)]">({row.printing}) · trade with {row.partner}</span></span>
+          <span>{row.quantity} × <CardLink name={row.name} cardId={row.cardId} /> <span className="text-[var(--app-muted)]">({row.printing}) · trade with {row.partner}</span></span>
           <button type="button" className={filterButtonClass} disabled={pending} onClick={() => put([shown(row)])}>Put back here</button>
         </div>
         <p>

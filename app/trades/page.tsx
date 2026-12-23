@@ -182,6 +182,7 @@ function toTradeCardSummary({
       };
   return {
     id,
+    cardId: resolvedCard?.id ?? item?.cardId ?? undefined,
     name: resolvedCard?.name ?? snap.cardName ?? "Transferred inventory item",
     imageUri: cardImage(item, snap),
     setCode: resolvedCard?.setCode ?? snap.setCode ?? "",

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { TradeDeckReview, TradeDeckSearchItem } from "@/lib/trade-deck-view";
+import { CardLink } from "./CardLink";
 
 export function TradeDeckContents({ review }: { review: TradeDeckReview }) {
   return <div className="min-w-0 space-y-2 text-xs text-zinc-300">
@@ -9,12 +10,12 @@ export function TradeDeckContents({ review }: { review: TradeDeckReview }) {
     <p>Only the committed copies transfer. Missing cards and assumed basic lands are not added.</p>
     <details open className="rounded border border-zinc-800 p-2"><summary className="cursor-pointer font-medium text-zinc-100">Complete deck list ({review.cards.length} entries)</summary>
       <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
-        {review.cards.map((card, index) => <li key={index} className="break-words">{card.quantity} × {card.name} <span className="text-zinc-500">{card.section.toLowerCase()}{card.isCommander ? " · commander" : ""}</span></li>)}
+        {review.cards.map((card, index) => <li key={index} className="break-words">{card.quantity} × <CardLink name={card.name} cardId={card.cardId} scryfallId={card.scryfallId} /> <span className="text-zinc-500">{card.section.toLowerCase()}{card.isCommander ? " · commander" : ""}</span></li>)}
       </ul>
     </details>
     <details className="rounded border border-zinc-800 p-2"><summary className="cursor-pointer font-medium text-zinc-100">Committed physical copies ({review.committedCopies})</summary>
       {review.commitments.length ? <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
-        {review.commitments.map((copy, index) => <li key={index} className="break-words">{copy.quantity} × {copy.name} · {copy.printingLabel} · {copy.foilStatus.toLowerCase()} · {copy.condition} · {copy.language}</li>)}
+        {review.commitments.map((copy, index) => <li key={index} className="break-words">{copy.quantity} × <CardLink name={copy.name} cardId={copy.cardId} scryfallId={copy.scryfallId} /> · {copy.printingLabel} · {copy.foilStatus.toLowerCase()} · {copy.condition} · {copy.language}</li>)}
       </ul> : <p className="mt-2">This deck has no committed physical copies. Its complete list still transfers.</p>}
     </details>
   </div>;

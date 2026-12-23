@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CardLink } from "@/components/CardLink";
 import { prisma } from "@/lib/prisma";
 import { seasonRanks } from "@/lib/league-season";
 import { topPodChoices, seasonPrizes, podStatusLabel } from "@/lib/league-season-rules";
@@ -125,7 +126,7 @@ export async function PodPanel({
                       </summary>
                       {p.deckSubmission.cards.map((c) => (
                         <p key={c.id}>
-                          {c.quantity} × {c.cardName} · {c.section}
+                          {c.quantity} × <CardLink name={c.cardName} cardId={c.cardId} scryfallId={c.scryfallId} /> · {c.section}
                         </p>
                       ))}
                     </details>

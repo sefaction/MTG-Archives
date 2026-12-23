@@ -1,11 +1,13 @@
 "use client";
 
-import { CardDetailDrawer } from "./CardDetailDrawer";
+import { CardDrawer, CardDrawerFacts } from "./CardLink";
 import { useState, type ReactNode } from "react";
-import { cn, filterButtonClass } from "@/components/filterStyles";
+import { cn } from "@/components/filterStyles";
 
 export type TradeCardSummary = {
   id: string;
+  /** The catalog printing, so the card drawer opens the exact card. */
+  cardId?: string;
   name: string;
   imageUri?: string;
   setCode?: string;
@@ -26,20 +28,8 @@ export type TradeCardSummary = {
   notes?: string;
 };
 
-function DetailRow({
-  label,
-  value,
-}: {
-  label: string;
-  value?: string | number;
-}) {
-  if (value === undefined || value === null || value === "") return null;
-  return (
-    <div>
-      <div className="text-xs uppercase text-zinc-500">{label}</div>
-      <div className="text-zinc-100">{value}</div>
-    </div>
-  );
+function drawerFinish(value?: string) {
+  return value === "FOIL" || value === "ETCHED" || value === "NONFOIL" ? value : undefined;
 }
 
 export function TradeCardPreview({
@@ -160,83 +150,17 @@ export function TradeCardPreview({
       )}
 
       {open ? (
-        <CardDetailDrawer label={card.name} onClose={() => setOpen(false)}>
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-bold text-sky-100">{card.name}</h2>
-                <p className="text-sm text-zinc-400">
-                  {[card.roleLabel, card.ownerLabel]
-                    .filter(Boolean)
-                    .join(" / ")}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className={cn(filterButtonClass, "px-3 py-1")}
-              >
-                Close
-              </button>
-            </div>
-
-            {drawerActions ? (
-              <section className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-                {drawerActions}
-              </section>
-            ) : null}
-
-            <div className="grid gap-4 md:grid-cols-[220px_1fr]">
-              <div className="rounded border border-zinc-800 bg-zinc-900 p-2">
-                {card.imageUri ? (
-                  <img
-                    src={card.imageUri}
-                    alt={card.name}
-                    className="w-full rounded"
-                  />
-                ) : (
-                  <div className="flex aspect-[63/88] items-center justify-center text-sm text-zinc-500">
-                    No image
-                  </div>
-                )}
-              </div>
-              <div className="space-y-4 text-sm">
-                <section className="rounded border border-zinc-800 bg-zinc-950/70">
-                  <div className="border-b border-zinc-800 bg-zinc-900 px-3 py-2 font-semibold">
-                    Card
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 p-3">
-                    <DetailRow label="Set" value={setLabel} />
-                    <DetailRow label="Rarity" value={card.rarity} />
-                    <DetailRow label="Mana cost" value={card.manaCost} />
-                    <DetailRow label="Type" value={card.typeLine} />
-                  </div>
-                  {card.oracleText ? (
-                    <div className="border-t border-zinc-800 p-3 leading-relaxed text-zinc-200">
-                      {card.oracleText}
-                    </div>
-                  ) : null}
-                </section>
-
-                <section className="rounded border border-zinc-800 bg-zinc-950/70">
-                  <div className="border-b border-zinc-800 bg-zinc-900 px-3 py-2 font-semibold">
-                    Inventory
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 p-3">
-                    <DetailRow label="Owner" value={card.ownerLabel} />
-                    <DetailRow label="Quantity" value={card.quantity} />
-                    <DetailRow label="Condition" value={card.condition} />
-                    <DetailRow label="Finish" value={card.foilStatus} />
-                    <DetailRow label="Price" value={card.priceLabel} />
-                  </div>
-                  {card.notes ? (
-                    <div className="border-t border-zinc-800 p-3 text-zinc-300">
-                      {card.notes}
-                    </div>
-                  ) : null}
-                </section>
-              </div>
-            </div>
-        </CardDetailDrawer>
+        <CardDrawer
+          target={{ name: card.name, cardId: card.cardId, setCode: card.setCode, collectorNumber: card.collectorNumber,
+            finish: drawerFinish(card.foilStatus) }}
+          onClose={() => setOpen(false)}
+          subtitle={[card.roleLabel, card.ownerLabel].filter(Boolean).join(" / ")}
+          actions={drawerActions}
+          context={<CardDrawerFacts title="In this trade" note={card.notes} facts={[
+            ["Owner", card.ownerLabel], ["Quantity", card.quantity], ["Printing", setLabel],
+            ["Condition", card.condition], ["Finish", card.foilStatus], ["Price", card.priceLabel],
+          ]} />}
+        />
       ) : null}
     </>
   );

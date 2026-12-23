@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import type { DetailTarget, PersonalCardDetail as Detail } from "@/lib/card-detail";
 import { deckSectionLabel } from "@/lib/decks";
-import { CardDetailDrawer } from "./CardDetailDrawer";
-import { filterButtonClass } from "./filterStyles";
 
 type Props = {
   target: Omit<DetailTarget, "finish"> & { finish?: DetailTarget["finish"] | "ANY" };
@@ -55,18 +53,4 @@ export function PersonalCardDetail({ target, catalogPrintings }: Props) {
       {decks.length ? <ul>{decks.map(row => <li key={row.id}>{row.quantity} × {row.name} · {deckSectionLabel(row.section)}</li>)}</ul> : <p>No matching entries.</p>}
     </div>
   </section>;
-}
-
-export function CardDetailButton({ target, catalogPrintings }: Props) {
-  const [open, setOpen] = useState(false);
-  return <>
-    <button type="button" className="text-left underline" onClick={() => setOpen(true)}>{target.name}</button>
-    {open && <CardDetailDrawer label={target.name} onClose={() => setOpen(false)}>
-      <header className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="text-xl font-semibold">{target.name}</h2>
-        <button type="button" className={filterButtonClass} onClick={() => setOpen(false)}>Close</button>
-      </header>
-      <PersonalCardDetail target={target} catalogPrintings={catalogPrintings} />
-    </CardDetailDrawer>}
-  </>;
 }

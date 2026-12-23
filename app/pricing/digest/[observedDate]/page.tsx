@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { CardLink } from "@/components/CardLink";
 import { ViewerTime } from "@/components/ViewerTime";
 import { notFound } from "next/navigation";
 import { readPriceDigest } from "@/lib/price-digest-detail";
@@ -102,7 +103,8 @@ export default async function PricingDigestPage({
                       </a>
                     ) : (
                       <>
-                        {label}
+                        {item.cardName ? <CardLink name={item.cardName} cardId={item.cardId} setCode={item.setCode}
+                          collectorNumber={item.collectorNumber}>{label}</CardLink> : label}
                         <span className="block text-xs text-zinc-500">
                           No longer owned
                         </span>
@@ -152,7 +154,7 @@ export default async function PricingDigestPage({
                   <a className="text-sky-200 underline" href={`/pricing/card/${encodeURIComponent(item.cardId)}?${new URLSearchParams({ provider: data.provider, finish: data.finish, priceType: data.priceType, currency: data.currency, range: "all" })}`}>
                     {item.cardName ?? item.mtgjsonUuid}
                   </a>
-                ) : item.cardName ?? item.mtgjsonUuid}
+                ) : item.cardName ? <CardLink name={item.cardName} cardId={item.cardId} /> : item.mtgjsonUuid}
                 {` (${item.currentDate}): previously alerted at ${money(item.previouslyAlertedPrice, data.currency)}, corrected to ${money(item.currentPrice, data.currency)}; movement from ${money(item.startPrice, data.currency)} is now ${money(item.absoluteChange, data.currency)}.`}
               </li>
             ))}

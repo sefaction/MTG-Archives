@@ -1,3 +1,15 @@
+## Current - One card drawer everywhere (Claude), December 23, 2026
+
+Brian's UI consistency request: "a card should be clickable to see the side
+drawer of it no matter where it's at in the app." Audit findings for Trades,
+Wishlist and Scan batches are in the shared session notes
+(`ui-consistency-audit-2026-12-23.md`); this is PR A of five proposed batches.
+Branch `feature/card-drawer-everywhere`: `CardLink`/`CardDrawer` open
+Inventory's drawer body for any card, replacing five separate drawer bodies,
+and finished scan batches show matched card names in Simple mode. Remaining
+batches B-E (Trades shell, primary buttons and repeated copy, one vocabulary,
+scan batch structure) await Brian. Not deployed; local Docker review pending.
+
 ## Current - Trade holding locations (Claude), December 22, 2026
 
 #1401 (Brian's request): per-member Trade outgoing and Trade received holding

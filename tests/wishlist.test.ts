@@ -368,7 +368,8 @@ test("wishlist drawer contains granular editing and manipulation sections", () =
     table.indexOf("function Metric"),
   );
   for (const label of [
-    "Card summary",
+    // The card itself comes from the shared card drawer (#1437).
+    "CardDrawer target",
     "Quantity summary",
     "Manual wishlist controls",
     "Needed for decks",
