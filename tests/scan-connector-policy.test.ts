@@ -64,3 +64,15 @@ test("delivery health is a separate archive permission", () => {
   assert.throws(() => parseConnectorScopes("scans:read " + health));
   assert.throws(() => parseConnectorScopes(read + " admin:deliveries:write"));
 });
+
+test("batch management and administrator totals require explicit dependent permissions", () => {
+  const manage = "scans:read archive:read archive:write scans:manage";
+  const all = manage + " scans:all-users admin:scans:manage";
+  assert.deepEqual(parseConnectorScopes(all), all.split(" "));
+  for (const required of manage.split(" ")) {
+    assert.throws(() => parseConnectorScopes(all.split(" ").filter(scope => scope !== required).join(" ")));
+  }
+  assert.throws(() => parseConnectorScopes(manage + " admin:scans:manage"));
+  assert.throws(() => parseConnectorScopes("scans:read admin:statistics:read"));
+  assert.deepEqual(parseConnectorScopes("archive:read admin:statistics:read"), ["archive:read", "admin:statistics:read"]);
+});

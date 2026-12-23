@@ -1479,12 +1479,35 @@ export async function getAcquisitionCardReview(
   });
 }
 
+type ReviewEvidence = {connector: {accessToken:string;scanTicket:string;referenceTicket:string;reason:string}};
+
 export async function saveAcquisitionReview(
-  db: PrismaClient,
+  db: PrismaClient | Tx,
   actor: AcquisitionActor,
   sessionId: string,
   raw: unknown,
-  options?: {connector: {accessToken:string;scanTicket:string;referenceTicket:string;reason:string}},
+  options?: ReviewEvidence,
+) {
+  return saveReview(db, actor, sessionId, raw, options);
+}
+
+// Only the signed, explicitly confirmed correction path calls this inside its
+// locked transaction. Recognition tools cannot select this mode in their input.
+export function saveApprovedAcquisitionCorrection(
+  tx: Tx, actor: AcquisitionActor, sessionId: string,
+  input: Extract<z.infer<typeof acquisitionReviewRequestSchema>, {action:"accept"}>,
+  correction: {grantId: string; reason: string},
+) {
+  return saveReview(tx, actor, sessionId, input, undefined, correction);
+}
+
+async function saveReview(
+  db: PrismaClient | Tx,
+  actor: AcquisitionActor,
+  sessionId: string,
+  raw: unknown,
+  options?: ReviewEvidence,
+  correction?: {grantId: string; reason: string},
 ) {
   const input = acquisitionReviewRequestSchema.parse(raw);
   return transaction(db, async (tx) => {
@@ -1651,6 +1674,8 @@ export async function saveAcquisitionReview(
         "Capture card is already committed; use Inventory to change it",
       );
     const current = candidate.review as AcquisitionCardReview["review"];
+    if (correction && (!current || candidate.revision !== input.revision))
+      throw new Error("The saved choice changed; preview its correction again");
     if(connector&&options?.connector&&input.action==="accept"){
       if(row.cancelledAt||row.trashedAt||row.deletedAt||row.phase==="CANCELLED")throw new Error("Capture batch is no longer open");
       assertConnectorScan(connector.grant,options.connector.scanTicket,{kind:"scan",sessionId,photoId:photo.id,digest:photo.digest,generation:photo.generation,revision:input.revision});
@@ -1717,9 +1742,11 @@ export async function saveAcquisitionReview(
       pending.review = null;
       pending.revision++;
     }
-    if(connector&&input.action==="accept"){
+    const assistant = correction ?? (connector && options?.connector
+      ? {grantId: connector.grant.id, reason: options.connector.reason} : null);
+    if(assistant&&input.action==="accept"){
       const saved=after.candidates.find(c=>c.key===key)!;
-      saved.review={...saved.review!,source:"CHATGPT_CONNECTOR",connectorGrantId:connector.grant.id};
+      saved.review={...saved.review!,source:"CHATGPT_CONNECTOR",connectorGrantId:assistant.grantId};
     }
     await save(tx, row, before, after);
     await tx.acquisitionCommand.create({
@@ -1731,15 +1758,15 @@ export async function saveAcquisitionReview(
           action: input.action,
           actorId: actor.userId,
           photoId: input.photoId,
-          ...(connector&&options?.connector?{source:"CHATGPT_CONNECTOR",connectorGrantId:connector.grant.id,
-            reason:options.connector.reason,sourceDigest:photo.digest,sourceGeneration:photo.generation}:{}),
+          ...(assistant?{source:"CHATGPT_CONNECTOR",connectorGrantId:assistant.grantId,
+            reason:assistant.reason,sourceDigest:photo.digest,sourceGeneration:photo.generation}:{}),
           before: candidate.review,
           after: input.action === "accept" ? input.decision : null,
         }),
       },
     });
     await captureCorrectionReview(tx, { ownerPlayerId: row.ownerPlayerId, sessionId, photo,
-      candidateId: candidate.id, revision: input.revision + 1, actorId: actor.userId, origin: connector?"ASSISTANT":"HUMAN",
+      candidateId: candidate.id, revision: input.revision + 1, actorId: actor.userId, origin: assistant?"ASSISTANT":"HUMAN",
       before: candidate.review, after: input.action === "accept" ? input.decision : null, tokens: input.evidenceTokens });
     return { replay: false };
   });
@@ -1897,6 +1924,7 @@ export async function searchAcquisitionPrintings(
 // transaction; these are not browser endpoints or authentication shortcuts.
 export {
   transaction as acquisitionTransaction,
+  layoutRevision as acquisitionLayoutRevision,
   read as readAcquisitionRow,
   hydrate as hydrateAcquisitionRow,
   save as saveAcquisitionRow,

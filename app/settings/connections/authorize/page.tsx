@@ -81,6 +81,24 @@ export default async function AuthorizeConnector({
             </span>
           </label>
         )}
+        {request.scopes.includes("scans:manage") && (
+          <label className="flex gap-2 items-start">
+            <input type="checkbox" name="manageBatches" />
+            <span>Allow reviewed batch changes and adding confirmed scans to your Inventory. Also select archive changes above.</span>
+          </label>
+        )}
+        {request.scopes.includes("admin:scans:manage") && (
+          <label className="flex gap-2 items-start">
+            <input type="checkbox" name="manageAllBatches" disabled={!admin || !adminMode} />
+            <span>Allow confirmed batch changes and Inventory additions for other players. Requires Admin Mode, batch changes and all-user review.</span>
+          </label>
+        )}
+        {request.scopes.includes("admin:statistics:read") && (
+          <label className="flex gap-2 items-start">
+            <input type="checkbox" name="statistics" disabled={!admin || !adminMode} />
+            <span>Read collection and scan backlog totals for each player and the whole archive. Requires Admin Mode.</span>
+          </label>
+        )}
         {request.scopes.includes("admin:processing:read") && (
           <div className="space-y-2">
             <label className="flex gap-2 items-start">
