@@ -1,3 +1,4 @@
+import { jobClockUtc } from "./acquisition-job-time";
 import { acquisitionReferenceSourceSchema } from "./acquisition-reference-source";
 import { correctionHash } from "./acquisition-correction-policy";
 import { acquisitionManualAnalysisSchema, sameAcquisitionManualAnalysis } from "./acquisition-manual-region";
@@ -118,7 +119,7 @@ export async function observeAcquisitionPrinting(
         AND j.stage=${PRINTING_STAGE} AND j."candidateRevision"=${job.candidateRevision}
         AND j."runId"=${job.runId} AND j."candidateId"=${job.candidateId} AND j."artifactId"=${job.artifactId}
         AND j.input=${JSON.stringify(job.input)}::jsonb
-        AND j."leaseExpiresAt">clock_timestamp()
+        AND j."leaseExpiresAt">${jobClockUtc}
         AND c.revision=${job.candidateRevision} AND ${acquisitionAnalysisJobSql()}
         AND s.phase NOT IN ('DRAFT','CANCELLED') AND s."cancelledAt" IS NULL AND s."trashedAt" IS NULL AND s."deletedAt" IS NULL AND p.active AND u."isActive" AND NOT u."forcePasswordChange"
         AND s."ownerPlayerId"=${run.session.ownerPlayerId}

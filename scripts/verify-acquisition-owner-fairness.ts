@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {Prisma, PrismaClient} from "@prisma/client";
 import {createAcquisitionSession, executeAcquisitionCommand, getAcquisitionSession, ingestAcquisitionEvent} from "../lib/acquisition-store";
 import {acquisitionHandoffQuery} from "../lib/acquisition-handoff";
+import { verifyAcquisitionJobTimeZones } from "./verify-acquisition-job-time-zones";
 import {claimAcquisitionJobs, completeAcquisitionJob, runAcquisitionJobsOnce} from "../lib/acquisition-jobs";
 
 // Both callers require an isolated disposable acquisition database.
@@ -180,6 +181,7 @@ export async function verifyAcquisitionOwnerFairness(db: PrismaClient,
     assert.equal(canonicalClaim.id,canonical.id,'canonical preparation does not use the recognition revision/review guard');
     const reviewedState=await db.acquisitionCandidate.findUniqueOrThrow({where:{id:reviewed.candidateId}});
     assert.deepEqual(reviewedState.review,{fixture:'human-review'});
+    await verifyAcquisitionJobTimeZones(current, reviewed);
     assert.equal(await db.inventoryItem.count({where:{currentOwnerId:{in:owners}}}),0);
     console.log('PASS: obsolete/reviewed/excluded queued inference retired before handlers, expired stale lease retired, live lease preserved, canonical independent, review and Inventory untouched');
     console.log('PASS: four-owner turns despite40 busy-owner runs, persisted reconnect, per-run rotation, stage independence, two-job bound and zero Inventory');

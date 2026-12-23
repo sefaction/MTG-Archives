@@ -1,3 +1,4 @@
+import { jobClockUtc } from "./acquisition-job-time";
 import { acquisitionHandoffQuery } from "./acquisition-handoff";
 import { CATALOG_RESOLVER_VERSION, CATALOG_RECONCILIATION_STAGE } from "./acquisition-catalog-status";
 import { PRINTING_STAGE } from "./acquisition-printing";
@@ -117,7 +118,7 @@ export async function currentAcquisitionReferenceParents(db: PrismaClient,
     AND EXISTS (SELECT 1 FROM "AcquisitionProcessingJob" attempt
       WHERE attempt.id=${job.id} AND attempt.stage=${REFERENCE_REFINEMENT_STAGE}
         AND attempt.status='RUNNING' AND attempt."leaseToken"=${job.leaseToken}
-        AND attempt."leaseExpiresAt">clock_timestamp() AND attempt."versionKey"=${input.lineageKey}
+        AND attempt."leaseExpiresAt">${jobClockUtc} AND attempt."versionKey"=${input.lineageKey}
         AND attempt."runId"=r.id AND attempt."artifactId"=${job.artifactId}
         AND attempt."candidateId"=c.id AND attempt."candidateRevision"=c.revision
         AND attempt.input=${JSON.stringify(job.input)}::jsonb)`;
@@ -178,10 +179,11 @@ export async function admitAcquisitionReferenceRefinement(db: PrismaClient, prin
     if(!referenceIdentityMatches(base,parents))return 0;
     if(reference.status!=="PROPOSED"){
       await tx.$executeRaw`INSERT INTO "AcquisitionProcessingJob"
-        (id,"runId","artifactId","candidateId","candidateRevision",stage,"versionKey",input,status,output,"updatedAt")
+        (id,"runId","artifactId","candidateId","candidateRevision",stage,"versionKey",input,status,output,"availableAt","createdAt","updatedAt")
         SELECT ${randomUUID()},r.id,${printing.artifactId},c.id,c.revision,${REFERENCE_REFINEMENT_STAGE},
           ${base.lineageKey},${JSON.stringify(base)}::jsonb,'SUPERSEDED',
-          ${JSON.stringify({referenceAdmission:{status:"SKIPPED",reason:reference.reason}})}::jsonb,clock_timestamp()
+          ${JSON.stringify({referenceAdmission:{status:"SKIPPED",reason:reference.reason}})}::jsonb,
+          ${jobClockUtc},${jobClockUtc},${jobClockUtc}
         ${liveParents(printing,base,parents)}
         AND NOT EXISTS (SELECT 1 FROM "AcquisitionProcessingJob" prior WHERE prior.stage=${REFERENCE_REFINEMENT_STAGE}
           AND prior.input->>'photoId'=photo.id AND prior."versionKey"=${base.lineageKey}) ON CONFLICT DO NOTHING`;
@@ -192,9 +194,10 @@ export async function admitAcquisitionReferenceRefinement(db: PrismaClient, prin
     if (!supportedParents(printing, input, parents)) return 0;
     return tx.$executeRaw`
       INSERT INTO "AcquisitionProcessingJob" (id,"runId","artifactId","candidateId",
-        "candidateRevision",stage,"versionKey",input,"updatedAt")
+        "candidateRevision",stage,"versionKey",input,"availableAt","createdAt","updatedAt")
       SELECT ${randomUUID()},r.id,${printing.artifactId},c.id,c.revision,
-        ${REFERENCE_REFINEMENT_STAGE},${input.lineageKey},${JSON.stringify(input)}::jsonb,clock_timestamp()
+        ${REFERENCE_REFINEMENT_STAGE},${input.lineageKey},${JSON.stringify(input)}::jsonb,
+        ${jobClockUtc},${jobClockUtc},${jobClockUtc}
       ${liveParents(printing, input, parents)}
       AND NOT EXISTS (SELECT 1 FROM "AcquisitionProcessingJob" prior
         WHERE prior."runId"=r.id AND prior.stage=${REFERENCE_REFINEMENT_STAGE}
@@ -232,19 +235,19 @@ export async function publishAcquisitionReferenceRefinement(tx: Tx,
     const parents = await readParents(tx, [input.parents.recognitionJobId, input.parents.catalogJobId, input.parents.printingJobId]);
     if (parents && supportedParents(job, input, parents)) completed = await tx.$executeRaw`
       UPDATE "AcquisitionProcessingJob" j SET status='COMPLETE',output=${JSON.stringify(output)}::jsonb,
-        "leaseToken"=NULL,"leaseExpiresAt"=NULL,"updatedAt"=clock_timestamp()
+        "leaseToken"=NULL,"leaseExpiresAt"=NULL,"updatedAt"=${jobClockUtc}
       ${liveParents(job, input, parents)}
       AND j.id=${job.id} AND j.stage=${REFERENCE_REFINEMENT_STAGE} AND j.status='RUNNING'
-      AND j."leaseToken"=${job.leaseToken} AND j."leaseExpiresAt">clock_timestamp()
+      AND j."leaseToken"=${job.leaseToken} AND j."leaseExpiresAt">${jobClockUtc}
       AND j."runId"=r.id AND j."artifactId"=${job.artifactId} AND j."candidateId"=c.id
       AND j."candidateRevision"=c.revision AND j."versionKey"=${input.lineageKey}
       AND j.input=${JSON.stringify(job.input)}::jsonb`;
   }
   if (completed) return "COMPLETE" as const;
   const retired = await tx.$executeRaw`UPDATE "AcquisitionProcessingJob" SET status='SUPERSEDED',
-    "leaseToken"=NULL,"leaseExpiresAt"=NULL,"errorCode"='INPUT_CHANGED',"updatedAt"=clock_timestamp()
+    "leaseToken"=NULL,"leaseExpiresAt"=NULL,"errorCode"='INPUT_CHANGED',"updatedAt"=${jobClockUtc}
     WHERE id=${job.id} AND status='RUNNING' AND "leaseToken"=${job.leaseToken}
-      AND "leaseExpiresAt">clock_timestamp()`;
+      AND "leaseExpiresAt">${jobClockUtc}`;
   return retired ? "SUPERSEDED" as const : "STALE_LEASE" as const;
 }
 

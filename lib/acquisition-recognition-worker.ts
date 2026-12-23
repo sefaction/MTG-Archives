@@ -1,3 +1,4 @@
+import { jobTimeUtc } from "./acquisition-job-time";
 import {scanProfileSchema} from "./paired-scan-profile";
 import {recognitionSnapshotForProfile} from "./acquisition-recognition-snapshot";
 import {assertScannerLayoutInference,combineScannerLayoutReadings,assertScannerLayoutFooterSource} from "./acquisition-scanner-layout-reading";
@@ -174,12 +175,13 @@ export async function retireReplacedRecognition(
   now = new Date(),
 ) {
   digest.parse(versionKey);
+  const utcNow = jobTimeUtc(now);
   return db.$executeRaw`
     UPDATE "AcquisitionProcessingJob" old SET status='SUPERSEDED',
       "leaseToken"=NULL, "leaseExpiresAt"=NULL,
-      "errorCode"='GENERATION_REPLACED', "updatedAt"=${now}
+      "errorCode"='GENERATION_REPLACED', "updatedAt"=${utcNow}
     WHERE old.stage=${RECOGNITION_STAGE} AND old."versionKey"<>${versionKey}
-      AND (old.status='PENDING' OR (old.status='RUNNING' AND old."leaseExpiresAt"<=${now}))
+      AND (old.status='PENDING' OR (old.status='RUNNING' AND old."leaseExpiresAt"<=${utcNow}))
       AND EXISTS (
         SELECT 1 FROM "AcquisitionProcessingJob" current
         WHERE current.stage=old.stage AND current."versionKey"=${versionKey}
