@@ -54,6 +54,7 @@ import {
   filterFieldClass,
   filterInputClass,
   filterPrimaryButtonClass,
+  filterSelectedClass,
   filterSelectClass,
   filterTextareaClass,
 } from "@/components/filterStyles";
@@ -2129,7 +2130,7 @@ function DeckMoveWorkspace({ deckId, row, sections, locations, physical, onClose
       <div className="flex flex-wrap gap-2" role="group" aria-label="Move type">
         {(["section", ...(physical ? ["pull", "return"] as const : [])] as const).map(value =>
           <button key={value} type="button" aria-pressed={value === task}
-            className={value === task ? filterPrimaryButtonClass : filterButtonClass}
+            className={cn(filterButtonClass, value === task && filterSelectedClass)}
             onClick={() => { setTask(value); setError(""); }}>
             {value === "section" ? "Change deck section" : value === "pull" ? "Pull from storage" : "Return to storage"}
           </button>)}

@@ -14,6 +14,7 @@ import {
 import {
   filterButtonClass as button,
   filterPrimaryButtonClass as primary,
+  filterSelectedClass as selectedClass,
   filterInputClass as input,
   filterPanelClass as panel,
 } from "./filterStyles";
@@ -602,7 +603,7 @@ export function AcquisitionPhotoReview({
       <legend className="text-xs">Card finish choices</legend>
       <div className="flex flex-wrap gap-2 mt-1">
         {([["NONFOIL", "Nonfoil"], ["FOIL", "Foil"]] as const).map(([value, label]) => (
-          <button key={value} type="button" className={finish === value ? primary : button}
+          <button key={value} type="button" className={button + (finish === value ? " " + selectedClass : "")}
             aria-pressed={finish === value} disabled={!finishAvailable(value)}
             title={!finishAvailable(value) ? `This printing is not available in ${label.toLowerCase()}.` : undefined}
             onClick={() => {

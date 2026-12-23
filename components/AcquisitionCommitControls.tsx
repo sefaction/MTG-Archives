@@ -287,7 +287,7 @@ export function AcquisitionCommitControls({
         }}
       />
       </details>
-      {!preview && !receipt && <button className={primary} disabled={busy || retrying || !draftsReady || !stopped || !locationId}
+      {!preview && !receipt && <button className={button} disabled={busy || retrying || !draftsReady || !stopped || !locationId}
         onClick={()=>void prepare(selected,true)}>Prepare all confirmed cards</button>}
       {preview && (sameSelection || retrying) && (
         <div

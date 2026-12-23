@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Nav } from "@/components/Nav";
 import { ServerListPagination } from "@/components/ServerListPagination";
 import { ViewerTime } from "@/components/ViewerTime";
-import { filterButtonClass, filterPrimaryButtonClass } from "@/components/filterStyles";
+import { cn, filterButtonClass, filterPrimaryButtonClass, filterSelectedClass } from "@/components/filterStyles";
 import { requireLogin } from "@/lib/auth";
 import {
   CARD_REQUEST_TABS,
@@ -63,7 +63,7 @@ export default async function CardRequestsPage({ searchParams }: {
         {CARD_REQUEST_TABS.map((entry) => (
           <Link key={entry.key} href={entry.key === "new" ? CARD_REQUESTS_PATH : `${CARD_REQUESTS_PATH}?status=${entry.key}`}
             aria-current={entry.key === tab.key ? "page" : undefined}
-            className={entry.key === tab.key ? filterPrimaryButtonClass : filterButtonClass}>
+            className={cn(filterButtonClass, entry.key === tab.key && filterSelectedClass)}>
             {entry.label} <span className="ml-1 tabular-nums">{counts[entry.status]}</span>
           </Link>
         ))}

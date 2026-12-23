@@ -6,7 +6,7 @@ import { Nav } from "@/components/Nav";
 import { CardHunt } from "@/components/CardHunt";
 import { BulkCleanup } from "@/components/BulkCleanup";
 import { deckToolHref } from "@/components/DeckToolsNav";
-import { filterButtonClass, filterPrimaryButtonClass } from "@/components/filterStyles";
+import { cn, filterButtonClass, filterPrimaryButtonClass, filterSelectedClass } from "@/components/filterStyles";
 import Link from "next/link";
 import { cardRequestHref, getOwnedCardRequest } from "@/lib/card-request-inbox";
 
@@ -46,7 +46,7 @@ export default async function CardHuntPage({searchParams}: {
         if (mode !== "find") params.set("mode", mode);
         const active = mode === activeMode;
         return <Link key={mode} href={params.size ? "/card-hunt?" + params : "/card-hunt"}
-          aria-current={active ? "page" : undefined} className={active ? filterPrimaryButtonClass : filterButtonClass}>
+          aria-current={active ? "page" : undefined} className={cn(filterButtonClass, active && filterSelectedClass)}>
           {mode === "alternates" ? "Alternate prints" : mode === "bulk" ? "Bulk cleanup" : "Find cards"}
         </Link>;
       })}

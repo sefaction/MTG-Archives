@@ -33,6 +33,7 @@ import {
 import {newScanBatchDefaults, acquisitionOpenerName, type AcquisitionOpenerChoice} from "@/lib/acquisition-review";
 import {
   filterButtonClass as button,
+  filterSelectedClass as selectedClass,
   filterPrimaryButtonClass as primary,
   filterInputClass as input,
   filterPanelClass as panel,
@@ -950,15 +951,16 @@ export function AcquisitionCapture({
         </div>
       ))}
       {progress?.correctionLibrary && progress.correctionLibrary.pendingCount > 0 && (
-        <div role="status" className={panel}>
-          <p className="font-medium">Correction photos waiting to be preserved: {progress.correctionLibrary.pendingCount}</p>
+        // One line above the batch; the details open on their own only when something needs attention.
+        <details role="status" className={panel} open={progress.correctionLibrary.warnings.length > 0}>
+          <summary className="cursor-pointer font-medium">Correction photos waiting to be preserved: {progress.correctionLibrary.pendingCount}</summary>
           <p className="text-sm">{(Number(progress.correctionLibrary.pendingBytes) / 1e6).toFixed(1)} MB pending · {((Number(progress.correctionLibrary.preservedBytes) + Number(progress.correctionLibrary.reservedBytes) + Number(progress.correctionLibrary.evidenceBytes)) / 1e9).toFixed(2)} GB used or reserved of {(Number(progress.correctionLibrary.limitBytes) / 1e9).toFixed(0)} GB.</p>
           {progress.correctionLibrary.warnings.length > 0 && <p className="text-sm">{progress.correctionLibrary.warnings.some(w => w.code === "WAITING_FOR_SPACE")
             ? "The correction library has reached its allowance. Originals will stay protected until space is available or you remove the examples."
             : "Some originals could not be copied. They remain protected for retry; review saves can continue."}</p>}
           {progress.correctionLibrary.oldestPendingAt && <p className="text-sm">Oldest pending copy: <ViewerTime value={progress.correctionLibrary.oldestPendingAt} /></p>}
           <a className="underline text-sm" href="/imports/corrections">Manage correction photos</a>
-        </div>
+        </details>
       )}
       {error && !progress && (
         <div role="alert" className={panel}>
@@ -1009,7 +1011,8 @@ export function AcquisitionCapture({
                   createKey.current = "";
                 }}
                 section={section}
-                capacityHint="Capacity is checked when the batch starts."
+                // "About capacity" below explains when space is checked.
+                capacityHint=""
                 showCapacitySummary={!countedScanner}
                 scanCapacityFilter
                 defaultOnlyWithRoom={capacityFilter}
@@ -1072,8 +1075,7 @@ export function AcquisitionCapture({
               <p className="text-sm mb-3" hidden={countedScanner}>
                 {remaining === null
                   ? scannerEnabled ? "No capacity set. The scanner runs until the feeder is empty and shows the saved image count." : photoInput ? "This location has no capacity set. Keep adding photos and watch the running count, then stop when finished." : "This location has no capacity set. Keep scanning and watch the running count, then stop when finished."
-                  : scannerEnabled ? `${remaining} spaces remain. Load no more than that; the scanner runs until the feeder is empty.` : `${remaining} spaces remaining in this destination.`}{" "}
-                {!scannerEnabled && "One card per photo."}
+                  : scannerEnabled ? `${remaining} spaces remain. Load no more than that; the scanner runs until the feeder is empty.` : `${remaining} spaces remaining in this destination.`}
               </p>
               <button className={button+" mb-3"} disabled={busy || checkingStart || !!pendingScanner || refreshingCapacity} onClick={()=>{setCapacityRevision(value=>value+1);refreshCapacity(()=>router.refresh());}}>
                 {refreshingCapacity ? "Refreshing capacity…" : "Refresh capacity"}
@@ -1123,7 +1125,7 @@ export function AcquisitionCapture({
         <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <h2 className="text-base font-semibold">Batch {progress.batchNumber} <span className="text-xs font-normal">{progress.reservedSlots} saved</span></h2>
+                <h2 className="text-base font-semibold">Batch {progress.batchNumber}</h2>
                 <p className="text-sm" data-testid="scan-batch-destination">
                   Inventory destination: <strong>{locations.find(location=>location.id===saveDestination.locationId)?.name ?? "Choose a box"}</strong>
                   {" \u2192 "}<strong>{saveDestination.section || "No section"}</strong>
@@ -1427,7 +1429,7 @@ export function AcquisitionCapture({
               <div className="scan-toolbar-options">
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Review layout">
                   {(["focus", "list"] as const).map(layout => <button key={layout} type="button"
-                    className={reviewLayout === layout ? primary : button} aria-pressed={reviewLayout === layout}
+                    className={button + (reviewLayout === layout ? " " + selectedClass : "")} aria-pressed={reviewLayout === layout}
                     disabled={busyReviews.size > 0} onClick={() => {
                       chooseReviewLayout(layout);
                     }}>{layout === "focus" ? "1 column" : "2 columns"}</button>)}
@@ -1440,7 +1442,7 @@ export function AcquisitionCapture({
                   {(["simple", "advanced"] as const).map((mode) => (
                     <button
                       key={mode}
-                      className={reviewMode === mode ? primary : button}
+                      className={button + (reviewMode === mode ? " " + selectedClass : "")}
                       aria-pressed={reviewMode === mode}
                       onClick={() => {
                         setReviewMode(mode);
@@ -1479,7 +1481,7 @@ export function AcquisitionCapture({
               </div>
             </ScanGroup>}
             <ScanGroup label="Inventory">
-              {cachedDrafts.ready && <a className={primary + " inline-flex max-w-full text-sm whitespace-normal"} href="#scan-inventory" onClick={event => { event.preventDefault(); showInventory(); }}>
+              {cachedDrafts.ready && <a className={button + " inline-flex max-w-full text-sm whitespace-normal"} href="#scan-inventory" onClick={event => { event.preventDefault(); showInventory(); }}>
                 Add all confirmed cards to Inventory
               </a>}
               <div id="scan-inventory" tabIndex={-1} className="scroll-mt-[var(--scan-scroll-offset,14rem)]">

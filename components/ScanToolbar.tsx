@@ -1,7 +1,7 @@
 "use client";
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { filterButtonClass, filterPanelClass, filterPrimaryButtonClass } from "./filterStyles";
+import { cn, filterButtonClass, filterPanelClass, filterPrimaryButtonClass, filterSelectedClass } from "./filterStyles";
 
 type GroupProps = { label: string; children: ReactNode;
   /** Optional marker on the group's button: done (✓) or needs attention (!). */
@@ -105,7 +105,7 @@ export function ScanToolbar({ children, active, onChange, footer, label = "Scann
     <div ref={tabs} className="scan-tool-groups">
       {groups.map(({props: {label, status}}, index) => <button type="button" key={label}
         id={id + "-tab-" + index} aria-controls={id + "-tools-" + index}
-        aria-expanded={active === label} className={active === label ? filterPrimaryButtonClass : filterButtonClass}
+        aria-expanded={active === label} className={cn(filterButtonClass, active === label && filterSelectedClass)}
         onClick={() => onChange(active === label ? null : label)}>{label}{status && <span aria-hidden="true"
           data-group-status={status} className={"ml-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold align-middle " +
           (status === "done" ? "bg-emerald-500/20 text-emerald-500" : "bg-amber-500/25 text-amber-500")}>{status === "done" ? "✓" : "!"}</span>}</button>)}

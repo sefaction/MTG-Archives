@@ -3,7 +3,7 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { cardViews, cardViewLabels, parseCardView, type CardView } from "@/lib/card-view";
-import { cn, filterButtonClass } from "./filterStyles";
+import { cn, filterButtonClass, filterSelectedClass } from "./filterStyles";
 
 type Defaults = { cardView: CardView | null; scanOnlyWithSpace: boolean; moveOnlyWithSpace: boolean };
 const DefaultsContext = createContext<Defaults>({ cardView: null, scanOnlyWithSpace: false, moveOnlyWithSpace: false });
@@ -43,7 +43,7 @@ export function useCardView(storageKey: string) {
 export function CardViewSwitch({ value, onChange }: { value: CardView; onChange: (view: CardView) => void }) {
   return <div role="group" aria-label="Card view" className="flex flex-wrap gap-1">
     {cardViews.map(view => <button key={view} type="button" aria-pressed={value === view}
-      className={cn(filterButtonClass, "px-2 py-1", value === view && "!bg-[var(--app-accent-soft)]")}
+      className={cn(filterButtonClass, "px-2 py-1", value === view && filterSelectedClass)}
       onClick={() => onChange(view)}>{cardViewLabels[view]}</button>)}
   </div>;
 }
