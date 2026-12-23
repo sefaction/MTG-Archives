@@ -16,6 +16,8 @@ export type TradeBrowseParams = {
   view?: string;
   historyQ?: string;
   historyStatus?: string;
+  sort?: string;
+  sortDir?: string;
   page?: string;
   pageSize?: string;
   counterTradeId?: string;
@@ -113,4 +115,50 @@ export function tradeStatusTotal(
     (sum, row) => sum + (statuses.includes(row.status) ? row._count._all : 0),
     0,
   );
+}
+
+export const tradeHistorySortOptions = [
+  { value: "proposedAt", label: "Date proposed" },
+  { value: "status", label: "Status" },
+  { value: "proposer", label: "Proposer" },
+  { value: "receiver", label: "Receiver" },
+] as const;
+
+export const tradeWishlistSortOptions = [
+  { value: "updatedAt", label: "Last updated" },
+  { value: "cardName", label: "Card name" },
+  { value: "quantity", label: "Quantity" },
+  { value: "setCode", label: "Set" },
+] as const;
+
+export function tradeSort<T extends string>(
+  params: TradeBrowseParams,
+  options: readonly { value: T }[],
+) {
+  const field = options.find(option => option.value === params.sort)?.value;
+  return {
+    sort: field ?? options[0].value,
+    sortDir: field && params.sortDir === "asc" ? "asc" as const : "desc" as const,
+  };
+}
+
+export function tradeHistoryOrderBy(params: TradeBrowseParams): Prisma.TradeOrderByWithRelationInput[] {
+  const { sort, sortDir } = tradeSort(params, tradeHistorySortOptions);
+  const recent = [{ proposedAt: "desc" }, { id: "desc" }] as const;
+  switch (sort) {
+    case "proposer": return [{ proposerPlayer: { displayName: sortDir } }, ...recent];
+    case "receiver": return [{ receiverPlayer: { displayName: sortDir } }, ...recent];
+    case "status": return [{ status: sortDir }, ...recent];
+    default: return [{ proposedAt: sortDir }, { id: sortDir }];
+  }
+}
+
+export function tradeWishlistOrderBy(params: TradeBrowseParams): Prisma.TradeWishlistItemOrderByWithRelationInput[] {
+  const { sort, sortDir } = tradeSort(params, tradeWishlistSortOptions);
+  switch (sort) {
+    case "cardName": return [{ card: { name: sortDir } }, { id: "asc" }];
+    case "setCode": return [{ card: { setCode: sortDir } }, { card: { name: "asc" } }, { id: "asc" }];
+    case "quantity": return [{ quantity: sortDir }, { id: "asc" }];
+    default: return [{ updatedAt: sortDir }, { id: "asc" }];
+  }
 }
