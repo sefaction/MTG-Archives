@@ -430,6 +430,7 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
       {acceptsCardRequests ? <p className="text-sm text-[var(--app-muted)]">Choose Add next to the cards you want, then send your list to {member!.displayName}. No account needed.</p> : null}
 
       <InventoryWorkspace
+        key={member?.hideDecks ? "loose" : "all"}
         cardName={
           Array.isArray(p.cardName) ? p.cardName[0] || "" : p.cardName || ""
         }
@@ -546,7 +547,8 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
     </main>
   );
   return acceptsCardRequests && member ? (
-    <CardRequestProvider username={member.username} ownerName={member.displayName}
+    <CardRequestProvider key={member.hideDecks ? "loose" : "all"} hideDecks={member.hideDecks}
+      username={member.username} ownerName={member.displayName}
       submitPath={`${publicInventoryLink(member.username).replace(/^\/public/, "/api/public")}/requests`}>
       {page}
     </CardRequestProvider>

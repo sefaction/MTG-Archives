@@ -72,6 +72,8 @@ test("saved lists survive a round trip and drop damaged entries", () => {
     ["exact:bolt-m10:NONFOIL", 2], ["any:bolt-m10:", 9],
   ]);
   assert.notEqual(requestListStorageKey("store"), requestListStorageKey("other"));
+  assert.equal(requestListStorageKey("store", false), requestListStorageKey("store"));
+  assert.notEqual(requestListStorageKey("store", true), requestListStorageKey("store"));
 });
 
 test("the payload sends only card choices and the guest's own words", () => {
