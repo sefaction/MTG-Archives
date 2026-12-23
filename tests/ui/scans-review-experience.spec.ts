@@ -77,7 +77,7 @@ for (const width of [1366, 390, 320]) test(`focused comparison and two-column ov
   await expect(page.getByTestId("capture-card-3")).toBeVisible();
   const show=(await openScanTools(page, "Review")).getByRole("combobox",{name:"Show cards",exact:true});
   await show.selectOption("added"); await expect((await openScanTools(page, "Review")).getByRole("combobox",{name:"Jump to card",exact:true})).toBeDisabled();
-  await expect(page.getByText("No cards in this view. Choose All to return to the batch.",{exact:true})).toBeVisible();
+  await expect(page.getByText("No cards in this view. Choose All active cards to return to the batch.",{exact:true})).toBeVisible();
   await show.selectOption("all");
   await (await openScanTools(page, "Review")).getByRole("combobox",{name:"Jump to card",exact:true}).selectOption(f.slots[13]);
   await expect(page.getByTestId("capture-card-14")).toBeVisible();

@@ -234,7 +234,7 @@ export function AcquisitionCommitControls({
         {selected.length} selected ·{" "}
         {progress.slots.filter((s) => s.committed).length} already added
       </p>}
-      <p className="text-lg" data-testid="inventory-destination">Save to <strong>{locations.find(location => location.id === locationId)?.name ?? "Choose a box"}</strong>{" → "}<strong>{section || "No section"}</strong></p>
+      <p className="text-lg" data-testid="inventory-destination">Save to <strong>{locations.find(location => location.id === locationId)?.name ?? "Choose a box"}</strong>{" / "}<strong>{section || "No section"}</strong></p>
       <ActionRequirements label="Before adding to Inventory" action="add cards to Inventory" items={requirements} hideDone />
       {busy && !retrying && <p role="status">Preparing your confirmation…</p>}
       <details><summary className="cursor-pointer text-sm">Choose specific cards instead</summary>
@@ -302,7 +302,7 @@ export function AcquisitionCommitControls({
             </strong>{" "}
             to <strong>{preview.destination.name}</strong>
             {preview.destination.section
-              ? ` · ${preview.destination.section}`
+              ? ` / ${preview.destination.section}`
               : ""}
             .
           </p>

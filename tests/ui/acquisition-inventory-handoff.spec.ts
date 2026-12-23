@@ -80,7 +80,7 @@ for (const width of [1366, 320]) test(`saved card exposes explicit Inventory han
     await expect(page.locator("#scan-capture")).toBeVisible();
     await stopFixtureCapture(page);
     await openScanTools(page, "Inventory");
-    await page.getByRole("button",{name:"Back to matches",exact:true}).click();
+    await page.getByRole("button",{name:"Back to review",exact:true}).click();
     await first.scrollIntoViewIfNeeded(); await expect(next).toBeEnabled();
     // No storage event/render occurs between this new correction and the click.
     // The handoff must re-read its own key and preserve even unreadable drafts.
@@ -105,7 +105,7 @@ for (const width of [1366, 320]) test(`saved card exposes explicit Inventory han
     await openScanTools(page, "Capture");
     await expect(page.locator("#scan-capture")).toBeVisible();
     await openScanTools(page, "Inventory");
-    await page.getByRole("button",{name:"Back to matches",exact:true}).click();
+    await page.getByRole("button",{name:"Back to review",exact:true}).click();
     await first.scrollIntoViewIfNeeded(); await next.click();
     await openCardSelection(page);
     await inventory.getByRole("button",{name:"Preview selected cards",exact:true}).click();

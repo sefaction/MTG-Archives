@@ -1,4 +1,5 @@
 import { ScannerRecoveryPanel } from "@/components/ScannerRecoveryPanel";
+import { acquisitionPhaseLabel } from "@/lib/acquisition-phase-label";
 import { ScannerNoFeedForm } from "@/components/ScannerNoFeedForm";
 import { ServerListPagination } from "@/components/ServerListPagination";
 import { listPageInfo, listPageSize } from "@/lib/list-browse";
@@ -35,7 +36,7 @@ export default async function BatchDashboardPage({searchParams}: {searchParams: 
         <div key={label} className={`${panel} p-3`}><p className="text-xs text-[var(--app-muted)]">{label}</p><p className="text-2xl font-semibold tabular-nums">{format(count)}</p></div>)}
     </section>
     <details className="text-sm text-[var(--app-muted)]"><summary className="cursor-pointer">What the totals mean</summary>
-      <p className="mt-2">The summary totals above overlap: confirmed and added cards also count as evaluated. The colored breakdown for each batch counts every saved card once. Queued / evaluating means checking is unfinished; evaluated · unconfirmed means the printing check finished and the card awaits review; confirmed · not added means a saved review awaits Inventory addition. Ignored cards remain part of the saved total. Assigned to storage means a batch destination has been chosen. Totals exclude Trash; retries do not count as more cards.</p></details>
+      <p className="mt-2">These totals add up across steps: confirmed and added cards also count as evaluated, and assigned to storage means a batch destination was chosen. Each batch&apos;s bar counts every saved card once, as Checking, To review, Ready to add, Added or Ignored. Totals exclude Trash; retries do not count as more cards.</p></details>
     <section aria-label="Batch list" className="space-y-3">
       <nav aria-label="Batch status" className="flex flex-wrap gap-2">{views.map(view => <a key={view.id} href={href(view.id)} aria-current={query.view === view.id ? "page" : undefined}
         className={`${button} ${query.view === view.id ? "border-[var(--app-accent)] bg-[var(--app-accent-soft)]" : ""}`}>{view.label}</a>)}</nav>
@@ -48,10 +49,11 @@ export default async function BatchDashboardPage({searchParams}: {searchParams: 
       {!data.rows.length && <p className={`${panel} p-5`}>{query.view === "pending" ? "No batches need closing out." : "No batches found."}</p>}
       {data.rows.map(batch => <article key={batch.id} aria-label={`Batch ${batch.batchNumber}`} className={`${panel} p-3 sm:p-4 space-y-3`}>
         <div className="flex flex-wrap gap-2 items-start justify-between"><div className="min-w-0"><h2 className="font-semibold text-lg">Batch {batch.batchNumber}</h2>
-          <p className="text-sm break-words">{batch.location ?? "Storage unavailable"}{batch.section ? ` · ${batch.section}` : ""} · {batch.owner}</p></div>
-          <span className="rounded border border-[var(--app-border)] px-2 py-1 text-xs">{batch.trashed ? "In Trash" : batch.cancelled ? batch.draining ? "Cancelled · waiting for scanner" : "Cancelled" : !batch.pending ? "Closed" : batch.phase === "PAUSED" ? "Waiting for refill" : batch.phase === "CAPTURING" ? "Scanning" : batch.phase === "STOPPING" ? "Finishing accepted load" : "Needs review"}</span></div>
+          <p className="text-sm break-words">{batch.location ?? "Storage unavailable"}{batch.section ? ` / ${batch.section}` : ""} · {batch.owner}</p></div>
+          <span className="rounded border border-[var(--app-border)] px-2 py-1 text-xs">{batch.trashed ? "In Trash" : batch.cancelled ? batch.draining ? "Cancelled · waiting for scanner" : "Cancelled" : !batch.pending ? "Closed" : ["PAUSED", "CAPTURING", "STOPPING"].includes(batch.phase) ? acquisitionPhaseLabel(batch.phase) : "Needs review"}</span></div>
         <AcquisitionBatchStateBar total={batch.captured} states={batch.states} />
-        {!batch.cancelled && !batch.trashed && batch.pending && <p className="text-sm">{format(batch.captured - batch.ignored - batch.confirmed)} {batch.captured - batch.ignored - batch.confirmed === 1 ? "match needs" : "matches need"} confirmation · {format(batch.confirmed - batch.added)} confirmed {batch.confirmed - batch.added === 1 ? "card awaits" : "cards await"} Inventory addition{batch.failed ? ` · ${format(batch.failed)} ${batch.failed === 1 ? "card needs" : "cards need"} processing attention` : ""}</p>}
+        {/* The bar already counts each state; only processing problems need their own line. */}
+        {!batch.cancelled && !batch.trashed && batch.pending && batch.failed ? <p className="text-sm">{format(batch.failed)} {batch.failed === 1 ? "card needs" : "cards need"} processing attention</p> : null}
         {batch.trashExpiresAt && batch.trashed && <p className="text-sm">Restore before <ViewerTime value={batch.trashExpiresAt} />.</p>}
         <div className="flex flex-wrap items-start gap-3">{!batch.trashed && <a href={`/imports/scan?batch=${encodeURIComponent(batch.id)}`} className={button}>{batch.cancelled ? "View saved cards" : batch.pending ? "Resume review" : "View batch"}</a>}
           {batch.credentialRecoveryRunId && <ScannerRecoveryPanel key={"recovery-"+batch.credentialRecoveryRunId} runId={batch.credentialRecoveryRunId} />}
