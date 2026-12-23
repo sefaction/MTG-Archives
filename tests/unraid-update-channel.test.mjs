@@ -94,7 +94,8 @@ if(args[0]==='run'){const i=args.indexOf('-e');process.stdout.write(cp.execFileS
 if(args[0]==='compose'){if(process.env.MTG_CHANNEL_REJECT==='1')process.exit(7);const file=args[args.indexOf('-f')+1],doc=yaml.load(fs.readFileSync(file,'utf8'));if(args.includes('--images'))console.log([...new Set(Object.values(doc.services).map(s=>s.image))].join('\\n'));process.exit(0);}
 process.exit(90);`);
   executable('docker',`#!/bin/sh\nexec ${quote(process.execPath.replaceAll('\\','/'))} ${quote(fake.replaceAll('\\','/'))} "$@"\n`);
-  executable('mv',`#!/bin/sh\nif [ "\${MTG_CHANNEL_FAIL_WRITE:-0}" = 1 ] && [ "$2" = .env ]; then exit 8; fi\nexec /usr/bin/mv "$@"\n`);
+  // Use the shell's default utility path to bypass this shim on Linux and macOS.
+  executable('mv',`#!/bin/sh\nif [ "\${MTG_CHANNEL_FAIL_WRITE:-0}" = 1 ] && [ "$2" = .env ]; then exit 8; fi\ncommand -p mv "$@"\n`);
   const before='services:\n  web:\n    image: ghcr.io/sefaction/mtg-archives-web@sha256:'+ 'a'.repeat(64)+'\n    volumes: ["/existing/data:/data"]\n    deploy: {replicas: 6}\n';
   const envBefore='WEB_IMAGE=old\nDATABASE_URL=fixture-secret\nUPLOADS_DATA_PATH=/existing/data\n';
   function run(name,mode,extra={}){
