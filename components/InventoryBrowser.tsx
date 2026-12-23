@@ -30,6 +30,7 @@ import { CardRequestRowControl } from "./CardRequestList";
 import { CardHandoffDialog } from "./CardHandoffDialog";
 import { INVENTORY_SORT_FIELDS } from "@/lib/inventory-sort";
 import { PUBLIC_WISHLIST_SORT_FIELDS } from "@/lib/public-wishlist-sort";
+import { InventorySortControl } from "./InventorySortControl";
 import { inventorySortHref } from "./inventorySortNavigation";
 import { useViewPreference } from "./AccountViewPreferences";
 import { CardViewSwitch, useCardView, useWorkflowDefaults } from "./WorkflowDefaults";
@@ -2864,20 +2865,19 @@ export function InventoryBrowser({
       <div className="inventory-view-toolbar flex flex-wrap gap-2 items-center">
         <span className={filterLabelClass}>View:</span>
         <CardViewSwitch value={viewMode} onChange={setViewMode} />
-        {viewMode === "binder" ? <>
-          <label className={cn(filterLabelClass, "ml-2")}>Sort by
-            <select aria-label="Sort cards by" value={initialSortField}
-              className={cn(filterSelectClass, "ml-2")}
-              onChange={event => { rememberScrollPosition(); window.location.replace(inventorySortHref(sortActionPath || (uiMode === "public-readonly" ? "/public/inventory" : "/inventory"), pageHrefBase || "", event.target.value, initialSortDirection, sortableFields)); }}>
-              {table.getAllLeafColumns().filter(column => sortableFields.includes(column.id)).map(column =>
-                <option key={column.id} value={column.id}>{typeof column.columnDef.header === "string" ? column.columnDef.header : "Preferred Price"}</option>)}
-            </select>
-          </label>
-          <button type="button" className={filterButtonClass} aria-label="Reverse sort direction"
-            onClick={() => { rememberScrollPosition(); window.location.replace(inventorySortHref(sortActionPath || (uiMode === "public-readonly" ? "/public/inventory" : "/inventory"), pageHrefBase || "", initialSortField, initialSortDirection === "asc" ? "desc" : "asc", sortableFields)); }}>
-            {initialSortDirection === "asc" ? "Ascending" : "Descending"}
-          </button>
-        </> : null}
+        {viewMode === "binder" ? (
+          <InventorySortControl
+            path={sortActionPath || (uiMode === "public-readonly" ? "/public/inventory" : "/inventory")}
+            query={pageHrefBase || ""}
+            field={initialSortField}
+            direction={initialSortDirection}
+            beforeNavigateAction={rememberScrollPosition}
+            options={table.getAllLeafColumns().filter(column => sortableFields.includes(column.id)).map(column => ({
+              value: column.id,
+              label: typeof column.columnDef.header === "string" ? column.columnDef.header : "Preferred Price",
+            }))}
+          />
+        ) : null}
           {!wishlistMode ? <label className="inline-flex max-w-full items-center gap-2">
             <span className={filterLabelClass}>Display:</span>
             <select

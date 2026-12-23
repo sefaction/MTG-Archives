@@ -1,7 +1,7 @@
 import { getAccessScope, requireLogin } from "@/lib/auth";
 import { buildCsv, csvDownload } from "@/lib/list-csv";
 import { prisma } from "@/lib/prisma";
-import { tradeHistoryWhere, tradeVisibilityWhere } from "@/lib/trade-browse";
+import { tradeHistoryOrderBy, tradeHistoryWhere, tradeVisibilityWhere } from "@/lib/trade-browse";
 
 export async function GET(request: Request) {
   const user = await requireLogin();
@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const visible = tradeVisibilityWhere(scope?.mode === "admin", user.playerId);
   const rows = await prisma.trade.findMany({
     where: tradeHistoryWhere(visible, filters),
-    orderBy: [{ proposedAt: "desc" }, { id: "desc" }],
+    orderBy: tradeHistoryOrderBy(filters),
     select: {
       id: true,
       status: true,

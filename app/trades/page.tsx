@@ -1,6 +1,12 @@
 import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
 import { tradeEventLabel, tradeStatusLabel } from "@/lib/trade-labels";
-import { listExportHref } from "@/lib/list-csv";
+import { InventoryAdvancedSearch } from "@/components/InventoryAdvancedSearch";
+import { InventoryQuickCardNameSearch } from "@/components/InventoryQuickCardNameSearch";
+import { InventorySortControl } from "@/components/InventorySortControl";
+import { InventoryWorkspace } from "@/components/InventoryWorkspace";
+import { TradeHistoryWorkspace } from "@/components/TradeHistoryWorkspace";
+import { browseTradeWishlist, tradeWishlistMultiSelect, tradeWishlistParams, tradeWishSelect } from "@/lib/trade-wishlist-browse";
+import { wishlistCardFilters } from "@/lib/wishlist-card-filter";
 import { ViewerTime } from "@/components/ViewerTime";
 import { TradeViewTabs } from "@/components/TradeViewTabs";
 import { readTradePrefill } from "@/lib/trade-prefill";
@@ -10,14 +16,14 @@ import { toTradeBuilderItem } from "@/lib/trade-builder-item";
 import { ordinaryTradeStock } from "@/lib/trade-inventory";
 import { TradeWishlistOwnership } from "@/components/TradeWishlistOwnership";
 import { readWishlistOwnership } from "@/lib/trade-wishlist-ownership";
-import { readActiveTransfers, tradeWishlistContext, wishSelect } from "@/lib/trade-wishlist-context";
+import { readActiveTransfers, tradeWishlistContext } from "@/lib/trade-wishlist-context";
 ﻿export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ServerListPagination } from "@/components/ServerListPagination";
 import { listPage, listPageInfo, listPageSize, canonicalBrowseQuery } from "@/lib/list-browse";
-import { tradeVisibilityWhere, tradeViewWhere, tradeHistoryWhere, readTradeHistory, tradeStatusTotal, activeTradeStatuses as activeStatuses, terminalTradeStatuses as terminalStatuses } from "@/lib/trade-browse";
+import { tradeVisibilityWhere, tradeViewWhere, tradeHistoryWhere, tradeHistoryOrderBy, tradeWishlistOrderBy, tradeSort, tradeWishlistSortOptions, readTradeHistory, tradeStatusTotal, activeTradeStatuses as activeStatuses, terminalTradeStatuses as terminalStatuses } from "@/lib/trade-browse";
 import type { ReactNode } from "react";
 import { Nav } from "@/components/Nav";
 import { prisma } from "@/lib/prisma";
@@ -92,6 +98,8 @@ type SearchParams = {
   wishlistMode?: string;
   historyQ?: string;
   historyStatus?: string;
+  sort?: string;
+  sortDir?: string;
   page?: string;
   pageSize?: string;
 };
@@ -684,7 +692,7 @@ export default async function TradesPage({
   const accessScope = await getAccessScope(user);
   const isAdmin = accessScope?.mode === "admin";
   const params = await searchParams;
-  const canonical = canonicalBrowseQuery(params);
+  const canonical = canonicalBrowseQuery(params, params.view === "wishlist" ? tradeWishlistMultiSelect : []);
   if (canonical !== null) redirect(`/trades${canonical ? `?${canonical}` : ""}`);
   const players = await prisma.player.findMany({
     where: { active: true },
@@ -715,7 +723,6 @@ export default async function TradesPage({
   if (user.playerId) await ensureDefaultLocation(prisma, user.playerId);
   const visibilityWhere = tradeVisibilityWhere(isAdmin, user.playerId);
   const historyFilters = readTradeHistory(params, user.listPageSize ?? 25);
-  const historyFiltered = Boolean(historyFilters.query || historyFilters.status);
   const [tradeCounts, historyTotal] = await Promise.all([
     prisma.trade.groupBy({ by: ["status"], where: visibilityWhere, _count: { _all: true } }),
     tradeView === "history" ? prisma.trade.count({ where: tradeHistoryWhere(visibilityWhere, params) }) : Promise.resolve(0),
@@ -742,7 +749,7 @@ export default async function TradesPage({
         include: { actorPlayer: true, actorUser: true },
       },
     },
-    orderBy: [{ proposedAt: "desc" }, { id: "desc" }],
+    orderBy: tradeHistoryOrderBy(tradeView === "history" ? params : {}),
   });
   // Render only the allowlisted review DTO, never the raw stock/provenance or
   // sender organization stored in the immutable transaction snapshot.
@@ -781,12 +788,16 @@ export default async function TradesPage({
           !location.systemManaged,
       )
     : [];
+  const cardParams = tradeWishlistParams(params);
+  const cardFilters = tradeView === "wishlist" ? wishlistCardFilters(cardParams) : null;
+  const wishOrder = tradeSort(tradeView === "wishlist" ? params : {}, tradeWishlistSortOptions);
+  const wishOrderBy = tradeWishlistOrderBy(wishOrder);
   const [wishes, transfers] = await prisma.$transaction([
     prisma.tradeWishlistItem.findMany({
       where: { status: TradeWishlistStatus.OPEN, OR: [
         { ownerUserId: user.id }, ...(user.playerId ? [{ targetOwnerPlayerId: user.playerId }] : []),
       ] },
-      select: wishSelect, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      select: tradeWishSelect(cardFilters), orderBy: wishOrderBy,
     }),
     readActiveTransfers(prisma, user.playerId),
   ], { isolationLevel: "RepeatableRead" });
@@ -796,10 +807,15 @@ export default async function TradesPage({
   const incomingWishes = outstanding.filter(wish => wish.targetOwnerPlayerId === user.playerId);
   const coveredWishes = wishes.filter(wish => context.remaining.get(wish.id) === 0 &&
     (tradeView === "wishlist" || (wish.ownerUserId === user.id ? wish.targetOwnerPlayerId : wish.ownerUser.playerId) === receiverId));
-  const scopedWishes = tradeView === "wishlist" ? outstanding : tradeView === "desk"
+  const wishlist = cardFilters
+    ? browseTradeWishlist(outstanding, cardFilters, cardParams.cardName, user.preferredPriceProvider)
+    : null;
+  const scopedWishes = wishlist ? wishlist.rows : tradeView === "desk"
     ? outstanding.filter(wish => (wish.ownerUserId === user.id ? wish.targetOwnerPlayerId : wish.ownerUser.playerId) === receiverId)
     : [];
   const wishPage = listPageInfo(scopedWishes.length, listPage(params.page), listPageSize(params.pageSize, 50));
+  const wishView = { view: "wishlist", pageSize: String(wishPage.pageSize), ...wishOrder };
+  const wishQuery = { ...wishView, ...cardParams };
   const offset = (wishPage.page - 1) * wishPage.pageSize;
   const visibleWishes = scopedWishes.slice(offset, offset + wishPage.pageSize);
   const details = visibleWishes.length ? await prisma.tradeWishlistItem.findMany({
@@ -807,7 +823,7 @@ export default async function TradesPage({
       OR: [{ ownerUserId: user.id }, ...(user.playerId ? [{ targetOwnerPlayerId: user.playerId }] : [])] },
     include: { card: true, targetOwnerPlayer: true, ownerUser: { include: { player: true } },
       targetInventoryItem: { include: { card: true, location: true } } },
-    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    orderBy: wishOrderBy,
   }) : [];
   const myTradeWishlist = details.filter(item => item.ownerUserId === user.id);
   const ownership = await readWishlistOwnership(prisma, user.playerId, myTradeWishlist.map(item => item.cardId));
@@ -903,20 +919,8 @@ export default async function TradesPage({
     ["Waiting on partner's exchange confirmation", waitingOnPartnerPhysical],
     ["Other active trades", otherActiveTrades],
   ] as const;
-  const historySections = [
-    [
-      "Completed",
-      visibleTrades.filter((t) => t.status === TradeStatus.COMPLETED),
-    ],
-    [
-      "Cancelled or declined",
-      visibleTrades.filter(
-        (t) =>
-          t.status !== TradeStatus.COMPLETED &&
-          terminalStatuses.includes(t.status),
-      ),
-    ],
-  ] as const;
+  // Regrouping a sorted page by status would break the selected order.
+  const historySections = [["Finished trades", visibleTrades]] as const;
   // Only sections with trades show; an empty Active or History view gets one empty state.
   const sections = (
     tradeView === "history"
@@ -1032,41 +1036,56 @@ export default async function TradesPage({
         </div>
       </div>
       <TradeHoldingNotices playerId={user.playerId} />
-      {wishPage.totalPages > 1 && <ServerListPagination label="Trade wishlist" page={wishPage}
+      {tradeView === "desk" && wishPage.totalPages > 1 && <ServerListPagination label="Trade wishlist" page={wishPage}
         query={{ ...params, pageSize: String(wishPage.pageSize) }} path="/trades" />}
       {(tradeView === "desk" || tradeView === "wishlist") && coveredWishes.length > 0 &&
         <a className="inline-block text-sm underline" href="/trades?view=active">
           {coveredWishes.length} {coveredWishes.length === 1 ? "wish covered" : "wishes covered"} by accepted trades
         </a>}
-      {tradeView === "wishlist" ? (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/45 p-3">
-            <div>
-              <h2 className="text-lg font-semibold text-zinc-100">
-                Trade wishlist
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500">
-                Every open person-to-person want, grouped by trade partner. Open
-                a partner&apos;s desk to pair cards and build a proposal.
-              </p>
+      {wishlist ? (
+        <InventoryWorkspace cardName={cardParams.cardName ?? ""}>
+          <InventoryQuickCardNameSearch actionPath="/trades" params={wishQuery} suggestionNames={wishlist.suggestionNames} />
+          <InventoryAdvancedSearch key={JSON.stringify(wishQuery)} actionPath="/trades" params={wishQuery}
+            displayMode="exact" title="Trade wishlist filters" heading="Filter trade wishlist"
+            collectionLabel="Price" priceLabel="Preferred price" preserveParams={["view"]}
+            capabilities={{ showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false,
+              showInventoryScopeFilter: false, showScryfallQuery: false, showLanguageFilter: false }}
+            suggestionsEndpoint={null} setOptions={wishlist.setOptions} typeOptions={wishlist.typeOptions}
+            clearHref={`/trades?${new URLSearchParams(wishView)}`} />
+          <section className="inventory-results space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/45 p-3">
+              <div>
+                <h2 className="text-lg font-semibold text-zinc-100">
+                  Trade wishlist
+                </h2>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Every open person-to-person want, grouped by trade partner. Open
+                  a partner&apos;s desk to pair cards and build a proposal.
+                </p>
+              </div>
+              <div className="inventory-view-toolbar flex flex-wrap items-center gap-2">
+                <TradeCardViewSwitch />
+                <InventorySortControl path="/trades" query={new URLSearchParams(wishQuery).toString()}
+                  field={wishOrder.sort} direction={wishOrder.sortDir} options={tradeWishlistSortOptions} />
+              </div>
             </div>
-            <TradeCardViewSwitch />
-          </div>
-          <div className="grid items-start gap-3 xl:grid-cols-2">
-            <TradeWishlistOverviewColumn
-              title="Cards I want"
-              subtitle="Cards you have requested from other owners."
-              rows={myTradeWishlistRows}
-              emptyMessage="You have no open trade-wishlist requests."
-            />
-            <TradeWishlistOverviewColumn
-              title="Wanted from me"
-              subtitle="Cards other owners have requested from you."
-              rows={wantedFromMeRows}
-              emptyMessage="No one currently has an open request from your inventory."
-            />
-          </div>
-        </section>
+            <ServerListPagination label="Trade wishlist" page={wishPage} query={wishQuery} path="/trades" />
+            <div className="grid items-start gap-3 xl:grid-cols-2">
+              <TradeWishlistOverviewColumn
+                title="Cards I want"
+                subtitle="Cards you have requested from other owners."
+                rows={myTradeWishlistRows}
+                emptyMessage={myWishes.length ? "No requests from you on this page." : "You have no open trade-wishlist requests."}
+              />
+              <TradeWishlistOverviewColumn
+                title="Wanted from me"
+                subtitle="Cards other owners have requested from you."
+                rows={wantedFromMeRows}
+                emptyMessage={incomingWishes.length ? "No requests for your cards on this page." : "No one currently has an open request from your inventory."}
+              />
+            </div>
+          </section>
+        </InventoryWorkspace>
       ) : null}
       {tradeView === "desk" ? (
         <section className="space-y-3">
@@ -1205,34 +1224,6 @@ export default async function TradesPage({
         </section>
       ) : null}
 
-      {tradeView === "history" ? (
-        <section className="app-panel min-w-0 space-y-3 p-4" aria-label="Trade history controls">
-          <div className="flex flex-wrap items-center gap-3">
-            <a className={filterButtonClass} download href={listExportHref("/api/trades/history/export", { historyQ: historyFilters.query, historyStatus: historyFilters.status })}>Export filtered CSV</a>
-            <Link href="/inventory/handoffs" className="text-sm underline">Gifts and traded-away cards · including people outside Archive</Link>
-          </div>
-          <form key={JSON.stringify(params)} className="flex min-w-0 flex-wrap items-end gap-3">
-            <input type="hidden" name="view" value="history" />
-            <label className="min-w-full flex-1 text-sm sm:min-w-0">Search trade history
-              <input type="search" name="historyQ" defaultValue={historyFilters.query} maxLength={200} placeholder="Partner, message or trade ID" className={cn(filterInputClass, "mt-1 w-full")} />
-            </label>
-            <label className="min-w-0 max-w-full text-sm">History status
-              <select name="historyStatus" defaultValue={historyFilters.status || ""} className={cn(filterSelectClass, "mt-1 block max-w-full")}>
-                <option value="">All finished trades</option>
-                {terminalStatuses.filter(status => status !== TradeStatus.CANCELED).map(status => <option key={status} value={status}>{tradeStatusLabel(status)}</option>)}
-              </select>
-            </label>
-            <input type="hidden" name="pageSize" value={historyFilters.pageSize} />
-            <BrowseSubmitButton className={filterPrimaryButtonClass} pendingLabel="Filtering history...">Filter history</BrowseSubmitButton>
-            {historyFiltered ? <a href="/trades?view=history" className={filterButtonClass}>Clear filters</a> : null}
-          </form>
-          <ServerListPagination rememberSize label="Trade history" page={historyPage} query={{view:"history", historyQ:historyFilters.query, historyStatus:historyFilters.status, pageSize:String(historyPage.pageSize)}} path="/trades" />
-          {!historyTotal ? historyFiltered
-            ? <p className="app-muted">No matching trade history. <a href="/trades?view=history" className="underline">Clear the filters</a> to show more.</p>
-            : <p className="app-muted">No finished trades yet. Completed, declined and withdrawn trades appear here.</p> : null}
-        </section>
-      ) : null}
-
       {tradeView === "active" && visibleTrades.some(trade => physicalStatuses.includes(trade.status)
         && (trade.proposerPlayerId === user.playerId || trade.receiverPlayerId === user.playerId)) ? (
         <section className="app-panel flex min-w-0 flex-wrap items-center gap-3 p-4" aria-label="Pull accepted trades">
@@ -1241,6 +1232,7 @@ export default async function TradesPage({
         </section>
       ) : null}
 
+      <TradeHistoryWorkspace params={params} page={historyPage}>
       {sections.map(([title, trades], index) => (
         <CompactSection
           key={title}
@@ -1701,6 +1693,7 @@ export default async function TradesPage({
           )}
         </CompactSection>
       ))}
+      </TradeHistoryWorkspace>
       {tradeView === "active" && !sections.length ? (
         <section className={cn(filterPanelClass, "space-y-2")}>
           <h2 className="text-lg font-semibold">No active trades</h2>
