@@ -3,16 +3,20 @@ import { notFound } from "next/navigation";
 import { LeagueNav } from "@/components/league/LeagueNav";
 import { requireLogin, isAdminModeEnabled } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { readLeagueTradeBoard } from "@/lib/league-trade-board";
+import { listPageSize } from "@/lib/list-browse";
+import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
+import { cn, filterButtonClass, filterInputClass } from "@/components/filterStyles";
 import { MonthOptions, monthName, SeasonForm } from "./forms";
 import { OpeningPanel } from "./opening-panel";
 import { TradingPanel } from "./trading-panel";
 import { PodPanel, PrizePanel } from "./pod-panel";
 
 export const dynamic = "force-dynamic";
-const tabs = {
+const headings = {
   setup: "Month settings",
-  openings: "Openings",
-  trades: "Trades & wishes",
+  openings: "Pack openings",
+  trades: "League trades",
   pods: "Pods & decklists",
   prizes: "Prize packs",
 };
@@ -29,6 +33,8 @@ export default async function SeasonPage({
     card?: string;
     view?: string;
     status?: string;
+    page?: string;
+    pageSize?: string;
     participant?: string;
     offer?: string;
     request?: string;
@@ -66,7 +72,7 @@ export default async function SeasonPage({
     league.rounds.find((r) => r.monthNumber === Number(q.month))?.monthNumber ??
     (today.getFullYear() === league.year ? today.getMonth() + 1 : 1);
   const round = league.rounds.find((r) => r.monthNumber === month)!;
-  const tab = q.tab && Object.hasOwn(tabs, q.tab) ? q.tab : "openings";
+  const tab = q.tab && Object.hasOwn(headings, q.tab) ? (q.tab as keyof typeof headings) : "openings";
   const member = league.members.find((m) => m.id === q.player) ?? me;
   const tradeView = q.card
     ? "wishlist"
@@ -102,7 +108,11 @@ export default async function SeasonPage({
             : [],
         ])
       : [[], []];
-  const fields = "block w-full rounded border p-2";
+  const board =
+    tab === "trades"
+      ? await readLeagueTradeBoard({ leagueId, month, me, organizer })
+      : null;
+  const fields = cn(filterInputClass, "block w-full");
   return (
     <main className="task-workspace mx-auto max-w-6xl space-y-5 p-4 sm:p-8">
       <LeagueNav
@@ -110,26 +120,31 @@ export default async function SeasonPage({
         seasonInventory
         name={league.name}
         month={month}
-        active={tab === "trades" ? (tradeView === "wishlist" ? "wishlist" : "trades") : "season"}
+        active={
+          tab === "trades"
+            ? tradeView === "wishlist"
+              ? "wishlist"
+              : "trades"
+            : tab === "openings"
+              ? "inventory"
+              : tab === "setup"
+                ? "manage"
+                : "games"
+        }
+        tab={tab === "trades" ? tradeView : tab}
+        keep={board ? { player: q.player } : undefined}
+        counts={
+          board
+            ? { active: board.active.length, history: board.history.length }
+            : undefined
+        }
       />
       <header>
         <Link href={`/league/${leagueId}`} className="underline">
           {league.name}
         </Link>
-        <h1 className="text-3xl font-bold">{tab === "trades" ? (tradeView === "wishlist" ? "League wishlist" : "League trades") : "Season play"}</h1>
+        <h1 className="text-3xl font-bold">{tab === "trades" && tradeView === "wishlist" ? "League wishlist" : headings[tab]}</h1>
       </header>
-      {tab !== "trades" && <nav aria-label="Season play" className="flex flex-wrap gap-3">
-        {Object.entries(tabs).map(([key, label]) => (
-          <a
-            key={key}
-            className="app-nav-link"
-            aria-current={key === tab ? "page" : undefined}
-            href={`?tab=${key}&month=${month}`}
-          >
-            {label}
-          </a>
-        ))}
-      </nav>}
       {q.error && (
         <p role="alert" className="rounded border border-red-700 p-3">
           {q.error}
@@ -168,7 +183,9 @@ export default async function SeasonPage({
               </select>
             </label>
           )}
-          <button className="rounded border px-3 py-2">Show</button>
+          <BrowseSubmitButton pendingLabel="Loading…" className={filterButtonClass}>
+            Show
+          </BrowseSubmitButton>
         </form>
       )}
       {tab === "setup" && (
@@ -179,6 +196,7 @@ export default async function SeasonPage({
               action="configure"
               view={view}
               submit="Save month settings"
+              tone="primary"
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <label>
@@ -283,8 +301,9 @@ export default async function SeasonPage({
           type={league.seasonLocationType.name}
         />
       )}
-      {tab === "trades" && (
+      {board && (
         <TradingPanel
+          board={board}
           view={view}
           me={me}
           members={league.members}
@@ -296,6 +315,8 @@ export default async function SeasonPage({
           initialOffer={q.offer}
           initialRequest={q.request}
           preferredPriceProvider={user.preferredPriceProvider}
+          page={q.page}
+          pageSize={listPageSize(q.pageSize, user.listPageSize ?? 25)}
         />
       )}
       {tab === "pods" && (

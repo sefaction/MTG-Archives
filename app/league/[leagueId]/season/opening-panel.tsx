@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { CardLink } from "@/components/CardLink";
+import { ViewerTime } from "@/components/ViewerTime";
+import { cn, filterInputClass, filterSelectClass } from "@/components/filterStyles";
 import { prisma } from "@/lib/prisma";
 import type { OpeningDraft } from "@/lib/league-season-openings";
 import {
@@ -11,7 +13,6 @@ import {
   type SeasonView,
   MonthOptions,
   monthName,
-  dateTime,
 } from "./forms";
 
 export async function OpeningPanel({
@@ -116,7 +117,7 @@ export async function OpeningPanel({
         <>
           <p>
             Opened in {monthName(opening.openingMonth)} · Submitted{" "}
-            {dateTime(opening.submittedAt)} UTC · {opening.copies.length}{" "}
+            <ViewerTime value={opening.submittedAt} /> · {opening.copies.length}{" "}
             physical copies
             {opening.scanSession &&
               ` · Scan batch #${opening.scanSession.batchNumber}`}
@@ -150,7 +151,7 @@ export async function OpeningPanel({
                     <p>Submitted as {labels.get(c.originalCardId)}</p>
                     {c.corrections.map((r) => (
                       <p key={r.id}>
-                        {dateTime(r.recordedAt)} UTC ·{" "}
+                        <ViewerTime value={r.recordedAt} /> ·{" "}
                         {labels.get(r.previousCardId)} →{" "}
                         {labels.get(r.correctedCardId)}
                       </p>
@@ -192,7 +193,7 @@ export async function OpeningPanel({
                   name="errorFlag"
                   required
                   maxLength={1000}
-                  className="block w-full"
+                  className={cn(filterInputClass, "block w-full")}
                 />
               </label>
             </SeasonForm>
@@ -210,6 +211,7 @@ export async function OpeningPanel({
               Opening month{" "}
               <select
                 name="openingMonth"
+                className={filterSelectClass}
                 defaultValue={opening?.openingMonth ?? Math.max(1, month - 1)}
               >
                 <MonthOptions />
@@ -226,6 +228,7 @@ export async function OpeningPanel({
               Reviewed scan batch{" "}
               <select
                 name="batchNumber"
+                className={filterSelectClass}
                 defaultValue={opening?.scanSession?.batchNumber ?? ""}
               >
                 <option value="">Card list only</option>
@@ -270,6 +273,9 @@ export async function OpeningPanel({
                 action="submitOpening"
                 fields={fields}
                 submit="Submit saved opening to inventory"
+                pending="Adding cards…"
+                tone="primary"
+                confirm="Submit this opening? The cards are added to League inventory and the list is locked. Only the organizer can correct a printing afterwards."
               />
             </div>
           )}

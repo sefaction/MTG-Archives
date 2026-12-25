@@ -12,6 +12,16 @@ import { seasonRanks } from "@/lib/league-season";
 import { compareSeasonRank, podStatusLabel } from "@/lib/league-season-rules";
 import { buildLeagueStandings } from "@/lib/commander-league";
 import { prisma } from "@/lib/prisma";
+import { listPage, listPageSize, pageList } from "@/lib/list-browse";
+import { ServerListPagination } from "@/components/ServerListPagination";
+import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
+import { SubmitButton } from "@/components/feedback/SubmitButton";
+import {
+  cn,
+  filterButtonClass,
+  filterDangerButtonClass,
+  filterSelectClass,
+} from "@/components/filterStyles";
 import {
   addLeagueLocation,
   addLeagueMember,
@@ -77,7 +87,7 @@ export default async function CommanderLeagueDashboard({
       },
       games: {
         where: { status: "COMPLETED" },
-        orderBy: { playedAt: "desc" },
+        orderBy: [{ playedAt: "desc" }, { id: "asc" }],
         include: {
           round: true,
           participants: {
@@ -124,6 +134,11 @@ export default async function CommanderLeagueDashboard({
   const historyGames = selectedRound
     ? league.games.filter((game) => game.roundId === selectedRound.id)
     : league.games;
+  const historyPage = pageList(
+    historyGames,
+    listPage(query.page),
+    listPageSize(query.pageSize, user.listPageSize ?? 25),
+  );
   const existingUserIds = league.members.map((member) => member.userId);
   const availableUsers = isAdmin
     ? await prisma.user.findMany({
@@ -209,7 +224,13 @@ export default async function CommanderLeagueDashboard({
 
   return (
     <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
-      <LeagueNav leagueId={league.id} name={league.name} active="dashboard" seasonInventory={!!league.seasonLocationTypeId} />
+      <LeagueNav
+        leagueId={league.id}
+        name={league.name}
+        active={view === "standings" ? "home" : view === "manage" ? "manage" : "games"}
+        tab={view === "manage" ? "players" : view}
+        seasonInventory={!!league.seasonLocationTypeId}
+      />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
@@ -241,43 +262,6 @@ export default async function CommanderLeagueDashboard({
         </p>
       ) : null}
 
-      <nav
-        aria-label="Season tasks"
-        className="flex flex-wrap gap-2 border-b border-[var(--app-border)] pb-3"
-      >
-        <a
-          className="app-nav-link"
-          aria-current={view === "standings" ? "page" : undefined}
-          href={`/league/${league.id}`}
-        >
-          Season standings
-        </a>
-        {league.seasonLocationTypeId ? (
-          <a className="app-nav-link" href={`/league/${league.id}/season`}>Season play</a>
-        ) : isAdmin ? (
-          <a
-            className="app-nav-link"
-            aria-current={view === "record" ? "page" : undefined}
-            href={`/league/${league.id}?view=record`}
-          >
-            Record game
-          </a>
-        ) : null}
-        <a
-          className="app-nav-link"
-          aria-current={view === "history" ? "page" : undefined}
-          href={`/league/${league.id}?view=history`}
-        >
-          Game history
-        </a>
-        <a
-          className="app-nav-link"
-          aria-current={view === "manage" ? "page" : undefined}
-          href={`/league/${league.id}?view=manage`}
-        >
-          {isAdmin ? "Manage season" : "Players & locations"}
-        </a>
-      </nav>
       <p className="app-muted text-sm">
         {isAdmin ? "League organizer" : "League member"} · {league.year} season.
         League decks do not reserve physical inventory.
@@ -429,7 +413,7 @@ export default async function CommanderLeagueDashboard({
                 name="round"
                 aria-label="Round"
                 defaultValue={selectedRound?.id || ""}
-                className="ml-2 rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+                className={cn(filterSelectClass, "ml-2")}
               >
                 <option value="">All rounds</option>
                 {league.rounds.map((round) => (
@@ -439,9 +423,9 @@ export default async function CommanderLeagueDashboard({
                 ))}
               </select>
             </label>
-            <button className="rounded border border-cyan-700 px-3 py-2">
+            <BrowseSubmitButton pendingLabel="Loading…" className={filterButtonClass}>
               View history
-            </button>
+            </BrowseSubmitButton>
           </form>
           <p className="app-muted mt-2 text-sm">
             {historyGames.length} recorded games ·{" "}
@@ -449,12 +433,11 @@ export default async function CommanderLeagueDashboard({
             read-only.
           </p>
           <div
-            className="mt-4 max-h-[36rem] space-y-4 overflow-auto"
+            className="mt-4 space-y-4"
             role="region"
             aria-label="Recorded games"
-            tabIndex={0}
           >
-            {historyGames.map((game) => (
+            {historyPage.items.map((game) => (
               <article
                 key={game.id}
                 className="rounded border border-zinc-800 p-4"
@@ -513,6 +496,15 @@ export default async function CommanderLeagueDashboard({
               <p className="app-muted text-sm">No games have been recorded.</p>
             ) : null}
           </div>
+          {historyGames.length > 0 && (
+            <ServerListPagination
+              label="Game history"
+              path={`/league/${league.id}`}
+              query={{ view: "history", round: selectedRound?.id, page: query.page, pageSize: query.pageSize }}
+              page={historyPage}
+              rememberSize
+            />
+          )}
         </section>
       ) : null}
 
@@ -548,9 +540,9 @@ export default async function CommanderLeagueDashboard({
                     label: candidate.displayName,
                   }))}
                 />
-                <button className="rounded border border-cyan-700 px-3 py-2">
+                <SubmitButton pendingLabel="Adding…" className={filterButtonClass}>
                   Add
-                </button>
+                </SubmitButton>
               </form>
             ) : null}
           </div>
@@ -600,7 +592,13 @@ export default async function CommanderLeagueDashboard({
                           name="locationId"
                           value={entry.locationId}
                         />
-                        <button className="text-sm text-red-300">Remove</button>
+                        <SubmitButton
+                          pendingLabel="Removing…"
+                          className={filterDangerButtonClass}
+                          confirmMessage={`Remove ${owner}'s ${entry.location.name} from this league? The cards stay where they are.`}
+                        >
+                          Remove
+                        </SubmitButton>
                       </form>
                     ) : null}
                   </li>
@@ -626,9 +624,9 @@ export default async function CommanderLeagueDashboard({
                     label: `${location.ownerName} · ${location.name}`,
                   }))}
                 />
-                <button className="rounded border border-cyan-700 px-3 py-2">
+                <SubmitButton pendingLabel="Adding…" className={filterButtonClass}>
                   Add
-                </button>
+                </SubmitButton>
               </form>
             ) : null}
           </div>

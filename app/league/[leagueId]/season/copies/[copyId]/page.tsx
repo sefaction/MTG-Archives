@@ -4,7 +4,8 @@ import { LeagueNav } from "@/components/league/LeagueNav";
 import { CardLink } from "@/components/CardLink";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { dateTime, monthName } from "../../forms";
+import { ViewerTime } from "@/components/ViewerTime";
+import { monthName } from "../../forms";
 
 export const dynamic = "force-dynamic";
 export default async function LeagueCopyHistory({
@@ -112,7 +113,7 @@ export default async function LeagueCopyHistory({
             <Link className="underline" href={`/league/${leagueId}/season?tab=openings&month=${copy.opening.gameMonth}&player=${copy.opening.memberId}`}>Review opening and printing record</Link>
             <p>
               Submitted by {person(copy.opening.submittedByUserId)} ·{" "}
-              {dateTime(copy.opening.submittedAt)} UTC
+              {copy.opening.submittedAt && <ViewerTime value={copy.opening.submittedAt} />}
               {copy.opening.scanSession &&
                 ` · Scan batch #${copy.opening.scanSession.batchNumber}`}
             </p>
@@ -126,7 +127,7 @@ export default async function LeagueCopyHistory({
         <p>Originally recorded as {printing(copy.originalCard)}</p>
         {copy.corrections.map((r) => (
           <p key={r.id}>
-            {dateTime(r.recordedAt)} UTC · {person(r.actorUserId)} corrected{" "}
+            <ViewerTime value={r.recordedAt} /> · {person(r.actorUserId)} corrected{" "}
             {printing(r.previousCard)} to {printing(r.correctedCard)}.
           </p>
         ))}
@@ -145,9 +146,13 @@ export default async function LeagueCopyHistory({
               ? t.receiver.user.displayName
               : t.proposer.user.displayName}
             {" · "}
-            {dateTime(t.acceptedAt)} UTC
-            {t.cancelledAt &&
-              ` · Reversed or cancelled ${dateTime(t.cancelledAt)} UTC by ${person(t.cancelledByUserId)}`}
+            {t.acceptedAt && <ViewerTime value={t.acceptedAt} />}
+            {t.cancelledAt && (
+              <>
+                {" "}· Reversed or cancelled <ViewerTime value={t.cancelledAt} /> by{" "}
+                {person(t.cancelledByUserId)}
+              </>
+            )}
           </p>
         ))}
       </section>

@@ -1,75 +1,67 @@
 import { Nav } from "../Nav";
-import type { NavigationScope } from "../ArchiveNavigation";
+import { SectionTabs } from "../TradeViewTabs";
+import { prisma } from "@/lib/prisma";
+import { getRenderUser } from "@/lib/render-context";
+import { leagueMenu, type LeagueSection } from "@/lib/league-menu";
 
-type Section =
-  | "dashboard"
-  | "inventory"
-  | "decks"
-  | "wishlist"
-  | "trades"
-  | "season"
-  | "stats";
-
-export function LeagueNav({
+/**
+ * The one League menu: the sidebar, top bar, phone menu and the section strip
+ * under them all come from `leagueMenu`, so pages never draw their own tabs.
+ */
+export async function LeagueNav({
   leagueId,
   name,
   active,
+  tab,
   seasonInventory,
   month,
+  keep,
+  counts,
 }: {
   leagueId: string;
   name: string;
-  active: Section;
+  active: LeagueSection;
+  /** The current page within the section, highlighted in its strip. */
+  tab?: string;
   seasonInventory: boolean;
   month?: number;
+  /** Filters the section's tabs carry along, such as the chosen player. */
+  keep?: Record<string, string | undefined>;
+  counts?: Record<string, number>;
 }) {
-  const home = `/league/${encodeURIComponent(leagueId)}`;
-  const season = (tab: string, view?: string) => {
-    const params = new URLSearchParams({ tab });
-    if (view) params.set("view", view);
-    if (month) params.set("month", String(month));
-    return `${home}/season?${params}`;
-  };
-  const href = {
-    dashboard: home,
-    inventory: `${home}/inventory`,
-    decks: `${home}/decks`,
-    wishlist: season("trades", "wishlist"),
-    trades: season("trades"),
-    season: season("openings"),
-    stats: `${home}/stats`,
-  };
-  const destinations: [string, string][] = [[home, "Dashboard"]];
-  if (seasonInventory) destinations.push([href.inventory, "Inventory"]);
-  destinations.push([href.decks, "Decks"]);
-  if (seasonInventory)
-    destinations.push(
-      [href.wishlist, "Wishlist"],
-      [href.trades, "Trades"],
-      [href.season, "Season play"],
-    );
-  destinations.push(
-    [href.stats, "Stats"],
-    ["/league", "Switch league"],
-    ["/dashboard", "Back to Archive"],
-  );
-  const groups: NavigationScope["groups"] = {};
-  if (seasonInventory) {
-    groups[href.trades] = [
-      [href.trades, "Trade desk"],
-      [season("trades", "active"), "Active trades"],
-      [season("trades", "history"), "Trade history"],
-    ];
-    groups[href.season] = [
-      [href.season, "Openings"],
-      [season("pods"), "Pods & decklists"],
-      [season("prizes"), "Prize packs"],
-      [season("setup"), "Month settings"],
-    ];
-  }
+  const user = await getRenderUser();
+  const member = user
+    ? await prisma.commanderLeagueMember.findUnique({
+        where: { leagueId_userId: { leagueId, userId: user.id } },
+        select: { role: true, active: true },
+      })
+    : null;
+  const { scope, strip } = leagueMenu({
+    leagueId,
+    name,
+    active,
+    seasonInventory,
+    month,
+    keep,
+    playerId: user?.playerId ?? undefined,
+    organizer: Boolean(member?.active && member.role === "ADMIN"),
+  });
   return (
     <Nav
-      scope={{ name, home, activeHref: href[active], destinations, groups }}
+      scope={scope}
+      sectionNavigation={
+        strip && (
+          <SectionTabs
+            label={`${strip.label} sections`}
+            active={tab ?? ""}
+            fullPage
+            options={strip.tabs.map((entry) => ({
+              ...entry,
+              count: counts?.[entry.value],
+            }))}
+          />
+        )
+      }
     />
   );
 }

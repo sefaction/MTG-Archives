@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { cn, filterInputClass } from "../filterStyles";
 
 type Option = { value: string; label: string; disabled?: boolean };
 export function LeaguePicker({
@@ -29,7 +30,7 @@ export function LeaguePicker({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="mt-1 w-full min-w-0 rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+          className={cn(filterInputClass, "mt-1 w-full min-w-0")}
         />
       </label>
       {multiple ? (
@@ -90,7 +91,7 @@ export function LeaguePicker({
             onChange={(event) =>
               setSelected(event.target.value ? [event.target.value] : [])
             }
-            className="w-full min-w-0 rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+            className={cn(filterInputClass, "w-full min-w-0")}
           >
             <option value="">Choose {label.toLowerCase()}</option>
             {options

@@ -31,7 +31,7 @@ export async function authorizedBatch(tx: Tx, access: Access, sessionId: string,
     throw new ConnectorAuthorizationError(connectorScopes.filter(scope =>
       scope === "admin:scans:manage" || access.grant.scopes.includes(scope)).join(" "));
   if (manage) {
-    if (row.leagueOpening) throw new MemberInputError("Complete this League opening in Season play.");
+    if (row.leagueOpening) throw new MemberInputError("Complete this League opening on the League's Pack openings page.");
     await tx.$queryRaw`SELECT id FROM "AcquisitionSession" WHERE id=${sessionId} FOR UPDATE`;
   }
   return { ...row, runId: row.run.id };

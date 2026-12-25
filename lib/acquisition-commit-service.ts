@@ -356,7 +356,7 @@ export async function commitAcquisitionCardsInTransaction(
     return receiptDto(existing, true);
   }
   if (!leagueOpening && await tx.leagueOpening.findUnique({ where: { scanSessionId: sessionId }, select: { id: true } }))
-    throw new Error("This batch belongs to a League opening. Submit its saved draft from Season play.");
+    throw new Error("This batch belongs to a League opening. Submit its saved draft from the League's Pack openings page.");
   const { preview, facts, chosen } = await prepare(tx, actor, row, input);
   if (preview.token !== input.previewToken)
     throw new Error(

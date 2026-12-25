@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SubmitButton } from "../feedback/SubmitButton";
+import { cn, filterInputClass, filterButtonClass, filterDangerButtonClass, filterPrimaryButtonClass } from "../filterStyles";
 
 type MemberOption = {
   id: string;
@@ -119,7 +121,7 @@ export function GameEntryForm({
                 }),
               );
             }}
-            className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+            className={cn(filterInputClass, "w-full")}
           >
             {rounds.map((round) => (
               <option key={round.id} value={round.id}>
@@ -135,7 +137,7 @@ export function GameEntryForm({
             type="date"
             defaultValue={dateValue}
             required
-            className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+            className={cn(filterInputClass, "w-full")}
           />
         </label>
         <label className="text-sm">
@@ -143,7 +145,7 @@ export function GameEntryForm({
           <input
             name="notes"
             maxLength={500}
-            className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+            className={cn(filterInputClass, "w-full")}
           />
         </label>
       </div>
@@ -179,7 +181,7 @@ export function GameEntryForm({
                             )?.id || "",
                         });
                       }}
-                      className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-2"
+                      className={cn(filterInputClass, "w-full")}
                     >
                       <option value="">Select player</option>
                       {members.map((option) => (
@@ -197,7 +199,7 @@ export function GameEntryForm({
                       onChange={(event) =>
                         update(participant.key, { deckId: event.target.value })
                       }
-                      className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-2"
+                      className={cn(filterInputClass, "w-full")}
                     >
                       <option value="">Select deck</option>
                       {(member?.decks || [])
@@ -218,7 +220,7 @@ export function GameEntryForm({
                           result: event.target.value as Participant["result"],
                         })
                       }
-                      className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-2"
+                      className={cn(filterInputClass, "w-full")}
                     >
                       <option value="WIN">Win</option>
                       <option value="LOSS">Loss</option>
@@ -237,7 +239,7 @@ export function GameEntryForm({
                       type="number"
                       min={1}
                       max={participants.length}
-                      className="w-20 rounded border border-zinc-700 bg-zinc-950 px-2 py-2"
+                      className={cn(filterInputClass, "w-20")}
                     />
                   </td>
                   <td className="p-2 text-right">
@@ -251,7 +253,7 @@ export function GameEntryForm({
                             ),
                           )
                         }
-                        className="text-sm text-red-300"
+                        className={filterDangerButtonClass}
                       >
                         Remove
                       </button>
@@ -285,7 +287,7 @@ export function GameEntryForm({
               ]);
               setNextKey((value) => value + 1);
             }}
-            className="rounded border border-zinc-700 px-3 py-2 text-sm"
+            className={filterButtonClass}
           >
             Add player
           </button>
@@ -293,23 +295,24 @@ export function GameEntryForm({
         <button
           type="button"
           onClick={setDraw}
-          className="rounded border border-zinc-700 px-3 py-2 text-sm"
+          className={filterButtonClass}
         >
           Mark game drawn
         </button>
         <button
           type="button"
           onClick={resetPlacements}
-          className="rounded border border-zinc-700 px-3 py-2 text-sm"
+          className={filterButtonClass}
         >
           Reset elimination order
         </button>
-        <button
-          type="submit"
-          className="rounded bg-cyan-700 px-4 py-2 font-semibold text-white hover:bg-cyan-600"
+        <SubmitButton
+          pendingLabel="Recording…"
+          className={filterPrimaryButtonClass}
+          confirmMessage="Record this game? Every submitted deck is frozen permanently and the result cannot be changed."
         >
           Record game and freeze decks
-        </button>
+        </SubmitButton>
       </div>
     </form>
   );

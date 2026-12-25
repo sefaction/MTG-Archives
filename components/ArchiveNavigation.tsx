@@ -248,11 +248,7 @@ export function ArchiveNavigation({
 
   const previewHref = horizontal && preview?.pathname === pathname ? preview.href : null;
   const previewLinks = previewHref && previewHref !== section ? sectionLinks[previewHref] : undefined;
-  const currentNavigation = sectionNavigation || (scope && horizontal && sectionLinks[scope.activeHref] && (
-    <nav className="archive-section-tabs" aria-label="League sections">
-      {sectionLinks[scope.activeHref].map(([href, label]) => <a href={href} key={href}>{label}</a>)}
-    </nav>
-  )) || (inventoryTab && (
+  const currentNavigation = sectionNavigation || (inventoryTab && (
     <nav aria-label="Inventory sections" className="archive-section-tabs flex flex-wrap gap-2">
       {inventoryLinks.map(([href, label]) => (
         <Link key={href} href={href} onClick={closeCompactMenu}
