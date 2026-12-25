@@ -10,6 +10,8 @@ import {
   type LeagueAnalyticsSubmissionInput,
 } from "@/lib/commander-league-analytics";
 import { prisma } from "@/lib/prisma";
+import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
+import { cn, filterButtonClass, filterSelectClass } from "@/components/filterStyles";
 import { UsageList, WinRateTable } from "@/components/league/LeagueStatsLists";
 
 function percent(value: number) {
@@ -48,13 +50,6 @@ export default async function CommanderLeagueStatsPage({
   const month = Number(query.month);
   const selectedMonth =
     Number.isInteger(month) && month >= 1 && month <= 12 ? month : undefined;
-  const viewHref = (nextView: string) => {
-    const params = new URLSearchParams();
-    params.set("view", nextView);
-    if (query.player) params.set("player", query.player);
-    if (selectedMonth) params.set("month", String(selectedMonth));
-    return `/league/${leagueId}/stats?${params}`;
-  };
   const league = await prisma.commanderLeague.findFirst({
     where: {
       id: leagueId,
@@ -161,7 +156,8 @@ export default async function CommanderLeagueStatsPage({
 
   return (
     <main className="task-workspace mx-auto max-w-7xl min-w-0 space-y-4 p-4 sm:p-8">
-      <LeagueNav leagueId={league.id} name={league.name} active="stats" seasonInventory={!!league.seasonLocationTypeId} />
+      <LeagueNav leagueId={league.id} name={league.name} active="stats" tab={view} seasonInventory={!!league.seasonLocationTypeId}
+        keep={{ player: query.player, month: selectedMonth ? String(selectedMonth) : undefined }} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="break-words text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
@@ -181,7 +177,7 @@ export default async function CommanderLeagueStatsPage({
             <select
               name="player"
               defaultValue={selectedMember?.id ?? ""}
-              className="max-w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+              className={cn(filterSelectClass, "max-w-full")}
             >
               <option value="">Overall league</option>
               {league.members.map((member) => (
@@ -196,7 +192,7 @@ export default async function CommanderLeagueStatsPage({
             <select
               name="month"
               defaultValue={selectedMonth || ""}
-              className="max-w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+              className={cn(filterSelectClass, "max-w-full")}
             >
               <option value="">Whole season</option>
               {Array.from({ length: 12 }, (_, i) => (
@@ -208,31 +204,12 @@ export default async function CommanderLeagueStatsPage({
               ))}
             </select>
           </label>
-          <button className="rounded border border-cyan-700 px-3 py-2 text-sm">
+          <BrowseSubmitButton pendingLabel="Loading…" className={filterButtonClass}>
             View
-          </button>
+          </BrowseSubmitButton>
         </form>
       </header>
 
-      <nav
-        aria-label="Statistics views"
-        className="flex flex-wrap gap-2 border-b border-[var(--app-border)] pb-3"
-      >
-        {[
-          ["structure", "Deck structure"],
-          ["usage", "Card usage"],
-          ["results", "Win rates"],
-        ].map(([value, label]) => (
-          <a
-            key={value}
-            className="app-nav-link"
-            aria-current={view === value ? "page" : undefined}
-            href={viewHref(value)}
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
       <p className="app-muted text-sm">
         {selectedMember?.user.displayName || "All league players"} ·{" "}
         {selectedMonth

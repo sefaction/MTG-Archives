@@ -3,7 +3,9 @@ import { CardLink } from "@/components/CardLink";
 import { prisma } from "@/lib/prisma";
 import { seasonRanks } from "@/lib/league-season";
 import { topPodChoices, seasonPrizes, podStatusLabel } from "@/lib/league-season-rules";
-import { SeasonForm, type SeasonView, dateTime } from "./forms";
+import { ViewerTime } from "@/components/ViewerTime";
+import { filterInputClass, filterSelectClass } from "@/components/filterStyles";
+import { SeasonForm, type SeasonView } from "./forms";
 
 export async function PodPanel({
   view,
@@ -61,7 +63,8 @@ export async function PodPanel({
             Seat eight active players. The season currently has {ranks.length}.
           </p>
         ) : organizer ? (
-          <SeasonForm view={view} action="seat" submit="Record both pods">
+          <SeasonForm view={view} action="seat" submit="Record both pods" tone="primary"
+            confirm={`Record these pods? ${round.name} seats cannot be changed afterwards.`}>
             {!!choices.guaranteed.length && (
               <p>Top pod · {choices.guaranteed.map(name).join(", ")}</p>
             )}
@@ -117,12 +120,12 @@ export async function PodPanel({
                   <strong>{p.member.user.displayName}</strong>
                   {p.absent ? " · Absence concession" : ""}
                   {game.outcomeRecorded &&
-                    ` · ${p.result} · Place ${p.finishPosition}${p.finishGroupSize > 1 ? " (tied)" : ""} · ${p.pointsAwarded} points`}
+                    ` · ${{ WIN: "Win", LOSS: "Loss", DRAW: "Draw" }[p.result]} · Place ${p.finishPosition}${p.finishGroupSize > 1 ? " (tied)" : ""} · ${p.pointsAwarded} points`}
                   {p.deckSubmission ? (
                     <details>
                       <summary>
                         {p.deckSubmission.deckName} · submitted{" "}
-                        {dateTime(p.deckSubmission.submittedAt)} UTC
+                        <ViewerTime value={p.deckSubmission.submittedAt} />
                       </summary>
                       {p.deckSubmission.cards.map((c) => (
                         <p key={c.id}>
@@ -139,6 +142,9 @@ export async function PodPanel({
                         action="submitDeck"
                         fields={{ gameId: game.id, memberId: p.memberId }}
                         submit={`Submit ${p.member.user.displayName}'s game decklist`}
+                        pending="Submitting…"
+                        tone="primary"
+                        confirm="Submit this decklist? It is frozen for the game and cannot be changed or taken back."
                       >
                         <Link
                           className="underline text-sm"
@@ -161,6 +167,7 @@ export async function PodPanel({
                     action="saveOutcome"
                     fields={{ gameId: game.id }}
                     submit="Save draft result"
+                    tone={game.outcomeRecorded ? "plain" : "primary"}
                   >
                     <label className="block">
                       Played on{" "}
@@ -168,6 +175,7 @@ export async function PodPanel({
                         type="date"
                         required
                         name="playedAt"
+                        className={filterInputClass}
                         defaultValue={game.playedAt.toISOString().slice(0, 10)}
                       />
                     </label>
@@ -175,6 +183,7 @@ export async function PodPanel({
                       Absence concession{" "}
                       <select
                         name="absentId"
+                        className={filterSelectClass}
                         defaultValue={
                           game.participants.find((p) => p.absent)?.memberId ??
                           ""
@@ -199,6 +208,7 @@ export async function PodPanel({
                           Result{" "}
                           <select
                             name={`result_${p.id}`}
+                            className={filterSelectClass}
                             defaultValue={
                               game.outcomeRecorded
                                 ? p.result
@@ -207,15 +217,16 @@ export async function PodPanel({
                                   : "LOSS"
                             }
                           >
-                            <option>WIN</option>
-                            <option>LOSS</option>
-                            <option>DRAW</option>
+                            <option value="WIN">Win</option>
+                            <option value="LOSS">Loss</option>
+                            <option value="DRAW">Draw</option>
                           </select>
                         </label>
                         <label>
                           Place{" "}
                           <select
                             name={`place_${p.id}`}
+                            className={filterSelectClass}
                             defaultValue={p.finishPosition ?? i + 1}
                           >
                             {[1, 2, 3, 4].map((n) => (
@@ -233,6 +244,9 @@ export async function PodPanel({
                     action="finalizePod"
                     fields={{ gameId: game.id }}
                     submit="Finalize pod and apply points"
+                    pending="Finalizing…"
+                    tone="primary"
+                    confirm={`Finalize pod ${game.podNumber}? The points are added to the standings and the result cannot be changed.`}
                   />
                 )}
               </>
@@ -337,6 +351,7 @@ export async function PrizePanel({
               view={view}
               action="prizeRoll"
               submit="Record pack recipients"
+              tone="primary"
             >
               {awards
                 .filter((a) => roll.candidates.includes(a.memberId))

@@ -7,6 +7,10 @@ would cover #1399. Changes and limits are in [dependency notes](DEPENDENCY_SECUR
 Not merged or deployed. The full-page loads in Trades (#1400) and the League
 (#1465) are still in place.
 
+## Current - One Commander League menu, December 25, 2026
+
+Brian asked for Commander League to be brought up to date before January, starting with the menus. PR 1 of six, on `feature/league-menus` from main 8ab0b2e3. `lib/league-menu.ts` is the single League menu for the sidebar, top bar, phone menu and section strip. League pages use the shared buttons, confirmations, times and paging. No schema or rule changes. Next, in order: pack openings and organizer fixes; decks and game night; Home and notifications; trades and wishlist parity; inventory and stats parity. Open questions for Brian: first pack and game dates, whether eight players are confirmed, and whether decks stay hidden until a pod is finalized.
+
 ## UI consistency batches A-E (Claude), December 23, 2026 - merged
 
 Brian approved all five ("Approve all five"), and they were merged in order on

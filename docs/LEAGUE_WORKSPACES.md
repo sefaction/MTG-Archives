@@ -2,6 +2,11 @@
 
 Issues #272 and #319 reorganize the independent Commander League context. League authority, public-printing scope, scoring and permanent game/deck snapshots remain unchanged.
 
+The League menu (December 25, 2026) is one list in `lib/league-menu.ts`: Home, Inventory,
+Decks, Wishlist, Trades, Games, Stats and Manage. "Season play" is gone. Its addresses still
+work: pack openings are under Inventory, pods and prize packs under Games, and month settings
+under Manage. Leagues without season storage show Home, Decks, Games, Stats and Manage.
+
 | Task | Home |
 | --- | --- |
 | Find or create a yearly league | `/league`; member leagues first, creation disclosure opens for a new member or validation error |

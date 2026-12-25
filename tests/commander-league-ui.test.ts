@@ -27,7 +27,7 @@ const deckLibrary = readFileSync(
   "app/league/[leagueId]/decks/page.tsx",
   "utf8",
 );
-const leagueNav = readFileSync("components/league/LeagueNav.tsx", "utf8");
+const leagueNav = readFileSync("lib/league-menu.ts", "utf8");
 const leagueStats = readFileSync(
   "app/league/[leagueId]/stats/page.tsx",
   "utf8",

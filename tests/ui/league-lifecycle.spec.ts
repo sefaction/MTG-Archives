@@ -86,6 +86,8 @@ test("League season, linked printings, member decks and recorded matches retain 
     const [alice, bob, outsider, anonymous] = await Promise.all(
       contexts.map((c) => c.newPage()),
     );
+    // Recording a game asks for confirmation first.
+    alice.on("dialog", (dialog) => void dialog.accept());
     await login(alice, f.users[0], password);
     await login(bob, f.users[1], password);
     await login(outsider, f.users[2], password);
@@ -118,7 +120,7 @@ test("League season, linked printings, member decks and recorded matches retain 
     const leagueId = new URL(alice.url()).pathname.split("/").at(-1)!;
     const leaguePath = `/league/${leagueId}`;
     await alice
-      .getByRole("link", { name: "Manage season", exact: true })
+      .getByRole("link", { name: "Manage", exact: true })
       .click();
     const memberForm = alice
       .locator("form")
@@ -142,7 +144,7 @@ test("League season, linked printings, member decks and recorded matches retain 
       .getByRole("button", { name: "Add", exact: true })
       .click();
     await alice
-      .getByRole("link", { name: "Season standings", exact: true })
+      .getByRole("link", { name: "Home", exact: true })
       .click();
     await expect(
       alice.getByText("League inventory", { exact: true }).locator(".."),
@@ -161,7 +163,12 @@ test("League season, linked printings, member decks and recorded matches retain 
       bob.getByRole("heading", { name: "Record a completed game" }),
     ).toHaveCount(0);
     await expect(bob.locator('select[name="userId"]')).toHaveCount(0);
-    expect((await outsider.goto(leaguePath))?.status()).toBe(404);
+    // The loading screen streams first, so the not-found page arrives with a 200.
+    await outsider.goto(leaguePath);
+    await expect(
+      outsider.getByText("This page could not be found."),
+    ).toBeVisible();
+    await expect(outsider.getByText(tag)).toHaveCount(0);
     expect(
       (
         await contexts[2].request.get(
@@ -227,9 +234,10 @@ test("League season, linked printings, member decks and recorded matches retain 
       await page.waitForURL(`**/decks/${deckId}`);
     }
     expect((await anonymous.goto(`/decks/${deckIds[0]}`))?.status()).toBe(200);
-    expect(
-      (await anonymous.goto(`/decks/${deckIds[0]}/import`))?.status(),
-    ).toBe(404);
+    await anonymous.goto(`/decks/${deckIds[0]}/import`);
+    await expect(
+      anonymous.getByText("This page could not be found."),
+    ).toBeVisible();
     expect(
       (
         await contexts[1].request.post(`/api/decks/${deckIds[0]}/bulk-remove`, {
@@ -324,7 +332,7 @@ test("League season, linked printings, member decks and recorded matches retain 
     await expect(
       alice.getByText("Each game participant must be unique.", { exact: true }),
     ).toHaveCount(0);
-    await alice.getByRole("link", { name: "Record game", exact: true }).click();
+    await alice.getByRole("navigation", { name: "Games sections" }).getByRole("link", { name: "Record game", exact: true }).click();
     await game.getByLabel("Monthly round").selectOption(round.id);
     await game.getByLabel("Played on").fill("2026-01-16");
     await game.getByRole("button", { name: "Mark game drawn" }).click();
@@ -345,7 +353,7 @@ test("League season, linked printings, member decks and recorded matches retain 
       alice.getByRole("heading", { name: "Game history", exact: true }),
     ).toBeVisible();
     await alice
-      .getByRole("link", { name: "Season standings", exact: true })
+      .getByRole("link", { name: "Home", exact: true })
       .click();
     const standings = alice.locator("table").first();
     await expect(
@@ -394,9 +402,10 @@ test("League season, linked printings, member decks and recorded matches retain 
           { exact: true },
         ),
       ).toBeVisible();
-      expect(
-        (await page.goto(`/decks/${deckIds[index]}/import`))?.status(),
-      ).toBe(404);
+      await page.goto(`/decks/${deckIds[index]}/import`);
+      await expect(
+        page.getByText("This page could not be found."),
+      ).toBeVisible();
       const rows = database<string[]>(
         `return (await p.deckCard.findMany({where:{deckId:${quote(deckIds[index])}},select:{id:true}})).map(r=>r.id);`,
       );
@@ -404,7 +413,10 @@ test("League season, linked printings, member decks and recorded matches retain 
         (
           await contexts[index].request.post(
             `/api/decks/${deckIds[index]}/bulk-remove`,
-            { data: { rowIds: rows } },
+            {
+              headers: { origin: new URL(baseURL!).origin },
+              data: { rowIds: rows },
+            },
           )
         ).status(),
       ).toBe(409);
@@ -446,7 +458,7 @@ test("League season, linked printings, member decks and recorded matches retain 
     await expect(
       alice.getByRole("heading", { name: "Most-played cards", exact: true }),
     ).toBeVisible();
-    await alice.getByRole("link", { name: "Win rates", exact: true }).click();
+    await alice.getByRole("navigation", { name: "Stats sections" }).getByRole("link", { name: "Win rates", exact: true }).click();
     expect(new URL(alice.url()).searchParams.get("player")).toBe(
       aliceMember.id,
     );
@@ -490,7 +502,7 @@ test("League season, linked printings, member decks and recorded matches retain 
         document.documentElement.dataset.theme = value;
       }, theme);
       await expect(
-        alice.getByRole("link", { name: "Season standings", exact: true }),
+        alice.getByRole("link", { name: "Decks", exact: true }),
       ).toHaveCSS(
         "color",
         await alice.evaluate(() => getComputedStyle(document.body).color),
