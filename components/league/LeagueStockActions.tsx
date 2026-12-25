@@ -1,3 +1,5 @@
+import { SubmitButton } from "../feedback/SubmitButton";
+import { filterButtonClass } from "../filterStyles";
 import { LeagueActionForm } from "./LeagueActionForm";
 
 export type LeagueStockActionsProps = {
@@ -54,7 +56,9 @@ export function LeagueStockActions({ stock, cardId }: LeagueStockActionsProps) {
           <span>
             {lot.owner} · {lot.quantity} in stack{" "}
           </span>
-          <button className="underline">Register one copy for trading</button>
+          <SubmitButton pendingLabel="Registering…" className={filterButtonClass}>
+            Register one copy for trading
+          </SubmitButton>
         </LeagueActionForm>
       ))}
       {!stock.copies.length && !stock.register.length && (

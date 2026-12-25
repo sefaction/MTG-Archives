@@ -2,6 +2,7 @@
 
 import { CardNameSearch, cardSearchUrl, useCardSearch } from "../CardNameSearch";
 import { useState } from "react";
+import { cn, filterButtonClass, filterInputClass, filterSelectClass } from "../filterStyles";
 import { PrintingPicker } from "../PrintingPicker";
 
 type Printing = {
@@ -38,7 +39,7 @@ export function SeasonPrintingPicker({
     <div className="space-y-1">
       <label className="block">
         Find a printing
-        <CardNameSearch aria-label="Find a printing" className="block w-full" value={query}
+        <CardNameSearch aria-label="Find a printing" className={cn(filterInputClass, "block w-full")} value={query}
           placeholder="Card name | set | collector number" onPick={select}
           options={(cards ?? []).map(card => ({ key: card.id, item: card, label: printingLabel(card) }))}
           onValue={value => { setFocused(true); setSelected(null); setQuery(value); }}
@@ -98,7 +99,7 @@ export function OpeningEntries({
               type="number"
               min="1"
               max="999"
-              className="w-20"
+              className={cn(filterInputClass, "w-20")}
               required
               value={row.quantity}
               onChange={(e) =>
@@ -115,6 +116,7 @@ export function OpeningEntries({
           <label>
             Finish{" "}
             <select
+              className={filterSelectClass}
               value={row.finish}
               onChange={(e) =>
                 setRows(
@@ -133,6 +135,7 @@ export function OpeningEntries({
           </label>
           <button
             type="button"
+            className={filterButtonClass}
             onClick={() => setRows(rows.filter((_, i) => i !== index))}
           >
             Remove

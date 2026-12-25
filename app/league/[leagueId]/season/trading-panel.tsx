@@ -1,6 +1,5 @@
 import { TradePairingCard } from "@/components/TradePairingCard";
 import { TradeBuilder } from "@/components/TradeBuilder";
-import { TradeViewTabs } from "@/components/TradeViewTabs";
 import { TradeCardPreview } from "@/components/TradeCardPreview";
 import { CardLink } from "@/components/CardLink";
 import { leagueTradeStock } from "@/lib/league-trade-stock";
@@ -10,7 +9,13 @@ import { submitLeagueProposal } from "./actions";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { SeasonPrintingPicker } from "@/components/league/SeasonPrintingPicker";
-import { SeasonForm, type SeasonView, dateTime, monthName } from "./forms";
+import type { LeagueTradeBoard } from "@/lib/league-trade-board";
+import { listPage, pageList } from "@/lib/list-browse";
+import { ServerListPagination } from "@/components/ServerListPagination";
+import { ViewerTime } from "@/components/ViewerTime";
+import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
+import { cn, filterButtonClass, filterSelectClass } from "@/components/filterStyles";
+import { SeasonForm, type SeasonView, monthName } from "./forms";
 
 type Member = {
   id: string;
@@ -19,6 +24,9 @@ type Member = {
   user: { displayName: string; playerId: string | null };
 };
 export async function TradingPanel({
+  board,
+  page,
+  pageSize,
   view,
   me,
   members,
@@ -31,6 +39,9 @@ export async function TradingPanel({
   historyStatus,
   historyMember,
 }: {
+  board: LeagueTradeBoard;
+  page?: string;
+  pageSize: number;
   view: SeasonView;
   me: Member;
   members: Member[];
@@ -48,32 +59,13 @@ export async function TradingPanel({
     members.find((m) => m.id === view.player && m.id !== me.id) ??
     members.find((m) => m.id !== me.id);
   const section = view.view ?? "desk";
-  const [trades, wishedCard] = await Promise.all([
-    prisma.leagueSeasonTrade.findMany({
-      where: {
-        leagueId,
-        month,
-        ...(me.role === "ADMIN" || organizer
-          ? {}
-          : { OR: [{ proposerId: me.id }, { receiverId: me.id }] }),
-      },
-      include: {
-        offeredCopy: {
-          include: { inventoryItem: { include: { card: true } } },
-        },
-        requestedCopy: {
-          include: { inventoryItem: { include: { card: true } } },
-        },
-      },
-      orderBy: { proposedAt: "desc" },
-    }),
-    card
-      ? prisma.card.findUnique({
-          where: { id: card },
-          select: { id: true, name: true },
-        })
-      : null,
-  ]);
+  const { trades, wanted, active, history } = board;
+  const wishedCard = card
+    ? await prisma.card.findUnique({
+        where: { id: card },
+        select: { id: true, name: true },
+      })
+    : null;
   const scope =
     section === "desk" ? await leagueInventoryScope(leagueId, me.userId) : null;
   const [offered, requested] = await Promise.all([
@@ -125,30 +117,6 @@ export async function TradingPanel({
           },
           orderBy: { card: { name: "asc" } },
         });
-  const heldNames = await prisma.inventoryItem.findMany({
-    where: {
-      currentOwnerId: me.user.playerId ?? "",
-      quantity: { gt: 0 },
-      location: { active: true, commanderLeagueLinks: { some: { leagueId } } },
-    },
-    distinct: ["cardId"],
-    select: { card: { select: { name: true } } },
-  });
-  const wanted = await prisma.leagueSeasonWish.findMany({
-    where: {
-      leagueId,
-      fulfilledAt: null,
-      OR: [
-        { memberId: me.id },
-        {
-          nameKey: {
-            in: [...new Set(heldNames.map((c) => c.card.name.toLowerCase()))],
-          },
-        },
-      ],
-    },
-    orderBy: { cardName: "asc" },
-  });
   const memberName = (id: string) =>
     members.find((m) => m.id === id)?.user.displayName ?? "Former member";
   const mineWanted = wanted.filter((w) => w.memberId === me.id);
@@ -172,10 +140,6 @@ export async function TradingPanel({
           ),
         ])
       : [[], []];
-  const terminal = (t: (typeof trades)[number]) =>
-    Boolean(t.cancelledAt || (t.proposerConfirmedAt && t.receiverConfirmedAt));
-  const active = trades.filter((t) => !terminal(t)),
-    history = trades.filter(terminal);
   const finalStatus = (t: (typeof trades)[number]) =>
     !t.cancelledAt
       ? "complete"
@@ -195,29 +159,7 @@ export async function TradingPanel({
   active.sort(
     (a, b) => Number(Boolean(attention(b))) - Number(Boolean(attention(a))),
   );
-  const href = (section: string) =>
-    `?tab=trades&month=${month}&view=${section}&player=${partner?.id ?? me.id}`;
-  const options = [
-    { value: "desk", label: "Trade desk", href: href("desk") },
-    {
-      value: "wishlist",
-      label: "Trade wishlist",
-      href: href("wishlist"),
-      count: wanted.length,
-    },
-    {
-      value: "active",
-      label: "Active trades",
-      href: href("active"),
-      count: active.length,
-    },
-    {
-      value: "history",
-      label: "History",
-      href: href("history"),
-      count: history.length,
-    },
-  ];
+  const historyPage = pageList(filteredHistory, listPage(page), pageSize);
   const pairUsed = (id: string) =>
     trades.filter(
       (t) =>
@@ -228,7 +170,6 @@ export async function TradingPanel({
     ).length;
   return (
     <div className="space-y-4">
-      <TradeViewTabs active={section} options={options} fullPage />
       {section === "desk" && (
         <section className="app-panel space-y-3 p-4">
           <h2 className="text-xl font-semibold">Trade desk</h2>
@@ -241,7 +182,7 @@ export async function TradingPanel({
             <label>
               Trade partner
               <select
-                className="block rounded border p-2"
+                className={cn(filterSelectClass, "block")}
                 name="player"
                 defaultValue={partner?.id}
               >
@@ -257,7 +198,9 @@ export async function TradingPanel({
                   ))}
               </select>
             </label>
-            <button className="rounded border px-3 py-2">Open draft</button>
+            <BrowseSubmitButton pendingLabel="Loading…" className={filterButtonClass}>
+              Open draft
+            </BrowseSubmitButton>
           </form>
           {partner && (
             <p>
@@ -428,7 +371,7 @@ export async function TradingPanel({
               <label>
                 History status
                 <select
-                  className="block rounded border p-2"
+                  className={cn(filterSelectClass, "block")}
                   name="status"
                   defaultValue={historyStatus ?? ""}
                 >
@@ -441,7 +384,7 @@ export async function TradingPanel({
               <label>
                 Participant
                 <select
-                  className="block rounded border p-2"
+                  className={cn(filterSelectClass, "block")}
                   name="participant"
                   defaultValue={historyMember ?? ""}
                 >
@@ -453,9 +396,9 @@ export async function TradingPanel({
                   ))}
                 </select>
               </label>
-              <button className="rounded border px-3 py-2">
+              <BrowseSubmitButton pendingLabel="Loading…" className={filterButtonClass}>
                 Filter history
-              </button>
+              </BrowseSubmitButton>
             </form>
           )}
           {!(section === "active" ? active : filteredHistory).length && (
@@ -464,7 +407,7 @@ export async function TradingPanel({
               trades for this League month.
             </p>
           )}
-          {(section === "active" ? active : filteredHistory).map((t) => {
+          {(section === "active" ? active : historyPage.items).map((t) => {
             const complete = !!t.proposerConfirmedAt && !!t.receiverConfirmedAt;
             const own = me.id === t.proposerId || me.id === t.receiverId;
             const confirmed =
@@ -548,10 +491,18 @@ export async function TradingPanel({
                   })}
                 </div>
                 <p className="text-sm">
-                  Proposed {dateTime(t.proposedAt)} UTC
-                  {t.acceptedAt && ` · Accepted ${dateTime(t.acceptedAt)} UTC`}
-                  {t.cancelledAt &&
-                    ` · ${complete ? "Reversed" : "Cancelled"} ${dateTime(t.cancelledAt)} UTC by ${members.find((m) => "userId" in m && m.userId === t.cancelledByUserId)?.user.displayName ?? "season administrator"}`}
+                  Proposed <ViewerTime value={t.proposedAt} />
+                  {t.acceptedAt && (
+                    <> · Accepted <ViewerTime value={t.acceptedAt} /></>
+                  )}
+                  {t.cancelledAt && (
+                    <>
+                      {" "}· {complete ? "Reversed" : "Cancelled"}{" "}
+                      <ViewerTime value={t.cancelledAt} /> by{" "}
+                      {members.find((m) => m.userId === t.cancelledByUserId)?.user
+                        .displayName ?? "season administrator"}
+                    </>
+                  )}
                 </p>
                 {t.acceptedAt && (
                   <ul>
@@ -561,9 +512,11 @@ export async function TradingPanel({
                     ].map(([id, at]) => (
                       <li key={String(id)}>
                         {memberName(String(id))} ·{" "}
-                        {at instanceof Date
-                          ? `Confirmed ${dateTime(at)} UTC`
-                          : "Handoff unconfirmed"}
+                        {at instanceof Date ? (
+                          <>Confirmed <ViewerTime value={at} /></>
+                        ) : (
+                          "Handoff unconfirmed"
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -576,6 +529,9 @@ export async function TradingPanel({
                         action="accept"
                         fields={fields}
                         submit="Accept and exchange ownership"
+                        pending="Accepting…"
+                        tone="primary"
+                        confirm={`Accept this trade? Both cards change owner now and it uses one ${monthName(t.month)} trade slot.`}
                       />
                     )}
                     {t.acceptedAt && own && !confirmed && (
@@ -584,6 +540,8 @@ export async function TradingPanel({
                         action="confirm"
                         fields={fields}
                         submit="Confirm my physical handoff"
+                        pending="Confirming…"
+                        tone="primary"
                       />
                     )}
                     {(complete ? me.role === "ADMIN" : own || organizer) && (
@@ -594,6 +552,15 @@ export async function TradingPanel({
                         submit={
                           complete ? "Reverse completed trade" : "Cancel trade"
                         }
+                        pending={complete ? "Reversing…" : "Cancelling…"}
+                        tone="danger"
+                        confirm={
+                          complete
+                            ? "Reverse this completed trade? Both cards go back to their previous owners and the trade slot is returned."
+                            : t.acceptedAt
+                              ? "Cancel this accepted trade? Both cards go back to their previous owners and the trade slot is returned."
+                              : "Cancel this offer?"
+                        }
                       />
                     )}
                   </div>
@@ -601,6 +568,24 @@ export async function TradingPanel({
               </article>
             );
           })}
+          {section === "history" && filteredHistory.length > 0 && (
+            <ServerListPagination
+              label="League trade history"
+              path={`/league/${leagueId}/season`}
+              query={{
+                tab: "trades",
+                view: "history",
+                month: String(month),
+                player: view.player,
+                status: historyStatus,
+                participant: historyMember,
+                page,
+                pageSize: String(pageSize),
+              }}
+              page={historyPage}
+              rememberSize
+            />
+          )}
         </section>
       )}
     </div>

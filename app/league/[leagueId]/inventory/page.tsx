@@ -49,7 +49,8 @@ export default async function LeagueInventoryPage({
   query.delete("page");
   return (
     <main className="inventory-pilot space-y-4 p-4 sm:p-8">
-      <LeagueNav name={season.name} leagueId={leagueId} active="inventory" seasonInventory />
+      <LeagueNav name={season.name} leagueId={leagueId} active="inventory" seasonInventory
+        tab={user.playerId && raw.ownerId === user.playerId ? "mine" : "pool"} />
       <header className="inventory-page-heading">
         <div>
           <h1 className="text-3xl font-bold">League inventory</h1>
@@ -92,19 +93,6 @@ export default async function LeagueInventoryPage({
           <p className="inventory-result-summary">
             {result.totalMatchingCount} {result.totalMatchingCount === 1 ? "result" : "results"} · {result.totalMatchingCards} {result.totalMatchingCards === 1 ? "physical copy" : "physical copies"}
           </p>
-          <div className="flex flex-wrap gap-3 text-sm">
-            <Link className="underline" href={path}>
-              Season pool
-            </Link>
-            {user.playerId && (
-              <Link
-                className="underline"
-                href={`${path}?ownerId=${user.playerId}`}
-              >
-                My League inventory
-              </Link>
-            )}
-          </div>
           {!result.rows.length && (
             <p role="status">
               No League cards match this view.{" "}

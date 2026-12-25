@@ -1,5 +1,17 @@
 import type { ReactNode } from "react";
 import { LeagueActionForm } from "@/components/league/LeagueActionForm";
+import { SubmitButton } from "@/components/feedback/SubmitButton";
+import {
+  filterButtonClass,
+  filterDangerButtonClass,
+  filterPrimaryButtonClass,
+} from "@/components/filterStyles";
+
+const tones = {
+  plain: filterButtonClass,
+  primary: filterPrimaryButtonClass,
+  danger: filterDangerButtonClass,
+};
 
 export type SeasonView = {
   leagueId: string;
@@ -14,12 +26,20 @@ export function SeasonForm({
   fields,
   children,
   submit,
+  pending = "Saving…",
+  tone = "plain",
+  confirm,
 }: {
   view: SeasonView;
   action: string;
   fields?: Record<string, string | number>;
   children?: ReactNode;
   submit: string;
+  pending?: string;
+  /** `primary` marks the one next step on the page. */
+  tone?: keyof typeof tones;
+  /** Asked before the change is sent; use it when the change is hard to undo. */
+  confirm?: string;
 }) {
   return (
     <LeagueActionForm className="space-y-3">
@@ -27,9 +47,9 @@ export function SeasonForm({
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       {children}
-      <button className="block rounded border border-cyan-700 px-3 py-2 font-semibold">
+      <SubmitButton pendingLabel={pending} className={tones[tone]} confirmMessage={confirm}>
         {submit}
-      </button>
+      </SubmitButton>
     </LeagueActionForm>
   );
 }
@@ -38,8 +58,6 @@ export const monthName = (month: number) =>
   new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(
     new Date(Date.UTC(2027, month - 1, 15)),
   );
-export const dateTime = (date: Date | null) =>
-  date?.toISOString().replace("T", " ").slice(0, 16) ?? "";
 export function MonthOptions() {
   return Array.from({ length: 12 }, (_, i) => (
     <option key={i} value={i + 1}>

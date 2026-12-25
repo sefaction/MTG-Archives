@@ -17,6 +17,8 @@ import { LeagueNav } from "@/components/league/LeagueNav";
 import { getAccessScope, requireLogin } from "@/lib/auth";
 import { DeckDeletionNotice } from "@/components/DeckDeletionNotice";
 import { prisma } from "@/lib/prisma";
+import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { cn, filterInputClass, filterPrimaryButtonClass } from "@/components/filterStyles";
 import { createLeagueDeck } from "../../actions";
 export default async function LeagueDecksPage({
   params,
@@ -186,7 +188,7 @@ export default async function LeagueDecksPage({
                     ? query.player
                     : myMembership.id
                 }
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+                className={cn(filterInputClass, "w-full")}
               >
                 {(canAssignPlayers ? league.members : [myMembership]).map(
                   (member) => (
@@ -203,7 +205,7 @@ export default async function LeagueDecksPage({
                 name="roundId"
                 defaultValue={query.round}
                 required
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+                className={cn(filterInputClass, "w-full")}
               >
                 {league.rounds.map((round) => (
                   <option key={round.id} value={round.id}>
@@ -218,7 +220,7 @@ export default async function LeagueDecksPage({
                 name="name"
                 required
                 maxLength={120}
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+                className={cn(filterInputClass, "w-full")}
               />
             </label>
             <label className="block text-sm">
@@ -227,12 +229,12 @@ export default async function LeagueDecksPage({
                 name="description"
                 maxLength={500}
                 rows={3}
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+                className={cn(filterInputClass, "w-full")}
               />
             </label>
-            <button className="rounded bg-cyan-700 px-4 py-2 font-semibold text-white hover:bg-cyan-600">
+            <SubmitButton pendingLabel="Creating…" className={filterPrimaryButtonClass}>
               Create league deck
-            </button>
+              </SubmitButton>
           </form>
         </details>
       </DeckWorkspace>
