@@ -1936,6 +1936,8 @@ export function InventoryBrowser({
   const initialColumns = wishEditor?.defaults ?? (wishlistMode ? wishlistDefaults : collectionPilot ? collectionDefaults : defaults);
   const phoneDefaults = wishlistMode ? wishEditor?.phoneDefaults ?? phoneWishlistDefaults : {
     ...(uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults),
+    // Who holds a card is the point of the League pool, so phones show it.
+    ...(rows.some((row) => row.leagueStock) ? { currentOwner: true } : {}),
     locationSummary: viewMode === "compact",
   };
   const columnVisibility = savedColumns ? { ...(wishEditor?.defaults ?? defaults), ...savedColumns }
@@ -2865,7 +2867,7 @@ export function InventoryBrowser({
       <div className="inventory-view-toolbar flex flex-wrap gap-2 items-center">
         <span className={filterLabelClass}>View:</span>
         <CardViewSwitch value={viewMode} onChange={setViewMode} />
-        {viewMode === "binder" ? (
+        {viewMode === "binder" || !wishlistMode ? (
           <InventorySortControl
             path={sortActionPath || (uiMode === "public-readonly" ? "/public/inventory" : "/inventory")}
             query={pageHrefBase || ""}

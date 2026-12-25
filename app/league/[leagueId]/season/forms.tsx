@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { leagueMonthName } from "@/lib/league-months";
 import { LeagueActionForm } from "@/components/league/LeagueActionForm";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import {
@@ -29,6 +30,7 @@ export function SeasonForm({
   pending = "Saving…",
   tone = "plain",
   confirm,
+  secondary,
 }: {
   view: SeasonView;
   action: string;
@@ -40,28 +42,28 @@ export function SeasonForm({
   tone?: keyof typeof tones;
   /** Asked before the change is sent; use it when the change is hard to undo. */
   confirm?: string;
+  /** A second way to send the same fields. */
+  secondary?: { action: string; label: string };
 }) {
   return (
     <LeagueActionForm className="space-y-3">
-      {Object.entries({ ...view, ...fields, action }).map(([name, value]) => (
+      {Object.entries({ ...view, ...fields, ...(secondary ? {} : { action }) }).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       {children}
-      <SubmitButton pendingLabel={pending} className={tones[tone]} confirmMessage={confirm}>
-        {submit}
-      </SubmitButton>
+      <div className="flex flex-wrap gap-2">
+        <SubmitButton pendingLabel={pending} className={tones[tone]} confirmMessage={confirm}
+          {...(secondary ? { name: "action", value: action } : {})}>
+          {submit}
+        </SubmitButton>
+        {secondary && (
+          <SubmitButton pendingLabel="Saving…" className={filterButtonClass} name="action" value={secondary.action}>
+            {secondary.label}
+          </SubmitButton>
+        )}
+      </div>
     </LeagueActionForm>
   );
 }
 
-export const monthName = (month: number) =>
-  new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(
-    new Date(Date.UTC(2027, month - 1, 15)),
-  );
-export function MonthOptions() {
-  return Array.from({ length: 12 }, (_, i) => (
-    <option key={i} value={i + 1}>
-      {monthName(i + 1)}
-    </option>
-  ));
-}
+export const monthName = leagueMonthName;

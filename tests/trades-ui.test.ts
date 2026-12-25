@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const tradesPage = readFileSync("app/trades/page.tsx", "utf8");
+// The desk, lanes and rows are shared with the League trade desk.
+const tradeLayout = readFileSync("components/TradeLayout.tsx", "utf8");
+const leagueTrades = readFileSync("app/league/[leagueId]/season/trading-panel.tsx", "utf8");
 const tradeBuilder = readFileSync("components/TradeBuilder.tsx", "utf8");
 const tradeActions = ["app/trades/actions.ts", "lib/trade-create.ts", "lib/trade-response.ts", "lib/trade-exchange.ts"].map(file => readFileSync(file, "utf8")).join("\n");
 const tradeCardPreview = readFileSync(
@@ -37,7 +40,9 @@ test("trade desk groups wishlist queues around the selected partner", () => {
   assert.match(tradesPage, /title="Wanted from me"/);
   assert.match(tradesPage, /partnerWants/);
   assert.match(tradesPage, /row\.personId === receiverId/);
-  assert.match(tradesPage, /xl:grid-cols-/);
+  assert.match(tradesPage, /tradeDeskGridClass/);
+  assert.match(leagueTrades, /tradeDeskGridClass/);
+  assert.match(tradeLayout, /xl:grid-cols-/);
   assert.match(tradesPage, /xl:sticky/);
   assert.match(tradesPage, /cancelTradeWishlistItem/);
   assert.match(tradesPage, /myTradeWishlist/);
@@ -61,8 +66,9 @@ test("trade desk groups wishlist queues around the selected partner", () => {
 });
 
 test("trade desk uses compact scrollable card lanes", () => {
-  assert.match(tradesPage, /max-h-\[42rem\]/);
-  assert.match(tradesPage, /overflow-y-auto/);
+  for (const page of [tradesPage, leagueTrades]) assert.match(page, /<TradeLane/);
+  assert.match(tradeLayout, /max-h-\[42rem\]/);
+  assert.match(tradeLayout, /overflow-y-auto/);
   assert.match(tradesPage, /playerColorStyle/);
   assert.match(tradesPage, /card\.priceLabel/);
   assert.match(tradeCardPreview, /compact/);
@@ -176,7 +182,8 @@ test("trade rows stay collapsed behind viewer-oriented compact summaries", () =>
   assert.match(tradesPage, /displayRightCards\.map/);
   assert.match(tradesPage, /leftLines=\{displayLeftCards\}/);
   assert.match(tradesPage, /rightLines=\{displayRightCards\}/);
-  assert.match(tradesPage, /group-open:hidden/);
+  for (const page of [tradesPage, leagueTrades]) assert.match(page, /<TradeRow/);
+  assert.match(tradeLayout, /group-open:hidden/);
   // Statuses and timeline events read as words, not stored codes.
   assert.match(tradesPage, /\{tradeStatusLabel\(trade\.status\)\}/);
   assert.match(tradesPage, /\{tradeEventLabel\(event\.eventType\)\}/);

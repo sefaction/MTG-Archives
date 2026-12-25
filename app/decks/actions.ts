@@ -142,10 +142,8 @@ async function requireManagedDeck(deckId: string) {
     },
   });
   if (!deck) throw new Error("Deck not found.");
-  const leagueAdmin = deck.commanderLeagueDeck?.league.members.some(
-    (member) => member.role === "ADMIN",
-  );
-  if (!canManageDeck(user, deck, scope?.mode === "admin") && !leagueAdmin) {
+  // League decks are hidden until played, so organizers need Admin mode too.
+  if (!canManageDeck(user, deck, scope?.mode === "admin")) {
     throw new Error("You can only edit your own decks.");
   }
   if (deck.commanderLeagueDeck?.submissions.length) {

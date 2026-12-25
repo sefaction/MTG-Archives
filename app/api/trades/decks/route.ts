@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { requireLogin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { publicDeckWhere } from "@/lib/decks";
 import { readTradeDeck, isDeckTradeUserError } from "@/lib/deck-trade-store";
 import { activeDeckTradeStatuses, assertDeckUnreserved } from "@/lib/deck-write-fence";
 import { tradeDeckReview } from "@/lib/trade-deck-view";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
   const accessWhere = (sharedDeckIds: string[]): Prisma.DeckWhereInput => ({
     ownerUser: { playerId: ownerId, isActive: true, player: { active: true } },
     ...(side === "offered" ? { ownerUserId: actor.id } : { OR: [
-      { visibility: "PUBLIC" }, { visibility: "INHERIT", ownerUser: { deckDefaultVisibility: "PUBLIC" } },
+      publicDeckWhere(),
       ...(sharedDeckIds.length ? [{ id: { in: sharedDeckIds } }] : []),
     ] }),
   });

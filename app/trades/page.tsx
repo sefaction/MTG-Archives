@@ -1,4 +1,5 @@
 import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
+import { TradeLane, TradeRow, TradeSection, tradeDeskGridClass } from "@/components/TradeLayout";
 import { tradeEventLabel, tradeStatusLabel } from "@/lib/trade-labels";
 import { InventoryAdvancedSearch } from "@/components/InventoryAdvancedSearch";
 import { InventoryQuickCardNameSearch } from "@/components/InventoryQuickCardNameSearch";
@@ -231,50 +232,6 @@ function ParticipantTradeForm({ deckTrade, intent, children, className }: {
   return <form action={actOnTrade} className={className}>{children}</form>;
 }
 
-function CompactSection({
-  title,
-  summary,
-  count,
-  children,
-  defaultOpen = false,
-}: {
-  title: string;
-  summary?: string;
-  count?: number;
-  children: ReactNode;
-  defaultOpen?: boolean;
-}) {
-  return (
-    <details
-      open={defaultOpen}
-      className={cn(filterPanelClass, "group space-y-3")}
-    >
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="inline text-xl font-semibold">{title}</h2>
-          {summary ? (
-            <span className="ml-3 text-sm text-zinc-400">{summary}</span>
-          ) : null}
-        </div>
-        <span className="flex items-center gap-2 text-sm text-zinc-400">
-          {typeof count === "number" ? (
-            <span className="rounded border border-zinc-800 px-2 py-1">
-              {count}
-            </span>
-          ) : null}
-          <span className="rounded border border-zinc-800 px-2 py-1 group-open:hidden">
-            Open
-          </span>
-          <span className="hidden rounded border border-zinc-800 px-2 py-1 group-open:inline">
-            Collapse
-          </span>
-        </span>
-      </summary>
-      <div className="pt-3">{children}</div>
-    </details>
-  );
-}
-
 type WishContext = ReturnType<ReturnType<typeof tradeWishlistContext>["forWish"]>;
 
 function OtherWishSources({ sources }: { sources: WishContext["otherSources"] }) {
@@ -377,17 +334,7 @@ function TradeDeskLane({
   extra?: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/45">
-      <header className="border-b border-zinc-800 bg-zinc-900/70 px-3 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold text-sky-100">{title}</h2>
-          <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400">
-            {rows.length}
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-zinc-500">{subtitle}</p>
-      </header>
-      <div className="max-h-[42rem] space-y-2 overflow-y-auto p-2">
+    <TradeLane title={title} subtitle={subtitle} count={rows.length}>
         {rows.length ? (
           rows.map((row) => (
             <TradePairingCard
@@ -449,8 +396,7 @@ function TradeDeskLane({
           </div>
         )}
         {extra}
-      </div>
-    </section>
+    </TradeLane>
   );
 }
 
@@ -1146,7 +1092,7 @@ export default async function TradesPage({
             </div>
           ) : null}
           {receiverId && (
-          <div className="grid items-start gap-3 xl:grid-cols-[minmax(15rem,0.85fr)_minmax(23rem,1.3fr)_minmax(15rem,0.85fr)]">
+          <div className={tradeDeskGridClass}>
             <TradeDeskLane
               title="Cards I want"
               subtitle={`From ${selectedPartner?.displayName || "this partner"}`}
@@ -1234,7 +1180,7 @@ export default async function TradesPage({
 
       <TradeHistoryWorkspace params={params} page={historyPage}>
       {sections.map(([title, trades], index) => (
-        <CompactSection
+        <TradeSection
           key={title}
           title={title}
           count={trades.length}
@@ -1352,51 +1298,17 @@ export default async function TradesPage({
                 (offeredCards.length === 0 || Boolean(templateOfferedId)) &&
                 (requestedCards.length === 0 || Boolean(templateRequestedId));
               return (
-                <details
+                <TradeRow
                   key={trade.id}
-                  open={params.focusTrade === trade.id || (!params.focusTrade && needsNewBox) || undefined}
-                  id={`trade-${trade.id}`}
-                  data-trade-id={trade.id}
-                  className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40"
+                  id={trade.id}
+                  open={params.focusTrade === trade.id || (!params.focusTrade && needsNewBox)}
+                  partner={other?.displayName || "Trade"}
+                  actionNeeded={Boolean(receiverNeedsAction || userNeedsPhysical || needsNewBox)}
+                  proposedAt={trade.proposedAt}
+                  left={tradeSideLabel(displayLeftCards, displayLeftDecks.length)}
+                  right={tradeSideLabel(displayRightCards, displayRightDecks.length)}
+                  status={tradeStatusLabel(trade.status)}
                 >
-                  <summary className="grid cursor-pointer list-none items-center gap-3 p-3 transition-colors hover:bg-zinc-900/60 md:grid-cols-[minmax(12rem,0.8fr)_minmax(18rem,1.4fr)_auto]">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate font-semibold">
-                          {other?.displayName || "Trade"}
-                        </h3>
-                        {receiverNeedsAction || userNeedsPhysical || needsNewBox ? (
-                          <span className="shrink-0 rounded-full border border-amber-700 px-2 py-0.5 text-[11px] text-amber-200">
-                            Action needed
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="truncate text-xs text-zinc-500">
-                        <ViewerTime value={trade.proposedAt} />
-                      </p>
-                    </div>
-                    <div className="grid min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
-                      <span className="truncate rounded bg-zinc-900 px-2 py-1 text-zinc-200">
-                        {tradeSideLabel(displayLeftCards, displayLeftDecks.length)}
-                      </span>
-                      <span className="text-zinc-600">for</span>
-                      <span className="truncate rounded bg-zinc-900 px-2 py-1 text-zinc-200">
-                        {tradeSideLabel(displayRightCards, displayRightDecks.length)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-end gap-2">
-                      <span className="rounded-full border border-zinc-700 px-2 py-1 text-xs text-zinc-400">
-                        {tradeStatusLabel(trade.status)}
-                      </span>
-                      <span className="text-xs text-zinc-500 group-open:hidden">
-                        Open
-                      </span>
-                      <span className="hidden text-xs text-zinc-500 group-open:inline">
-                        Close
-                      </span>
-                    </div>
-                  </summary>
-                  <div className="space-y-3 border-t border-zinc-800 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <p className="text-sm text-zinc-400">
                         {displayLeftPlayer.displayName} {"<->"}{" "}
@@ -1684,14 +1596,13 @@ export default async function TradesPage({
                         </>
                       ) : null}
                     </div>
-                  </div>
-                </details>
+                </TradeRow>
               );
             })
           ) : (
             <p className="text-sm text-zinc-400">No trades in this section.</p>
           )}
-        </CompactSection>
+        </TradeSection>
       ))}
       </TradeHistoryWorkspace>
       {tradeView === "active" && !sections.length ? (

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { actionRedirect } from "../components/league/LeagueActionForm";
 import { leagueMenu } from "../lib/league-menu";
 
 const base = { leagueId: "l1", name: "League 2027", seasonInventory: true };
@@ -60,4 +61,14 @@ test("League pages use the shared tabs, buttons and times", () => {
     assert.doesNotMatch(source, /<button(?![^>]*type="button")/, `${file} should submit with SubmitButton or BrowseSubmitButton`);
     assert.doesNotMatch(source, /\} UTC\b/, `${file} should show event times with ViewerTime`);
   }
+});
+
+test("League saves load the page fresh instead of refreshing it in place", () => {
+  // Next 15.5 can leave the in-place refresh suspended, with the form stuck on "Saving…".
+  assert.doesNotMatch(readFileSync("app/league/[leagueId]/season/actions.ts", "utf8"), /revalidatePath\(/);
+  for (const file of ["app/league/page.tsx", "app/league/[leagueId]/page.tsx", "app/league/[leagueId]/decks/page.tsx",
+    "app/league/[leagueId]/season/forms.tsx", "components/league/GameEntryForm.tsx"])
+    assert.doesNotMatch(readFileSync(file, "utf8"), /<form\s+action=/, file);
+  assert.equal(actionRedirect({ digest: "NEXT_REDIRECT;push;/league/a?error=One%3B two;x;307;" }), "/league/a?error=One%3B two;x");
+  assert.equal(actionRedirect(new Error("offline")), null);
 });

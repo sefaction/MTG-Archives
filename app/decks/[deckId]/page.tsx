@@ -28,6 +28,8 @@ import {
 import {
   canManageDeck,
   canViewDeck,
+  leagueDeckRevealed,
+  leagueDeckRevealSelect,
   deckFormatLabel,
   deckSections,
   deckSectionQuantityTotals,
@@ -214,7 +216,7 @@ export default async function DeckDetailPage({
         include: {
           round: true,
           member: { include: { user: true } },
-          submissions: { select: { id: true } },
+          submissions: { select: { id: true, ...leagueDeckRevealSelect.submissions.select } },
           league: {
             include: {
               seasonLocationType: { select: { name: true } },
@@ -232,15 +234,11 @@ export default async function DeckDetailPage({
   const leagueDeck = deck.commanderLeagueDeck;
   const memberLeague = leagueDeck?.league.members.length ? leagueDeck.league : null;
   const leagueDeckList = memberLeague ? `/league/${memberLeague.id}/decks` : null;
-  const leagueAdmin = leagueDeck?.league.members?.some(
-    (member) => member.role === "ADMIN",
-  );
   const leagueLocked = Boolean(leagueDeck?.submissions.length);
   const reservedForTrade = Boolean(user && canManageDeck(user, deck, scope?.mode === "admin") &&
     await prisma.tradeDeckBundle.findFirst({ where: { deckId, trade: { status: { in: activeDeckTradeStatuses } } }, select: { id: true } }));
   const canEdit =
-    (canManageDeck(user, deck, scope?.mode === "admin") ||
-      Boolean(leagueAdmin)) &&
+    canManageDeck(user, deck, scope?.mode === "admin") &&
     !leagueLocked && !reservedForTrade;
   const inventoryCommitmentEnabled = !leagueDeck;
   const folderOptions = canEdit && !leagueDeck
@@ -568,8 +566,9 @@ export default async function DeckDetailPage({
           <p className="flex flex-wrap items-center gap-2 text-sm text-[var(--app-muted)]">
             {deckFormatLabel(deck.format)} · {formatDeckBracket(deck.bracket)} ·{" "}
             <ColorIdentitySymbols value={deckColorIdentity} /> ·{" "}
-            {visibilityLabel(deck.visibility)} · Effective{" "}
-            {effectiveVisibility.toLowerCase()}
+            {leagueDeck
+              ? leagueDeckRevealed(leagueDeck) ? "Shown to other players" : "Hidden until played"
+              : `${visibilityLabel(deck.visibility)} · Effective ${effectiveVisibility.toLowerCase()}`}
           </p>
           <p className="text-sm">
             {coverageTotals.totalQuantity} cards
@@ -714,18 +713,21 @@ export default async function DeckDetailPage({
       {leagueDeck ? (
         <section className="app-panel flex flex-wrap items-center justify-between gap-3 border-cyan-900 p-4 text-sm">
           <div>
-            <strong>Public Commander League deck</strong>
+            <strong>Commander League deck</strong>
+            <p className="app-muted">
+              {leagueDeckRevealed(leagueDeck) ? "Other players can see this deck." : "Hidden from other players until the game it is played in is over."}
+            </p>
             <p className="app-muted">
               {leagueLocked
                 ? "Locked permanently because this list was submitted for a recorded match."
-                : "Uses the complete Archive builder without physical inventory commitment."}
+                : "Your cards stay in your League storage while you build."}
             </p>
           </div>
           {memberLeague && <Link
             href={`/league/${leagueDeck.leagueId}`}
             className="rounded border border-cyan-700 px-3 py-2 text-cyan-100"
           >
-            League dashboard
+            League home
           </Link>}
         </section>
       ) : null}

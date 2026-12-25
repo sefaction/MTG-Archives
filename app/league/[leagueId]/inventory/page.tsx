@@ -27,7 +27,7 @@ export default async function LeagueInventoryPage({
     for (const item of Array.isArray(value) ? value : value ? [value] : [])
       query.append(key, item);
   query.set("leagueId", leagueId);
-  const [result, locations] = await Promise.all([
+  const [result, locations, setOptions, colors] = await Promise.all([
     readInventoryList(query, user, false, season),
     prisma.inventoryLocation.findMany({
       where: season.location,
@@ -38,13 +38,23 @@ export default async function LeagueInventoryPage({
       },
       orderBy: { name: "asc" },
     }),
+    prisma.card.findMany({
+      where: { inventoryItems: { some: { AND: [season.where, { quantity: { gt: 0 } }] } } },
+      distinct: ["setCode"],
+      orderBy: { setCode: "asc" },
+      select: { setCode: true, setName: true },
+    }),
+    prisma.player.findMany({
+      where: { id: { in: season.members.flatMap((m) => m.user.playerId ?? []) } },
+      select: { id: true, color: true },
+    }),
   ]);
   const path = `/league/${leagueId}/inventory`,
     openings = `/league/${leagueId}/season?tab=openings`;
   const suggestions = `/api/inventory/filter-suggestions?leagueId=${leagueId}`;
   const displayMode = raw.displayMode === "grouped" ? "grouped" : "exact";
   const players = season.members.flatMap((m) =>
-    m.user.playerId ? [{ id: m.user.playerId, name: m.user.displayName }] : [],
+    m.user.playerId ? [{ id: m.user.playerId, name: m.user.displayName, color: colors.find((c) => c.id === m.user.playerId)?.color }] : [],
   );
   query.delete("page");
   return (
@@ -54,12 +64,12 @@ export default async function LeagueInventoryPage({
       <header className="inventory-page-heading">
         <div>
           <h1 className="text-3xl font-bold">League inventory</h1>
-          <Link className="text-sm underline" href={`/league/${leagueId}`}>
-            {season.name}
-          </Link>
+          <p className="text-sm text-[var(--app-muted)]">
+            {raw.ownerId ? players.find((p) => p.id === raw.ownerId)?.name ?? season.name : "Every player’s League cards"}
+          </p>
         </div>
         <Link className="inventory-add-action" href={openings}>
-          Record opening
+          Scan packs
         </Link>
       </header>
       <InventoryWorkspace cardName={String(raw.cardName ?? "")}>
@@ -69,9 +79,14 @@ export default async function LeagueInventoryPage({
           suggestionsEndpoint={suggestions}
         />
         <InventoryAdvancedSearch
+          key={JSON.stringify(raw)}
           actionPath={path}
           params={raw}
           displayMode={displayMode}
+          setOptions={setOptions.map((set) => ({
+            value: set.setCode,
+            label: `${set.setCode.toUpperCase()} — ${set.setName || set.setCode.toUpperCase()}`,
+          }))}
           capabilities={{
             showOwnerFilter: true,
             showOwnerScopeControls: false,
@@ -91,7 +106,7 @@ export default async function LeagueInventoryPage({
         />
         <section className="inventory-results">
           <p className="inventory-result-summary">
-            {result.totalMatchingCount} {result.totalMatchingCount === 1 ? "result" : "results"} · {result.totalMatchingCards} {result.totalMatchingCards === 1 ? "physical copy" : "physical copies"}
+            {result.totalMatchingCount.toLocaleString()} {result.totalMatchingCount === 1 ? "result" : "results"} · {result.totalMatchingCards.toLocaleString()} {result.totalMatchingCards === 1 ? "physical copy" : "physical copies"}
           </p>
           {!result.rows.length && (
             <p role="status">
@@ -120,6 +135,7 @@ export default async function LeagueInventoryPage({
             sortActionPath={path}
             infiniteApiPath="/api/inventory/list"
             initialPageSize={result.pageSize}
+            persistPageSize
             initialBrowsingMode={
               raw.browse === "infinite" ? "infinite" : "paginated"
             }

@@ -23,14 +23,10 @@ export async function getDeckManagementPolicy(
       },
     },
   });
-  const leagueAdmin = deck?.commanderLeagueDeck?.league.members.some(
-    (member) => member.role === "ADMIN",
-  );
   return {
     deck,
-    canManage: Boolean(
-      deck && (canManageDeck(user, deck, appAdminMode) || leagueAdmin),
-    ),
+    // League decks are hidden until played, so organizers need Admin mode too.
+    canManage: Boolean(deck && canManageDeck(user, deck, appAdminMode)),
     locked: Boolean(deck?.commanderLeagueDeck?.submissions.length),
     isLeagueDeck: Boolean(deck?.commanderLeagueDeck),
   };
