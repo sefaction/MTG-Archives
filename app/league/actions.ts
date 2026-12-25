@@ -323,7 +323,7 @@ export async function removeLeagueLocation(formData: FormData) {
 
 export async function createLeagueDeck(formData: FormData) {
   const leagueId = text(formData, "leagueId");
-  const { membership } = await requireLeagueMember(leagueId);
+  const { membership, user } = await requireLeagueMember(leagueId);
   const memberId = text(formData, "memberId");
   const roundId = text(formData, "roundId");
   const name = text(formData, "name");
@@ -382,6 +382,9 @@ export async function createLeagueDeck(formData: FormData) {
       },
     });
   });
+  // Only the player, or an Archive admin, can open a deck before its game.
+  if (targetMember.id !== membership.id && !(await isAdminModeEnabled(user)))
+    redirect(`/league/${leagueId}/decks?notice=created`);
   redirect(`/league/${leagueId}/decks/${deck.id}`);
 }
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { SubmitButton } from "../feedback/SubmitButton";
+import { LeaguePageForm } from "./LeagueActionForm";
 import { cn, filterInputClass, filterButtonClass, filterDangerButtonClass, filterPrimaryButtonClass } from "../filterStyles";
 
 type MemberOption = {
@@ -93,7 +94,7 @@ export function GameEntryForm({
   }
 
   return (
-    <form action={action} className="space-y-4">
+    <LeaguePageForm action={action} className="space-y-4">
       <input type="hidden" name="leagueId" value={leagueId} />
       <input
         type="hidden"
@@ -314,6 +315,6 @@ export function GameEntryForm({
           Record game and freeze decks
         </SubmitButton>
       </div>
-    </form>
+    </LeaguePageForm>
   );
 }

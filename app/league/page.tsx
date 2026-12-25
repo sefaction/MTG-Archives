@@ -1,3 +1,4 @@
+import { LeaguePageForm } from "@/components/league/LeagueActionForm";
 import { LeaguePicker } from "@/components/league/LeaguePicker";
 export const dynamic = "force-dynamic";
 
@@ -104,7 +105,7 @@ export default async function CommanderLeaguesPage({
           Twelve monthly rounds are created automatically. Players must be
           linked archive users. Enter a season location type to enable openings, pair trades, pods and prize packs.
         </p>
-        <form action={createCommanderLeague} className="mt-5 space-y-5">
+        <LeaguePageForm action={createCommanderLeague} className="mt-5 space-y-5">
           <div className="grid gap-4 md:grid-cols-5">
             <label className="md:col-span-2">
               <span className="mb-1 block text-sm app-muted">League name</span>
@@ -206,7 +207,7 @@ export default async function CommanderLeaguesPage({
           <SubmitButton pendingLabel="Creating…" className={filterPrimaryButtonClass}>
             Create Commander league
             </SubmitButton>
-        </form>
+        </LeaguePageForm>
       </details>
     </main>
   );

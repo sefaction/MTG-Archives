@@ -21,6 +21,7 @@ import { candidateCommitReadiness, candidateKey } from "./acquisition-domain";
 import { SCANNER_CAPTURE_PROVIDER } from "./scanner-run-protocol";
 import { readScannerCapacity } from "./scanner-capacity";
 import { writeInventoryReceipt } from "./inventory-receipt";
+import { lockSeasonForLocation, recordOpeningScan } from "./league-opening-record";
 import { requireVisibleAcquisitionBatch } from "./acquisition-batch-policy";
 import { z } from "zod";
 import {
@@ -339,11 +340,13 @@ export async function commitAcquisitionCardsInTransaction(
   actor: AcquisitionActor,
   sessionId: string,
   raw: unknown,
-  leagueOpening?: { openerPlayerId: string },
 ) {
   const input = acquisitionCommitRequestSchema.parse(raw);
   input.photoIds.sort();
   const requestDigest = digest({ actorId: actor.userId, ...input });
+  // League storage records each card as its own copy of the player's packs. The
+  // season is locked first, in the same order as every other League change.
+  const season = await lockSeasonForLocation(tx, input.locationId);
   const row = await lockedSession(tx, actor, sessionId, input.photoIds);
   const existing = await tx.acquisitionCommit.findUnique({
     where: {
@@ -355,8 +358,6 @@ export async function commitAcquisitionCardsInTransaction(
       throw new Error("Capture commit identity conflict");
     return receiptDto(existing, true);
   }
-  if (!leagueOpening && await tx.leagueOpening.findUnique({ where: { scanSessionId: sessionId }, select: { id: true } }))
-    throw new Error("This batch belongs to a League opening. Submit its saved draft from the League's Pack openings page.");
   const { preview, facts, chosen } = await prepare(tx, actor, row, input);
   if (preview.token !== input.previewToken)
     throw new Error(
@@ -368,11 +369,13 @@ export async function commitAcquisitionCardsInTransaction(
     );
   if (!preview.overfill && input.overfillReason)
     throw new Error("Capture overfill changed; reload the preview");
+  if (season && chosen.some(({ decision }) => decision.openerPlayerId && decision.openerPlayerId !== row.ownerPlayerId))
+    throw new Error("A card in this batch names a different original opener. League packs belong to the player who opened them; correct that card first.");
   const commitId = randomUUID(),
     now = new Date();
   const groups = new Map<string, typeof chosen>();
   for (const card of chosen) {
-    const key = leagueOpening ? card.candidate.id : JSON.stringify({
+    const key = season ? card.candidate.id : JSON.stringify({
       ...card.decision,
       openerPlayerId: card.decision.openerPlayerId ?? null,
     });
@@ -391,7 +394,7 @@ export async function commitAcquisitionCardsInTransaction(
       merge: null,
       lot: {
         currentOwnerId: row.ownerPlayerId,
-        originalOpenerId: leagueOpening?.openerPlayerId ?? d.openerPlayerId ?? null,
+        originalOpenerId: d.openerPlayerId ?? (season ? row.ownerPlayerId : null),
         cardId: d.cardId,
         quantity: group.length,
         foilStatus: d.finish,
@@ -414,7 +417,7 @@ export async function commitAcquisitionCardsInTransaction(
           candidateIds: group.map((c) => c.candidate.id),
           capacityBefore: preview.destination,
           overfill: preview.overfill,
-          originalOpenerKnown: d.openerPlayerId != null,
+          originalOpenerKnown: !!season || d.openerPlayerId != null,
         },
       },
     });
@@ -451,6 +454,9 @@ export async function commitAcquisitionCardsInTransaction(
   // Unique physical candidate membership is the final independent duplicate
   // fence, even with a new request key. A failure rolls back stock and audits.
   await tx.acquisitionCommitMember.createMany({ data: memberships });
+  if (season) await recordOpeningScan(tx, season, {
+    sessionId: row.id, userId: actor.userId, inventoryItemIds, cards: preview.cards,
+  });
   await tx.acquisitionPhoto.updateMany({
     where: {
       runId: row.run!.id,

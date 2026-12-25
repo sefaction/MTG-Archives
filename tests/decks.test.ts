@@ -60,6 +60,7 @@ function deck(overrides: any = {}) {
         overrides.deckDefaultVisibility ?? DefaultCollectionVisibility.PRIVATE,
       isActive: overrides.isActive ?? true,
     },
+    commanderLeagueDeck: overrides.commanderLeagueDeck ?? null,
   };
 }
 
@@ -81,6 +82,22 @@ test("deck CRUD policy allows owners and requires admin mode for cross-user edit
   const adminModeScope = resolveAccessScope(admin, true);
   assert.equal(adminNormalScope.mode, "user");
   assert.equal(adminModeScope.mode, "admin");
+});
+
+test("a league deck stays hidden from others until a game it was played in is finished", () => {
+  const league = (...statuses: string[]) => deck({
+    visibility: Visibility.PUBLIC,
+    commanderLeagueDeck: { submissions: statuses.map(status => ({ participant: { game: { status } } })) },
+  });
+  const rival = user({ id: "user-2" });
+  for (const hidden of [league(), league("DRAFT")]) {
+    assert.equal(canViewDeck(null, hidden), false);
+    assert.equal(canViewDeck(rival, hidden), false);
+    assert.equal(canViewDeck(user({ id: "user-1" }), hidden), true);
+    assert.equal(canViewDeck(rival, hidden, true), true);
+  }
+  assert.equal(canViewDeck(rival, league("COMPLETED")), true);
+  assert.match(JSON.stringify(publicDeckWhere()), /"commanderLeagueDeck":null.*"status":"COMPLETED"/);
 });
 
 test("public/private deck visibility protects private decks", () => {
@@ -118,6 +135,10 @@ test("public/private deck visibility protects private decks", () => {
 test("public deck where includes public and inherited-public decks only", () => {
   assert.deepEqual(publicDeckWhere(), {
     ownerUser: { isActive: true },
+    AND: [{ OR: [
+      { commanderLeagueDeck: null },
+      { commanderLeagueDeck: { submissions: { some: { participant: { game: { status: "COMPLETED" } } } } } },
+    ] }],
     OR: [
       { visibility: Visibility.PUBLIC },
       {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@prisma/client";
 import { getPublicWishlist, normalizePublicWishlistCategories } from "../lib/public-wishlist";
+import { publicDeckWhere } from "../lib/decks";
 import { publicInventoryUsername, publicWishlistLink, publicWishlistPageUsername } from "../lib/public-inventory-link";
 
 const card = { id: "card-1", name: "Wish card", oracleId: "oracle-1", setCode: "tst", collectorNumber: "7", typeLine: "Creature" };
@@ -57,8 +58,7 @@ test("public projection keeps each reason's quantity and strips every private so
       assert.equal(selection.includes(`"${field}"`), false, `${call.model} selected ${field}`);
   }
   assert.deepEqual(calls.find(call => call.model === "deck")!.query.where, {
-    ownerUserId: "owner", commanderLeagueDeck: null, ownerUser: { isActive: true },
-    OR: [{ visibility: "PUBLIC" }, { visibility: "INHERIT", ownerUser: { deckDefaultVisibility: "PUBLIC" } }],
+    ownerUserId: "owner", commanderLeagueDeck: null, ...publicDeckWhere(),
   });
   assert.equal(calls.find(call => call.model === "inventoryItem")!.query.where.currentOwnerId, "owner-player");
   assert.equal(calls.find(call => call.model === "tradeWishlistItem")!.query.where.status, "OPEN");

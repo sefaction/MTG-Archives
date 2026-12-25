@@ -60,6 +60,25 @@ export function canManageDeck(
   return adminModeEnabled || deck.ownerUserId === user.id;
 }
 
+/** Include this wherever canViewDeck is used. */
+export const leagueDeckRevealSelect = {
+  submissions: { select: { participant: { select: { game: { select: { status: true } } } } } },
+} as const;
+
+/** League decks stay private to their player until a game they were played in is finished. */
+export function leagueDeckRevealed(
+  leagueDeck: { submissions: { participant: { game: { status: string } } }[] } | null | undefined,
+) {
+  return !leagueDeck || leagueDeck.submissions.some((row) => row.participant.game.status === "COMPLETED");
+}
+
+const leagueDeckRevealedWhere: Prisma.DeckWhereInput = {
+  OR: [
+    { commanderLeagueDeck: null },
+    { commanderLeagueDeck: { submissions: { some: { participant: { game: { status: "COMPLETED" } } } } } },
+  ],
+};
+
 export function canViewDeck(
   user: { id: string } | null | undefined,
   deck:
@@ -70,6 +89,7 @@ export function canViewDeck(
           deckDefaultVisibility: DefaultCollectionVisibility;
           isActive: boolean;
         };
+        commanderLeagueDeck: Parameters<typeof leagueDeckRevealed>[0];
       }
     | null
     | undefined,
@@ -77,7 +97,7 @@ export function canViewDeck(
 ) {
   if (!deck) return false;
   if (adminModeEnabled || user?.id === deck.ownerUserId) return true;
-  if (!deck.ownerUser.isActive) {
+  if (!deck.ownerUser.isActive || !leagueDeckRevealed(deck.commanderLeagueDeck)) {
     return false;
   }
   return (
@@ -91,6 +111,7 @@ export function canViewDeck(
 export function publicDeckWhere(): Prisma.DeckWhereInput {
   return {
     ownerUser: { isActive: true },
+    AND: [leagueDeckRevealedWhere],
     OR: [
       { visibility: Visibility.PUBLIC },
       {

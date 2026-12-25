@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { LeaguePageForm } from "@/components/league/LeagueActionForm";
 import {
   DeckWorkspace,
   type DeckWorkspaceDeck,
@@ -10,11 +11,11 @@ import {
 } from "@/lib/deck-library-cards";
 import { sharedDeckLibraryTags } from "@/lib/deck-tags";
 import { bracketSelectOptions } from "@/lib/deck-brackets";
-import { deckFormatLabel } from "@/lib/decks";
+import { deckFormatLabel, leagueDeckRevealed, leagueDeckRevealSelect } from "@/lib/decks";
 import { canonicalBrowseQuery } from "@/lib/list-browse";
 import { notFound, redirect } from "next/navigation";
 import { LeagueNav } from "@/components/league/LeagueNav";
-import { getAccessScope, requireLogin } from "@/lib/auth";
+import { isAdminModeEnabled, requireLogin } from "@/lib/auth";
 import { DeckDeletionNotice } from "@/components/DeckDeletionNotice";
 import { prisma } from "@/lib/prisma";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
@@ -63,7 +64,7 @@ export default async function LeagueDecksPage({
                 },
               },
               round: true,
-              _count: { select: { submissions: true } },
+              ...leagueDeckRevealSelect,
             },
             orderBy: [{ round: { monthNumber: "asc" } }, { id: "asc" }],
           },
@@ -73,6 +74,15 @@ export default async function LeagueDecksPage({
     },
   });
   if (!league) notFound();
+  const adminMode = await isAdminModeEnabled(user);
+  // Other players' decks appear only after the game they were played in.
+  let hidden = 0;
+  for (const member of league.members) {
+    if (adminMode || member.userId === user.id) continue;
+    const shown = member.decks.filter(leagueDeckRevealed);
+    hidden += member.decks.length - shown.length;
+    member.decks = shown;
+  }
   const myMembership = league.members.find(
     (member) => member.userId === user.id,
   )!;
@@ -81,7 +91,7 @@ export default async function LeagueDecksPage({
     where: {
       actorId: user.id, token: query.deletedDeck, expiresAt: { gt: new Date() },
       deck: { path: ["leagueDeck", "leagueId"], equals: leagueId },
-      ...(canAssignPlayers || (await getAccessScope(user))?.mode === "admin" ? {} : { ownerId: user.id }),
+      ...(canAssignPlayers || adminMode ? {} : { ownerId: user.id }),
     },
     select: { name: true, token: true, expiresAt: true },
   }) : null;
@@ -113,7 +123,7 @@ export default async function LeagueDecksPage({
           roundId: deck.roundId,
           month: deck.round.name,
           memberId: member.id,
-          frozen: deck._count.submissions > 0,
+          frozen: deck.submissions.length > 0,
         },
       };
     }),
@@ -131,16 +141,18 @@ export default async function LeagueDecksPage({
         <DeckDeletionNotice receipt={undo ? { ...undo, expiresAt: undo.expiresAt.getTime() } : null} />
       )}
       <header>
-        <p className="break-words text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
-          {league.name}
-        </p>
-        <h1 className="break-words text-3xl font-bold">League Decks</h1>
+        <h1 className="break-words text-3xl font-bold">League decks</h1>
         <p className="app-muted mt-2 max-w-3xl">
           {league.seasonLocationTypeId
-            ? "Build with your personal League cards and basic lands. Submitting a match decklist freezes it."
+            ? "Build with your own League cards and basic lands. Submit your deck on the Pods page when you are ready."
             : "Build with printings from linked public locations. Recording a game freezes its decklists."}
         </p>
+        <p className="mt-2 text-sm">
+          Other players see your deck after the game it is played in.
+          {hidden > 0 && ` ${hidden} ${hidden === 1 ? "deck is" : "decks are"} hidden until then.`}
+        </p>
       </header>
+      {query.notice === "created" && <p role="status" className="rounded border border-zinc-700 p-3">Deck created. Its player can open and build it. To build it for them, turn on Admin mode.</p>}
       {query.error ? (
         <p className="rounded border border-red-800 bg-red-950/40 p-3 text-red-100">
           {query.error}
@@ -173,7 +185,7 @@ export default async function LeagueDecksPage({
           <summary className="cursor-pointer font-semibold text-sky-100">
             New deck
           </summary>
-          <form
+          <LeaguePageForm
             action={createLeagueDeck}
             className="mt-4 grid gap-3 md:grid-cols-2"
           >
@@ -200,7 +212,7 @@ export default async function LeagueDecksPage({
               </select>
             </label>
             <label className="block text-sm">
-              <span className="app-muted mb-1 block">Submission month</span>
+              <span className="app-muted mb-1 block">Month</span>
               <select
                 name="roundId"
                 defaultValue={query.round}
@@ -235,7 +247,7 @@ export default async function LeagueDecksPage({
             <SubmitButton pendingLabel="Creating…" className={filterPrimaryButtonClass}>
               Create league deck
               </SubmitButton>
-          </form>
+          </LeaguePageForm>
         </details>
       </DeckWorkspace>
     </main>

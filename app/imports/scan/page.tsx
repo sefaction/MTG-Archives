@@ -7,12 +7,13 @@ import { requireLogin, getAccessScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getStorageLocations } from "@/lib/storage-summary";
 import { scannerCapacityDestinations } from "@/lib/scanner-capacity";
+import { leagueScanContext } from "@/lib/league-scan-context";
 import { scannerContinuation, currentScannerContinuation, type ScannerContinuation } from "@/lib/scanner-continuation";
 export const dynamic = "force-dynamic";
 export default async function ScanPage({
   searchParams,
 }: {
-  searchParams: Promise<{ batch?: string; input?: string; continue?: string; scanAs?: string }>;
+  searchParams: Promise<{ batch?: string; input?: string; continue?: string; scanAs?: string; league?: string; packs?: string }>;
 }) {
   const user = await requireLogin(),
     scope = await getAccessScope(user);
@@ -65,6 +66,9 @@ export default async function ScanPage({
   const initialSetup = current?.setup ?? null;
   if (current) setupMessage = current.message;
   if (unavailable) setupMessage = "This scan owner is unavailable. Check Admin mode and choose an active account.";
+  const leaguePacks = ownerPlayerId ? await leagueScanContext(prisma, {
+    ownerPlayerId, userId: user.id, adminMode: admin, batchId: batch?.id, packsMonth: Number(params.packs) || undefined,
+  }) : null;
   const delegated = ownerPlayerId && ownerPlayerId !== user.playerId;
   const ownerName = openerChoices.find(choice => choice.id === ownerPlayerId)?.displayName;
   const bulkCleanupEnabled = delegated
@@ -102,6 +106,8 @@ export default async function ScanPage({
         locations={storage}
         openerChoices={openerChoices}
         initialSetup={initialSetup}
+        leaguePacks={leaguePacks}
+        startInLeague={!!leaguePacks && params.league === leaguePacks.leagueId}
         setupMessage={setupMessage}
         initialBatch={initialBatch}
         initialScanner={params.input === "scanner" || !!initialSetup}

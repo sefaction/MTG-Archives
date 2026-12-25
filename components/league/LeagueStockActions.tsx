@@ -1,5 +1,5 @@
 import { SubmitButton } from "../feedback/SubmitButton";
-import { filterButtonClass } from "../filterStyles";
+import { filterButtonClass, filterPrimaryButtonClass } from "../filterStyles";
 import { LeagueActionForm } from "./LeagueActionForm";
 
 export type LeagueStockActionsProps = {
@@ -28,7 +28,7 @@ export function LeagueStockActions({ stock, cardId }: LeagueStockActionsProps) {
   const season = `/league/${stock.leagueId}/season`;
   return (
     <section className="w-full space-y-2" aria-label="League inventory actions">
-      <h3 className="font-semibold">League copies</h3>
+      <h3 className="font-semibold">League trading</h3>
       {stock.copies.map((copy) => {
         const params = new URLSearchParams({
           tab: "trades",
@@ -36,13 +36,12 @@ export function LeagueStockActions({ stock, cardId }: LeagueStockActionsProps) {
         });
         if (!copy.mine && copy.memberId) params.set("player", copy.memberId);
         return (
-          <div className="flex flex-wrap gap-3" key={copy.id}>
+          <div className="flex flex-wrap items-center gap-3" key={copy.id}>
             <a className="underline" href={`${season}/copies/${copy.id}`}>
-              {copy.owner} · {copy.set.toUpperCase()} #{copy.number} · Copy{" "}
-              {copy.id.slice(-6)}
+              {copy.owner} · {copy.set.toUpperCase()} #{copy.number} · History
             </a>
-            <a className="underline" href={`${season}?${params}`}>
-              {copy.mine ? "Offer copy" : "Request copy"}
+            <a className={filterButtonClass} href={`${season}?${params}`}>
+              {copy.mine ? "Offer in a trade" : `Ask ${copy.owner} for this`}
             </a>
           </div>
         );
@@ -54,19 +53,19 @@ export function LeagueStockActions({ stock, cardId }: LeagueStockActionsProps) {
           <input type="hidden" name="inventoryItemId" value={lot.id} />
           <input type="hidden" name="revision" value={lot.revision} />
           <span>
-            {lot.owner} · {lot.quantity} in stack{" "}
+            {lot.owner} · {lot.quantity} not tradeable yet{" "}
           </span>
           <SubmitButton pendingLabel="Registering…" className={filterButtonClass}>
-            Register one copy for trading
+            Make one tradeable
           </SubmitButton>
         </LeagueActionForm>
       ))}
       {!stock.copies.length && !stock.register.length && (
-        <p>The owner or organizer can register this stock for trading.</p>
+        <p>This card can’t be traded yet. Its owner or the organizer can make it tradeable.</p>
       )}
       {stock.canWish && (
         <a
-          className="underline"
+          className={`inline-block ${filterPrimaryButtonClass}`}
           href={`${season}?tab=trades&view=wishlist&card=${cardId}`}
         >
           Add to League wishlist

@@ -1,286 +1,217 @@
+import { LeaguePageForm } from "@/components/league/LeagueActionForm";
 import Link from "next/link";
 import { CardLink } from "@/components/CardLink";
 import { ViewerTime } from "@/components/ViewerTime";
-import { cn, filterInputClass, filterSelectClass } from "@/components/filterStyles";
+import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { cn, filterButtonClass, filterInputClass, filterPrimaryButtonClass } from "@/components/filterStyles";
+import { OpeningEntries, SeasonPrintingPicker } from "@/components/league/SeasonPrintingPicker";
+import { acquisitionPhaseLabel } from "@/lib/acquisition-phase-label";
+import { readOpeningDraft } from "@/lib/league-opening-record";
 import { prisma } from "@/lib/prisma";
-import type { OpeningDraft } from "@/lib/league-season-openings";
-import {
-  OpeningEntries,
-  SeasonPrintingPicker,
-} from "@/components/league/SeasonPrintingPicker";
-import {
-  SeasonForm,
-  type SeasonView,
-  MonthOptions,
-  monthName,
-} from "./forms";
+import { scanPacksForPlayer } from "./actions";
+import { SeasonForm, type SeasonView, monthName } from "./forms";
 
-export async function OpeningPanel({
-  view,
-  member,
-  me,
-  organizer,
-  type,
-  adminMode,
-}: {
+type Member = { id: string; userId: string; user: { displayName: string; playerId: string | null } };
+
+export async function OpeningPanel({ view, round, member, members, me, organizer, type, adminMode, siteAdmin }: {
   view: SeasonView;
-  member: {
-    id: string;
-    user: { displayName: string; playerId: string | null };
-  };
+  round: { setCode: string | null; packsPerPlayer: number | null };
+  member: Member;
+  members: Member[];
   me: string;
   organizer: boolean;
   type: string;
   adminMode: boolean;
+  siteAdmin: boolean;
 }) {
   const { leagueId, month } = view;
-  const opening = await prisma.leagueOpening.findUnique({
-    where: {
-      leagueId_memberId_gameMonth: {
-        leagueId,
-        memberId: member.id,
-        gameMonth: month,
+  const [openings, absences, batches, finished] = await Promise.all([
+    prisma.leagueOpening.findMany({
+      where: { leagueId, gameMonth: month },
+      select: { memberId: true, draft: true, submittedAt: true, _count: { select: { copies: true } } },
+    }),
+    month > 1
+      ? prisma.commanderLeagueGameParticipant.findMany({
+          where: { absent: true, game: { leagueId, outcomeRecorded: true, round: { monthNumber: month - 1 } } },
+          select: { memberId: true },
+        })
+      : [],
+    // Batches that still hold cards nobody has added or ignored.
+    prisma.acquisitionSession.findMany({
+      where: {
+        ownerPlayerId: { in: members.flatMap((m) => m.user.playerId ?? []) },
+        location: { type, active: true, commanderLeagueLinks: { some: { leagueId } } },
+        intent: "ADD_NEW", trashedAt: null, deletedAt: null, phase: { not: "CANCELLED" },
+        OR: [
+          { phase: { in: ["DRAFT", "CAPTURING", "PAUSED", "STOPPING"] } },
+          { run: { candidates: { some: { ignored: false, receipt: { is: null } } } } },
+        ],
       },
-    },
+      orderBy: { batchNumber: "desc" },
+      select: { id: true, batchNumber: true, phase: true, ownerPlayerId: true },
+    }),
+    prisma.commanderLeagueGameParticipant.findMany({
+      where: { game: { leagueId, status: "COMPLETED", round: { monthNumber: month } } },
+      select: { memberId: true },
+    }),
+  ]);
+  const opening = await prisma.leagueOpening.findUnique({
+    where: { leagueId_memberId_gameMonth: { leagueId, memberId: member.id, gameMonth: month } },
     include: {
-      scanSession: { select: { batchNumber: true } },
       copies: {
         include: {
           corrections: { orderBy: { recordedAt: "asc" } },
-          inventoryItem: {
-            include: {
-              card: true,
-              currentOwner: { select: { displayName: true } },
-            },
-          },
+          inventoryItem: { include: { card: true, currentOwner: { select: { displayName: true } } } },
         },
-        orderBy: { id: "asc" },
+        orderBy: [{ inventoryItem: { card: { name: "asc" } } }, { id: "asc" }],
       },
     },
   });
-  const canEdit = organizer || me === member.id;
-  if (!opening?.submittedAt && !canEdit)
-    return <p>This player&apos;s opening has not been submitted.</p>;
-  const draft = opening?.draft as OpeningDraft | undefined;
-  const printIds = new Set([
-    ...(draft?.entries.map((e) => e.cardId) ?? []),
-    ...(opening?.copies.flatMap((c) => [
-      c.originalCardId,
-      ...c.corrections.flatMap((r) => [r.previousCardId, r.correctedCardId]),
-    ]) ?? []),
-  ]);
-  const cards = await prisma.card.findMany({
-    where: { id: { in: [...printIds] } },
+  const isFinished = (id: string) => finished.some((row) => row.memberId === id);
+  const canAdd = (id: string) => organizer || (me === id && !isFinished(id));
+  const canScan = (m: Member) => !!m.user.playerId && canAdd(m.id) && (m.id === me || siteAdmin);
+  const draft = readOpeningDraft(opening?.draft);
+  const labels = new Map((await prisma.card.findMany({
+    where: { id: { in: [
+      ...draft.entries.map((entry) => entry.cardId),
+      ...(opening?.copies.flatMap((copy) => copy.corrections.length
+        ? [copy.originalCardId, ...copy.corrections.map((r) => r.correctedCardId)] : []) ?? []),
+    ] } },
     select: { id: true, name: true, setCode: true, collectorNumber: true },
-  });
-  const label = (c: (typeof cards)[number]) =>
-    `${c.name} · ${c.setCode.toUpperCase()} #${c.collectorNumber}`;
-  const labels = new Map(cards.map((c) => [c.id, label(c)]));
-  const fields = {
-    memberId: member.id,
-    gameMonth: month,
-    revision: opening?.revision ?? 0,
-  };
-  const batches =
-    !opening?.submittedAt &&
-    canEdit &&
-    member.user.playerId &&
-    (me === member.id || adminMode)
-      ? await prisma.acquisitionSession.findMany({
-          where: {
-            ownerPlayerId: member.user.playerId,
-            location: { type, active: true },
-            intent: "ADD_NEW",
-            trashedAt: null,
-            deletedAt: null,
-            OR: [
-              { leagueOpening: null },
-              { leagueOpening: { id: opening?.id ?? "" } },
-            ],
-          },
-          select: { batchNumber: true, phase: true },
-          orderBy: { batchNumber: "desc" },
-        })
-      : [];
+  })).map((card) => [card.id, `${card.name} · ${card.setCode.toUpperCase()} #${card.collectorNumber}`]));
+  const fields = { memberId: member.id, gameMonth: month, revision: opening?.revision ?? 0 };
+  const mine = member.id === me;
+  const whose = mine ? "Your" : `${member.user.displayName}’s`;
   return (
-    <section className="app-panel space-y-4 p-4">
-      <h2 className="text-xl font-semibold">
-        {member.user.displayName} · Packs for the {monthName(month)} game
-      </h2>
-      {month === 1 && (
-        <p>
-          Include Command Tower, Sol Ring, and Commander&apos;s Sphere with the
-          first packs. Players supply their own basic lands.
-        </p>
-      )}
-      {opening?.submittedAt ? (
-        <>
-          <p>
-            Opened in {monthName(opening.openingMonth)} · Submitted{" "}
-            <ViewerTime value={opening.submittedAt} /> · {opening.copies.length}{" "}
-            physical copies
-            {opening.scanSession &&
-              ` · Scan batch #${opening.scanSession.batchNumber}`}
+    <>
+      <section className="app-panel space-y-3 p-4">
+        <div>
+          <h2 className="text-xl font-semibold">Packs for the {monthName(month)} game</h2>
+          <p className="text-sm text-[var(--app-muted)]">
+            {round.setCode ? round.setCode.toUpperCase() : "Set not chosen yet"} ·{" "}
+            {round.packsPerPlayer === null ? "pack count not set" : `${round.packsPerPlayer} packs each`}
+            {organizer && <>{" · "}<a className="underline" href={`/league/${leagueId}/season?tab=setup&month=${month}`}>Change</a></>}
           </p>
-          {opening.errorFlag && (
-            <p role="status">Flagged printing · {opening.errorFlag}</p>
-          )}
-          <ul className="divide-y">
-            {opening.copies.map((c) => (
-              <li key={c.id} className="py-2">
-                <CardLink
-                  className="card-link font-semibold"
-                  name={c.inventoryItem.card.name}
-                  cardId={c.inventoryItem.card.id}
-                  finish={c.inventoryItem.foilStatus}
-                />{" "}
-                · {c.inventoryItem.card.setCode.toUpperCase()} #
-                {c.inventoryItem.card.collectorNumber}{" "}
-                <Link
-                  className="text-sm underline"
-                  href={`/league/${leagueId}/season/copies/${c.id}`}
-                  aria-label={`Copy history for ${label(c.inventoryItem.card)}`}
-                >
-                  (copy history)
-                </Link>{" "}
-                · {c.inventoryItem.foilStatus} · Held by{" "}
-                {c.inventoryItem.currentOwner.displayName}
-                {!!c.corrections.length && (
-                  <details>
-                    <summary>Printing history</summary>
-                    <p>Submitted as {labels.get(c.originalCardId)}</p>
-                    {c.corrections.map((r) => (
-                      <p key={r.id}>
-                        <ViewerTime value={r.recordedAt} /> ·{" "}
-                        {labels.get(r.previousCardId)} →{" "}
-                        {labels.get(r.correctedCardId)}
-                      </p>
+          {month === 1 && <p className="text-sm">Scan Command Tower, Sol Ring and Commander&apos;s Sphere with the first packs. Players bring their own basic lands.</p>}
+        </div>
+        <ul className="divide-y divide-[var(--app-border)]" aria-label="Players">
+          {members.map((m) => {
+            const row = openings.find((o) => o.memberId === m.id);
+            const count = row?._count.copies ?? 0;
+            // A batch already assigned to another month belongs on that month's page.
+            const open = batches.filter((b) => b.ownerPlayerId === m.user.playerId &&
+              readOpeningDraft(row?.draft).batches.includes(b.id));
+            const status = [
+              count ? `${count} ${count === 1 ? "card" : "cards"} added` : "",
+              row && readOpeningDraft(row.draft).entries.length ? "list saved, not added" : "",
+              !count && !open.length && absences.some((a) => a.memberId === m.id) ? "packs set aside after an absence" : "",
+            ].filter(Boolean).join(" · ") || (open.length ? "" : "No cards yet");
+            return (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <a className="font-semibold underline" aria-current={m.id === member.id ? "true" : undefined}
+                    href={`/league/${leagueId}/season?tab=openings&month=${month}&player=${m.id}#packs`}>
+                    {m.user.displayName}{m.id === me ? " (you)" : ""}
+                  </a>
+                  <p className="text-sm text-[var(--app-muted)]">
+                    {status}
+                    {open.map((b, i) => (
+                      <span key={b.id}>{(status || i) ? " · " : ""}
+                        {m.id === me || adminMode
+                          ? <a className="underline" href={`/imports/scan?batch=${b.id}`}>Finish batch {b.batchNumber}</a>
+                          : `Batch ${b.batchNumber}`} ({acquisitionPhaseLabel(b.phase).toLowerCase()})
+                      </span>
                     ))}
-                  </details>
-                )}
-                {organizer && (
-                  <details>
-                    <summary>Correct printing</summary>
-                    <SeasonForm
-                      view={view}
-                      action="correct"
-                      fields={{
-                        copyId: c.id,
-                        previousCardId: c.inventoryItem.cardId,
-                      }}
-                      submit="Save printing correction"
-                    >
-                      <SeasonPrintingPicker
-                        leagueId={leagueId}
-                        initialQuery={c.inventoryItem.card.name}
-                      />
-                    </SeasonForm>
-                  </details>
+                  </p>
+                </div>
+                {canScan(m) && (
+                  <LeaguePageForm action={scanPacksForPlayer}>
+                    <input type="hidden" name="leagueId" value={leagueId} />
+                    <input type="hidden" name="memberId" value={m.id} />
+                    <input type="hidden" name="month" value={month} />
+                    <SubmitButton pendingLabel="Opening scanner…"
+                      className={m.id !== me ? filterButtonClass : filterPrimaryButtonClass}>
+                      {m.id === me ? "Scan my packs" : `Scan for ${m.user.displayName}`}
+                    </SubmitButton>
+                  </LeaguePageForm>
                 )}
               </li>
-            ))}
-          </ul>
-          {canEdit && (
-            <SeasonForm
-              view={view}
-              action="flagOpening"
-              fields={fields}
-              submit="Flag printing for organizer"
-            >
-              <label>
-                Printing to check
-                <input
-                  name="errorFlag"
-                  required
-                  maxLength={1000}
-                  className={cn(filterInputClass, "block w-full")}
-                />
-              </label>
-            </SeasonForm>
-          )}
-        </>
-      ) : (
-        <>
-          <SeasonForm
-            view={view}
-            action="saveOpening"
-            fields={fields}
-            submit="Save opening draft"
-          >
-            <label>
-              Opening month{" "}
-              <select
-                name="openingMonth"
-                className={filterSelectClass}
-                defaultValue={opening?.openingMonth ?? Math.max(1, month - 1)}
-              >
-                <MonthOptions />
-              </select>
-            </label>
-            <p>
-              <a className="underline" href="/imports/scan" target="_blank" rel="noopener noreferrer">
-                Open Archive scanner in a new tab
-              </a>{" "}
-              · Scan into this player&apos;s {type} location and finish
-              reviewing the batch before attaching it here.
+            );
+          })}
+        </ul>
+        {organizer && siteAdmin && !adminMode && <p className="text-sm">Scanning for another player turns on Admin mode, the same as Scan as.</p>}
+      </section>
+      <section id="packs" className="app-panel scroll-mt-4 space-y-4 p-4">
+        <div>
+          <h2 className="text-xl font-semibold">{whose} cards from these packs</h2>
+          {opening?.submittedAt && (
+            <p className="text-sm text-[var(--app-muted)]">
+              {opening.copies.length} {opening.copies.length === 1 ? "card" : "cards"} · opened in {monthName(opening.openingMonth)} · first added{" "}
+              <ViewerTime value={opening.submittedAt} />
             </p>
-            <label>
-              Reviewed scan batch{" "}
-              <select
-                name="batchNumber"
-                className={filterSelectClass}
-                defaultValue={opening?.scanSession?.batchNumber ?? ""}
-              >
-                <option value="">Card list only</option>
-                {batches.map((b) => (
-                  <option key={b.batchNumber} value={b.batchNumber}>
-                    #{b.batchNumber} · {b.phase.toLowerCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <OpeningEntries
-              key={`${member.id}-${month}-${opening?.revision ?? 0}`}
-              leagueId={leagueId}
-              initial={(draft?.entries ?? []).map((e) => ({
-                ...e,
-                label: labels.get(e.cardId) ?? e.cardId,
-              }))}
-            />
-          </SeasonForm>
-          {draft && (
-            <div className="space-y-2 border-t pt-3">
-              <h3 className="font-semibold">Saved draft</h3>
-              <p>
-                {draft.entries.reduce((n, e) => n + e.quantity, 0)} listed cards
-                · {draft.scanCards.length} scanned cards
-              </p>
-              {!!draft.scanCards.length && (
-                <details>
-                  <summary>Reviewed scan list</summary>
-                  {draft.scanCards.map((c) => (
-                    <p key={c.photoId}>
-                      <CardLink name={c.name} cardId={c.cardId} setCode={c.setCode}
-                        collectorNumber={c.collectorNumber}
-                        finish={c.finish === "FOIL" || c.finish === "ETCHED" ? c.finish : "NONFOIL"} />
-                      {" "}· {c.setCode} #{c.collectorNumber} · {c.finish}
-                    </p>
-                  ))}
-                </details>
-              )}
-              <SeasonForm
-                view={view}
-                action="submitOpening"
-                fields={fields}
-                submit="Submit saved opening to inventory"
-                pending="Adding cards…"
-                tone="primary"
-                confirm="Submit this opening? The cards are added to League inventory and the list is locked. Only the organizer can correct a printing afterwards."
-              />
-            </div>
           )}
-        </>
-      )}
-    </section>
+        </div>
+        {opening?.errorFlag && (organizer || mine) && (
+          <p role="status" className="rounded border border-amber-700 p-2">Reported for the organizer: {opening.errorFlag}</p>
+        )}
+        {!opening?.copies.length && <p>No cards added for this game yet.</p>}
+        {!!opening?.copies.length && (
+          <ul className="divide-y divide-[var(--app-border)]">
+            {opening.copies.map((copy) => {
+              const { card, foilStatus, currentOwner, currentOwnerId } = copy.inventoryItem;
+              return (
+                <li key={copy.id} className="space-y-1 py-2">
+                  <CardLink className="card-link font-semibold" name={card.name} cardId={card.id} finish={foilStatus} />
+                  {" · "}{card.setCode.toUpperCase()} #{card.collectorNumber}
+                  {foilStatus !== "NONFOIL" && ` · ${foilStatus === "FOIL" ? "Foil" : "Etched"}`}
+                  {currentOwnerId !== member.user.playerId && ` · now held by ${currentOwner.displayName}`}{" "}
+                  <Link className="text-sm underline" href={`/league/${leagueId}/season/copies/${copy.id}`}
+                    aria-label={`History for ${card.name}`}>History</Link>
+                  {!!copy.corrections.length && (
+                    <p className="text-sm text-[var(--app-muted)]">
+                      Printing corrected from {labels.get(copy.originalCardId)}
+                    </p>
+                  )}
+                  {organizer && (
+                    <details>
+                      <summary className="cursor-pointer text-sm">Wrong printing?</summary>
+                      <SeasonForm view={view} action="correct" submit="Save printing"
+                        fields={{ copyId: copy.id, previousCardId: copy.inventoryItem.cardId }}>
+                        <SeasonPrintingPicker leagueId={leagueId} initialQuery={card.name} />
+                      </SeasonForm>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {canAdd(member.id) && (
+          <details open={!!draft.entries.length} className="border-t border-[var(--app-border)] pt-3">
+            <summary className="cursor-pointer font-semibold">Add cards without scanning</summary>
+            <div className="mt-3">
+              <SeasonForm view={view} action="addOpening" fields={fields} submit="Add to League inventory"
+                pending="Adding cards…" tone="primary" secondary={{ action: "saveOpening", label: "Save list for later" }}>
+                <OpeningEntries key={`${member.id}-${month}-${opening?.revision ?? 0}`} leagueId={leagueId}
+                  initial={draft.entries.map((entry) => ({ ...entry, label: labels.get(entry.cardId) ?? entry.cardId }))} />
+              </SeasonForm>
+            </div>
+          </details>
+        )}
+        {!!opening?.submittedAt && mine && !organizer && (
+          <details className="border-t border-[var(--app-border)] pt-3">
+            <summary className="cursor-pointer font-semibold">Report a wrong card</summary>
+            <div className="mt-3">
+              <SeasonForm view={view} action="flagOpening" fields={fields} submit="Send to organizer">
+                <label>
+                  What is wrong?
+                  <input name="errorFlag" required maxLength={1000} className={cn(filterInputClass, "block w-full")} />
+                </label>
+              </SeasonForm>
+            </div>
+          </details>
+        )}
+      </section>
+    </>
   );
 }

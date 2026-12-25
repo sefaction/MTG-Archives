@@ -143,6 +143,10 @@ test("League season, linked printings, member decks and recorded matches retain 
     await locationForm
       .getByRole("button", { name: "Add", exact: true })
       .click();
+    // The page loads again once the location is saved; leaving sooner would abandon it.
+    await expect(
+      alice.locator("li").filter({ hasText: `${f.users[1].displayName} · League cards` }),
+    ).toBeVisible();
     await alice
       .getByRole("link", { name: "Home", exact: true })
       .click();
@@ -188,6 +192,8 @@ test("League season, linked printings, member decks and recorded matches retain 
     const deckIds: string[] = [];
     for (const [index, page] of [alice, bob].entries()) {
       await page.goto(`${leaguePath}/decks`);
+      // The page streams in; check the form only once it is there.
+      await expect(page.getByRole("heading", { name: "League decks", level: 1 })).toBeVisible();
       const form = page.locator("form").filter({
         has: page.getByRole("button", {
           name: "Create league deck",
@@ -203,7 +209,7 @@ test("League season, linked printings, member decks and recorded matches retain 
         await expect(
           form.locator('select[name="memberId"] option'),
         ).toHaveCount(1);
-      await form.getByLabel("Submission month").selectOption(round.id);
+      await form.locator('select[name="roundId"]').selectOption(round.id);
       await form
         .getByLabel("Deck name", { exact: true })
         .fill(`${f.users[index].displayName} January`);
@@ -214,7 +220,7 @@ test("League season, linked printings, member decks and recorded matches retain 
       const deckId = new URL(page.url()).pathname.split("/").at(-1)!;
       deckIds.push(deckId);
       await expect(
-        page.getByText("Public Commander League deck", { exact: true }),
+        page.getByText("Commander League deck", { exact: true }),
       ).toBeVisible();
       await page.goto(`/decks/${deckId}/import`);
       await page
@@ -233,7 +239,15 @@ test("League season, linked printings, member decks and recorded matches retain 
       await commit.click();
       await page.waitForURL(`**/decks/${deckId}`);
     }
-    expect((await anonymous.goto(`/decks/${deckIds[0]}`))?.status()).toBe(200);
+    // Hidden from other players and visitors until the game it is played in is recorded.
+    for (const page of [anonymous, bob]) {
+      await page.goto(`/decks/${deckIds[0]}`);
+      await expect(page.getByText("This page could not be found.")).toBeVisible();
+    }
+    expect((await contexts[1].request.get(`/api/decks/${deckIds[0]}/export`)).status()).toBe(404);
+    await bob.goto(`${leaguePath}/decks`);
+    await expect(bob.getByText("1 deck is hidden until then.")).toBeVisible();
+    await expect(bob.getByText(`${f.users[0].displayName} January`)).toHaveCount(0);
     await anonymous.goto(`/decks/${deckIds[0]}/import`);
     await expect(
       anonymous.getByText("This page could not be found."),
@@ -422,6 +436,7 @@ test("League season, linked printings, member decks and recorded matches retain 
       ).toBe(409);
     }
     expect(snapshot()).toEqual(before);
+    expect((await anonymous.goto(`/decks/${deckIds[0]}`))?.status()).toBe(200);
     await bob.goto(`${leaguePath}/stats`);
     await expect(bob.getByRole("heading", { level: 1 })).toContainText(
       /stats|statistics|analytics/i,
