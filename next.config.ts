@@ -12,8 +12,11 @@ const nextConfig: NextConfig = {
       ],
     }];
   },
+  // Keep `next dev` from writing its own instructions into AGENTS.md.
+  agentRules: false,
   experimental: {
-    middlewareClientMaxBodySize: "1gb",
+    agentUpgrade: false,
+    proxyClientMaxBodySize: "1gb",
   },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "cards.scryfall.io" }],

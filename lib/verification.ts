@@ -2,6 +2,8 @@ export function verificationSteps(coreOnly = false) {
   return [
     "prisma:generate",
     "typecheck",
+    // Next 16 builds no longer lint.
+    "lint",
     "test",
     "build",
     ...(coreOnly ? [] : ["ui:test"]),

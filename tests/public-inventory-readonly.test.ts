@@ -11,7 +11,7 @@ const inventoryBrowser = fs.readFileSync(
   "utf8",
 );
 const loginPage = fs.readFileSync("app/login/page.tsx", "utf8");
-const middleware = fs.readFileSync("middleware.ts", "utf8");
+const proxy = fs.readFileSync("proxy.ts", "utf8");
 const nav = fs.readFileSync("components/Nav.tsx", "utf8");
 const dashboardPage = fs.readFileSync("app/dashboard/page.tsx", "utf8");
 const publicCollectionQueries = fs.readFileSync(
@@ -72,7 +72,7 @@ test("public entry points point at the global public inventory", () => {
   assert.match(fs.readFileSync("components/ArchiveNavigation.tsx", "utf8"), /\["\/public\/inventory", "Public"\]/);
   assert.match(dashboardPage, /href="\/public\/inventory"/);
   assert.match(dashboardPage, /Public Inventory/);
-  assert.match(middleware, /"\/public"/);
+  assert.match(proxy, /"\/public"/);
 });
 
 test("global public inventory query enforces location visibility server-side", () => {

@@ -511,18 +511,18 @@ test("admin backup page is admin-mode protected and exposes create UI", async ()
 
 test("admin backup upload route requires admin mode and validates archives", async () => {
   const route = await readFile("app/api/admin/backups/upload/route.ts", "utf8");
-  const middleware = await readFile("middleware.ts", "utf8");
+  const proxy = await readFile("proxy.ts", "utf8");
 
   assert.match(route, /isAdminModeEnabled/);
   assert.match(route, /saveUploadedBackupArchive/);
   assert.match(route, /\.tar\.gz/);
-  assert.match(middleware, /"\/api\/admin"/);
+  assert.match(proxy, /"\/api\/admin"/);
 });
 
 test("Next config allows large GUI backup uploads", async () => {
   const config = await readFile("next.config.ts", "utf8");
 
-  assert.match(config, /middlewareClientMaxBodySize/);
+  assert.match(config, /proxyClientMaxBodySize/);
   assert.match(config, /1gb/);
 });
 

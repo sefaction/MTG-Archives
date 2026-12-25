@@ -50,6 +50,18 @@ test("client build guard resolves encoded dynamic route chunk paths", () => {
   );
 });
 
+test("client build guard resolves Turbopack chunk URLs to emitted files", () => {
+  const source = manifest("[project]/components/SingleCardInventoryAdd.tsx", [
+    "/_next/static/chunks/imports.js",
+  ]);
+  checkClientManifest(source, route, ["SingleCardInventoryAdd"],
+    (path) => path === "static/chunks/imports.js");
+  assert.throws(
+    () => checkClientManifest(source, route, ["SingleCardInventoryAdd"], () => false),
+    /missing\/invalid client chunk/,
+  );
+});
+
 test("client build guard rejects missing route maps and chunk files", () => {
   const path = "/app/components/SingleCardInventoryAdd.tsx";
   assert.throws(

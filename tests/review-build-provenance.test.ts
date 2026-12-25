@@ -30,7 +30,7 @@ function put(root: string, file: string, content: string | Buffer = "initial") {
 }
 
 for (const file of [
-  "middleware.ts",
+  "proxy.ts",
   "types.d.ts",
   "next-env.d.ts",
   "prisma.config.ts",

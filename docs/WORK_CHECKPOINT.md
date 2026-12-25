@@ -1,3 +1,12 @@
+## Current - Saves stuck on "Committing..." (Claude), December 25, 2026
+
+#1464 is on `fix/1464-next-16`: Next 15.5.25 -> 16.5.3. On a throwaway local
+database, deck imports stalled in 9 of 49 runs on 15.5.25 and 5 of 36 on
+15.5.31, and in none of 199 on 16.5.3. It includes the commit from #1448 and
+would cover #1399. Changes and limits are in [dependency notes](DEPENDENCY_SECURITY.md).
+Not merged or deployed. The full-page loads in Trades (#1400) and the League
+(#1465) are still in place.
+
 ## UI consistency batches A-E (Claude), December 23, 2026 - merged
 
 Brian approved all five ("Approve all five"), and they were merged in order on
