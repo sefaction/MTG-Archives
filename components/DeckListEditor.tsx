@@ -10,7 +10,8 @@ import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { DeckQuickAdd } from "./DeckQuickAdd";
-import { DeckStacks } from "./DeckStacks";
+import { DeckGroupHeading, DeckStacks } from "./DeckStacks";
+import { DeckTextEditor } from "./DeckTextEditor";
 import { DeckEditToast } from "./DeckEditToast";
 import { DeckCardMenu, DeckRowStepper } from "./DeckCardMenu";
 import { deckShortcut, isPendingRow, withDeckChange, type DeckRowChange, type QuickAddition } from "@/lib/deck-quick-add-rows";
@@ -133,6 +134,7 @@ export type DeckEditorRow = {
     manaValue: number | null;
     colorIdentity: unknown;
     colors: unknown;
+    artist?: string | null;
   } | null;
 };
 
@@ -147,10 +149,12 @@ const viewModes: Array<{ value: DeckViewMode; label: string }> = [
 const groupModes: Array<{ value: DeckGroupMode; label: string }> = [
   { value: "type", label: "Type" },
   { value: "section", label: "Section" },
+  { value: "subtype", label: "Subtype" },
   { value: "mana", label: "Mana value" },
   { value: "color", label: "Color" },
   { value: "rarity", label: "Rarity" },
   { value: "set", label: "Set" },
+  { value: "artist", label: "Artist" },
   { value: "owned", label: "Owned status" },
 ];
 
@@ -502,6 +506,14 @@ export function DeckListEditor({
   const [selectionOpen, setSelectionOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [textOpen, setTextOpen] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleGroup = (label: string) => setCollapsed((current) => {
+    const next = new Set(current);
+    if (!next.delete(label)) next.add(label);
+    return next;
+  });
   const [rows, showChange] = useOptimistic(savedRows, withDeckChange);
   const [, startAdding] = useTransition();
   const [quickAdd, setQuickAdd] = useState<{ message: string; error: string; removed?: QuickAddition }>({ message: "", error: "" });
@@ -785,6 +797,13 @@ export function DeckListEditor({
     document.addEventListener("keydown", listen);
     return () => document.removeEventListener("keydown", listen);
   }, [canEdit]);
+  /** The deck section a card dropped here would join. Groups that mix sections take no drops. */
+  function dropSection(target: EventTarget) {
+    if (!dragging || (groupMode !== "type" && groupMode !== "section")) return null;
+    const label = (target as HTMLElement).closest<HTMLElement>("[data-deck-group]")?.dataset.deckGroup;
+    const section = groups.find((group) => group.label === label)?.rows[0]?.section;
+    return section && section !== rows.find((row) => row.id === dragging)?.section ? section : null;
+  }
   const cancelPress = () => window.clearTimeout(press.current.timer);
   // Right-click, the keyboard's menu key, or a long press on a touch screen, in every view.
   const cardGestures = canEdit ? {
@@ -808,6 +827,22 @@ export function DeckListEditor({
     },
     onPointerMove: (event: React.PointerEvent) => {
       if (Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10) cancelPress();
+    },
+    onDragStart: (event: React.DragEvent) => {
+      const element = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]");
+      if (!element) return;
+      event.dataTransfer.setData("text/plain", rows.find((row) => row.id === element.dataset.deckRow)?.cardName ?? "");
+      event.dataTransfer.effectAllowed = "move";
+      setDragging(element.dataset.deckRow!);
+    },
+    onDragEnd: () => setDragging(null),
+    onDragOver: (event: React.DragEvent) => { if (dropSection(event.target)) event.preventDefault(); },
+    onDrop: (event: React.DragEvent) => {
+      const section = dropSection(event.target);
+      if (!section || !dragging) return;
+      event.preventDefault();
+      editRow(dragging, { kind: "section", section });
+      setDragging(null);
     },
     onPointerUp: cancelPress,
     onPointerCancel: cancelPress,
@@ -1248,6 +1283,7 @@ export function DeckListEditor({
           {canEdit && showPrivateInventory && !bulkCommitOpen && bulkCommitMoves.length > 0 && (
             <button type="button" className="deck-workspace-button" onClick={() => setBulkCommitOpen(true)}>Preview available copies for this deck</button>
           )}
+          {canEdit && <button type="button" className="deck-workspace-button" onClick={() => setTextOpen(true)}>Edit as text</button>}
           {canEdit && <button type="button" className="deck-workspace-button [@media(hover:none)]:hidden" aria-expanded={helpOpen}
             aria-controls="deck-shortcuts" onClick={() => setHelpOpen((open) => !open)}>Shortcuts</button>}
           <div className="text-sm text-stone-400">
@@ -1429,7 +1465,7 @@ export function DeckListEditor({
           showOwnership={showOwnership}
         />
         {viewMode === "stacks" ? (
-          <DeckStacks groups={groups} showOwnership={showOwnership} onOpen={setExpanded} onPreview={setPreviewRowId}
+          <DeckStacks groups={groups} collapsed={collapsed} onCollapse={toggleGroup} showOwnership={showOwnership} onOpen={setExpanded} onPreview={setPreviewRowId}
             onEdit={canEdit ? stepRow : undefined} onMenu={openMenu} />
         ) : viewMode === "compact" ? (
           <CompactDeckView
@@ -1441,6 +1477,9 @@ export function DeckListEditor({
             expanded={expanded}
             setExpanded={setExpanded}
             onEdit={stepRow}
+            onMenu={openMenu}
+            collapsed={collapsed}
+            onCollapse={toggleGroup}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1460,6 +1499,9 @@ export function DeckListEditor({
             expanded={expanded}
             setExpanded={setExpanded}
             onEdit={stepRow}
+            onMenu={openMenu}
+            collapsed={collapsed}
+            onCollapse={toggleGroup}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1479,6 +1521,9 @@ export function DeckListEditor({
             expanded={expanded}
             setExpanded={setExpanded}
             onEdit={stepRow}
+            onMenu={openMenu}
+            collapsed={collapsed}
+            onCollapse={toggleGroup}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1496,7 +1541,25 @@ export function DeckListEditor({
         onPutBack={quickAdd.removed && (() => addQuickly(quickAdd.removed!))} />}
       {canEdit && menu && menuRow && <DeckCardMenu key={`${menu.rowId}:${menu.x}:${menu.y}`} row={menuRow} x={menu.x} y={menu.y} sections={sections}
         onEdit={editRow} onOpen={() => setExpanded(menuRow.id)}
+        onMove={isPendingRow(menuRow.id) ? undefined : () => setMoving(menuRow.id)}
         onPrinting={isPendingRow(menuRow.id) ? undefined : () => setExpanded(menuRow.id, "commit")} onClose={() => setMenu(null)} />}
+      {canEdit && textOpen && <DeckTextEditor deckId={deckId} rows={savedRows} onClose={() => setTextOpen(false)}
+        onSaved={() => { setTextOpen(false); setQuickAdd({ message: "Saved the deck list.", error: "" }); }} />}
+      {canEdit && dragging && (
+        <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center gap-2 px-4">
+          {[...sections.filter((section) => section !== rows.find((row) => row.id === dragging)?.section), "REMOVE" as const].map((target) => (
+            <div key={target} onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                editRow(dragging, target === "REMOVE" ? { kind: "remove" } : { kind: "section", section: target });
+                setDragging(null);
+              }}
+              className="flex min-h-16 min-w-28 items-center justify-center rounded-lg border-2 border-dashed border-[var(--app-accent)] bg-[var(--app-surface)] px-4 text-sm font-semibold shadow-xl">
+              {target === "REMOVE" ? "Remove" : deckSectionLabel(target)}
+            </div>
+          ))}
+        </div>
+      )}
       {canEdit && moveRow && <DeckMoveWorkspace key={moveRow.id} deckId={deckId} row={moveRow}
         sections={sections} locations={returnLocations} physical={showPrivateInventory}
         onClose={() => setMoving(null)} onSaved={notice => {
@@ -1541,7 +1604,10 @@ export function DeckListEditor({
 
 type DeckViewProps = {
   deckId: string;
-  groups: Array<{ label: string; rows: DeckEditorRow[]; quantity: number }>;
+  groups: Array<{ label: string; rows: DeckEditorRow[]; quantity: number; price: number }>;
+  collapsed: Set<string>;
+  onCollapse: (label: string) => void;
+  onMenu: (rowId: string, x: number, y: number) => void;
   sections: DeckSection[];
   canEdit: boolean;
   selected: Set<string>;
@@ -1645,136 +1711,53 @@ function PreviewDetail({ label, value }: { label: string; value: string }) {
 
 function CompactDeckView(props: DeckViewProps) {
   return (
-    <div className="columns-1 gap-3 [column-fill:_balance] md:columns-2 xl:columns-3 2xl:columns-4">
+    <div className="columns-1 gap-6 sm:columns-2 2xl:columns-3">
       {props.groups.map((group) => (
-        <section
-          key={group.label}
-          className="mb-3 inline-block w-full break-inside-avoid rounded-md border border-[#2a332d] bg-[#101614]"
-        >
-          <CompactGroupHeader
-            label={group.label}
-            rows={group.rows}
-            quantity={group.quantity}
-          />
-          <div className="divide-y divide-[#222a25]">
-            {group.rows.map((row) => (
-              <CompactDeckRow key={row.id} row={row} {...props} />
-            ))}
-          </div>
+        <section key={group.label} data-deck-group={group.label} className="mb-4 break-inside-avoid">
+          <DeckGroupHeading group={group} collapsed={props.collapsed.has(group.label)} onCollapse={props.onCollapse} />
+          {!props.collapsed.has(group.label) && <ul className="border-t border-[var(--app-border)]">
+            {group.rows.map((row) => <CompactDeckRow key={row.id} row={row} {...props} />)}
+          </ul>}
         </section>
       ))}
     </div>
   );
 }
 
-function CompactDeckRow({
-  row,
-  ...props
-}: { row: DeckEditorRow } & DeckViewProps) {
-  const expanded = props.expanded === row.id;
-  const fullyCommitted = props.showPrivateInventory && isFullyCommitted(row);
-  const ownedStatus = row.isBasicLand
-    ? "Basic land covered"
-    : fullyCommitted
-      ? "Committed"
-      : ownershipStatus(row);
-  const ownedTone = fullyCommitted || row.isBasicLand
-    ? "bg-emerald-500"
-    : ownedStatus === "Owned exact" || ownedStatus === "Basic land"
-      ? "bg-emerald-500"
-      : ownedStatus === "Owned other printing"
-        ? "bg-cyan-400"
-        : ownedStatus === "Partial"
-          ? "bg-amber-400"
-          : "bg-red-500";
+/** One line for each card: count, name, cost and price. The buttons appear when you point at it. */
+function CompactDeckRow({ row, ...props }: { row: DeckEditorRow } & DeckViewProps) {
+  const status = props.showOwnership ? ownershipStatus(row) : "";
+  const dot = status === "Missing" ? "bg-red-500" : status === "Partial" ? "bg-amber-400" : "";
   return (
-    <div
-      className={cn(
-        "grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-1 px-2 py-1 text-xs hover:bg-emerald-950/20",
-        expanded && "bg-cyan-950/20",
-      )}
+    <li
       data-deck-row={row.id}
+      draggable={props.canEdit}
       onMouseEnter={() => props.setPreviewRowId(row.id)}
+      className={cn("group/card relative flex min-h-7 items-center gap-2 px-1 text-sm hover:bg-[var(--app-surface-2)]",
+        props.expanded === row.id && "bg-[var(--app-surface-2)]")}
     >
-      {props.canEdit ? (
+      {props.canEdit && (
         <input
           aria-label={`Select ${row.cardName}`}
           type="checkbox"
           checked={props.selected.has(row.id)}
-          onChange={(event) =>
-            props.toggleSelected(row.id, event.target.checked)
-          }
+          onChange={(event) => props.toggleSelected(row.id, event.target.checked)}
+          className={cn("h-3.5 w-3.5 shrink-0", !props.selected.size && "opacity-40 group-hover/card:opacity-100 focus:opacity-100")}
         />
-      ) : (
-        <span className="h-3 w-3" />
       )}
-      <span className="w-5 text-right font-semibold text-stone-100">
-        {row.quantity}
-      </span>
-      <button
-        type="button"
-        className="min-w-0 truncate text-left font-medium text-cyan-100 hover:text-amber-100 hover:underline"
-        onClick={() => props.setExpanded(row.id)}
-        onFocus={() => props.setPreviewRowId(row.id)}
-        title={row.cardName}
-      >
+      <span className="w-5 shrink-0 text-right tabular-nums">{row.quantity}</span>
+      <button type="button" className="min-w-0 truncate text-left hover:underline" title={row.cardName}
+        aria-label={`Open details for ${row.cardName}`}
+        onClick={() => props.setExpanded(row.id)} onFocus={() => props.setPreviewRowId(row.id)}>
         {row.cardName}
         {!!row.proxyQuantity && <span className="ml-2 text-xs text-amber-200">Proxy ×{row.proxyQuantity}</span>}
       </button>
-      <div className="flex items-center gap-1">
-        {props.showOwnership && <span
-          className={cn("h-2 w-2 rounded-full", ownedTone)}
-          title={ownedStatus}
-        />}
-        {props.showPrivateInventory && !fullyCommitted ? (
-          <span
-            className={cn(
-              "h-2 w-2 rounded-full",
-              row.committedToThisDeck > 0 ? "bg-amber-300" : "bg-red-500",
-            )}
-            title={
-              row.committedToThisDeck > 0
-                ? "Partially committed"
-                : "Not fully committed"
-            }
-          />
-        ) : null}
-        {props.canEdit && <button type="button" aria-label={`Move ${row.cardName} from ${deckSectionLabel(row.section)}`}
-          className={filterButtonClass} onClick={() => props.onMove(row.id)}>Move</button>}
-        <button
-          type="button"
-          className="rounded px-1 text-[11px] text-stone-400 hover:bg-[#1b241f] hover:text-cyan-100"
-          onClick={() => props.setExpanded(row.id)}
-          aria-label={`Open details for ${row.cardName}`}
-        >
-          ...
-        </button>
-      </div>
-      <div className="col-span-2 col-start-3 flex min-w-0 items-center gap-1 text-[11px] text-stone-500">
-        <span>{deckSectionLabel(row.section)}</span>
-        <ManaCost value={row.card?.manaCost ?? null} />
-        {props.canEdit && <DeckRowStepper row={row} onEdit={props.onEdit} className="ml-auto inline-flex" />}
-      </div>
-    </div>
-  );
-}
-
-function CompactGroupHeader({
-  label,
-  rows,
-  quantity,
-}: {
-  label: string;
-  rows: DeckEditorRow[];
-  quantity: number;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2 border-b border-[#2a332d] bg-[#121915] px-2 py-1">
-      <h2 className="truncate text-sm font-semibold text-stone-100">{label}</h2>
-      <span className="whitespace-nowrap text-xs text-stone-400">
-        {quantity} / {rows.length}
-      </span>
-    </div>
+      {dot && <span role="img" aria-label={`${row.missing} missing`} title={`${row.missing} missing`} className={cn("h-2 w-2 shrink-0 rounded-full", dot)} />}
+      <span className="ml-auto shrink-0 [&_.mtg-symbol-group]:flex-nowrap">{row.card?.manaCost && <ManaCost value={row.card.manaCost} />}</span>
+      <span className="w-14 shrink-0 text-right text-xs tabular-nums text-[var(--app-muted)]">{row.card ? priceLabel(row.card.prices) : ""}</span>
+      {props.canEdit && <DeckRowStepper row={row} onEdit={props.onEdit} onMenu={props.onMenu}
+        className="absolute right-0 top-0 hidden group-focus-within/card:flex group-hover/card:flex" />}
+    </li>
   );
 }
 
@@ -1782,7 +1765,7 @@ function TextDeckView(props: DeckViewProps) {
   return (
     <div className="space-y-3">
       {props.groups.map((group) => (
-        <section key={group.label} className="app-panel overflow-hidden">
+        <section key={group.label} data-deck-group={group.label} className="app-panel overflow-hidden">
           <GroupHeader
             label={group.label}
             rows={group.rows}
@@ -1835,6 +1818,7 @@ function TextDeckRow({
         expanded && "bg-cyan-950/20",
       )}
       data-deck-row={row.id}
+      draggable={props.canEdit}
       onMouseEnter={() => props.setPreviewRowId(row.id)}
     >
       {props.canEdit ? (
@@ -1905,7 +1889,7 @@ function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
   return (
     <div className="space-y-4">
       {props.groups.map((group) => (
-        <section key={group.label} className="app-panel p-3">
+        <section key={group.label} data-deck-group={group.label} className="app-panel p-3">
           <GroupHeader
             label={group.label}
             rows={group.rows}
@@ -1923,6 +1907,7 @@ function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
                     expanded && "ring-1 ring-cyan-600",
                   )}
                   data-deck-row={row.id}
+                  draggable={props.canEdit}
                   onMouseEnter={() => props.setPreviewRowId(row.id)}
                 >
                   {props.canEdit ? (

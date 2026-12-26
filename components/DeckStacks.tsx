@@ -5,6 +5,7 @@ import { getInventoryCardImagePair, type InventoryCardImageFace } from "@/lib/in
 import { ownershipStatus } from "@/lib/deck-view";
 import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
 import { DeckRowStepper } from "./DeckCardMenu";
+import { formatMoney } from "@/lib/format-money";
 import { cn } from "./filterStyles";
 
 function frontImage(row: DeckEditorRow) {
@@ -16,9 +17,24 @@ function frontImage(row: DeckEditorRow) {
   }).front;
 }
 
+export function DeckGroupHeading({ group, collapsed, onCollapse }: {
+  group: { label: string; quantity: number; price: number }; collapsed: boolean; onCollapse: (label: string) => void;
+}) {
+  return (
+    <h2 className="mb-1 text-sm font-semibold">
+      <button type="button" aria-expanded={!collapsed} onClick={() => onCollapse(group.label)} className="flex w-full items-baseline gap-1 text-left">
+        <span className="truncate">{group.label}</span> <span className="font-normal text-[var(--app-muted)]">({group.quantity})</span>
+        <span className="ml-auto text-xs font-normal text-[var(--app-muted)]">{group.price ? formatMoney(group.price) : ""}{collapsed ? " ▸" : ""}</span>
+      </button>
+    </h2>
+  );
+}
+
 /** Overlapping cards, one stack for each group. Each card shows its title; the last one shows in full. */
-export function DeckStacks({ groups, showOwnership, onOpen, onPreview, onEdit, onMenu }: {
-  groups: Array<{ label: string; rows: DeckEditorRow[]; quantity: number }>;
+export function DeckStacks({ groups, collapsed, onCollapse, showOwnership, onOpen, onPreview, onEdit, onMenu }: {
+  groups: Array<{ label: string; rows: DeckEditorRow[]; quantity: number; price: number }>;
+  collapsed: Set<string>;
+  onCollapse: (label: string) => void;
   showOwnership: boolean;
   onOpen: (rowId: string) => void;
   onPreview: (rowId: string) => void;
@@ -29,18 +45,16 @@ export function DeckStacks({ groups, showOwnership, onOpen, onPreview, onEdit, o
   return (
     <div className="columns-[9rem] gap-3 sm:columns-[12rem]">
       {groups.map((group) => (
-        <section key={group.label} className="mb-4 break-inside-avoid">
-          <h2 className="mb-1 truncate text-sm font-semibold">
-            {group.label} <span className="font-normal text-[var(--app-muted)]">({group.quantity})</span>
-          </h2>
-          <ul>
+        <section key={group.label} data-deck-group={group.label} className="mb-4 break-inside-avoid">
+          <DeckGroupHeading group={group} collapsed={collapsed.has(group.label)} onCollapse={onCollapse} />
+          {!collapsed.has(group.label) && <ul>
             {group.rows.map((row, index) => {
               const image = frontImage(row);
               const status = showOwnership ? ownershipStatus(row) : "";
               const short = status === "Missing" || status === "Partial" ? `, ${row.missing} missing` : "";
               return (
                 // Pull each card up over the one before it, leaving the title strip (14.5% of the width) showing.
-                <li key={row.id} data-deck-row={row.id} className={cn("group/card relative", index > 0 && "-mt-[125%]")}>
+                <li key={row.id} data-deck-row={row.id} draggable={Boolean(onEdit)} className={cn("group/card relative", index > 0 && "-mt-[125%]")}>
                   <button
                     type="button"
                     aria-haspopup="dialog"
@@ -69,7 +83,7 @@ export function DeckStacks({ groups, showOwnership, onOpen, onPreview, onEdit, o
                 </li>
               );
             })}
-          </ul>
+          </ul>}
         </section>
       ))}
     </div>

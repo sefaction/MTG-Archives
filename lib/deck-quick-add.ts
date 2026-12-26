@@ -80,7 +80,7 @@ export async function searchDeckQuickAdd(db: Db, input: {
     select: {
       id: true, name: true, manaCost: true, cardFaces: true, layout: true, typeLine: true, setCode: true,
       setName: true, collectorNumber: true, rarity: true, prices: true, imageUri: true, imageUris: true,
-      manaValue: true, colorIdentity: true, colors: true,
+      manaValue: true, colorIdentity: true, colors: true, artist: true,
     },
   })).map((card) => [card.id, card]));
   return chosen.flatMap((id) => {

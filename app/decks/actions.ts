@@ -2,6 +2,7 @@
 import { bulkReservations } from "@/lib/bulk-cleanup-service";
 import { selectedDeckStock } from "@/lib/deck-committed-printings";
 import { editDeckRow } from "@/lib/deck-quick-edit";
+import { applyDeckText, planDeckText } from "@/lib/deck-text-edit";
 import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
 
 import { captureDeckList, DeckUndoConflict, restoreDeckList } from "@/lib/deck-list-undo";
@@ -819,6 +820,29 @@ export async function quickEditDeckCard(input: { deckId: string; rowId: string; 
     });
   } catch (error) {
     return { error: error instanceof Error && !("code" in error) ? error.message : "The change could not be saved. Refresh and try again." };
+  }
+  revalidatePath(`/decks/${deckId}`);
+  return {};
+}
+
+/** Save the whole list from the text editor, or nothing at all. */
+export async function saveDeckText(input: { deckId: string; text: string; revision: string }): Promise<{ problems?: string[] }> {
+  const deckId = String(input.deckId), text = String(input.text);
+  if (text.length > 100_000) return { problems: ["This text is too long."] };
+  try {
+    const { deck } = await requireManagedDeck(deckId);
+    const league = deck.commanderLeagueDeck?.league;
+    const ownerPlayerId = deck.ownerUser.playerId;
+    const rows = await prisma.deckCard.findMany({ where: { deckId }, include: { card: { select: { setCode: true, collectorNumber: true } } } });
+    const { targets, problems } = await planDeckText(prisma, { deckId, text, rows, ownerPlayerId,
+      league: league ? { id: league.id, season: Boolean(league.seasonLocationTypeId) } : null });
+    if (problems.length) return { problems };
+    await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      await applyDeckText(tx, { deckId, ownerUserId: deck.ownerUserId, ownerPlayerId, revision: String(input.revision), targets });
+    }, { timeout: 30_000 });
+  } catch (error) {
+    return { problems: [error instanceof Error && !("code" in error) ? error.message : "The text could not be saved. Refresh and try again."] };
   }
   revalidatePath(`/decks/${deckId}`);
   return {};

@@ -165,9 +165,8 @@ test("deck builder resolves explicit and account views and retains compact multi
   assert.match(source, /mode\.value === browseParams\.get\("deckView"\)/);
   assert.match(source, /explicitView \?\? savedView \?\? fallbackView/);
   assert.match(source, /function CompactDeckView/);
-  assert.match(source, /md:columns-2/);
-  assert.match(source, /xl:columns-3/);
-  assert.match(source, /2xl:columns-4/);
+  assert.match(source, /sm:columns-2/);
+  assert.match(source, /2xl:columns-3/);
   assert.match(source, /label: "Compact text"/);
   assert.match(source, /label: "Detailed table"/);
 });

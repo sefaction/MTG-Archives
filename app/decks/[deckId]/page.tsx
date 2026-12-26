@@ -73,6 +73,8 @@ import {
   type DeckReturnLocation,
 } from "@/components/DeckListEditor";
 import { DeckBannerEditor } from "@/components/DeckBannerEditor";
+import { DeckOverview } from "@/components/DeckOverview";
+import { deckOverview } from "@/lib/deck-overview";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
 import { LeagueDeckCards } from "@/components/league/LeagueDeckCards";
 import { isBasicLandCard } from "@/lib/card-types";
@@ -516,6 +518,7 @@ export default async function DeckDetailPage({
             manaValue: deckCard.card.manaValue,
             colorIdentity: deckCard.card.colorIdentity,
             colors: deckCard.card.colors,
+            artist: deckCard.card.artist,
           }
         : null,
     };
@@ -552,6 +555,7 @@ export default async function DeckDetailPage({
     deck.cards.find((card) => card.card)?.card ??
     null;
   const heroImage = heroCard ? deckCardArtCrop(heroCard) : "";
+  const overview = deckOverview(deck.cards, deck.format);
   const heroPosition = `${deck.bannerPositionX}% ${deck.bannerPositionY}%`;
   const heroSize = `auto ${deck.bannerZoom}%`;
 
@@ -595,7 +599,10 @@ export default async function DeckDetailPage({
             · <span>{coverageTotals.totalQuantity} cards
             {inventoryOwnerId && ` · ${coverageTotals.missing} missing`}
             {inventoryCommitmentEnabled && inventoryOwnerId && ` · ${coverageTotals.physicallyCommitted} physically committed`}
-            {!inventoryCommitmentEnabled && " · League decklist"}</span>
+            {!inventoryCommitmentEnabled && " · League decklist"}
+            {estimatedPrice !== null && ` · ${formatMoney(estimatedPrice)}`}</span>
+            {overview.rules && deck.cards.length > 0 && <a href="#deck-stats" className="underline">
+              {overview.rules.problems.length ? `${overview.rules.problems.length} ${overview.rules.label} rule ${overview.rules.problems.length === 1 ? "problem" : "problems"}` : `${overview.rules.label} rules: no problems`}</a>}
           </p>
           {leagueDeck ? (
             <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -1017,6 +1024,7 @@ export default async function DeckDetailPage({
           ) : null
         }
       />
+      {deck.cards.length > 0 && <DeckOverview data={overview} deckId={deck.id} />}
     </main>
   );
 }

@@ -34,7 +34,7 @@ export function DeckRowStepper({ row, onEdit, onMenu, className }: {
 const item = "flex min-h-10 w-full items-center justify-between gap-6 rounded px-3 text-left text-sm hover:bg-[var(--app-surface-2)] focus:bg-[var(--app-surface-2)] focus:outline-none";
 
 /** The menu a right-click, long press or the ⋯ button opens on a card. */
-export function DeckCardMenu({ row, x, y, sections, onEdit, onOpen, onPrinting, onClose }: {
+export function DeckCardMenu({ row, x, y, sections, onEdit, onOpen, onPrinting, onMove, onClose }: {
   row: DeckEditorRow;
   x: number;
   y: number;
@@ -43,6 +43,7 @@ export function DeckCardMenu({ row, x, y, sections, onEdit, onOpen, onPrinting, 
   onOpen: () => void;
   /** Left out until the card is saved. */
   onPrinting?: () => void;
+  onMove?: () => void;
   onClose: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
@@ -111,6 +112,7 @@ export function DeckCardMenu({ row, x, y, sections, onEdit, onOpen, onPrinting, 
         </button>
       ))}
       {onPrinting && <button type="button" role="menuitem" className={item} onClick={() => run(onPrinting)}>Change printing…</button>}
+      {onMove && <button type="button" role="menuitem" className={item} onClick={() => run(onMove)}>Move cards…</button>}
       {onPrinting && <button type="button" role="menuitem" className={item} onClick={() => run(onOpen)}>Card details…</button>}
       {row.quantity > 1 && (
         <button type="button" role="menuitem" className={cn(item, "text-red-300")} onClick={() => run(() => onEdit(row.id, { kind: "remove" }))}>
