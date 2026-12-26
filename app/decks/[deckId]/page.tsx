@@ -66,7 +66,6 @@ import {
   returnAllCommittedDeckInventory,
   updateDeck,
 } from "../actions";
-import { DeckActionPanels } from "@/components/DeckActionPanels";
 import { DeckCardPicker } from "@/components/DeckCardPicker";
 import {
   DeckListEditor,
@@ -581,17 +580,6 @@ export default async function DeckDetailPage({
               {deck.name}
             </h1>
             <div className="flex flex-wrap items-center gap-2">
-              {user?.id === deck.ownerUserId && !leagueDeck && !reservedForTrade ? <Link href={`/trades?offerDeckId=${encodeURIComponent(deck.id)}`} className="deck-workspace-button">Offer whole deck</Link> : null}
-              <a
-                href={`/api/decks/${deck.id}/export`}
-                className="deck-workspace-button"
-              >
-                Export deck list
-              </a>
-              {user && <form action={copyDeckToLibrary}>
-                <input type="hidden" name="deckId" value={deck.id} />
-                <SubmitButton className="deck-workspace-button" pendingLabel="Copying…">Copy deck</SubmitButton>
-              </form>}
               <span className="text-xs text-[var(--app-muted)]">
                 Deck builder{!canEdit ? " · Read only" : ""}
               </span>
@@ -764,16 +752,6 @@ export default async function DeckDetailPage({
           {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades${leagueDeck.round ? `&month=${leagueDeck.round.monthNumber}` : ""}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
         </li>)}</ul></details>}
 
-      {canEdit && inventoryCommitmentEnabled && mismatchedPrintings > 0 && (
-        <details className="app-panel space-y-2 border-amber-600 p-3 text-sm">
-          <summary className="cursor-pointer">{mismatchedPrintings} {mismatchedPrintings === 1 ? "row uses" : "rows use"} different printings from your copies in the deck</summary>
-          <p>Match the list to the cards you put in. Different printings become separate rows. No cards move.</p>
-          <form action={matchCommittedDeckPrintings}>
-            <input type="hidden" name="deckId" value={deck.id} />
-            <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Matching printings…">Match list to my copies</SubmitButton>
-          </form>
-        </details>
-      )}
       <DeckListEditor
         deckId={deck.id}
         cardLimits={deckLimitsLabel(deckCardLimits({ format: deck.format, league: Boolean(leagueDeck) }, commanders))}
@@ -800,18 +778,21 @@ export default async function DeckDetailPage({
             ? `/api/league/card-search?leagueId=${leagueDeck.leagueId}&scope=deck`
             : "/api/decks/card-search"
         }
-        actionControls={
-          canEdit ? (
-            <DeckActionPanels
-              deckName={deck.name}
-              inventoryCommitmentEnabled={inventoryCommitmentEnabled}
-              committedQuantity={committedSummary.committedQuantity}
-              canReturnCommitted={
+        deckName={deck.name}
+        links={{
+          exportHref: `/api/decks/${deck.id}/export`,
+          offerHref: user?.id === deck.ownerUserId && !leagueDeck && !reservedForTrade ? `/trades?offerDeckId=${encodeURIComponent(deck.id)}` : undefined,
+          canCopy: Boolean(user),
+        }}
+        panels={canEdit ? {
+            inventoryCommitmentEnabled: inventoryCommitmentEnabled,
+            committedQuantity: committedSummary.committedQuantity,
+            canReturnCommitted: (
                 inventoryCommitmentEnabled &&
                 committedSummary.committedQuantity > 0 &&
                 normalReturnLocations.length > 0
-              }
-              addCard={
+            ),
+            addCard: (
                 <DeckCardPicker
                   deckId={deck.id}
                   defaultSection={DeckSection.MAINBOARD}
@@ -824,23 +805,17 @@ export default async function DeckDetailPage({
                       : "/api/decks/card-search"
                   }
                 />
-              }
-              pasteDecklistHref={`/decks/${deck.id}/import`}
-              pasteDecklist={
-                <div className="space-y-3">
-                  <p className="text-sm text-zinc-300">
-                    Pasted decklists need a full-width review table with
-                    progress, bulk resolution, and manual printing controls.
-                  </p>
-                  <Link
-                    href={`/decks/${deck.id}/import`}
-                    className={filterPrimaryButtonClass}
-                  >
-                    Open deck import page
-                  </Link>
-                </div>
-              }
-              returnCommitted={
+            ),
+            pasteDecklistHref: `/decks/${deck.id}/import`,
+            mismatchedPrintings: mismatchedPrintings,
+            matchPrintings: (
+                <form action={matchCommittedDeckPrintings} className="space-y-3">
+                  <input type="hidden" name="deckId" value={deck.id} />
+                  <p>{mismatchedPrintings} {mismatchedPrintings === 1 ? "card has" : "cards have"} a different printing in the deck than on the list. This changes the list to the cards you put in. Different printings become separate rows. No cards move.</p>
+                  <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Matching…">Match list to my copies</SubmitButton>
+                </form>
+            ),
+            returnCommitted: (
                 <form
                   action={returnAllCommittedDeckInventory}
                   id="return-committed"
@@ -867,8 +842,8 @@ export default async function DeckDetailPage({
                     Take all out of the deck
                   </SubmitButton>
                 </form>
-              }
-              settings={
+            ),
+            settings: (
                 <form
                   action={updateDeck}
                   className="space-y-3"
@@ -985,8 +960,8 @@ export default async function DeckDetailPage({
                     Save deck settings
                   </SubmitButton>
                 </form>
-              }
-              deleteDeck={
+            ),
+            deleteDeck: (
                 <form
                   action={deleteDeck}
                   id="safe-delete"
@@ -1025,10 +1000,8 @@ export default async function DeckDetailPage({
                       : "Delete deck"}
                   </SubmitButton>
                 </form>
-              }
-            />
-          ) : null
-        }
+            ),
+          } : null}
       />
       {deck.cards.length > 0 && <DeckOverview data={overview} deckId={deck.id} />}
     </main>

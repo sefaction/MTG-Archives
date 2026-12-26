@@ -59,14 +59,19 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await page.goto(`/decks/${fixture.deck}?deckView=compact`);
     const [decklistDownload] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("link", { name: "Export deck list" }).click(),
+      page.getByRole("button", { name: "Deck", exact: true }).click()
+        .then(() => page.getByRole("menuitem", { name: "Export list" }).click()),
     ]);
     expect(decklistDownload.suggestedFilename()).toBe("Workspace-fixture-decklist.txt");
     expect(readFileSync(await decklistDownload.path(), "utf8")).toMatch(
       /^Mainboard\n99 Forest(?: \([A-Z0-9]+\) [A-Za-z0-9-]+)?\n$/,
     );
     const workspace = page.locator("#deck-workspace");
-    const add = page.getByRole("button", { name: "Add exact printing", exact: true });
+    const add = page.getByRole("button", { name: "Edit list", exact: true });
+    const openAdd = async () => {
+      await add.click();
+      await page.getByRole("menuitem", { name: "Add exact printing…" }).click();
+    };
     await expect(add).toBeVisible();
     expect((await workspace.boundingBox())!.y).toBeLessThan(420);
     expect(
@@ -89,7 +94,11 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     // A keyboard opener is restored on Escape; Tab cannot escape the modal.
     await add.focus();
     await page.keyboard.press("Enter");
-    let dialog = page.getByRole("dialog", { name: "Add card", exact: true });
+    await expect(page.getByRole("menu", { name: "Edit list" })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    let dialog = page.getByRole("dialog", { name: "Add exact printing", exact: true });
     await expect(dialog).toBeVisible();
     for (let index = 0; index < 18; index++) {
       await page.keyboard.press("Tab");
@@ -125,38 +134,39 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await expect(add).toBeFocused();
 
     const selection = page.getByRole("button", {
-      name: "Selection & printing tools",
+      name: "Select cards…",
       exact: true,
     });
     await selection.click();
     dialog = page.getByRole("dialog", {
-      name: "Selection & printing tools",
+      name: "Select cards",
       exact: true,
     });
     await expect(
       dialog.getByRole("button", { name: "Move selected", exact: true }),
     ).toHaveCount(0);
     await dialog
-      .getByRole("button", { name: "Select all in current view" })
+      .getByRole("button", { name: "All shown" })
       .click();
-    await expect(dialog.getByText(/101 deck-list cards/)).toBeVisible();
+    await expect(dialog.getByText(/101 on the list/)).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Move selected", exact: true }),
     ).toBeVisible();
     await dialog
-      .getByRole("button", { name: "Clear selection", exact: true })
+      .getByRole("button", { name: "Clear", exact: true })
       .click();
     await page.keyboard.press("Escape");
     await expect(selection).toBeFocused();
 
     await page
-      .getByRole("button", { name: "Deck options", exact: true })
+      .getByRole("button", { name: "Deck", exact: true })
       .click();
+    await page.getByRole("menuitem", { name: "Settings…" }).click();
     dialog = page.getByRole("dialog", { name: "Deck settings", exact: true });
     await expect(dialog.locator('input[name="name"]')).toBeVisible();
-    await dialog
-      .getByRole("button", { name: "Delete deck", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete deck…" }).click();
     const deleteForm = page
       .getByRole("dialog", { name: "Delete deck", exact: true })
       .locator("form");
@@ -175,9 +185,8 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       ),
     ).toBe(1);
     await page.keyboard.press("Escape");
-    await page
-      .getByRole("link", { name: "Paste decklist", exact: true })
-      .click();
+    await add.click();
+    await page.getByRole("menuitem", { name: "Paste a list…" }).click();
     await expect(
       page.getByLabel("Decklist text", { exact: true }),
     ).toBeVisible();
@@ -208,7 +217,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await noOverflow(page);
-      await add.click();
+      await openAdd();
       await noOverflow(page);
       await page.screenshot({
         path: `test-results/deck-workspace-add-${width}.png`,
@@ -227,7 +236,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
         () => getComputedStyle(document.body).color,
       );
       await expect(add).toHaveCSS("color", color);
-      await add.click();
+      await openAdd();
       await expect(page.getByRole("dialog")).toHaveCSS("color", color);
       await expect(
         page
@@ -261,10 +270,11 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       await expect.poll(() => zoomPage.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
         .toEqual([683, 384, 2]);
       await noOverflow(zoomPage);
-      const zoomAdd = zoomPage.getByRole("button", { name: "Add exact printing", exact: true });
+      const zoomAdd = zoomPage.getByRole("button", { name: "Edit list", exact: true });
       await expect(zoomAdd).toBeVisible();
       await zoomAdd.click();
-      const zoomAddDialog = zoomPage.getByRole("dialog", { name: "Add card", exact: true });
+      await zoomPage.getByRole("menuitem", { name: "Add exact printing…" }).click();
+      const zoomAddDialog = zoomPage.getByRole("dialog", { name: "Add exact printing", exact: true });
       await expect(zoomAddDialog).toBeVisible();
       const addBox = (await zoomAddDialog.boundingBox())!;
       expect(addBox.y).toBeGreaterThanOrEqual(0);
@@ -284,9 +294,10 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       )).toBe(102);
       await zoomPage.keyboard.press("Escape");
       await expect(zoomAdd).toBeFocused();
-      for (const name of ["Selection & printing tools", "Deck options"]) {
+      for (const [name, item] of [["Select cards…", ""], ["Deck", "Settings…"]]) {
         const opener = zoomPage.getByRole("button", { name, exact: true });
         await opener.click();
+        if (item) await zoomPage.getByRole("menuitem", { name: item }).click();
         const panel = zoomPage.getByRole("dialog");
         await expect(panel).toBeVisible();
         const box = (await panel.boundingBox())!;
@@ -318,18 +329,15 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     expect((await page.goto(`/decks/${fixture.deck}`))?.status()).toBe(404);
     expect((await page.request.get(`/api/decks/${fixture.deck}/export`)).status()).toBe(404);
     await page.goto(`/decks/${fixture.publicDeck}`);
-    await expect(page.getByRole("link", { name: "Export deck list" })).toBeVisible();
+    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Export list"]);
+    await page.keyboard.press("Escape");
     const publicExport = await page.request.get(`/api/decks/${fixture.publicDeck}/export`);
     expect(publicExport.status()).toBe(200);
     expect(await publicExport.text()).toMatch(/^Mainboard\n1 Forest/);
     await expect(page.getByText(/Read-only deck view/)).toBeVisible();
     await expect(add).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Deck options", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Paste decklist", exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Select cards…", exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: "Analysis", exact: true }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Public workspace" }),
@@ -380,13 +388,13 @@ test("builder options and selected returns conserve committed physical copies", 
       waitUntil: "domcontentloaded",
     });
     await page
-      .getByRole("button", { name: "Deck options", exact: true })
+      .getByRole("button", { name: "My copies · 4 of 4 in deck", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Take all out (4)", exact: true })
+      .getByRole("menuitem", { name: "Take all 4 out…" })
       .click();
     let dialog = page.getByRole("dialog", {
-      name: "Take all out (4)",
+      name: "Take all 4 out of the deck",
       exact: true,
     });
     await dialog.getByRole("option", { name: /Return destination/ }).click();
@@ -397,9 +405,9 @@ test("builder options and selected returns conserve committed physical copies", 
       .getByRole("button", { name: "Take all out of the deck", exact: true })
       .click();
     expect(quantities()).toEqual({ total: 4, inDeck: 4, listed: 4 });
-    await dialog
-      .getByRole("button", { name: "Delete deck", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete deck…" }).click();
     await expect(
       page
         .getByRole("dialog", { name: "Delete deck", exact: true })
@@ -407,19 +415,19 @@ test("builder options and selected returns conserve committed physical copies", 
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await page
-      .getByRole("button", { name: "Selection & printing tools", exact: true })
+      .getByRole("button", { name: "Select cards…", exact: true })
       .click();
     dialog = page.getByRole("dialog", {
-      name: "Selection & printing tools",
+      name: "Select cards",
       exact: true,
     });
     await dialog
-      .getByRole("button", { name: "Select all in current view" })
+      .getByRole("button", { name: "All shown" })
       .click();
     await expect(
-      dialog.getByText(/4 deck-list cards \/ 4 of your copies in the deck/),
+      dialog.getByText(/4 on the list · 4 of your copies in the deck/),
     ).toBeVisible();
-    await dialog.getByLabel("Selected card action").selectOption("return");
+    await dialog.getByLabel("What to do").selectOption("return");
     await dialog.getByRole("option", { name: /Return destination/ }).click();
     await dialog
       .getByRole("button", {

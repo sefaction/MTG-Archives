@@ -50,7 +50,8 @@ async function addMainboardCopies(
   deckPath: string,
 ) {
   await page.goto(deckPath);
-  await page.getByRole("button", { name: "Add exact printing", exact: true }).click();
+  await page.getByRole("button", { name: "Edit list", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add exact printing…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Search for a card or printing").fill("Forest");
   const result = dialog.locator(".max-h-80 button").first();
@@ -65,8 +66,9 @@ async function openPopulatedSampleHands(page: import("@playwright/test").Page) {
   await logIn(page);
   const deckPath = await openOrCreatePrivateDeck(page);
   await page.goto(`${deckPath}/hands`);
+  await expect(page.getByText(/^Opening seven$|^No cards to draw$/)).toBeVisible();
   if (
-    await page.getByText(/has (?:only \d+|no) mainboard cards/i).isVisible()
+    await page.getByText(/has only \d+ mainboard cards|No cards to draw/i).isVisible()
   ) {
     await addMainboardCopies(page, deckPath);
     await page.goto(`${deckPath}/hands`);

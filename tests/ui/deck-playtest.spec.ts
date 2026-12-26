@@ -55,13 +55,11 @@ async function ensureMainboard(
   if (await page.getByRole("region", { name: "Opening hand" }).isVisible()) return;
 
   await page.goto(deckPath);
-  await page.getByRole("button", { name: "Add exact printing", exact: true }).click();
+  await page.getByRole("button", { name: "Edit list", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add exact printing…" }).click();
   const dialog = page.getByRole("dialog");
   const search = dialog.getByLabel("Search for a card or printing");
   await search.fill("Forest");
-  // The name suggestions open over the printings.
-  await dialog.getByRole("option").first().waitFor();
-  await search.press("Escape");
   const result = dialog.locator(".max-h-80 button").first();
   await expect(result).toBeVisible({ timeout: 15_000 });
   await result.click();

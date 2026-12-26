@@ -11,6 +11,7 @@ import { confirmAction } from "./feedback/confirmAction";
 import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { DeckActionPanels, type DeckLinks, type DeckPanels } from "./DeckActionPanels";
 import { DeckQuickAdd } from "./DeckQuickAdd";
 import { DeckGroupHeading, DeckStacks } from "./DeckStacks";
 import { DeckTagDialog } from "./DeckTagDialog";
@@ -40,7 +41,7 @@ import {
   quickEditDeckCard,
   undoDeckEdit,
 } from "@/app/decks/actions";
-import { deckSectionLabel, deckTotalQuantity } from "@/lib/decks";
+import { deckSectionLabel, deckTotalQuantity, isDeckTotalSection } from "@/lib/decks";
 import { deckCommitSourceLabel } from "@/lib/deck-commit-source";
 import type { DeckOptimizationPreview } from "@/lib/deck-optimization";
 import {
@@ -338,7 +339,9 @@ export function DeckListEditor({
   poolPicker,
   sections,
   canEdit,
-  actionControls,
+  deckName,
+  panels,
+  links,
   defaultGroupMode = "type",
   showPrivateInventory = false,
   showOwnership = showPrivateInventory,
@@ -353,7 +356,9 @@ export function DeckListEditor({
   /** Which cards fit this deck, such as "Commander legal, green". Empty when any card does. */
   cardLimits: string;
   poolPicker?: ReactNode;
-  actionControls?: ReactNode;
+  deckName: string;
+  panels: DeckPanels | null;
+  links: DeckLinks;
   defaultGroupMode?: DeckGroupMode;
   showPrivateInventory?: boolean;
   showOwnership?: boolean;
@@ -574,7 +579,9 @@ export function DeckListEditor({
     (total, row) => total + row.committedQuantity,
     0,
   );
-  const totalQuantity = deckTotalQuantity(rows);
+  const counted = rows.filter((row) => isDeckTotalSection(row.section));
+  const countedQuantity = deckTotalQuantity(rows);
+  const inDeckQuantity = counted.reduce((total, row) => total + row.committedQuantity, 0);
   const exactOwnedQuantity = rows.reduce(
     (total, row) => total + Math.min(row.quantity, row.exactOwned),
     0,
@@ -805,7 +812,7 @@ export function DeckListEditor({
         ),
       );
       setMessage(
-        `${json.summary.analyzedRows} rows analyzed · ${json.summary.changeRows} changes available · ${json.summary.noChangeRows} unchanged/no suitable change.`,
+        `${json.summary.analyzedRows} cards checked · ${json.summary.changeRows} changes available · ${json.summary.noChangeRows} unchanged/no suitable change.`,
       );
     } catch (error) {
       const failure = error instanceof Error ? error.message : "Preview failed.";
@@ -1042,7 +1049,6 @@ export function DeckListEditor({
             disabled={filtersActive} onClick={() => setFilterOpen((open) => !open)}>
             Sort &amp; filter
           </button>
-          {actionControls}
           {canEdit ? (
             <>
               <button
@@ -1051,21 +1057,16 @@ export function DeckListEditor({
                 className="deck-workspace-button"
                 onClick={() => setSelectionOpen(true)}
               >
-                Selection
-                {selectedRows.length
-                  ? ` (${selectedRows.length})`
-                  : " & printing tools"}
+                {selectedRows.length ? `${selectedRows.length} selected…` : "Select cards…"}
               </button>
               {selectionOpen ? (
                 <DeckWorkspaceDialog workspace
-                  title="Selection & printing tools"
+                  title="Select cards"
                   onClose={() => setSelectionOpen(false)}
                 >
                   <div className="grid gap-2 text-sm">
                     <p className="app-muted">
-                      Selections stay selected when filters change. Current-view
-                      selection uses matching entries; missing/ownership
-                      shortcuts use the entire deck.
+                      Cards stay selected when you change the filters.
                       {viewMode === "stacks" && " To tick single cards, change View to Compact text."}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1076,28 +1077,28 @@ export function DeckListEditor({
                           selectIds(currentGroupRows.map((row) => row.id))
                         }
                       >
-                        Select all in current view
+                        All shown
                       </button>
                       <button
                         type="button"
                         className={cn(filterButtonClass, "px-2 py-1")}
                         onClick={() => selectIds(missingIds)}
                       >
-                        Select all missing
+                        Missing
                       </button>
                       <button
                         type="button"
                         className={cn(filterButtonClass, "px-2 py-1")}
                         onClick={() => selectIds(unownedExactIds)}
                       >
-                        Select all unowned exact printings
+                        Not owned in this printing
                       </button>
                       <button
                         type="button"
                         className={cn(filterButtonClass, "px-2 py-1")}
                         onClick={() => selectIds([])}
                       >
-                        Clear selection
+                        Clear
                       </button>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1110,7 +1111,7 @@ export function DeckListEditor({
                         disabled={Boolean(pending)}
                         onClick={() => loadPreview("owned", otherOwnedIds)}
                       >
-                        Preview missing to owned
+                        Switch missing to printings I own…
                       </button>
                       <button
                         type="button"
@@ -1121,15 +1122,15 @@ export function DeckListEditor({
                         disabled={Boolean(pending)}
                         onClick={() => loadPreview("cheapest", missingIds)}
                       >
-                        Preview missing to cheapest
+                        Switch missing to the cheapest…
                       </button>
                     </div>
                     {selectedRows.length ? (
                       <div className="grid gap-2 rounded-md border border-cyan-900 bg-cyan-950/20 p-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <strong>{selectedRows.length} rows selected</strong>
+                          <strong>{selectedRows.length} {selectedRows.length === 1 ? "card" : "cards"} selected</strong>
                           <span className="text-stone-300">
-                            {selectedQuantity} deck-list cards /{" "}
+                            {selectedQuantity} on the list ·{" "}
                             {selectedCommittedQuantity} of your copies in the deck
                           </span>
                         </div>
@@ -1143,7 +1144,7 @@ export function DeckListEditor({
                             disabled={Boolean(pending)}
                             onClick={() => loadPreview("owned", [...selected])}
                           >
-                            Switch selected to owned printings
+                            Switch to printings I own…
                           </button>
                           <button
                             type="button"
@@ -1156,11 +1157,11 @@ export function DeckListEditor({
                               loadPreview("cheapest", [...selected])
                             }
                           >
-                            Switch selected to cheapest printings
+                            Switch to the cheapest printings…
                           </button>
                         </div>
                         <div className="space-y-3">
-                          <label className={filterFieldClass}>Selected card action
+                          <label className={filterFieldClass}>What to do
                             <select value={bulkTask} onChange={event => setBulkTask(event.target.value)} className={cn(filterSelectClass, "block w-full")}>
                               <option value="move">Change deck section</option>
                               {showPrivateInventory && <option value="return">Take my copies out of the deck</option>}
@@ -1192,24 +1193,22 @@ export function DeckListEditor({
                     <p className="text-sm text-stone-400" aria-live="polite">
                       {pending ||
                         message ||
-                        "Select cards to move, remove, or preview printing optimization without changing inventory."}
+                        "Choose cards to move, remove or change printing."}
                     </p>
                   </div>
                 </DeckWorkspaceDialog>
               ) : null}
             </>
           ) : null}
-          {canEdit && showPrivateInventory && !bulkCommitOpen && bulkCommitMoves.length > 0 && (
-            <button type="button" className="deck-workspace-button" onClick={() => setBulkCommitOpen(true)}>Put my copies in the deck</button>
-          )}
-          {canEdit && <button type="button" className="deck-workspace-button" onClick={() => setTextOpen(true)}>Edit as text</button>}
-          {canEdit && <button type="button" className="deck-workspace-button" onClick={() => setHistoryOpen(true)}>History</button>}
-          {canEdit && <button type="button" className="deck-workspace-button [@media(hover:none)]:hidden" aria-expanded={helpOpen}
-            aria-controls="deck-shortcuts" onClick={() => setHelpOpen((open) => !open)}>Shortcuts</button>}
-          <div className="text-sm text-stone-400">
-            {totalQuantity} cards ·{" "}
-            {rows.length} rows
-          </div>
+          <DeckActionPanels deckId={deckId} deckName={deckName} panels={panels} links={links}
+            copiesLabel={`My copies · ${inDeckQuantity} of ${countedQuantity} in deck`}
+            putInCount={bulkCommitMoves.reduce((total, move) => total + move.quantity, 0)}
+            onPutIn={() => setBulkCommitOpen(true)}
+            onShowMissing={() => changeBrowse((params) => {
+              for (const key of ["cardQ", "cardSection", "cardType"]) params.delete(key);
+              params.set("cardStatus", "missing");
+            })}
+            onEditText={() => setTextOpen(true)} onHistory={() => setHistoryOpen(true)} onShortcuts={() => setHelpOpen((open) => !open)} />
         </div>
       </div>
 
@@ -2171,7 +2170,7 @@ function BulkCommitPreview({
   cancel: () => void;
 }) {
   return (
-    <section className="rounded border border-emerald-800 bg-emerald-950/10 p-3 text-sm">
+    <section ref={(node) => node?.scrollIntoView({ block: "nearest" })} className="rounded border border-emerald-800 bg-emerald-950/10 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold text-emerald-100">
           Put my copies in the deck

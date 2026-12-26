@@ -69,12 +69,14 @@ export function CardActionMenu({ label, x, y, onClose, children }: {
   );
 }
 
+export const cardActionItemClass = "flex min-h-10 w-full items-center justify-between gap-6 rounded px-3 text-left text-sm hover:bg-[var(--app-surface-2)] focus:bg-[var(--app-surface-2)] focus:outline-none";
+
 export function CardActionItem({ onClick, shortcut, danger, children }: {
   onClick: () => void; shortcut?: string; danger?: boolean; children: ReactNode;
 }) {
   return (
     <button type="button" role="menuitem" onClick={onClick}
-      className={cn("flex min-h-10 w-full items-center justify-between gap-6 rounded px-3 text-left text-sm hover:bg-[var(--app-surface-2)] focus:bg-[var(--app-surface-2)] focus:outline-none", danger && "text-red-300")}>
+      className={cn(cardActionItemClass, danger && "text-red-300")}>
       {children}{shortcut && <kbd>{shortcut}</kbd>}
     </button>
   );

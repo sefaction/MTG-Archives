@@ -41,16 +41,19 @@ test("desktop Deck Add card and Analysis return have bounded task actions", asyn
     await page.getByRole("button", { name: /^log in$/i }).click();
     await page.waitForURL(/dashboard/);
     await page.goto(`/decks/${deckId}`);
-    const add = page.getByRole("button", { name: "Add exact printing", exact: true });
+    const add = page.getByRole("button", { name: "Edit list", exact: true });
     const analysis = page.getByRole("navigation", { name: "Deck tools" }).getByRole("link", { name: "Analysis", exact: true });
-    const cards = page.locator("#deck-workspace").getByRole("button", { name: "Forest", exact: true }).first();
-    for (const control of [add, analysis, cards]) await firstFold(control, 768);
+    const cards = page.locator("[data-deck-row]").first();
+    for (const control of [add, analysis]) await firstFold(control, 768);
+    expect((await cards.boundingBox())!.y).toBeLessThan(768 - 100);
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const control of [add, analysis, cards]) await firstFold(control, 900);
+    for (const control of [add, analysis]) await firstFold(control, 900);
+    expect((await cards.boundingBox())!.y).toBeLessThan(900 - 100);
     await page.setViewportSize({ width: 1366, height: 768 });
 
     await act(() => add.click());
-    const dialog = page.getByRole("dialog", { name: "Add card", exact: true });
+    await act(() => page.getByRole("menuitem", { name: "Add exact printing…" }).click());
+    const dialog = page.getByRole("dialog", { name: "Add exact printing", exact: true });
     await expect(dialog).toBeVisible();
     await act(() => dialog.getByLabel("Search for a card or printing").fill("Llanowar Elves"));
     await act(() => dialog.locator(".max-h-80 button").filter({ has: page.getByText("Llanowar Elves", { exact: true }) }).first().click());
@@ -65,7 +68,7 @@ test("desktop Deck Add card and Analysis return have bounded task actions", asyn
     await expect(page).toHaveURL(new RegExp(`/decks/${deckId}$`));
     await expect(add).toBeVisible();
     expect(database<number>(`return (await p.deckCard.aggregate({where:{deckId:${quote(deckId)}},_sum:{quantity:true}}))._sum.quantity;`)).toBe(101);
-    expect(actions).toBe(8);
+    expect(actions).toBe(9);
     console.log(`Scripted Deck control actions: ${actions}; login and direct deck entry excluded`);
   } finally {
     database(`const owner=await p.player.findFirst({where:{name:${quote(tag)}}});if(owner){await p.user.deleteMany({where:{playerId:owner.id}});await p.inventoryLocation.deleteMany({where:{ownerPlayerId:owner.id}});await p.player.delete({where:{id:owner.id}});}return true;`);

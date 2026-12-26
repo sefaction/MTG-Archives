@@ -77,10 +77,9 @@ test("taking copies out asks where they go and is capped at what is in the deck"
 test("deck bulk tools include selected committed inventory return workflow", () => {
   assert.match(source, /function returnSelectedCommitted/);
   assert.match(source, /\/api\/decks\/\$\{deckId\}\/return-committed/);
-  assert.match(source, /actionControls\?: ReactNode/);
   assert.match(
     source,
-    /<DeckWorkspaceDialog workspace\s+title="Selection & printing tools"/,
+    /<DeckWorkspaceDialog workspace\s+title="Select cards"/,
   );
   assert.match(source, /Take selected copies out/);
   assert.match(source, /destinationLocationId: returnDestinationId/);

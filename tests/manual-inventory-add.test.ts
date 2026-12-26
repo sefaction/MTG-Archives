@@ -274,7 +274,7 @@ test("single-card and deck add-real-copy UIs use deliberate printing search and 
   assert.doesNotMatch(addRealCopyUi, /Commit to this deck immediately/);
 
   const deckPicker = readFileSync("components/DeckCardPicker.tsx", "utf8");
-  assert.match(deckPicker, /Also add a physical copy to inventory/);
+  assert.match(deckPicker, /Add a new copy to my Inventory/);
   assert.match(deckPicker, /name="inventoryLocationId"/);
   assert.match(deckPicker, /name="commitNewInventoryCopy"/);
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { CardNameSearch } from "./CardNameSearch";
 import { usePrintingSearch } from "./PrintingSearch";
 
 import { useMemo, useState } from "react";
@@ -41,7 +40,7 @@ export function DeckCardPicker({
   const [commitImmediately, setCommitImmediately] = useState(false);
   const [addInventoryCopy, setAddInventoryCopy] = useState(false);
   const [commitNewInventoryCopy, setCommitNewInventoryCopy] = useState(true);
-  const { data: response, options, results, loading, error } = usePrintingSearch(query, { endpoint: cardSearchEndpoint, includeScryfall });
+  const { data: response, results, loading, error } = usePrintingSearch(query, { endpoint: cardSearchEndpoint, includeScryfall });
   function pick(result: DeckCardSearchResult) {
     setSelected(result);
     setCommitImmediately(false);
@@ -58,13 +57,12 @@ export function DeckCardPicker({
 
   return (
     <section className="space-y-2 rounded border border-zinc-800 p-3">
-      <h2 className="text-lg font-semibold">Add card</h2>
       <label className={cn(filterFieldClass, "block")}>
         Search for a card or printing
-        <CardNameSearch aria-label="Search for a card or printing" options={options} onPick={pick}
+        <input type="search" autoComplete="off" autoFocus
           value={query}
-          onValue={next => {
-            setQuery(next);
+          onChange={(event) => {
+            setQuery(event.target.value);
             setSelected(null);
             setCommitImmediately(false);
           }}
@@ -82,7 +80,7 @@ export function DeckCardPicker({
             setCommitImmediately(false);
           }}
         />
-        Broaden plain-name searches with Scryfall results
+        Also search Scryfall for names
       </label>
       <div className="text-sm text-zinc-400" aria-live="polite">
         {loading ? "Searching local cache and Scryfall…" : response?.message}
@@ -151,7 +149,7 @@ export function DeckCardPicker({
         <input type="hidden" name="deckId" value={deckId} />
         <input type="hidden" name="cardId" value={selected?.cardId ?? ""} />
         <p className="text-sm text-zinc-300 md:col-span-3">
-          Selected: <span className="text-sky-100">{selectedLabel}</span>
+          Selected: <strong className="text-[var(--app-text)]">{selectedLabel}</strong>
         </p>
         <label className={filterFieldClass}>
           Section
@@ -195,23 +193,21 @@ export function DeckCardPicker({
             />
             <span>
               <span className="block font-medium">
-                Commit matched print immediately
+                Put a copy I own in the deck
               </span>
               <span className="block text-xs text-zinc-400">
-                Move the selected owned copy into this deck as soon as it is
-                added.
+                Moves it from storage when the card is added.
               </span>
             </span>
           </label>
           {selected && selectedAvailableLocations.length === 0 ? (
             <p className="text-xs text-amber-200">
-              No matching uncommitted inventory copy is available for this exact
-              printing.
+              You have no free copy of this exact printing.
             </p>
           ) : null}
           {selectedAvailableLocations.length > 0 ? (
             <label className={cn(filterFieldClass, "block")}>
-              Pull from inventory location
+              Take it from
               <select
                 name="inventoryItemId"
                 disabled={!commitImmediately}
@@ -247,23 +243,22 @@ export function DeckCardPicker({
             />
             <span>
               <span className="block font-medium">
-                Also add a physical copy to inventory
+                Add a new copy to my Inventory
               </span>
               <span className="block text-xs text-zinc-400">
-                Record newly acquired copies of the selected printing while
-                adding it to the deck list.
+                For a card you just got and have not added yet.
               </span>
             </span>
           </label>
           {!locations.length ? (
             <p className="text-xs text-amber-200">
-              Create a normal inventory location before adding physical copies.
+              Create a normal inventory location before adding copies.
             </p>
           ) : null}
           {addInventoryCopy ? (
             <div className="grid gap-2 md:grid-cols-4">
               <label className={filterFieldClass}>
-                Physical quantity
+                Copies
                 <input
                   name="inventoryQuantity"
                   type="number"
@@ -324,7 +319,7 @@ export function DeckCardPicker({
                     setCommitNewInventoryCopy(event.target.checked)
                   }
                 />
-                Commit the new copy to this deck immediately
+                Put the new copy in the deck
               </label>
             </div>
           ) : null}

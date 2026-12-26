@@ -55,7 +55,8 @@ async function ensureCurveCard(
   ) {
     return;
   }
-  await page.getByRole("button", { name: "Add exact printing", exact: true }).click();
+  await page.getByRole("button", { name: "Edit list", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add exact printing…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog
     .getByLabel("Search for a card or printing")
@@ -80,8 +81,8 @@ test("deck analysis navigation, chart selection, and private access", async ({
   await expect(
     page.getByRole("navigation", { name: "Deck tools" }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Analysis" })).toBeVisible();
-  await page.getByRole("link", { name: "Analysis" }).click();
+  await expect(page.getByRole("link", { name: "Analysis", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Analysis", exact: true }).click();
 
   await expect(
     page.getByRole("heading", { level: 1, name: deckName }),
@@ -133,7 +134,7 @@ test("mana production comparison remains usable on a narrow touch layout", async
   await page.setViewportSize({ width: 390, height: 844 });
   await logIn(page);
   await openOrCreatePrivateDeck(page);
-  await page.getByRole("link", { name: "Analysis" }).click();
+  await page.getByRole("link", { name: "Analysis", exact: true }).click();
 
   await expect(
     page.getByRole("heading", { name: "Mana demand and land production" }),
