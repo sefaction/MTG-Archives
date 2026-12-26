@@ -29,7 +29,7 @@ function pathStartsWith(pathname: string, prefixes: string[]) {
   );
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const protectConsent = (response: NextResponse) => {
     if (pathname === "/settings/connections/authorize") {

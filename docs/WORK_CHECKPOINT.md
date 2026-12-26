@@ -1,3 +1,12 @@
+## Current - Saves stuck on "Committing..." (Claude), December 25, 2026
+
+#1464 is on `fix/1464-next-16`: Next 15.5.25 -> 16.5.3. On a throwaway local
+database, deck imports stalled in 9 of 49 runs on 15.5.25 and 5 of 36 on
+15.5.31, and in none of 199 on 16.5.3. It includes the commit from #1448 and
+would cover #1399. Changes and limits are in [dependency notes](DEPENDENCY_SECURITY.md).
+Not merged or deployed. The full-page loads in Trades (#1400) and the League
+(#1465) are still in place.
+
 ## Current - Everyday League screens, December 25, 2026
 
 Branch `feature/league-everyday`, stacked on `feature/league-menus` (PR #1463). Brian: League menus are functional but not user friendly; scanning, trades and inventory should follow the normal screens, and League-only options should be clear. Decisions: decks stay hidden from other players until the game they are played in is over; dates of first packs and game one do not matter; the 2027 league already has its 8 players; no Collector pricing or Card Hunt. Behavior is in LEAGUE_WORKSPACES.md. No schema change. Fixed on the way: League season forms could stay on "Saving…" after the change was saved. Checked on a throwaway database, not with a physical scanner. Merge needs Brian's approval for each PR.

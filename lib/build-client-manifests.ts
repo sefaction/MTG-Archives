@@ -67,10 +67,11 @@ export function checkClientManifest(
     )?.[1] as { id?: string | number; chunks?: unknown[] } | undefined;
     if (!entry || entry.id === undefined || !Array.isArray(entry.chunks))
       throw new Error(`${route}: missing client reference for ${component}`);
-    const chunks = entry.chunks.filter(
-      (chunk): chunk is string =>
-        typeof chunk === "string" && chunk.startsWith("static/chunks/"),
-    );
+    // Turbopack writes served URLs (/_next/static/...); webpack writes paths.
+    const chunks = entry.chunks
+      .filter((chunk): chunk is string => typeof chunk === "string")
+      .map((chunk) => chunk.replace(/^\/_next\//, ""))
+      .filter((chunk) => chunk.startsWith("static/chunks/"));
     if (!chunks.length)
       throw new Error(`${route}: no client chunks for ${component}`);
     for (const chunk of chunks) {

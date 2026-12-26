@@ -186,9 +186,10 @@ export async function verifyScannerRuns(db: PrismaClient) {
       assert.equal(job.candidateId, candidate.id);
       assert.equal(job.candidateRevision, candidate.revision);
       assert.equal(job.stage, "photo-canonical-v1");
-      assert.equal(job.versionKey, "sharp-0.35.4-orient-1600-v1");
+      const runtime = `sharp-${sharp.versions.sharp}`;
+      assert.equal(job.versionKey, `${runtime}-orient-1600-v1`);
       assert.deepEqual(job.input, { version: 1, photoId: photo.id, digest: photo.digest, inputKind: "CARD_SCAN",
-        versions: { pipeline: "orient-1600-v1", runtime: "sharp-0.35.4", model: "none", catalog: "none", index: "none", execution: "CPU" } });
+        versions: { pipeline: "orient-1600-v1", runtime, model: "none", catalog: "none", index: "none", execution: "CPU" } });
       assert.deepEqual(photo.sourceMetadata, { ...transferInput, backend: source.backend, device: source,
         requestedSettings: settings, negotiatedSettings: "UNKNOWN", helperIdentity });
     }

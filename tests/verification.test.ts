@@ -7,6 +7,7 @@ test("verification preserves full local checks and exposes an explicit core-only
   assert.deepEqual(verificationSteps(), [
     "prisma:generate",
     "typecheck",
+    "lint",
     "test",
     "build",
     "ui:test",
@@ -14,6 +15,7 @@ test("verification preserves full local checks and exposes an explicit core-only
   assert.deepEqual(verificationSteps(true), [
     "prisma:generate",
     "typecheck",
+    "lint",
     "test",
     "build",
   ]);
@@ -26,7 +28,7 @@ test("verification preserves full local checks and exposes an explicit core-only
       }),
     /fixture failure/,
   );
-  assert.deepEqual(ran, ["prisma:generate", "typecheck", "test"]);
+  assert.deepEqual(ran, ["prisma:generate", "typecheck", "lint", "test"]);
 });
 
 test("CI uses read-only PR validation and gated serialized branch-head image publication", () => {

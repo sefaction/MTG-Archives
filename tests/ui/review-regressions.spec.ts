@@ -269,7 +269,9 @@ test("member CSV export fetches bounded pages and delivers each scoped row exact
   const response = await context.request.get(base + "/api/inventory/export?format=full");
   expect(response.status()).toBe(200);
   const buffer = await response.body();
-  expect(Number(response.headers()["content-length"])).toBe(buffer.length);
+  // Next streams this response without a length since 15.5.31; the rows below prove it is complete.
+  const length = response.headers()["content-length"];
+  if (length !== undefined) expect(Number(length)).toBe(buffer.length);
   const csv = buffer.toString("utf8");
   expect(csv.match(new RegExp(prefix + "\\d{3}", "g"))?.sort()).toEqual(notes);
   expect(csv).toContain(member.username);
