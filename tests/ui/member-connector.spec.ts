@@ -279,15 +279,19 @@ test("saved set wishes return after the last copy leaves", async ({ page, contex
       preferredFinish: "foil", collectorNumber: "7", mode: "variants", targetKey: printing + ":foil" } });
     const visitor = await guest.newPage();
     const publicPath = publicWishlistLink(id);
+    // The page streams in hidden and that copy can outlast the loading screen briefly, so read only what is visible.
+    const loaded = () => expect(visitor.getByText("Loading public wishlist…")).toHaveCount(0);
     await page.goto("/wishlist?reason=sets");
     await expect(page.getByText(name, { exact: true })).toBeVisible();
     await visitor.goto(publicPath);
-    await expect(visitor.locator("main")).toContainText(name);
+    await loaded();
+    await expect(visitor.locator("main:visible")).toContainText(name);
     const lot = await db.inventoryItem.create({ data: { currentOwnerId: id, cardId: printing, foilStatus: "FOIL", quantity: 1, language: "EN", condition: "NM" } });
     await page.reload();
     await expect(page.getByText("No missing Set Completion wishes.")).toBeVisible();
     await visitor.reload();
-    await expect(visitor.locator("main")).not.toContainText(name);
+    await loaded();
+    await expect(visitor.locator("main:visible")).not.toContainText(name);
     await page.setViewportSize({width:390,height:844});
     await page.getByRole("link", {name:"Manage all saved wishes"}).click();
     await expect(page.getByText(name, {exact:true})).toBeVisible();
@@ -295,7 +299,8 @@ test("saved set wishes return after the last copy leaves", async ({ page, contex
     await page.getByRole("link", {name:"Show missing wishes"}).click();
     await expect(page.getByText(name, {exact:true})).toBeVisible();
     await visitor.reload();
-    await expect(visitor.locator("main")).toContainText(name);
+    await loaded();
+    await expect(visitor.locator("main:visible")).toContainText(name);
   } finally {
     await guest.close();
     await db.inventoryItem.deleteMany({where:{cardId:printing,currentOwnerId:id}});
