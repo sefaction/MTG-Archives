@@ -46,8 +46,9 @@ export async function PodPanel({
       },
     }),
     prisma.commanderLeagueDeck.findMany({
-      where: { leagueId, roundId: round.id },
-      select: { memberId: true, archiveDeckId: true, archiveDeck: { select: { name: true, cards: { select: { quantity: true, section: true } } } } },
+      where: { leagueId, submissions: { none: {} } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, memberId: true, archiveDeckId: true, archiveDeck: { select: { name: true, cards: { select: { quantity: true, section: true } } } } },
     }),
     seasonRanks(prisma, leagueId, month - 1),
     month === 1
@@ -83,25 +84,39 @@ export async function PodPanel({
         </details>
       ) : <p className="text-sm text-[var(--app-muted)]">Decklist submitted. It is shown after the game.</p>;
     if (game.status !== "DRAFT") return null;
-    const deck = decks.find((row) => row.memberId === p.memberId);
-    const count = deck?.archiveDeck.cards.filter((row) => isDeckTotalSection(row.section)).reduce((sum, row) => sum + row.quantity, 0) ?? 0;
-    return (
+    const drafts = decks.filter((row) => row.memberId === p.memberId).map((deck) => ({
+      ...deck,
+      count: deck.archiveDeck.cards.filter((row) => isDeckTotalSection(row.section)).reduce((sum, row) => sum + row.quantity, 0),
+    }));
+    const player = p.member.user.displayName;
+    if (!drafts.length) return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span>
-          {!deck ? "No deck yet" : visible ? `${deck.archiveDeck.name} · ${count} cards` : count ? "Deck ready to submit" : "Deck started"}
-        </span>
-        {own && (deck
-          ? <Link className={filterButtonClass} href={`/decks/${deck.archiveDeckId}`}>Open my deck</Link>
-          : <Link className={filterPrimaryButtonClass} href={`/league/${leagueId}/decks?round=${round.id}`}>Create my deck</Link>)}
-        {!own && organizer && !deck &&
-          <Link className={filterButtonClass} href={`/league/${leagueId}/decks?round=${round.id}&player=${p.memberId}`}>Create their deck</Link>}
-        {(own || organizer) && count > 0 && (
-          <SeasonForm view={view} action="submitDeck" fields={{ gameId: game.id, memberId: p.memberId }}
-            submit={own ? "Submit my decklist" : `Submit ${p.member.user.displayName}’s decklist`} pending="Submitting…"
-            tone={own ? "primary" : "plain"}
-            confirm={submitDeckQuestion(own ? "your" : `${p.member.user.displayName}’s`, count)} />
-        )}
+        <span>No deck yet</span>
+        {own ? <Link className={filterPrimaryButtonClass} href={`/league/${leagueId}/decks?new=1`}>Create my deck</Link>
+          : organizer && <Link className={filterButtonClass} href={`/league/${leagueId}/decks?new=1&player=${p.memberId}`}>Create their deck</Link>}
       </div>
+    );
+    // Deck names stay hidden too, so only the player (or Admin mode) can choose between several.
+    if (!visible && drafts.length > 1) return (
+      <p className="text-sm text-[var(--app-muted)]">
+        {drafts.length} decks started. {organizer ? `${player} chooses which one to submit, or turn on Admin mode to choose for them.` : "None submitted yet."}
+      </p>
+    );
+    return (
+      <ul className="space-y-2">
+        {drafts.map((deck) => (
+          <li key={deck.id} className="flex flex-wrap items-center gap-2 text-sm">
+            <span>{visible ? `${deck.archiveDeck.name} · ${deck.count} cards` : deck.count ? "Deck ready to submit" : "Deck started"}</span>
+            {own && <Link className={filterButtonClass} href={`/decks/${deck.archiveDeckId}`}>Open</Link>}
+            {(own || organizer) && deck.count > 0 && (
+              <SeasonForm view={view} action="submitDeck" fields={{ gameId: game.id, memberId: p.memberId, leagueDeckId: deck.id }}
+                submit={visible ? `Submit ${deck.archiveDeck.name}` : `Submit ${player}’s deck`} pending="Submitting…"
+                tone={own && drafts.length === 1 ? "primary" : "plain"}
+                confirm={submitDeckQuestion(visible ? deck.archiveDeck.name : `${player}’s deck`, deck.count, round.name)} />
+            )}
+          </li>
+        ))}
+      </ul>
     );
   };
   if (!games.length)

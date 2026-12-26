@@ -17,8 +17,8 @@ export function podStatusLabel(game: { status: CommanderLeagueGameStatus; outcom
 }
 
 /** Asked before a decklist is frozen; says so when the deck is not a full Commander deck. */
-export function submitDeckQuestion(whose: string, count: number) {
-  return `Submit ${whose} decklist of ${count} ${count === 1 ? "card" : "cards"}? ${count === 100 ? "" : "A Commander deck normally has 100. "}It is frozen for this game and cannot be changed or taken back.`;
+export function submitDeckQuestion(whose: string, count: number, month: string) {
+  return `Submit ${whose} for ${month}? It has ${count} ${count === 1 ? "card" : "cards"}. ${count === 100 ? "" : "A Commander deck normally has 100. "}It becomes the ${month} deck, is frozen, and cannot be changed or taken back.`;
 }
 
 /** The finishing places decide the result: one player alone in first wins, several in first draw. */

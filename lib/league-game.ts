@@ -85,13 +85,21 @@ export async function prepareLeagueGame(tx: Tx, actorId: string, input: LeagueGa
       } } },
     },
   });
+  const played = await tx.commanderLeagueDeck.findMany({
+    where: { leagueId, roundId, memberId: { in: league.members.map(m => m.id) } },
+    select: { id: true, memberId: true, archiveDeck: { select: { name: true } } },
+  });
   const prepared = participants.map(entry => {
     const member = league.members.find(row => row.id === entry.memberId)!;
     const deck = decks.find(candidate => candidate.memberId === member.id && candidate.id === entry.deckId);
     if (!deck || deck.archiveDeck.ownerUserId !== member.userId)
       throw new LeagueGameError(`Select a deck owned by ${member.user.displayName}.`);
-    if (deck.roundId !== roundId)
-      throw new LeagueGameError(`Select ${round.name}'s submitted deck for ${member.user.displayName}.`);
+    if (deck.roundId && deck.roundId !== roundId)
+      throw new LeagueGameError(`${deck.archiveDeck.name} was already played in another month. Select another deck for ${member.user.displayName}.`);
+    // One deck per player each month; a draft takes the month when it is first played.
+    const other = played.find(row => row.memberId === member.id && row.id !== deck.id);
+    if (other)
+      throw new LeagueGameError(`${member.user.displayName} already played ${other.archiveDeck.name} in ${round.name}. Select that deck.`);
     return { entry, deck, displayName: member.user.displayName, pointsAwarded: pointsForResult(entry.result, league) };
   });
   return { league, round, prepared };
@@ -99,6 +107,9 @@ export async function prepareLeagueGame(tx: Tx, actorId: string, input: LeagueGa
 
 export async function recordLeagueGame(tx: Tx, actorId: string, input: LeagueGameInput) {
   const { prepared } = await prepareLeagueGame(tx, actorId, input, true);
+  await tx.commanderLeagueDeck.updateMany({
+    where: { id: { in: prepared.map(({ deck }) => deck.id) }, roundId: null }, data: { roundId: input.roundId },
+  });
   const game = await tx.commanderLeagueGame.create({
     data: {
       leagueId: input.leagueId, roundId: input.roundId, playedAt: input.playedAt, notes: input.notes,

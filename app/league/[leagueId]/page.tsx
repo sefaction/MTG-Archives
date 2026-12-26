@@ -120,8 +120,9 @@ export default async function CommanderLeagueDashboard({
       : "standings";
   const today = new Date();
   const currentRound = league.rounds.find(round => round.startDate <= today && today <= round.endDate);
-  const myDeck = currentRound && league.members.find(member => member.userId === user.id)
-    ?.decks.find(deck => deck.roundId === currentRound.id);
+  const myDecks = league.members.find(member => member.userId === user.id)?.decks ?? [];
+  const myDrafts = myDecks.filter(deck => !deck.roundId);
+  const myDeck = currentRound && (myDecks.find(deck => deck.roundId === currentRound.id) ?? (myDrafts.length === 1 ? myDrafts[0] : undefined));
   const selectedRound = league.rounds.find((round) => round.id === query.round);
   const historyGames = selectedRound
     ? league.games.filter((game) => game.roundId === selectedRound.id)
@@ -244,8 +245,8 @@ export default async function CommanderLeagueDashboard({
       </header>
       {!league.seasonLocationTypeId && currentRound && <section className="app-panel flex flex-wrap items-center justify-between gap-3 p-4" aria-label="Current round">
         <h2 className="font-semibold">Current round &middot; {currentRound.name}</h2>
-        <Link className="underline" href={myDeck ? `/decks/${myDeck.archiveDeckId}` : `/league/${league.id}/decks?round=${currentRound.id}`}>
-          {myDeck ? `My deck: ${myDeck.archiveDeck.name}` : "Choose a round deck"}
+        <Link className="underline" href={myDeck ? `/decks/${myDeck.archiveDeckId}` : myDrafts.length ? `/league/${league.id}/decks?status=editable` : `/league/${league.id}/decks?new=1`}>
+          {myDeck ? `My deck: ${myDeck.archiveDeck.name}` : myDrafts.length ? "My decks" : "Create my deck"}
         </Link>
       </section>}
       {query.error ? (

@@ -52,7 +52,7 @@ export async function leagueGameOptions(tx: Tx, actorId: string, leagueId: strin
       name: true, status: true, seasonLocationTypeId: true, winPoints: true, drawPoints: true, lossPoints: true,
       members: { where: { active: true }, orderBy: { id: "asc" }, select: {
         id: true, userId: true, user: { select: { displayName: true } },
-        decks: { where: { roundId, leagueId }, select: { id: true, archiveDeck: { select: { name: true, ownerUserId: true } } } },
+        decks: { where: { leagueId, OR: [{ roundId }, { roundId: null }] }, orderBy: { id: "asc" }, select: { id: true, roundId: true, archiveDeck: { select: { name: true, ownerUserId: true } } } },
       } },
     } } },
   });
@@ -64,11 +64,15 @@ export async function leagueGameOptions(tx: Tx, actorId: string, leagueId: strin
     leagueId, league: league.name, roundId, round: round.name, startDate: round.startDate, endDate: round.endDate,
     scoring: { win: league.winPoints, draw: league.drawPoints, loss: league.lossPoints },
     participants: league.members.map(member => {
-      const deck = member.decks.find(d => d.archiveDeck.ownerUserId === member.userId);
+      const own = member.decks.filter(d => d.archiveDeck.ownerUserId === member.userId);
+      const played = own.filter(d => d.roundId === roundId);
+      const eligible = played.length ? played : own;
+      const deck = eligible.length === 1 ? eligible[0] : null;
       return { memberId: member.id, displayName: member.user.displayName,
-        deckId: deck?.id ?? null, deckName: deck?.archiveDeck.name ?? null };
+        deckId: deck?.id ?? null, deckName: deck?.archiveDeck.name ?? null,
+        decks: eligible.map(d => ({ deckId: d.id, deckName: d.archiveDeck.name })) };
     }),
-    rules: "Choose two to eight distinct players with a submitted deck. One winner takes first and all places are unique, or everyone draws with null finish positions.",
+    rules: "Choose two to eight distinct players and one eligible deck each. Ask which deck was played when a player has several. Recording gives a draft deck this month. One winner takes first and all places are unique, or everyone draws with null finish positions.",
   };
 }
 
@@ -94,7 +98,7 @@ export async function describeLeagueGame(tx: Tx, actorId: string, change: Change
         cards: deck.archiveDeck.cards.reduce((sum, card) => sum + card.quantity, 0),
         snapshot: credentialDigest(JSON.stringify([deck.archiveDeck.id, deck.archiveDeck.cards])),
       })),
-      confirmation: "Recording permanently freezes these submitted decks and saves this completed game. Correct errors by requesting another preview before confirming.",
+      confirmation: "Recording permanently freezes these decks for this month and saves this completed game. Correct errors by requesting another preview before confirming.",
     };
   } catch (error) {
     if (error instanceof LeagueGameError) throw new MemberInputError(error.message);

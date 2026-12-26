@@ -73,12 +73,12 @@ export async function restoreDeckList(tx: Tx, actorId: string, token: string, ad
   await tx.$executeRaw`INSERT INTO "DeckTagAssignment" SELECT a.* FROM "DeckListUndo" u
     CROSS JOIN LATERAL jsonb_populate_recordset(NULL::"DeckTagAssignment", u.tags) a WHERE token = ${token}`;
   if (leagueId) {
+    // Only drafts can be deleted, and a draft has no month.
     const saved = await tx.$executeRaw`
       INSERT INTO "CommanderLeagueDeck" SELECT l.* FROM "DeckListUndo" u
-      CROSS JOIN LATERAL jsonb_populate_record(NULL::"CommanderLeagueDeck", u.deck->'leagueDeck') l
+      CROSS JOIN LATERAL jsonb_populate_record(NULL::"CommanderLeagueDeck", u.deck->'leagueDeck' || '{"roundId": null}') l
       JOIN "CommanderLeagueMember" m ON m.id = l."memberId" AND m."leagueId" = l."leagueId" AND m.active
-      JOIN "CommanderLeagueRound" r ON r.id = l."roundId" AND r."leagueId" = l."leagueId"
-      WHERE u.token = ${token} AND m."userId" = u."ownerId" FOR SHARE OF m, r
+      WHERE u.token = ${token} AND m."userId" = u."ownerId" FOR SHARE OF m
       ON CONFLICT DO NOTHING`;
     if (saved !== 1) throw new DeckUndoConflict();
   }

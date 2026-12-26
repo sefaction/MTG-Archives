@@ -133,13 +133,17 @@ export async function updatePod(
     const deck = await ctx.tx.commanderLeagueDeck.findFirst({
       where: {
         leagueId: ctx.league.id,
+        id: field(form, "leagueDeckId"),
         memberId: entry.memberId,
-        roundId: game.roundId,
+        submissions: { none: {} },
       },
       include: { archiveDeck: { include: { cards: true } } },
     });
-    if (!deck?.archiveDeck.cards.length)
-      throw new Error("Add cards to the player's monthly deck first.");
+    if (!deck) throw new Error("Choose one of the player's League decks that has not been submitted yet.");
+    if (!deck.archiveDeck.cards.length)
+      throw new Error("Add cards to this deck first.");
+    // Submitting is what gives a deck its month.
+    await ctx.tx.commanderLeagueDeck.update({ where: { id: deck.id }, data: { roundId: game.roundId } });
     await ctx.tx.commanderLeagueDeckSubmission.create({
       data: {
         participantId: entry.id,

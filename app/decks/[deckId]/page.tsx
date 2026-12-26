@@ -397,8 +397,9 @@ export default async function DeckDetailPage({
           ? leagueDeckCards(prisma, leagueDeck.leagueId, leagueDeck.member.user.playerId, deck.cards) : null,
         prisma.commanderLeagueGameParticipant.findFirst({
           where: { memberId: leagueDeck.memberId, absent: false, deckSubmission: null,
-            game: { roundId: leagueDeck.roundId, status: "DRAFT", podNumber: { not: null } } },
-          select: { gameId: true },
+            game: { leagueId: leagueDeck.leagueId, status: "DRAFT", podNumber: { not: null } } },
+          orderBy: { game: { round: { monthNumber: "asc" } } },
+          select: { gameId: true, game: { select: { round: { select: { name: true, monthNumber: true } } } } },
         }),
       ])
     : [null, null];
@@ -562,7 +563,7 @@ export default async function DeckDetailPage({
         <header className="space-y-2 p-3">
           <Link
             href={
-              leagueDeckList && leagueDeck ? `${leagueDeckList}?round=${encodeURIComponent(leagueDeck.roundId)}` : !user || leagueDeck ? "/public/decks" : "/decks"
+              leagueDeckList && leagueDeck ? leagueDeckList : !user || leagueDeck ? "/public/decks" : "/decks"
             }
             className="text-sm"
           >
@@ -589,7 +590,7 @@ export default async function DeckDetailPage({
             {deckFormatLabel(deck.format)} · {formatDeckBracket(deck.bracket)} ·{" "}
             <ColorIdentitySymbols value={deckColorIdentity} /> ·{" "}
             {leagueDeck
-              ? leagueDeckRevealed(leagueDeck) ? "Shown to other players" : "Hidden until played"
+              ? `${leagueDeck.round ? `${leagueDeck.round.name} ${leagueDeck.league.year} deck` : "Not submitted yet"} · ${leagueDeckRevealed(leagueDeck) ? "Shown to other players" : "Hidden until played"}`
               : `${visibilityLabel(deck.visibility)} · Effective ${effectiveVisibility.toLowerCase()}`}
           </p>
           <p className="text-sm">
@@ -642,7 +643,6 @@ export default async function DeckDetailPage({
             >
               {leagueDeck ? (
                 <p className="text-sm">
-                  {leagueDeck.round.name} {leagueDeck.league.year} submission ·{" "}
                   {leagueDeck.member.user.displayName}
                 </p>
               ) : null}
@@ -747,11 +747,11 @@ export default async function DeckDetailPage({
           </div>
           <div className="flex flex-wrap items-start gap-3">
             {seasonDeckEditable && (draftSeat ? (leagueDeckTotal > 0 &&
-              <SeasonForm view={{ leagueId: leagueDeck.leagueId, month: leagueDeck.round.monthNumber, tab: "pods", player: leagueDeck.memberId }}
-                action="submitDeck" fields={{ gameId: draftSeat.gameId, memberId: leagueDeck.memberId }} tone="primary" pending="Submitting…"
-                submit={ownLeagueDeck ? "Submit my decklist" : `Submit ${leagueDeck.member.user.displayName}’s decklist`}
-                confirm={submitDeckQuestion(ownLeagueDeck ? "your" : `${leagueDeck.member.user.displayName}’s`, leagueDeckTotal)} />
-            ) : <p className="app-muted max-w-60">You can submit this deck here once the {leagueDeck.round.name} pods are drawn.</p>)}
+              <SeasonForm view={{ leagueId: leagueDeck.leagueId, month: draftSeat.game.round.monthNumber, tab: "pods", player: leagueDeck.memberId }}
+                action="submitDeck" fields={{ gameId: draftSeat.gameId, memberId: leagueDeck.memberId, leagueDeckId: leagueDeck.id }} tone="primary" pending="Submitting…"
+                submit={`Submit for ${draftSeat.game.round.name}`}
+                confirm={submitDeckQuestion(deck.name, leagueDeckTotal, draftSeat.game.round.name)} />
+            ) : <p className="app-muted max-w-60">You can submit this deck here when the next pods are drawn. That sets its month.</p>)}
             {memberLeague && <Link
               href={`/league/${leagueDeck.leagueId}`}
               className="rounded border border-cyan-700 px-3 py-2 text-cyan-100"
@@ -766,7 +766,7 @@ export default async function DeckDetailPage({
         <h2 className="font-semibold">{ownLeagueDeck ? "Cards you do not have" : "Cards this player does not have"}</h2>
         <p>The deck can still be submitted with these in it.</p>
         <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · has {w.owned} of {w.quantity} · {w.pool === 0 ? "Nobody in the League has it" : w.pool > w.owned ? "Another player has one" : "Not enough copies in the League"}
-          {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades&month=${leagueDeck.round.monthNumber}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
+          {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades${leagueDeck.round ? `&month=${leagueDeck.round.monthNumber}` : ""}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
         </li>)}</ul></section>}
       <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
 

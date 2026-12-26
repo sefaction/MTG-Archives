@@ -8,7 +8,7 @@ import { cn, filterInputClass, filterButtonClass, filterDangerButtonClass, filte
 type MemberOption = {
   id: string;
   name: string;
-  decks: { id: string; name: string; roundId: string }[];
+  decks: { id: string; name: string; roundId: string | null }[];
 };
 
 type RoundOption = { id: string; name: string; monthNumber: number };
@@ -19,6 +19,16 @@ type Participant = {
   deckId: string;
   result: "WIN" | "LOSS" | "DRAW";
   finishPosition: string;
+};
+
+/** The deck already played that month, or else every draft: recording the game gives a draft its month. */
+function decksFor(member: MemberOption | undefined, roundId: string) {
+  const played = member?.decks.filter((deck) => deck.roundId === roundId) ?? [];
+  return played.length ? played : member?.decks.filter((deck) => !deck.roundId) ?? [];
+}
+const onlyDeck = (member: MemberOption | undefined, roundId: string) => {
+  const decks = decksFor(member, roundId);
+  return decks.length === 1 ? decks[0].id : "";
 };
 
 export function GameEntryForm({
@@ -45,8 +55,7 @@ export function GameEntryForm({
       key: index,
       memberId: members[index]?.id || "",
       deckId:
-        members[index]?.decks.find((deck) => deck.roundId === initialRoundId)
-          ?.id || "",
+        onlyDeck(members[index], initialRoundId),
       result: index === 0 ? "WIN" : "LOSS",
       finishPosition: String(index + 1),
     })),
@@ -116,8 +125,7 @@ export function GameEntryForm({
                   return {
                     ...participant,
                     deckId:
-                      member?.decks.find((deck) => deck.roundId === nextRoundId)
-                        ?.id || "",
+                      onlyDeck(member, nextRoundId),
                   };
                 }),
               );
@@ -156,7 +164,7 @@ export function GameEntryForm({
           <thead>
             <tr>
               <th className="p-2 text-left">Player</th>
-              <th className="p-2 text-left">Submitted deck</th>
+              <th className="p-2 text-left">Deck</th>
               <th className="p-2 text-left">Result</th>
               <th className="p-2 text-left">Finish</th>
               <th />
@@ -177,9 +185,7 @@ export function GameEntryForm({
                         update(participant.key, {
                           memberId: event.target.value,
                           deckId:
-                            nextMember?.decks.find(
-                              (deck) => deck.roundId === roundId,
-                            )?.id || "",
+                            onlyDeck(nextMember, roundId),
                         });
                       }}
                       className={cn(filterInputClass, "w-full")}
@@ -203,8 +209,7 @@ export function GameEntryForm({
                       className={cn(filterInputClass, "w-full")}
                     >
                       <option value="">Select deck</option>
-                      {(member?.decks || [])
-                        .filter((deck) => deck.roundId === roundId)
+                      {decksFor(member, roundId)
                         .map((deck) => (
                         <option key={deck.id} value={deck.id}>
                           {deck.name}
@@ -280,8 +285,7 @@ export function GameEntryForm({
                   key: nextKey,
                   memberId: member?.id || "",
                   deckId:
-                    member?.decks.find((deck) => deck.roundId === roundId)?.id ||
-                    "",
+                    onlyDeck(member, roundId),
                   result: "LOSS",
                   finishPosition: String(current.length + 1),
                 },

@@ -71,7 +71,7 @@ export async function verifyConnectorLeagueGame(db: PrismaClient) {
         cards: { create: [{ cardName: "Commander " + index, isCommander: true }, { cardName: "Island", quantity: 10 }] },
       } });
       await db.commanderLeagueDeck.create({ data: { id: memberId + "-deck", name: deck.name, leagueId,
-        memberId, roundId, archiveDeckId: deck.id } });
+        memberId, archiveDeckId: deck.id } });
     }
     const draft = await db.commanderLeagueGame.create({ data: { leagueId, roundId, playedAt, createdByUserId: ids[0],
       status: "DRAFT", participants: { create: { memberId: ids[2], result: "WIN", pointsAwarded: 999 } } } });
@@ -130,6 +130,12 @@ export async function verifyConnectorLeagueGame(db: PrismaClient) {
     assert.equal(replay.replay, true);
     assert.deepEqual(first.result, replay.result);
     assert.equal(await count(), 1);
+    // Recording gave each draft its month, so another deck cannot take the same month.
+    assert.equal(await db.commanderLeagueDeck.count({ where: { leagueId, roundId } }), ids.length);
+    const spare = await db.deck.create({ data: { ownerUserId: ids[1], name: "Spare", format: "COMMANDER" } });
+    await db.commanderLeagueDeck.create({ data: { id: tag + "-spare", name: spare.name, leagueId, memberId: ids[1], archiveDeckId: spare.id } });
+    await assert.rejects(scorekeeper.preview({ ...change, participants: participants.map((p, i) =>
+      i === 1 ? { ...p, deckId: tag + "-spare" } : p) }), /already played/);
     assert.equal(first.result.completedGames, 1);
     assert.equal(first.result.standings[0].points, 7);
     assert.equal(first.result.standings[0].memberId, ids[0]);
