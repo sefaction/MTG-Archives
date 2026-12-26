@@ -63,7 +63,7 @@ export function DeckActionPanels({
         ? [
             {
               id: "return-committed" as const,
-              label: `Return committed (${committedQuantity})`,
+              label: `Take all out (${committedQuantity})`,
               shortLabel: "Return",
               disabled: !canReturnCommitted,
             },

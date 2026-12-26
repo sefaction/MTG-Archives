@@ -116,7 +116,7 @@ for (const width of [1366, 390, 320]) {
         .selectOption("Artifact");
       await expect(filters).toContainText("2 matching copies");
       await expect(
-        page.getByText("4 cards · 3 missing · 1 physically committed", {
+        page.getByText("4 cards · 3 missing · 1 of your copies in the deck", {
           exact: true,
         }),
       ).toBeVisible();

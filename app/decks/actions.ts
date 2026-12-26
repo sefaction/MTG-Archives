@@ -411,7 +411,7 @@ export async function deleteDeck(fd: FormData) {
       : 0;
     if (committedQuantity > 0 && !destinationLocationId) {
       throw new Error(
-        `This deck has ${committedQuantity} committed physical cards. Choose a destination location before deleting it.`,
+        `${committedQuantity} of your copies are in this deck. Choose where they should go before deleting it.`,
       );
     }
     if (committedQuantity > 0 && strongConfirmation !== "DELETE") {
@@ -777,7 +777,7 @@ export async function updateDeckCard(fd: FormData) {
           });
         } else if (maybeboardCommittedMode !== "keep") {
           throw new Error(
-            "Return committed copies to inventory or explicitly keep them committed before moving this card to Maybeboard.",
+            "Your copies of this card are in the deck. Take them out, or choose to keep them in the deck, before moving it to Maybeboard.",
           );
         }
       }
@@ -786,13 +786,13 @@ export async function updateDeckCard(fd: FormData) {
       const marked = await tx.deckProxyCount.findUnique({where: {
         ownerUserId_deckCardId: {ownerUserId: deck.ownerUserId, deckCardId},
       }});
-      if (marked) throw new Error("Clear proxy markings in Inventory before reducing or moving this row.");
+      if (marked) throw new Error("This card has proxies marked. Clear them in the card's My copies tab first.");
     }
     if (ownerPlayerId && quantity < deckCard.quantity) {
       const stock = await selectedDeckStock(tx, deckId, ownerPlayerId, [deckCard.id]);
       const committed = [...stock.quantities.values()].reduce((total, copies) => total + copies, 0);
       if (quantity < committed) {
-        throw new Error(`This row has ${committed} committed copies. Return copies to inventory before lowering the listed quantity.`);
+        throw new Error(`${committed} of your copies are in this deck. Take some out before lowering the quantity.`);
       }
     }
     const duplicate = deckCard.cardId
@@ -917,7 +917,7 @@ export async function removeDeckCard(fd: FormData) {
       if (quantities.size) {
         if (!destinationLocationId) {
           throw new Error(
-            "This card has committed copies in the deck. Return them to inventory before removing it.",
+            "Your copies of this card are in the deck. Take them out before removing it.",
           );
         }
         await returnCommittedInventoryFromDeckTx(tx, {
@@ -1333,7 +1333,7 @@ export async function commitDeckImport(fd: FormData): Promise<{ error: string } 
       });
       if (committed.committedQuantity > 0) {
         throw new Error(
-          "Return committed physical cards to inventory before replacing this deck list.",
+          "Take your copies out of the deck before replacing this list.",
         );
       }
     }

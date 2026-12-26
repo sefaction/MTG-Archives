@@ -46,10 +46,10 @@ test("printing chooser derives unique sorted set options", () => {
 });
 
 test("add-real-copy and change-printing share the fixed-card chooser", () => {
-  const editor = readFileSync("components/DeckListEditor.tsx", "utf8");
   const chooser = readFileSync("components/DeckPrintingChooser.tsx", "utf8");
 
-  assert.equal(editor.match(/<DeckPrintingChooser/g)?.length, 2);
+  for (const file of ["components/DeckMyCopies.tsx", "components/DeckCardDrawer.tsx"])
+    assert.equal(readFileSync(file, "utf8").match(/<DeckPrintingChooser/g)?.length, 1);
   assert.match(chooser, /Printings for/);
   assert.match(chooser, /Filter by set/);
   assert.match(chooser, /q: cardName/);

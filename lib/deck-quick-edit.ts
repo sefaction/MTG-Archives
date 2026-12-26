@@ -23,11 +23,11 @@ export async function editDeckRow(tx: Prisma.TransactionClient, input: {
     : change.kind === "remove" ? 0 : row.quantity;
   if (change.kind === "section" || quantity < row.quantity) {
     const proxies = await tx.deckProxyCount.findUnique({ where: { ownerUserId_deckCardId: { ownerUserId, deckCardId: row.id } } });
-    if (proxies) throw new Error("This card has proxies marked. Clear them in the card's Inventory tab first.");
+    if (proxies) throw new Error("This card has proxies marked. Clear them in the card's My copies tab first.");
     const stock = ownerPlayerId ? await selectedDeckStock(tx, deckId, ownerPlayerId, [row.id]) : null;
     const committed = [...(stock?.quantities.values() ?? [])].reduce((total, copies) => total + copies, 0);
     if (change.kind === "section" ? change.section === DeckSection.MAYBEBOARD && committed : quantity < committed)
-      throw new Error(`${committed} physical ${committed === 1 ? "copy is" : "copies are"} in this deck. Open the card and use Move cards to choose where ${committed === 1 ? "it goes" : "they go"} first.`);
+      throw new Error(`${committed} of your copies ${committed === 1 ? "is" : "are"} in this deck. Take ${committed === 1 ? "it" : "them"} out in the card's My copies tab first.`);
   }
   if (change.kind !== "section") {
     if (quantity > 0) await tx.deckCard.update({ where: { id: row.id }, data: { quantity } });

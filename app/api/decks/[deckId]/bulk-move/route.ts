@@ -90,7 +90,7 @@ export async function POST(
             });
           } else if (maybeboardCommittedMode !== "keep") {
             throw new Error(
-              "Return committed copies to inventory or explicitly keep them committed before moving selected rows to Maybeboard.",
+              "Some of your copies are in the deck. Take them out, or choose to keep them in the deck, before moving these cards to Maybeboard.",
             );
           }
         }

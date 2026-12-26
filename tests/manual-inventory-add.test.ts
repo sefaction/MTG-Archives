@@ -261,14 +261,13 @@ test("single-card and deck add-real-copy UIs use deliberate printing search and 
   assert.match(singleCard, /void search\(\)/);
   assert.match(singleCard, /action=\{addSingleCardToInventory\}/);
 
-  const deckEditor = readFileSync("components/DeckListEditor.tsx", "utf8");
-  const addRealCopyUi = deckEditor.slice(
-    deckEditor.indexOf("function AddRealCopyToDeck"),
-    deckEditor.indexOf("function ReturnCommittedCopies"),
+  const myCopies = readFileSync("components/DeckMyCopies.tsx", "utf8");
+  assert.match(myCopies, /Add a new copy…/);
+  const addRealCopyUi = myCopies.slice(
+    myCopies.indexOf("function AddRealCopyToDeck"),
   );
-  assert.match(addRealCopyUi, /Add real copy/);
   assert.match(addRealCopyUi, /<DeckPrintingChooser/);
-  assert.match(addRealCopyUi, /Add and commit real copy/);
+  assert.match(addRealCopyUi, /Add to Inventory and this deck/);
   assert.match(addRealCopyUi, /action=\{addRealCopyToDeck\}/);
   assert.doesNotMatch(addRealCopyUi, /Added for deck row/);
   assert.doesNotMatch(addRealCopyUi, /Normal inventory location/);

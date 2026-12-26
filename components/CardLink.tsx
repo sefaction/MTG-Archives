@@ -7,7 +7,7 @@ import { CardDetailDrawer } from "./CardDetailDrawer";
 import { filterButtonClass } from "./filterStyles";
 
 type DetailsProps = { row: InventoryRow; onClose: () => void; subtitle?: ReactNode; actions?: ReactNode;
-  context?: ReactNode; bare?: boolean; personalDetails?: boolean };
+  context?: ReactNode; bare?: boolean; headless?: boolean; personalDetails?: boolean };
 // Inventory's drawer body is large: load it once, when someone first opens a card.
 let detailsModule: Promise<ComponentType<DetailsProps>> | undefined;
 const loadDetails = () => detailsModule ??= import("./InventoryBrowser").then(module => module.InventoryCardDetails);
@@ -27,10 +27,14 @@ type DrawerExtras = {
  * The one card drawer (#1437). Pass a loaded `row` when the page already has
  * Inventory's card data, otherwise a `target` and the drawer loads it.
  */
-export function CardDrawer({ row, target, onClose, personal, below, ...extras }: DrawerExtras & {
+export function CardDrawer({ row, target, onClose, personal, below, header, showCard = true, ...extras }: DrawerExtras & {
   row?: InventoryRow; target?: CardDrawerTarget; onClose: () => void;
   /** Hide the viewer's own collection details (league pools). */
   personal?: boolean;
+  /** The page's own top of the drawer, with its own title and Close, in place of the usual one. */
+  header?: ReactNode;
+  /** False keeps the card loaded but hidden, for a page whose header has tabs. */
+  showCard?: boolean;
 }) {
   const query = target ? new URLSearchParams(Object.entries({
     name: target.name, cardId: target.cardId ?? "", scryfallId: target.scryfallId ?? "", oracleId: target.oracleId ?? "",
@@ -53,19 +57,22 @@ export function CardDrawer({ row, target, onClose, personal, below, ...extras }:
   const name = shown?.cardName ?? target?.name ?? "Card";
   // One drawer for the whole time it is open, so `below` keeps its state when the card arrives.
   return <CardDetailDrawer label={name} onClose={onClose} className="inventory-card-detail">
-    {shown && Details ? <Details row={shown} onClose={onClose} bare
+    {header}
+    <div hidden={!showCard} className={header ? "mt-4" : undefined}>
+    {shown && Details ? <Details row={shown} onClose={onClose} bare headless={Boolean(header)}
       personalDetails={personal ?? (row ? true : loaded?.personal ?? true)} {...extras} /> : <>
-      <div className="mb-4 flex items-start justify-between gap-3">
+      {header ? null : <div className="mb-4 flex items-start justify-between gap-3">
         <h2 className="min-w-0 break-words text-xl font-bold">{name}</h2>
         <div className="flex flex-wrap justify-end gap-2">
           {extras.actions}
           <button type="button" className={filterButtonClass} onClick={onClose}>Close</button>
         </div>
-      </div>
+      </div>}
       {loaded?.query === query && !shown
         ? <p role="alert">Could not load this card. <button type="button" className="underline" onClick={() => { setLoaded(undefined); setAttempt(n => n + 1); }}>Retry</button></p>
         : <p role="status">Loading card details…</p>}
     </>}
+    </div>
     {below ? <div className="mt-4 space-y-4 text-sm">{below}</div> : null}
   </CardDetailDrawer>;
 }

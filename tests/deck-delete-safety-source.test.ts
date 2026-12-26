@@ -22,13 +22,12 @@ test("deleteDeck requires DELETE confirmation for any committed inventory", () =
 test("deck delete UI requires destination and explicit DELETE before returning committed cards", () => {
   assert.match(
     page,
-    /committedSummary\.committedQuantity} committed physical cards/,
+    /committedSummary\.committedQuantity} of your copies are in it/,
   );
-  assert.match(page, /committedSummary\.committedEntries} inventory entries/);
   assert.match(page, /<DeckStorageDestination locations=\{normalReturnLocations\}/);
   assert.match(page, /Type DELETE to confirm/);
   assert.match(page, /name="strongConfirmation"/);
-  assert.match(page, /Return committed cards and delete deck/);
+  assert.match(page, /Take copies out and delete deck/);
 });
 
 test("deck move helper returns surviving audit target ids for merged and newly-created destinations", () => {

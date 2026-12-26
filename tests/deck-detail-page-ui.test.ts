@@ -30,7 +30,7 @@ test("deck detail page uses compact action panels instead of always-expanded pag
   assert.match(pageSource, /Deck builder/);
   assert.match(pageSource, /DeckHealthCard/);
   assert.match(pageSource, /Owned coverage/);
-  assert.match(pageSource, /Effective commitment/);
+  assert.match(pageSource, /Your copies in the deck/);
   assert.match(pageSource, /Estimated value/);
   assert.doesNotMatch(
     pageSource,
@@ -69,7 +69,7 @@ test("deck detail page uses commander art and hover preview rail", () => {
     /onMouseEnter=\{\(\) => props\.setPreviewRowId\(row\.id\)\}/,
   );
   assert.match(editorSource, /Available/);
-  assert.match(editorSource, /Committed/);
+  assert.match(editorSource, /label="In deck"/);
   assert.match(editorSource, /Locations/);
 });
 
@@ -96,7 +96,7 @@ test("deck action toolbar exposes compact entry points for page-level workflows"
   for (const label of [
     "Add card",
     "Paste decklist",
-    "Return committed",
+    "Take all out",
     "Deck settings",
     "Delete deck",
   ]) {

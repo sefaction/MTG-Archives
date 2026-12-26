@@ -605,7 +605,7 @@ export default async function DeckDetailPage({
               : deck.visibility === Visibility.INHERIT ? `Default visibility (${effectiveVisibility.toLowerCase()})` : visibilityLabel(deck.visibility)}{" "}
             · <span>{coverageTotals.totalQuantity} cards
             {inventoryOwnerId && ` · ${coverageTotals.missing} missing`}
-            {inventoryCommitmentEnabled && inventoryOwnerId && ` · ${coverageTotals.physicallyCommitted} physically committed`}
+            {inventoryCommitmentEnabled && inventoryOwnerId && ` · ${coverageTotals.physicallyCommitted} of your copies in the deck`}
             {!inventoryCommitmentEnabled && " · League decklist"}
             {estimatedPrice !== null && ` · ${formatMoney(estimatedPrice)}`}</span>
             {overview.rules && deck.cards.length > 0 && <a href="#deck-stats" className="underline">
@@ -700,9 +700,9 @@ export default async function DeckDetailPage({
             />}
             {inventoryCommitmentEnabled && inventoryOwnerId ? (
               <DeckHealthCard
-                label="Effective commitment"
+                label="Your copies in the deck"
                 value={`${committedCoveragePercent}%`}
-                detail={`${coverageTotals.physicallyCommitted} physical + ${coverageTotals.assumedBasicLandCommitted} basic lands assumed of ${coverageTotals.totalQuantity}`}
+                detail={`${coverageTotals.physicallyCommitted} copies + ${coverageTotals.assumedBasicLandCommitted} basic lands assumed of ${coverageTotals.totalQuantity}`}
                 percent={committedCoveragePercent}
                 tone="amber"
               />
@@ -726,7 +726,7 @@ export default async function DeckDetailPage({
               }
               detail={
                 inventoryCommitmentEnabled && inventoryOwnerId
-                  ? `${deckWishlistAvailable} missing cards available to commit`
+                  ? `${deckWishlistAvailable} missing cards you could put in`
                   : "Estimated value of listed cards"
               }
               percent={inventoryOwnerId ? Math.min(100, ownedCoveragePercent) : undefined}
@@ -766,11 +766,11 @@ export default async function DeckDetailPage({
 
       {canEdit && inventoryCommitmentEnabled && mismatchedPrintings > 0 && (
         <details className="app-panel space-y-2 border-amber-600 p-3 text-sm">
-          <summary className="cursor-pointer">{mismatchedPrintings} {mismatchedPrintings === 1 ? "row uses" : "rows use"} different printings from your committed copies</summary>
-          <p>Some committed copies use different printings from this deck list. Match the list to the physical cards, splitting different printings into separate rows. Inventory stays in place.</p>
+          <summary className="cursor-pointer">{mismatchedPrintings} {mismatchedPrintings === 1 ? "row uses" : "rows use"} different printings from your copies in the deck</summary>
+          <p>Match the list to the cards you put in. Different printings become separate rows. No cards move.</p>
           <form action={matchCommittedDeckPrintings}>
             <input type="hidden" name="deckId" value={deck.id} />
-            <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Matching printings…">Match committed printings</SubmitButton>
+            <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Matching printings…">Match list to my copies</SubmitButton>
           </form>
         </details>
       )}
@@ -847,15 +847,13 @@ export default async function DeckDetailPage({
                   className="space-y-3"
                 >
                   <p className="text-sm text-zinc-300">
-                    This affects physical committed inventory only. The deck
-                    list stays intact. Currently physically in deck:{" "}
-                    {committedSummary.committedQuantity} cards across{" "}
-                    {committedSummary.committedEntries} inventory entries.
+                    Moves your {committedSummary.committedQuantity} copies from
+                    this deck to storage. The deck list stays the same.
                   </p>
                   <input type="hidden" name="deckId" value={deck.id} />
                   <DeckStorageDestination locations={normalReturnLocations} incomingQuantity={committedSummary.committedQuantity} />
                   <SubmitButton
-                    pendingLabel="Returning…"
+                    pendingLabel="Taking out…"
                     disabled={
                       committedSummary.committedQuantity === 0 ||
                       normalReturnLocations.length === 0
@@ -864,9 +862,9 @@ export default async function DeckDetailPage({
                       filterPrimaryButtonClass,
                       "border-amber-700 text-amber-100 hover:bg-amber-950/40",
                     )}
-                    confirmMessage="Return all physical cards from this deck location to the selected inventory location? The deck list will not be changed."
+                    confirmMessage="Take all your copies out of this deck and move them to the chosen storage? The deck list will not change."
                   >
-                    Return all committed cards
+                    Take all out of the deck
                   </SubmitButton>
                 </form>
               }
@@ -998,8 +996,8 @@ export default async function DeckDetailPage({
                   <p className="text-sm text-zinc-300">
                     Delete deck list “{deck.name}”.{" "}
                     {committedSummary.committedQuantity > 0
-                      ? `This deck currently contains ${committedSummary.committedQuantity} committed physical cards in ${committedSummary.committedEntries} inventory entries. Choose a location to return them to before deletion. For five minutes, undo can restore this deck and its cards if the returned stock is still available.`
-                      : "No committed physical inventory is currently in this deck location."}
+                      ? `${committedSummary.committedQuantity} of your copies are in it. Choose where they should go. For five minutes, undo can restore the deck and its cards if those copies are still free.`
+                      : "None of your copies are in it."}
                   </p>
                   {committedSummary.committedQuantity > 0 ? (
                     <>
@@ -1018,12 +1016,12 @@ export default async function DeckDetailPage({
                     className={filterDangerButtonClass}
                     confirmMessage={
                       committedSummary.committedQuantity > 0
-                        ? "Return committed physical cards to the selected location and delete this deck list? Inventory will not be deleted."
+                        ? "Move your copies to the chosen storage and delete this deck list? You keep the cards."
                         : `Delete deck “${deck.name}”? Inventory and card metadata will not be deleted.`
                     }
                   >
                     {committedSummary.committedQuantity > 0
-                      ? "Return committed cards and delete deck"
+                      ? "Take copies out and delete deck"
                       : "Delete deck"}
                   </SubmitButton>
                 </form>

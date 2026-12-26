@@ -9,7 +9,9 @@ export const preferenceSchemas = {
   wishlistColumns: columns,
   inventoryCardSize: cardSize,
   wishlistCardSize: cardSize,
+  deckCardSize: cardSize,
   huntLayout: z.enum(["inventory", "boxes"]),
+  // "spoiler" is the old name for large pictures. Accounts may still have it saved.
   deckView: z.enum(["stacks", "compact", "text", "grid", "spoiler"]),
 };
 export type PreferenceKey = keyof typeof preferenceSchemas;

@@ -69,7 +69,7 @@ test("cards on trade, scan, deck, wishlist and dashboard surfaces open the drawe
     ["components/PairedScanReview.tsx", /<CardLink name=\{chosen\.name\} cardId=\{chosen\.cardId\} \/>/],
     ["components/WishCategoryTable.tsx", /<CardDrawer row=\{row\}/],
     ["components/WishlistTable.tsx", /<CardDrawer target=/],
-    ["components/DeckListEditor.tsx", /<CardDrawer target=/],
+    ["components/DeckCardDrawer.tsx", /<CardDrawer target=/],
     ["components/CardHunt.tsx", /<CardLink name=\{line\.request\.name\}/],
     ["components/CollectorView.tsx", /<CardLink \{\.\.\.\{/],
     ["app/dashboard/page.tsx", /<CardLink name=\{item\.card\.name\} cardId=\{item\.cardId\} \/>/],

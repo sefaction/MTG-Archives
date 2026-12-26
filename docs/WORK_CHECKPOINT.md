@@ -1,11 +1,19 @@
-## Current - Playtester counters and creature sizes (Claude), December 26, 2026
+## Current - Deck and playtest menus (Claude), December 26, 2026
+
+Brian chose all three parts of the layout drawn on December 26, as separate unmerged PRs, stacked on
+`feature/playtest-counters` (PR #1480):
+
+1. `feature/deck-card-drawer`: drawer tabs, one My copies tab, one picture view, plain words for physical copies.
+2. Deck toolbar: My copies, Edit list and Deck menus.
+3. Playtester bar: Library, Battlefield and Game menus.
+
+No database change. Not merged or deployed.
+
+## Previous - Playtester counters and creature sizes (Claude), December 26, 2026
 
 Branch `feature/playtest-counters`, stacked on `feature/playtest-table` (PR #1479). From Brian's feedback after
 trying the table: starting loyalty, quick counters, power and toughness changes, and effects on all creatures until
 end of turn. No database change. Not merged or deployed.
-
-Also asked for, not started: one visual view instead of two near-identical ones, tabs in the deck card drawer, and
-simpler deck and playtest menus, above all for physical copies. Waiting for Brian to choose a layout.
 
 ## Previous - Playtester table (Claude), December 26, 2026
 

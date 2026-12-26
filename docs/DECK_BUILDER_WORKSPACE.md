@@ -16,12 +16,14 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | Add exact printing, commander or section; optional physical-copy workflow | Add exact printing dialog | Editable decks only; League search restrictions retained |
 | Paste and review decklist | Direct Paste decklist link to existing import route | Existing management/locked-deck guards |
 | Export deck list | Builder header download | Text lines use quantity, card name and optional set/collector number, grouped by Commander, Mainboard, Sideboard and Maybeboard; available to anyone allowed to view the deck |
-| Return all commitments, settings, banner editing, safe delete | Deck options dialog | Existing forms and confirmation rules |
+| Card drawer: count, section and remove on top; Card, My copies, Printing, and Notes and tags tabs below | Click a card | Viewers see Card, plus notes and tags when there are any. League decks have no My copies tab |
+| Put my copies in the deck, take them out, proxies, add a new copy | My copies tab | Owner and admins with an Inventory. Lowering the count below the copies in the deck, or removing the card, leads here to take them out first |
+| Take all copies out, settings, banner editing, safe delete | Deck options dialog | Existing forms and confirmation rules |
 | Plus, minus, move to a section, make commander, remove | On each card: buttons, a right-click, long-press or ⋯ menu, and keys (listed under Shortcuts) | Editable decks only. Refused while it would leave physical copies or proxies without a listed card; the message says what to do. The message offers Undo |
 | Overlapping stacks for each group (the default view) | Card list | Shows each title; a dot marks cards that are missing copies. An explicit Compact, Table or Binder account default still applies |
-| All card views, grouping, sorting, row details and printing/commitment editing | Builder toolbar and card list | Public viewers retain browsing only |
+| Card stacks, Compact text, Detailed table and Card pictures with a size slider; grouping and sorting | Builder toolbar and card list | Public viewers retain browsing only |
 | Select all/current/missing/unowned, optimize subsets | Selection & printing tools dialog | Selection shortcuts available before selecting; mutations only after selection |
-| Selected move/remove/return/printing preview | Same dialog, shown only with selection | Existing server operations and confirmations |
+| Selected move/remove/take out/printing preview | Same dialog, shown only with selection | Existing server operations and confirmations |
 | Mana curve, colors, card types, price, format rules and tokens | Under the cards, for anyone who can see the deck; the header shows the price and a link to rule problems | Uses the stored card data. Casual and Other have no rules to check |
 | Card tags | Card menu, Shift+click or `T`; Group by Tag; `#Tag` in Edit as text | Anyone who can see the deck sees its tags. A card shows under each of its tags. Dragging between tag groups changes them |
 | History and undo | Toolbar, the result message and Ctrl+Z | Only people who can edit the deck. A database trigger records every change to the list, whichever tool made it. Undo steps back one save at a time and refuses to strand physical copies or proxies. Deleting a deck deletes its history |
@@ -30,6 +32,8 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | Fold a group; group by subtype or artist | Card list | Folding lasts until the page is left |
 | Analysis, Sample Hands, Playtest | Shared Deck tools navigation; Back to deck on each tool | Same deck context, including public and League; sandbox remains device-local |
 | Folders, tags, bracket filters, library views and creation | Existing Decks library | Unchanged in this batch |
+
+The site says "put in deck" and "take out" for real cards. "Commit" remains in the code, the audit trail, the Wishlist and trades.
 
 Native dialogs contain keyboard focus, restore the opener on close/Escape and scroll within the viewport. Common tasks need no dropdown. The old unbounded action/selection menus are removed. Detailed art and statistics remain available without preceding the working card list on initial load.
 

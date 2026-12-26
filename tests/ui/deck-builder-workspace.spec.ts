@@ -71,7 +71,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     expect((await workspace.boundingBox())!.y).toBeLessThan(420);
     expect(
       (await workspace
-        .getByRole("button", { name: "Forest", exact: true })
+        .locator("[data-deck-row]")
         .first()
         .boundingBox())!.y,
     ).toBeLessThan(768);
@@ -195,7 +195,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
         .click();
       await expect(add).toBeVisible();
     }
-    for (const value of ["text", "grid", "spoiler", "compact"]) {
+    for (const value of ["text", "grid", "compact"]) {
       await page
         .getByRole("combobox", { name: "View", exact: true })
         .selectOption(value);
@@ -383,20 +383,18 @@ test("builder options and selected returns conserve committed physical copies", 
       .getByRole("button", { name: "Deck options", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Return committed (4)", exact: true })
+      .getByRole("button", { name: "Take all out (4)", exact: true })
       .click();
     let dialog = page.getByRole("dialog", {
-      name: "Return committed (4)",
+      name: "Take all out (4)",
       exact: true,
     });
-    await dialog
-      .getByLabel("Destination normal inventory location")
-      .selectOption(fixture.destination);
+    await dialog.getByRole("option", { name: /Return destination/ }).click();
     page.once("dialog", async (confirmation) => {
       await confirmation.dismiss();
     });
     await dialog
-      .getByRole("button", { name: "Return all committed cards", exact: true })
+      .getByRole("button", { name: "Take all out of the deck", exact: true })
       .click();
     expect(quantities()).toEqual({ total: 4, inDeck: 4, listed: 4 });
     await dialog
@@ -419,21 +417,69 @@ test("builder options and selected returns conserve committed physical copies", 
       .getByRole("button", { name: "Select all in current view" })
       .click();
     await expect(
-      dialog.getByText(/4 deck-list cards \/ 4 physically committed/),
+      dialog.getByText(/4 deck-list cards \/ 4 of your copies in the deck/),
     ).toBeVisible();
-    await dialog
-      .getByLabel("Return destination")
-      .selectOption(fixture.destination);
+    await dialog.getByLabel("Selected card action").selectOption("return");
+    await dialog.getByRole("option", { name: /Return destination/ }).click();
     await dialog
       .getByRole("button", {
-        name: "Return selected committed cards",
+        name: "Take selected copies out",
         exact: true,
       })
       .click();
     await expect.poll(quantities).toEqual({ total: 4, inDeck: 0, listed: 4 });
     await expect(
-      page.getByText("0 physically committed", { exact: false }).first(),
+      page.getByText("0 of your copies in the deck", { exact: false }).first(),
     ).toBeVisible();
+  } finally {
+    database(`const owner=await p.player.findFirst({where:{name:${quote(tag)}}});if(owner){
+      await p.inventoryAuditLog.deleteMany({where:{changedByUser:{username:${quote(tag)}}}});
+      await p.inventoryItem.deleteMany({where:{currentOwnerId:owner.id}});
+      await p.inventoryLocation.deleteMany({where:{ownerPlayerId:owner.id}});
+      await p.user.deleteMany({where:{playerId:owner.id}});await p.player.delete({where:{id:owner.id}});}return true;`);
+  }
+});
+
+test("the card drawer puts a copy in the deck, takes it out and protects it", async ({ page }) => {
+  test.setTimeout(90_000);
+  const tag = `ui-deck-copies-${randomUUID()}`;
+  const password = randomUUID();
+  try {
+    const fixture = database<{ deck: string; owner: string }>(`
+      const owner=await p.player.create({data:{name:${quote(tag)},displayName:${quote(tag)}}});
+      const user=await p.user.create({data:{username:${quote(tag)},displayName:${quote(tag)},playerId:owner.id,passwordHash:await require('bcryptjs').hash(${quote(password)},10)}});
+      const card=await p.card.findFirstOrThrow({where:{name:'Llanowar Elves'},orderBy:{id:'asc'}});
+      const deck=await p.deck.create({data:{ownerUserId:user.id,name:'My copies',visibility:'PRIVATE',cards:{create:{cardId:card.id,cardName:card.name,quantity:1,section:'MAINBOARD'}}}});
+      const box=await p.inventoryLocation.create({data:{ownerPlayerId:owner.id,name:'Elf box',normalizedName:'elf box'}});
+      await p.inventoryItem.create({data:{cardId:card.id,currentOwnerId:owner.id,originalOpenerId:owner.id,locationId:box.id,quantity:3,sourceType:'MANUAL',condition:'NM'}});
+      return {deck:deck.id,owner:owner.id};
+    `);
+    const stock = () => database<{ total: number; inDeck: number; listed: number }>(`
+      const where={currentOwnerId:${quote(fixture.owner)}};
+      return {total:(await p.inventoryItem.aggregate({where,_sum:{quantity:true}}))._sum.quantity||0,
+        inDeck:(await p.inventoryItem.aggregate({where:{...where,location:{deckId:${quote(fixture.deck)}}},_sum:{quantity:true}}))._sum.quantity||0,
+        listed:(await p.deckCard.aggregate({where:{deckId:${quote(fixture.deck)}},_sum:{quantity:true}}))._sum.quantity||0};
+    `);
+    await page.goto("/login");
+    await page.getByLabel(/username or email/i).fill(tag);
+    await page.getByLabel(/^password$/i).fill(password);
+    await page.getByRole("button", { name: /^log in$/i }).click();
+    await page.waitForURL(/dashboard/);
+    await page.goto(`/decks/${fixture.deck}?deckView=compact`);
+    await page.getByRole("button", { name: "Open details for Llanowar Elves" }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Llanowar Elves" });
+    await drawer.getByRole("tab", { name: "My copies" }).click();
+    await drawer.getByRole("button", { name: /^Put 1 in deck from Elf box/ }).click();
+    await expect(drawer.getByText("In this deck: 1 of 1")).toBeVisible();
+    expect(stock()).toEqual({ total: 3, inDeck: 1, listed: 1 });
+    await drawer.getByRole("button", { name: "Remove from deck", exact: true }).click();
+    await expect(drawer.getByRole("alert").filter({ hasText: "Take them out first" })).toBeVisible();
+    expect(stock()).toEqual({ total: 3, inDeck: 1, listed: 1 });
+    await drawer.getByRole("button", { name: "Take out…", exact: true }).click();
+    await drawer.getByRole("option", { name: /Elf box/ }).click();
+    await drawer.getByRole("button", { name: "Take out of deck", exact: true }).click();
+    await expect(drawer.getByText("In this deck: 0 of 1")).toBeVisible();
+    expect(stock()).toEqual({ total: 3, inDeck: 0, listed: 1 });
   } finally {
     database(`const owner=await p.player.findFirst({where:{name:${quote(tag)}}});if(owner){
       await p.inventoryAuditLog.deleteMany({where:{changedByUser:{username:${quote(tag)}}}});
