@@ -8,7 +8,10 @@ import { defaultDeckView } from "@/lib/view-preferences";
 import { confirmAction } from "./feedback/confirmAction";
 import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { DeckQuickAdd } from "./DeckQuickAdd";
+import { DeckStacks } from "./DeckStacks";
+import { isPendingRow, withQuickAddition, type QuickAddition } from "@/lib/deck-quick-add-rows";
 import { DeckWorkspaceDialog } from "./DeckWorkspaceDialog";
 import { DeckStorageDestination } from "./DeckStorageDestination";
 import type { StorageLocation } from "@/lib/storage-sections";
@@ -27,6 +30,7 @@ import {
   bulkCommitDeckCardsToDeck,
   addRealCopyToDeck,
   movePhysicalDeckCopy,
+  quickAddDeckCard,
   removeDeckCard,
   updateDeckCard,
   setDeckProxyCount,
@@ -130,6 +134,7 @@ export type DeckEditorRow = {
 };
 
 const viewModes: Array<{ value: DeckViewMode; label: string }> = [
+  { value: "stacks", label: "Card stacks" },
   { value: "compact", label: "Compact text" },
   { value: "text", label: "Detailed table" },
   { value: "grid", label: "Visual grid" },
@@ -467,7 +472,8 @@ function InventoryBreakdown({
 
 export function DeckListEditor({
   deckId,
-  rows,
+  rows: savedRows,
+  poolPicker,
   sections,
   canEdit,
   actionControls,
@@ -481,6 +487,8 @@ export function DeckListEditor({
   rows: DeckEditorRow[];
   sections: DeckSection[];
   canEdit: boolean;
+  /** A League player's own cards to pick from. */
+  poolPicker?: ReactNode;
   actionControls?: ReactNode;
   defaultGroupMode?: DeckGroupMode;
   showPrivateInventory?: boolean;
@@ -489,6 +497,26 @@ export function DeckListEditor({
   cardSearchEndpoint?: string;
 }) {
   const [selectionOpen, setSelectionOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [rows, showAddition] = useOptimistic(savedRows, withQuickAddition);
+  const [, startAdding] = useTransition();
+  const [quickAdd, setQuickAdd] = useState({ message: "", error: "" });
+  function addQuickly(addition: QuickAddition) {
+    const label = `${addition.quantity} ${addition.option.name}`;
+    setQuickAdd({ message: `Adding ${label}…`, error: "" });
+    startAdding(async () => {
+      showAddition(addition);
+      let error = "";
+      try {
+        error = (await quickAddDeckCard({ deckId, cardId: addition.option.cardId, quantity: addition.quantity, section: addition.section })).error ?? "";
+      } catch {
+        error = "It may not have been added. Refresh to check.";
+      }
+      setQuickAdd((current) => error
+        ? { message: "", error: `${label}: ${error}` }
+        : { ...current, message: `Added ${label} to ${deckSectionLabel(addition.section)}.` });
+    });
+  }
   const { params: browseParams, change: changeBrowse } = useBrowseQuery();
   const { cardView } = useWorkflowDefaults();
   const fallbackView = defaultDeckView(cardView);
@@ -534,6 +562,7 @@ export function DeckListEditor({
       filters.status !== "all",
   );
   function setCardFilter(key: string, value: string) {
+    setFilterOpen(true);
     changeBrowse((params) =>
       setBrowseParam(params, key, value, key === "cardStatus" ? "all" : ""),
     );
@@ -546,11 +575,14 @@ export function DeckListEditor({
   }
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const router = useRouter();
-  const [moving, setMoving] = useState<string | null>(null);
+  const [moving, setMovingRow] = useState<string | null>(null);
+  // A card still being saved has no saved entry to open, move or select yet.
+  const setMoving = (id: string | null) => { if (!id || !isPendingRow(id)) setMovingRow(id); };
   const moveRow = rows.find(row => row.id === moving);
   const [moveNotice, setMoveNotice] = useState("");
   const [bulkCommitOpen, setBulkCommitOpen] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpandedRow] = useState<string | null>(null);
+  const setExpanded = (id: string | null) => { if (!id || !isPendingRow(id)) setExpandedRow(id); };
   const [preview, setPreview] = useState<DeckOptimizationPreview | null>(null);
   const [included, setIncluded] = useState<Set<string>>(new Set());
   const [moveSection, setMoveSection] = useState<DeckSection>(
@@ -657,12 +689,13 @@ export function DeckListEditor({
     .filter((move): move is NonNullable<typeof move> => Boolean(move));
 
   function selectIds(ids: string[]) {
-    setSelected(new Set(ids));
+    setSelected(new Set(ids.filter((id) => !isPendingRow(id))));
     setPreview(null);
     setMessage("");
   }
 
   function toggleSelected(rowId: string, checked: boolean) {
+    if (isPendingRow(rowId)) return;
     setSelected((current) => {
       const next = new Set(current);
       if (checked) next.add(rowId);
@@ -671,8 +704,9 @@ export function DeckListEditor({
     });
   }
 
-  async function loadPreview(mode: "owned" | "cheapest", rowIds: string[]) {
+  async function loadPreview(mode: "owned" | "cheapest", ids: string[]) {
     if (!canEdit) return;
+    const rowIds = ids.filter((id) => !isPendingRow(id));
     if (!rowIds.length) {
       setMessage("Select at least one deck row first.");
       return;
@@ -861,115 +895,13 @@ export function DeckListEditor({
     }
   }
   return (
-    <section className="space-y-4" id="deck-workspace">
-      {canEdit && showPrivateInventory && (bulkCommitOpen
-        ? <BulkCommitPreview deckId={deckId} moves={bulkCommitMoves} cancel={() => setBulkCommitOpen(false)} />
-        : bulkCommitMoves.length > 0 && <button type="button" className={filterButtonClass}
-            onClick={() => setBulkCommitOpen(true)}>Preview available copies for this deck</button>)}
+    <section className="space-y-3" id="deck-workspace">
       {moveNotice && <p role="status" className="app-panel p-3">{moveNotice}</p>}
-      <form
-        aria-label="Filter deck cards"
-        className="app-panel flex flex-wrap items-end gap-3 p-3"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <label className="w-full min-w-0 text-sm sm:w-auto sm:flex-1">
-          Search deck cards
-          <input
-            type="search"
-            value={filters.query}
-            maxLength={200}
-            onChange={(event) => setCardFilter("cardQ", event.target.value)}
-            className={cn(filterInputClass, "mt-1 w-full")}
-            placeholder="Card name…"
-          />
-        </label>
-        <label className="text-sm">
-          Filter section
-          <select
-            value={filters.section}
-            onChange={(event) =>
-              setCardFilter("cardSection", event.target.value)
-            }
-            className={cn(filterSelectClass, "mt-1 block")}
-          >
-            <option value="">All sections</option>
-            {sections.map((section) => (
-              <option key={section} value={section}>
-                {deckSectionLabel(section)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm">
-          Filter card type
-          <select
-            value={filters.type}
-            onChange={(event) => setCardFilter("cardType", event.target.value)}
-            className={cn(filterSelectClass, "mt-1 block")}
-          >
-            <option value="">All types</option>
-            {deckCardTypes.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </label>
-        {showPrivateInventory || canFilterPool ? (
-          <label className="text-sm">
-            {showPrivateInventory
-              ? "Filter inventory status"
-              : "Filter League pool status"}
-            <select
-              value={filters.status}
-              onChange={(event) =>
-                setCardFilter("cardStatus", event.target.value)
-              }
-              className={cn(filterSelectClass, "mt-1 block")}
-            >
-              <option value="all">All entries</option>
-              {showPrivateInventory ? (
-                <>
-                  <option value="missing">Missing copies</option>
-                  <option value="exact">Enough exact copies</option>
-                  <option value="other">Other printings owned</option>
-                  <option value="committed">Committed copies</option>
-                </>
-              ) : null}
-              {canFilterPool ? (
-                <>
-                  <option value="pool-exact">Exact printing in pool</option>
-                  <option value="pool-other">Other printing in pool</option>
-                  <option value="pool-outside">Outside pool</option>
-                </>
-              ) : null}
-            </select>
-          </label>
-        ) : null}
-        {filtersActive ? (
-          <button
-            type="button"
-            onClick={clearCardFilters}
-            className={filterButtonClass}
-          >
-            Clear card filters
-          </button>
-        ) : null}
-        <p className="app-muted basis-full text-sm" role="status">
-          Showing {filteredRows.length} of {rows.length} deck entries ·{" "}
-          {filteredRows.reduce((total, row) => total + row.quantity, 0)}{" "}
-          matching copies.
-          {hiddenSelectedCount
-            ? ` ${hiddenSelectedCount} selected entries are outside these filters; bulk actions still include them.`
-            : ""}
-        </p>
-      </form>
+      {canEdit && <DeckQuickAdd deckId={deckId} sections={sections} onAdd={addQuickly} message={quickAdd.message} error={quickAdd.error} />}
+      {poolPicker}
       {outsidePoolRows.length ? (
-        <div
-          className="rounded border border-amber-700 bg-amber-950/20 p-3 text-sm text-amber-200"
-          role="status"
-        >
-          <p className="font-semibold">Outside League pool</p>
+        <details className="rounded border border-amber-700 bg-amber-950/20 p-3 text-sm text-amber-200">
+          <summary className="cursor-pointer font-semibold">Outside League pool ({outsidePoolRows.length})</summary>
           <p>
             These cards are saved in the decklist, but no printing is currently
             in a linked League inventory location:
@@ -998,13 +930,31 @@ export function DeckListEditor({
               Show all {outsidePoolRows.length} outside-pool entries
             </button>
           ) : null}
-        </div>
+        </details>
       ) : null}
       <div className="app-panel p-2">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="pb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
-            Builder
-          </div>
+        <div className="flex items-center gap-2 max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[&>*]:shrink-0 sm:flex-wrap">
+          <label className={filterFieldClass}>
+            View
+            <select
+              value={viewMode}
+              onChange={(event) =>
+                setViewMode(event.target.value as DeckViewMode)
+              }
+              className={cn(filterSelectClass, "ml-2")}
+            >
+              <option value="">Use default ({viewModes.find(mode => mode.value === fallbackView)?.label})</option>
+              {viewModes.map((mode) => (
+                <option key={mode.value} value={mode.value}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="deck-workspace-button" aria-expanded={filterOpen || filtersActive}
+            disabled={filtersActive} onClick={() => setFilterOpen((open) => !open)}>
+            Sort &amp; filter
+          </button>
           {actionControls}
           {canEdit ? (
             <>
@@ -1029,6 +979,7 @@ export function DeckListEditor({
                       Selections stay selected when filters change. Current-view
                       selection uses matching entries; missing/ownership
                       shortcuts use the entire deck.
+                      {viewMode === "stacks" && " To tick single cards, change View to Compact text."}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -1161,61 +1112,150 @@ export function DeckListEditor({
               ) : null}
             </>
           ) : null}
-          <label className={filterFieldClass}>
-            View
-            <select
-              value={viewMode}
-              onChange={(event) =>
-                setViewMode(event.target.value as DeckViewMode)
-              }
-              className={cn(filterSelectClass, "ml-2")}
-            >
-              <option value="">Use default ({viewModes.find(mode => mode.value === fallbackView)?.label})</option>
-              {viewModes.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={filterFieldClass}>
-            Group by
-            <select
-              value={groupMode}
-              onChange={(event) =>
-                setGroupMode(event.target.value as DeckGroupMode)
-              }
-              className={cn(filterSelectClass, "ml-2")}
-            >
-              {groupModes.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={filterFieldClass}>
-            Sort by
-            <select
-              value={sortMode}
-              onChange={(event) =>
-                setSortMode(event.target.value as DeckSortMode)
-              }
-              className={cn(filterSelectClass, "ml-2")}
-            >
-              {sortModes.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="pb-2 text-sm text-stone-400">
+          {canEdit && showPrivateInventory && !bulkCommitOpen && bulkCommitMoves.length > 0 && (
+            <button type="button" className="deck-workspace-button" onClick={() => setBulkCommitOpen(true)}>Preview available copies for this deck</button>
+          )}
+          <div className="text-sm text-stone-400">
             {totalQuantity} cards ·{" "}
             {rows.length} rows
           </div>
         </div>
       </div>
+
+      {(filterOpen || filtersActive) && (
+      <form
+        aria-label="Filter deck cards"
+        className="app-panel flex flex-wrap items-end gap-3 p-3"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <label className={filterFieldClass}>
+          Group by
+          <select
+            value={groupMode}
+            onChange={(event) =>
+              setGroupMode(event.target.value as DeckGroupMode)
+            }
+            className={cn(filterSelectClass, "mt-1 block")}
+          >
+            {groupModes.map((mode) => (
+              <option key={mode.value} value={mode.value}>
+                {mode.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={filterFieldClass}>
+          Sort by
+          <select
+            value={sortMode}
+            onChange={(event) =>
+              setSortMode(event.target.value as DeckSortMode)
+            }
+            className={cn(filterSelectClass, "mt-1 block")}
+          >
+            {sortModes.map((mode) => (
+              <option key={mode.value} value={mode.value}>
+                {mode.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="w-full min-w-0 text-sm sm:w-auto sm:flex-1">
+          Search deck cards
+          <input
+            type="search"
+            value={filters.query}
+            maxLength={200}
+            onChange={(event) => setCardFilter("cardQ", event.target.value)}
+            className={cn(filterInputClass, "mt-1 w-full")}
+            placeholder="Card name…"
+          />
+        </label>
+        <label className="text-sm">
+          Filter section
+          <select
+            value={filters.section}
+            onChange={(event) =>
+              setCardFilter("cardSection", event.target.value)
+            }
+            className={cn(filterSelectClass, "mt-1 block")}
+          >
+            <option value="">All sections</option>
+            {sections.map((section) => (
+              <option key={section} value={section}>
+                {deckSectionLabel(section)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          Filter card type
+          <select
+            value={filters.type}
+            onChange={(event) => setCardFilter("cardType", event.target.value)}
+            className={cn(filterSelectClass, "mt-1 block")}
+          >
+            <option value="">All types</option>
+            {deckCardTypes.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
+        </label>
+        {showPrivateInventory || canFilterPool ? (
+          <label className="text-sm">
+            {showPrivateInventory
+              ? "Filter inventory status"
+              : "Filter League pool status"}
+            <select
+              value={filters.status}
+              onChange={(event) =>
+                setCardFilter("cardStatus", event.target.value)
+              }
+              className={cn(filterSelectClass, "mt-1 block")}
+            >
+              <option value="all">All entries</option>
+              {showPrivateInventory ? (
+                <>
+                  <option value="missing">Missing copies</option>
+                  <option value="exact">Enough exact copies</option>
+                  <option value="other">Other printings owned</option>
+                  <option value="committed">Committed copies</option>
+                </>
+              ) : null}
+              {canFilterPool ? (
+                <>
+                  <option value="pool-exact">Exact printing in pool</option>
+                  <option value="pool-other">Other printing in pool</option>
+                  <option value="pool-outside">Outside pool</option>
+                </>
+              ) : null}
+            </select>
+          </label>
+        ) : null}
+        {filtersActive ? (
+          <button
+            type="button"
+            onClick={clearCardFilters}
+            className={filterButtonClass}
+          >
+            Clear card filters
+          </button>
+        ) : null}
+        <p className="app-muted basis-full text-sm" role="status">
+          Showing {filteredRows.length} of {rows.length} deck entries ·{" "}
+          {filteredRows.reduce((total, row) => total + row.quantity, 0)}{" "}
+          matching copies.
+          {hiddenSelectedCount
+            ? ` ${hiddenSelectedCount} selected entries are outside these filters; bulk actions still include them.`
+            : ""}
+        </p>
+      </form>
+      )}
+      {canEdit && showPrivateInventory && bulkCommitOpen && (
+        <BulkCommitPreview deckId={deckId} moves={bulkCommitMoves} cancel={() => setBulkCommitOpen(false)} />
+      )}
 
       {!canEdit ? (
         <p className="app-panel p-3 text-sm text-stone-400">
@@ -1242,7 +1282,9 @@ export function DeckListEditor({
           showLocations={showPrivateInventory}
           showOwnership={showOwnership}
         />
-        {viewMode === "compact" ? (
+        {viewMode === "stacks" ? (
+          <DeckStacks groups={groups} showOwnership={showOwnership} onOpen={setExpanded} onPreview={setPreviewRowId} />
+        ) : viewMode === "compact" ? (
           <CompactDeckView
             deckId={deckId}
             groups={groups}

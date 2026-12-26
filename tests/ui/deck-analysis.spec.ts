@@ -55,7 +55,7 @@ async function ensureCurveCard(
   ) {
     return;
   }
-  await page.getByRole("button", { name: "Add card", exact: true }).click();
+  await page.getByRole("button", { name: "Add exact printing", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog
     .getByLabel("Search for a card or printing")

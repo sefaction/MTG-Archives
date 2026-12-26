@@ -1,4 +1,11 @@
-## Current - League decks get their month on submission (Claude), December 26, 2026
+## Current - Deck builder quick add and cards first (Claude), December 26, 2026
+
+Branch `feature/deck-quick-add`, stacked on `feature/league-deck-month` (PR #1471). Steps 1 and 2 of
+#1470, approved by Brian: an always-visible quick add box, a card stacks view as the default, and less
+above the cards. No database change. Not merged or deployed. Docker-only browser tests were updated
+but not run. Next in #1470: quick edits on each card, then playtester basics.
+
+## Previous - League decks get their month on submission (Claude), December 26, 2026
 
 Branch `feature/league-deck-month`, stacked on `feature/league-practice-month` (PR #1468). Brian asked
 for League decks to have no month until they are submitted for a game. Fixes #1469. One automatic

@@ -671,11 +671,21 @@ export async function addDeckCard(fd: FormData) {
 export async function addLeagueDeckCard(input: { deckId: string; cardId: string; quantity: number; commander?: boolean }): Promise<{ error?: string }> {
   const { deck } = await requireManagedDeck(String(input.deckId));
   if (!deck.commanderLeagueDeck?.league.seasonLocationTypeId) return { error: "Open a League season deck first." };
+  return addToDeckList({ ...input, section: input.commander === true ? DeckSection.COMMANDER : DeckSection.MAINBOARD });
+}
+
+/** Quick add: the deck list only. The deck, League and trade checks are the ones in addDeckCard. */
+export async function quickAddDeckCard(input: { deckId: string; cardId: string; quantity: number; section: DeckSection }): Promise<{ error?: string }> {
+  if (!Object.values(DeckSection).includes(input.section)) return { error: "Choose a deck section." };
+  return addToDeckList(input);
+}
+
+async function addToDeckList(input: { deckId: string; cardId: string; quantity: number; section: DeckSection }): Promise<{ error?: string }> {
   const form = new FormData();
-  form.set("deckId", deck.id);
+  form.set("deckId", String(input.deckId));
   form.set("cardId", String(input.cardId));
   form.set("quantity", String(input.quantity));
-  form.set("section", input.commander === true ? DeckSection.COMMANDER : DeckSection.MAINBOARD);
+  form.set("section", input.section);
   try {
     await addDeckCard(form);
   } catch (error) {

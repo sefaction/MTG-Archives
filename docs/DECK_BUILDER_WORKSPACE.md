@@ -9,10 +9,12 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | --- | --- | --- |
 | Deck identity, format, bracket, visibility and essential copy totals | Compact builder header | Existing owner/public/League policy |
 | Banner art, description, tags, detailed coverage/value and section totals | Expandable Deck details, art & coverage | Existing presentation retained |
-| Add exact printing, commander or section; optional physical-copy workflow | Direct Add card dialog | Editable decks only; League search restrictions retained |
+| Add a card by name | Quick add box above the cards | Enter adds the match; a leading number sets the count. Prefers the printing already in the deck, then a free owned copy, then the cheapest. Editable decks only; League decks offer League cards, and season decks the player's own cards and basic lands |
+| Add exact printing, commander or section; optional physical-copy workflow | Add exact printing dialog | Editable decks only; League search restrictions retained |
 | Paste and review decklist | Direct Paste decklist link to existing import route | Existing management/locked-deck guards |
 | Export deck list | Builder header download | Text lines use quantity, card name and optional set/collector number, grouped by Commander, Mainboard, Sideboard and Maybeboard; available to anyone allowed to view the deck |
 | Return all commitments, settings, banner editing, safe delete | Deck options dialog | Existing forms and confirmation rules |
+| Overlapping stacks for each group (the default view) | Card list | Shows each title; a dot marks cards that are missing copies. An explicit Compact, Table or Binder account default still applies |
 | All card views, grouping, sorting, row details and printing/commitment editing | Builder toolbar and card list | Public viewers retain browsing only |
 | Select all/current/missing/unowned, optimize subsets | Selection & printing tools dialog | Selection shortcuts available before selecting; mutations only after selection |
 | Selected move/remove/return/printing preview | Same dialog, shown only with selection | Existing server operations and confirmations |

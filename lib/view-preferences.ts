@@ -10,7 +10,7 @@ export const preferenceSchemas = {
   inventoryCardSize: cardSize,
   wishlistCardSize: cardSize,
   huntLayout: z.enum(["inventory", "boxes"]),
-  deckView: z.enum(["compact", "text", "grid", "spoiler"]),
+  deckView: z.enum(["stacks", "compact", "text", "grid", "spoiler"]),
 };
 export type PreferenceKey = keyof typeof preferenceSchemas;
 export type ViewPreferences = { [K in PreferenceKey]?: z.infer<(typeof preferenceSchemas)[K]> };
@@ -27,7 +27,8 @@ export function readViewPreferences(raw: unknown): ViewPreferences {
 export function defaultDeckView(view: CardView | null) {
   if (view === "binder") return "grid";
   if (view === "table") return "text";
-  return "compact";
+  if (view === "compact") return "compact";
+  return "stacks";
 }
 
 export function browserPreference(key: PreferenceKey, raw: string | null) {

@@ -41,7 +41,7 @@ test("desktop Deck Add card and Analysis return have bounded task actions", asyn
     await page.getByRole("button", { name: /^log in$/i }).click();
     await page.waitForURL(/dashboard/);
     await page.goto(`/decks/${deckId}`);
-    const add = page.getByRole("button", { name: "Add card", exact: true });
+    const add = page.getByRole("button", { name: "Add exact printing", exact: true });
     const analysis = page.getByRole("navigation", { name: "Deck tools" }).getByRole("link", { name: "Analysis", exact: true });
     const cards = page.locator("#deck-workspace").getByRole("button", { name: "Forest", exact: true }).first();
     for (const control of [add, analysis, cards]) await firstFold(control, 768);

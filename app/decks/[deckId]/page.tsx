@@ -560,7 +560,7 @@ export default async function DeckDetailPage({
       <DeckEnvironmentNav league={memberLeague} />
       {reservedForTrade ? <p role="status" className="rounded border border-amber-700 p-3 text-sm text-amber-200">This whole deck is reserved in an active trade. Its list and committed copies are locked until the offer is completed, declined or cancelled. <Link href="/trades?view=active" className="underline">Open Active trades</Link></p> : null}
       <section className="app-panel overflow-hidden">
-        <header className="space-y-2 p-3">
+        <header className="space-y-1 p-3">
           <Link
             href={
               leagueDeckList && leagueDeck ? leagueDeckList : !user || leagueDeck ? "/public/decks" : "/decks"
@@ -591,14 +591,24 @@ export default async function DeckDetailPage({
             <ColorIdentitySymbols value={deckColorIdentity} /> ·{" "}
             {leagueDeck
               ? `${leagueDeck.round ? `${leagueDeck.round.name} ${leagueDeck.league.year} deck` : "Not submitted yet"} · ${leagueDeckRevealed(leagueDeck) ? "Shown to other players" : "Hidden until played"}`
-              : `${visibilityLabel(deck.visibility)} · Effective ${effectiveVisibility.toLowerCase()}`}
-          </p>
-          <p className="text-sm">
-            {coverageTotals.totalQuantity} cards
+              : deck.visibility === Visibility.INHERIT ? `Default visibility (${effectiveVisibility.toLowerCase()})` : visibilityLabel(deck.visibility)}{" "}
+            · <span>{coverageTotals.totalQuantity} cards
             {inventoryOwnerId && ` · ${coverageTotals.missing} missing`}
             {inventoryCommitmentEnabled && inventoryOwnerId && ` · ${coverageTotals.physicallyCommitted} physically committed`}
-            {!inventoryCommitmentEnabled && " · League decklist"}
+            {!inventoryCommitmentEnabled && " · League decklist"}</span>
           </p>
+          {leagueDeck ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {leagueLocked && <p>Locked permanently because this list was submitted for a recorded match.</p>}
+              {seasonDeckEditable && (draftSeat ? (leagueDeckTotal > 0 &&
+              <SeasonForm view={{ leagueId: leagueDeck.leagueId, month: draftSeat.game.round.monthNumber, tab: "pods", player: leagueDeck.memberId }}
+                action="submitDeck" fields={{ gameId: draftSeat.gameId, memberId: leagueDeck.memberId, leagueDeckId: leagueDeck.id }} tone="primary" pending="Submitting…"
+                submit={`Submit for ${draftSeat.game.round.name}`}
+                confirm={submitDeckQuestion(deck.name, leagueDeckTotal, draftSeat.game.round.name)} />
+              ) : <p className="app-muted">You can submit this deck when the next pods are drawn.</p>)}
+              {memberLeague && <Link href={`/league/${leagueDeck.leagueId}`} className="underline">League home</Link>}
+            </div>
+          ) : null}
         </header>
         <details className="border-t border-[var(--app-border)]">
           <summary className="cursor-pointer px-3 py-2 text-sm">
@@ -732,63 +742,33 @@ export default async function DeckDetailPage({
         </details>
       </section>
 
-      {leagueDeck ? (
-        <section className="app-panel flex flex-wrap items-center justify-between gap-3 border-cyan-900 p-4 text-sm">
-          <div>
-            <strong>Commander League deck</strong>
-            <p className="app-muted">
-              {leagueDeckRevealed(leagueDeck) ? "Other players can see this deck." : "Hidden from other players until the game it is played in is over."}
-            </p>
-            <p className="app-muted">
-              {leagueLocked
-                ? "Locked permanently because this list was submitted for a recorded match."
-                : "Your cards stay in your League storage while you build."}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-start gap-3">
-            {seasonDeckEditable && (draftSeat ? (leagueDeckTotal > 0 &&
-              <SeasonForm view={{ leagueId: leagueDeck.leagueId, month: draftSeat.game.round.monthNumber, tab: "pods", player: leagueDeck.memberId }}
-                action="submitDeck" fields={{ gameId: draftSeat.gameId, memberId: leagueDeck.memberId, leagueDeckId: leagueDeck.id }} tone="primary" pending="Submitting…"
-                submit={`Submit for ${draftSeat.game.round.name}`}
-                confirm={submitDeckQuestion(deck.name, leagueDeckTotal, draftSeat.game.round.name)} />
-            ) : <p className="app-muted max-w-60">You can submit this deck here when the next pods are drawn. That sets its month.</p>)}
-            {memberLeague && <Link
-              href={`/league/${leagueDeck.leagueId}`}
-              className="rounded border border-cyan-700 px-3 py-2 text-cyan-100"
-            >
-              League home
-            </Link>}
-          </div>
-        </section>
-      ) : null}
-
-      {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <section className="app-panel space-y-2 p-4">
-        <h2 className="font-semibold">{ownLeagueDeck ? "Cards you do not have" : "Cards this player does not have"}</h2>
+      <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
+      {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <details className="app-panel p-3 text-sm">
+        <summary className="cursor-pointer font-semibold">{ownLeagueDeck ? "Cards you do not have" : "Cards this player does not have"} ({ownershipWarnings.length})</summary>
         <p>The deck can still be submitted with these in it.</p>
         <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · has {w.owned} of {w.quantity} · {w.pool === 0 ? "Nobody in the League has it" : w.pool > w.owned ? "Another player has one" : "Not enough copies in the League"}
           {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades${leagueDeck.round ? `&month=${leagueDeck.round.monthNumber}` : ""}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
-        </li>)}</ul></section>}
-      <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
-
-      {myLeagueCards && leagueDeck && (
-        <LeagueDeckCards key={commanders.map((entry) => entry.cardName).join("|")} deckId={deck.id} {...myLeagueCards}
-          title={ownLeagueDeck ? "My League cards" : `${leagueDeck.member.user.displayName}’s League cards`}
-          commanderColors={commanders.length
-            ? [...new Set(commanders.flatMap((entry) => Array.isArray(entry.card?.colorIdentity) ? entry.card.colorIdentity.map(String) : []))]
-            : null} />
-      )}
+        </li>)}</ul></details>}
 
       {canEdit && inventoryCommitmentEnabled && mismatchedPrintings > 0 && (
-        <div role="status" className="app-panel space-y-2 border-amber-600 p-4">
+        <details className="app-panel space-y-2 border-amber-600 p-3 text-sm">
+          <summary className="cursor-pointer">{mismatchedPrintings} {mismatchedPrintings === 1 ? "row uses" : "rows use"} different printings from your committed copies</summary>
           <p>Some committed copies use different printings from this deck list. Match the list to the physical cards, splitting different printings into separate rows. Inventory stays in place.</p>
           <form action={matchCommittedDeckPrintings}>
             <input type="hidden" name="deckId" value={deck.id} />
             <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Matching printings…">Match committed printings</SubmitButton>
           </form>
-        </div>
+        </details>
       )}
       <DeckListEditor
         deckId={deck.id}
+        poolPicker={myLeagueCards && leagueDeck && (
+        <LeagueDeckCards startOpen={!deck.cards.length} deckId={deck.id} {...myLeagueCards}
+          title={ownLeagueDeck ? "My League cards" : `${leagueDeck.member.user.displayName}’s League cards`}
+          commanderColors={commanders.length
+            ? [...new Set(commanders.flatMap((entry) => Array.isArray(entry.card?.colorIdentity) ? entry.card.colorIdentity.map(String) : []))]
+            : null} />
+      )}
         rows={editorRows}
         sections={deckSections}
         canEdit={canEdit}

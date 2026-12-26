@@ -56,7 +56,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await page.getByRole("button", { name: /^log in$/i }).click();
     await page.waitForURL(/dashboard/);
     await page.setViewportSize({ width: 1366, height: 768 });
-    await page.goto(`/decks/${fixture.deck}`);
+    await page.goto(`/decks/${fixture.deck}?deckView=compact`);
     const [decklistDownload] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("link", { name: "Export deck list" }).click(),
@@ -66,7 +66,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       /^Mainboard\n99 Forest(?: \([A-Z0-9]+\) [A-Za-z0-9-]+)?\n$/,
     );
     const workspace = page.locator("#deck-workspace");
-    const add = page.getByRole("button", { name: "Add card", exact: true });
+    const add = page.getByRole("button", { name: "Add exact printing", exact: true });
     await expect(add).toBeVisible();
     expect((await workspace.boundingBox())!.y).toBeLessThan(420);
     expect(
@@ -261,7 +261,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       await expect.poll(() => zoomPage.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
         .toEqual([683, 384, 2]);
       await noOverflow(zoomPage);
-      const zoomAdd = zoomPage.getByRole("button", { name: "Add card", exact: true });
+      const zoomAdd = zoomPage.getByRole("button", { name: "Add exact printing", exact: true });
       await expect(zoomAdd).toBeVisible();
       await zoomAdd.click();
       const zoomAddDialog = zoomPage.getByRole("dialog", { name: "Add card", exact: true });

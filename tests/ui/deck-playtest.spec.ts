@@ -60,7 +60,7 @@ async function ensureMainboard(
   if (libraryCount > 0) return;
 
   await page.goto(deckPath);
-  await page.getByRole("button", { name: "Add card", exact: true }).click();
+  await page.getByRole("button", { name: "Add exact printing", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Search for a card or printing").fill("Forest");
   const result = dialog.locator(".max-h-80 button").first();

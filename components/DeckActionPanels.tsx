@@ -100,13 +100,13 @@ export function DeckActionPanels({
               : null;
 
   return (
-    <div className="flex flex-wrap gap-2" aria-label="Deck action toolbar">
+    <div className="flex gap-2 max-sm:shrink-0 max-sm:whitespace-nowrap sm:flex-wrap" aria-label="Deck action toolbar">
       <button
         type="button"
-        className="deck-workspace-button deck-workspace-primary"
+        className="deck-workspace-button"
         onClick={() => setActivePanel("add-card")}
       >
-        Add card
+        Add exact printing
       </button>
       {pasteDecklistHref ? (
         <a href={pasteDecklistHref} className="deck-workspace-button">

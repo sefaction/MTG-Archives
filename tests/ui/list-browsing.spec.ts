@@ -71,7 +71,8 @@ for (const width of [1366, 390, 320]) {
     try {
       const f = seed(tag, password);
       await login(page, tag, password);
-      await page.goto(`/decks/${f.deck}`);
+      await page.goto(`/decks/${f.deck}?deckView=compact`);
+      await page.getByRole("button", { name: "Sort & filter", exact: true }).click();
       const filters = page.getByRole("form", { name: "Filter deck cards" });
       const search = filters.getByRole("searchbox", {
         name: "Search deck cards",

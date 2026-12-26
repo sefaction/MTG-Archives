@@ -11,16 +11,19 @@ const colorNames = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" } a
 const types = ["Creature", "Planeswalker", "Artifact", "Enchantment", "Instant", "Sorcery", "Land", "Battle"];
 
 /** Pick deck cards straight from the player's own League cards. */
-export function LeagueDeckCards({ deckId, cards, lands, commanderColors, title }: {
+export function LeagueDeckCards({ deckId, cards, lands, commanderColors, title, startOpen }: {
   deckId: string;
   cards: LeagueDeckCard[];
   lands: LeagueDeckLand[];
   /** Color identity of the chosen commander, or null before one is chosen. */
   commanderColors: string[] | null;
   title: string;
+  startOpen: boolean;
 }) {
+  // Read once, so the list stays open while the first cards go in.
+  const [open] = useState(startOpen);
   const [query, setQuery] = useState("");
-  const [color, setColor] = useState(commanderColors ? "commander" : "");
+  const [color, setColor] = useState<string | null>(null);
   const [type, setType] = useState("");
   const [hideUsed, setHideUsed] = useState(true);
   const [landCount, setLandCount] = useState(1);
@@ -43,7 +46,8 @@ export function LeagueDeckCards({ deckId, cards, lands, commanderColors, title }
       }
     });
   }
-  const colorChoice = color === "commander" && !commanderColors ? "" : color;
+  // Until a color is picked, follow the commander.
+  const colorChoice = commanderColors ? color ?? "commander" : color === "commander" ? "" : color ?? "";
   const matching = useMemo(() => {
     const text = query.trim().toLowerCase();
     return cards.filter((card) =>
@@ -55,8 +59,8 @@ export function LeagueDeckCards({ deckId, cards, lands, commanderColors, title }
   }, [cards, query, type, colorChoice, commanderColors]);
   const shown = matching.filter((card) => !hideUsed || !inDeck(card));
   return (
-    <details className="app-panel p-4" open>
-      <summary className="cursor-pointer text-xl font-semibold">{title}</summary>
+    <details className="app-panel p-3" open={open}>
+      <summary className="cursor-pointer font-semibold">{title} ({cards.length})</summary>
       <div className="mt-3 space-y-3">
         {!!lands.length && (
           <fieldset className="flex flex-wrap items-end gap-2">

@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type InputHTMLAttributes, type Ref } from "react";
 
 type Scope = "inventory" | "publicInventory" | "memberInventory" | "publicWishlist" | "leagueInventory" |
-  "catalog" | "catalogNames" | "leagueDeck" | "season" | "trade" | "seasonTrade";
+  "catalog" | "catalogNames" | "leagueDeck" | "season" | "trade" | "seasonTrade" | "deckQuickAdd";
 
 export function cardSearchUrl(scope: Scope, query: string, params = new URLSearchParams()) {
   const search = new URLSearchParams(params);

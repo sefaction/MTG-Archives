@@ -8,6 +8,7 @@ import { GET as catalogNames } from "@/app/api/cards/names/route";
 import { GET as leagueDeck } from "@/app/api/league/card-search/route";
 import { GET as seasonPrintings } from "@/app/api/league/season-printings/route";
 import { GET as trade } from "@/app/api/trades/inventory-search/route";
+import { GET as deckQuickAdd } from "@/app/api/decks/[deckId]/quick-add/route";
 import { GET as seasonTrade } from "@/app/api/league/[leagueId]/trade-stock/route";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ export async function GET(request: NextRequest) {
   if (["leagueInventory", "leagueDeck", "season", "seasonTrade"].includes(scope ?? "") && !leagueId) {
     return Response.json({ error: "League required." }, { status: 400 });
   }
+  const deckId = p.get("deckId") ?? "";
+  if (scope === "deckQuickAdd" && !deckId) return Response.json({ error: "Deck required." }, { status: 400 });
   p.delete("public");
   p.set("kind", "cardName");
   if (scope !== "leagueInventory" && scope !== "leagueDeck" && scope !== "season" && scope !== "seasonTrade") p.delete("leagueId");
@@ -40,6 +43,7 @@ export async function GET(request: NextRequest) {
     case "season": response = await seasonPrintings(scoped); break;
     case "trade": response = await trade(scoped); break;
     case "seasonTrade": response = await seasonTrade(scoped, { params: Promise.resolve({ leagueId }) }); break;
+    case "deckQuickAdd": response = await deckQuickAdd(scoped, { params: Promise.resolve({ deckId }) }); break;
     default: return Response.json({ error: "Unknown card search." }, { status: 400 });
   }
   response.headers.set("Cache-Control", "private, no-store");
