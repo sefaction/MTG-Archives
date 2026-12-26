@@ -50,19 +50,18 @@ async function ensureMainboard(
   deckPath: string,
 ) {
   await page.goto(`${deckPath}/playtest`);
-  const libraryCount = Number.parseInt(
-    (await page
-      .getByRole("region", { name: "Library" })
-      .getByText(/\d+ cards/)
-      .textContent()) ?? "0",
-    10,
-  );
-  if (libraryCount > 0) return;
+  await expect(page.getByRole("button", { name: "New game" })).toBeEnabled();
+  // A deck with cards opens on its opening hand.
+  if (await page.getByRole("region", { name: "Opening hand" }).isVisible()) return;
 
   await page.goto(deckPath);
   await page.getByRole("button", { name: "Add exact printing", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Search for a card or printing").fill("Forest");
+  const search = dialog.getByLabel("Search for a card or printing");
+  await search.fill("Forest");
+  // The name suggestions open over the printings.
+  await dialog.getByRole("option").first().waitFor();
+  await search.press("Escape");
   const result = dialog.locator(".max-h-80 button").first();
   await expect(result).toBeVisible({ timeout: 15_000 });
   await result.click();
@@ -76,6 +75,7 @@ async function openPopulatedPlaytest(page: import("@playwright/test").Page) {
   const deckPath = await openOrCreatePrivateDeck(page);
   await ensureMainboard(page, deckPath);
   await page.goto(`${deckPath}/playtest`);
+  await page.getByRole("button", { name: /^Keep 7/ }).click();
   return deckPath;
 }
 
@@ -99,44 +99,34 @@ test("manual playtest actions are reversible and never persist to the deck", asy
     (await library.getByText(/\d+ cards/).textContent()) ?? "0",
     10,
   );
-  expect(initialLibraryCount).toBeGreaterThanOrEqual(7);
+  expect(initialLibraryCount).toBeGreaterThanOrEqual(2);
   const hand = page.getByRole("region", { name: "Hand" });
   const battlefield = page.getByRole("region", { name: "Battlefield" });
 
-  await page.getByRole("button", { name: "Draw 7" }).click();
   await expect(hand.locator("article")).toHaveCount(7);
-  await expect(library).toContainText(`${initialLibraryCount - 7} cards`);
-
-  const handCard = hand.locator("article").first();
-  await handCard.getByRole("button", { name: /Card actions for/ }).click();
-  await handCard.getByLabel("Move to").selectOption("battlefield");
-  await handCard.getByRole("button", { name: "Move card" }).click();
+  await hand.getByRole("button", { name: /^Play / }).first().click();
   await expect(battlefield.locator("article")).toHaveCount(1);
 
   const permanent = battlefield.locator("article").first();
-  await permanent.getByRole("button", { name: /Card actions for/ }).click();
-  await permanent.getByRole("button", { name: "Tap", exact: true }).click();
-  await expect(
-    permanent.getByRole("button", { name: "Untap", exact: true }),
-  ).toBeVisible();
-  await permanent.getByRole("button", { name: /Add counter/ }).click();
-  await expect(permanent.getByText("1 counters")).toBeVisible();
+  await permanent.getByRole("button", { name: /^Tap / }).click();
+  await expect(permanent.getByRole("button", { name: /^Untap / })).toBeVisible();
+  await permanent.click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Add counter/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(permanent.getByLabel("1 counters")).toBeVisible();
 
-  await page.getByRole("button", { name: "Next turn" }).click();
+  await page.getByLabel("Draw a card on Next turn").uncheck();
+  await page.keyboard.press("n");
   await expect(page.getByText("2", { exact: true }).first()).toBeVisible();
-  await expect(
-    permanent.getByRole("button", { name: "Tap", exact: true }),
-  ).toBeVisible();
+  await expect(permanent.getByRole("button", { name: /^Tap / })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(
-    permanent.getByRole("button", { name: "Untap", exact: true }),
-  ).toBeVisible();
+  await expect(permanent.getByRole("button", { name: /^Untap / })).toBeVisible();
   await page.getByRole("button", { name: "Redo" }).click();
 
   await page.getByRole("button", { name: "Lose 5 life" }).click();
   await expect(
     page.getByRole("region", { name: "Playtest controls" }),
-  ).toContainText("35");
+  ).toContainText("15");
 
   await page.getByText("Search library", { exact: true }).click();
   await page.getByLabel("Search library cards").fill("");
@@ -153,14 +143,13 @@ test("manual playtest actions are reversible and never persist to the deck", asy
   await page.reload();
   await expect(hand.locator("article")).toHaveCount(6);
   await expect(battlefield.locator("article")).toHaveCount(1);
-  await expect(library).toContainText(`${initialLibraryCount - 8} cards`);
+  await expect(library).toContainText(`${initialLibraryCount - 1} cards`);
   await expect(
     page.getByText("Restored this device's saved playtest."),
   ).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Clear saved session" }).click();
-  await expect(hand.locator("article")).toHaveCount(0);
-  await expect(library).toContainText(`${initialLibraryCount} cards`);
+  await expect(page.getByRole("region", { name: "Opening hand" })).toBeVisible();
   expect(writes).toEqual([]);
 
   await page.context().clearCookies();
@@ -174,12 +163,17 @@ test("playtest controls and zones remain usable on a narrow touch layout", async
   await page.setViewportSize({ width: 390, height: 844 });
   await openPopulatedPlaytest(page);
 
-  await expect(page.getByRole("button", { name: "Draw 7" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Battlefield" })).toBeVisible();
-  await page.getByRole("button", { name: "Draw 7" }).click();
   await expect(
     page.getByRole("region", { name: "Hand" }).locator("article"),
   ).toHaveCount(7);
+
+  // The turn buttons stay on screen however far down the board is.
+  await page.getByRole("region", { name: "Exile" }).scrollIntoViewIfNeeded();
+  const turn = page.getByRole("group", { name: "Turn actions" }).getByRole("button", { name: "Next turn" });
+  await expect(turn).toBeInViewport();
+  await turn.click();
+  await expect(page.getByRole("region", { name: "Hand" }).locator("article")).toHaveCount(8);
 
   const horizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,

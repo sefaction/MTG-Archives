@@ -55,8 +55,9 @@ test("advanced manual playtest persists safely and never writes authoritative ca
             key.startsWith("mtg:playtest:v1:"),
           )?.[1] ?? "",
       );
-    await expect.poll(saved).not.toBe("");
-    const distantId = JSON.parse(await saved()).state.zones.library[65].entryId;
+    await page.getByRole("button", { name: /^Keep 7/ }).click();
+    await expect.poll(async () => JSON.parse((await saved()) || "{}").state?.opening ?? "kept").toBe("kept");
+    const distantId = JSON.parse(await saved()).state.zones.library[60].entryId;
     const distantName = fixture.cards.find(
       (card) => card.id === distantId,
     )!.cardName;
@@ -72,7 +73,8 @@ test("advanced manual playtest persists safely and never writes authoritative ca
       exact: true,
     });
     await expect(battlefield.locator("article")).toHaveCount(1);
-    await battlefield.getByRole("button", { name: "Edit details" }).click();
+    await battlefield.locator("article").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Edit details…" }).click();
     const editor = page.getByRole("dialog");
     await editor.getByLabel("Group label").fill("Mana sources");
     await editor
@@ -168,7 +170,7 @@ test("advanced manual playtest persists safely and never writes authoritative ca
     await expect(battlefield.locator("article")).toHaveCount(3);
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Clear saved session" }).click();
-    await expect(battlefield.locator("article")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Opening hand" })).toBeVisible();
     await expect.poll(saved).toBe("");
     await page
       .getByLabel("Import playtest file")
@@ -182,8 +184,8 @@ test("advanced manual playtest persists safely and never writes authoritative ca
     await battlefield
       .locator("article")
       .first()
-      .getByRole("button", { name: "Edit details" })
-      .click();
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Edit details…" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     expect(
       await page.evaluate(

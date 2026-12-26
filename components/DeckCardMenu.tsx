@@ -1,10 +1,10 @@
 "use client";
 
 import { DeckSection } from "@prisma/client";
-import { useEffect, useLayoutEffect, useRef } from "react";
 import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
 import { deckSectionLabel } from "@/lib/decks";
 import type { DeckEditorRow } from "./DeckListEditor";
+import { CardActionMenu } from "./CardActionMenu";
 import { cn } from "./filterStyles";
 
 const step = "flex h-7 min-w-7 items-center justify-center px-1 text-sm font-bold text-white hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--app-accent)]";
@@ -47,60 +47,12 @@ export function DeckCardMenu({ row, x, y, sections, onEdit, onOpen, onPrinting, 
   onTags?: () => void;
   onClose: () => void;
 }) {
-  const menu = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  useEffect(() => { close.current = onClose; });
-
-  useLayoutEffect(() => {
-    const element = menu.current;
-    if (!element) return;
-    element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - element.offsetWidth - 8))}px`;
-    element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - element.offsetHeight - 8))}px`;
-  }, [x, y]);
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const element = menu.current;
-    element?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
-    const outside = (event: Event) => { if (!element?.contains(event.target as Node)) close.current(); };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("wheel", outside, { passive: true });
-    document.addEventListener("touchmove", outside, { passive: true });
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("wheel", outside);
-      document.removeEventListener("touchmove", outside);
-      if ((!document.activeElement || document.activeElement === document.body) && opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
   function run(action: () => void) {
     onClose();
     action();
   }
   return (
-    <div
-      ref={menu}
-      role="menu"
-      aria-label={`${row.cardName} actions`}
-      className="fixed z-50 max-h-[calc(100dvh-1rem)] w-60 overflow-y-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] p-1 shadow-xl"
-      onContextMenu={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" || event.key === "Tab") {
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-          return;
-        }
-        const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
-        const at = items.indexOf(document.activeElement as HTMLElement);
-        const next = event.key === "ArrowDown" ? (at + 1) % items.length : event.key === "ArrowUp" ? (at - 1 + items.length) % items.length
-          : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
-        if (next < 0) return;
-        event.preventDefault();
-        items[next].focus();
-      }}
-    >
+    <CardActionMenu label={`${row.cardName} actions`} x={x} y={y} onClose={onClose}>
       <p className="truncate px-3 py-2 text-sm font-semibold" aria-live="polite">{row.quantity} {row.cardName}</p>
       <button type="button" role="menuitem" className={item} onClick={() => onEdit(row.id, { kind: "count", by: 1 })}>Add one<kbd>+</kbd></button>
       <button type="button" role="menuitem" className={item} onClick={() => onEdit(row.id, { kind: "count", by: -1 })}>
@@ -121,6 +73,6 @@ export function DeckCardMenu({ row, x, y, sections, onEdit, onOpen, onPrinting, 
           Remove all {row.quantity}<kbd>Del</kbd>
         </button>
       )}
-    </div>
+    </CardActionMenu>
   );
 }

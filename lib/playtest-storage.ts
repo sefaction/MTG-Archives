@@ -57,6 +57,7 @@ const schema = z
         nextId: z.number().int().min(1).max(1_000_000),
         randomCount: z.number().int().min(0).max(1_000_000),
         randomResult: z.string().max(100),
+        opening: z.object({ mulligans: z.number().int().min(0).max(8), freeFirst: z.boolean() }).strict().optional(),
         commanderTax: z.record(z.string().max(200), count),
         opponents: z
           .array(
@@ -155,7 +156,7 @@ export function restorePlaytest(
     );
   if (parsed.data.signature !== signature(entries))
     throw new Error(
-      "This saved playtest belongs to a different or changed deck. Clear it to start fresh; the saved file was not applied.",
+      "The saved playtest is for a different or changed deck, so it was not loaded.",
     );
   const base = expandPlaytestDeck(entries);
   const originals = new Map(

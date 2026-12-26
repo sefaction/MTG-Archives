@@ -1,4 +1,10 @@
-## Current - Deck builder search filters, deck limits and copying (Claude), December 26, 2026
+## Current - Playtester basics (Claude), December 26, 2026
+
+Branch `feature/playtest-basics`, stacked on `feature/deck-card-filters` (PR #1476). Step 4 of #1470, asked for
+by Brian: opening hand and mulligans, click to play or tap, one-key actions, a menu on each card and a turn bar
+on phones. No database change. Not merged or deployed. Remaining in #1470: step 8, the larger playtester table.
+
+## Previous - Deck builder search filters, deck limits and copying (Claude), December 26, 2026
 
 Branch `feature/deck-card-filters`, stacked on `feature/deck-tags-history` (PR #1475). Brian asked to close
 these gaps with Moxfield (#1470). No database change. Also fixes number filters, here and in Inventory, that
