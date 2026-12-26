@@ -192,7 +192,7 @@ export async function OpeningPanel({ view, round, member, members, me, organizer
             <div className="mt-3">
               <SeasonForm view={view} action="addOpening" fields={fields} submit="Add to League inventory"
                 pending="Adding cards…" tone="primary" secondary={{ action: "saveOpening", label: "Save list for later" }}>
-                <OpeningEntries key={`${member.id}-${month}-${opening?.revision ?? 0}`} leagueId={leagueId}
+                <OpeningEntries setCode={round.setCode} key={`${member.id}-${month}-${opening?.revision ?? 0}`} leagueId={leagueId}
                   initial={draft.entries.map((entry) => ({ ...entry, label: labels.get(entry.cardId) ?? entry.cardId }))} />
               </SeasonForm>
             </div>

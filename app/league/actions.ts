@@ -355,10 +355,17 @@ export async function createLeagueDeck(formData: FormData) {
   const existing = await prisma.commanderLeagueDeck.findFirst({
     where: { memberId: targetMember.id, roundId: round.id },
   });
+  const last = text(formData, "copyLast") === "on" ? await prisma.commanderLeagueDeck.findFirst({
+    where: { leagueId, memberId: targetMember.id, round: { monthNumber: { lt: round.monthNumber } } },
+    orderBy: [{ round: { monthNumber: "desc" } }, { createdAt: "desc" }],
+    select: { archiveDeck: { select: { cards: { select: {
+      cardId: true, scryfallId: true, oracleId: true, cardName: true, section: true, quantity: true, isCommander: true, notes: true,
+    } } } } },
+  }) : null;
   if (existing) {
     fail(
       `/league/${leagueId}/decks`,
-      `${round.name} already has a submitted deck for this player.`,
+      targetMember.id === membership.id ? `You already have a ${round.name} deck.` : `This player already has a ${round.name} deck.`,
     );
   }
   const deck = await prisma.$transaction(async (tx) => {
@@ -369,6 +376,7 @@ export async function createLeagueDeck(formData: FormData) {
         description,
         format: "COMMANDER",
         visibility: "PUBLIC",
+        ...(last ? { cards: { create: last.archiveDeck.cards } } : {}),
       },
     });
     return tx.commanderLeagueDeck.create({

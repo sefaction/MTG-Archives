@@ -286,11 +286,12 @@ function TradeInventorySearch({
     params.set("leagueId", leagueSeason.leagueId);
     params.set("month", String(leagueSeason.month));
   }
-  const { data, loading, error } = useCardSearch<{ items: TradeBuilderItem[] }>(ownerId && state.trim().length >= 2
+  const { data, loading, error } = useCardSearch<{ items: TradeBuilderItem[] }>(ownerId && (leagueSeason || state.trim().length >= 2)
     ? cardSearchUrl(leagueSeason ? "seasonTrade" : "trade", state, params) : null);
   const items = data?.items ?? [];
+  // League pools are small, so a season lists the player's cards before anything is typed.
   return (
-    <details className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40">
+    <details className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40" open={Boolean(leagueSeason) || undefined}>
       <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 p-3 hover:bg-zinc-900/60">
         <div>
           <h3 className="font-semibold text-zinc-100">{title}</h3>
@@ -299,16 +300,16 @@ function TradeInventorySearch({
         <span className="text-xs text-zinc-500">
           {loading
             ? "Searching..."
-            : state.trim().length < 2
+            : !leagueSeason && state.trim().length < 2
               ? "Type 2+ characters"
-              : `${items.length} results`}
+              : `${items.length} ${items.length === 1 ? "card" : "cards"}`}
         </span>
       </summary>
       <div className="border-t border-zinc-800 p-3">
         <label className={filterFieldClass}>
           Search cards
           <CardNameSearch aria-label="Search cards" value={state} onValue={setState} onPick={onSelect}
-            options={items.filter(item => item.available > 0).map(item => ({
+            options={(leagueSeason ? [] : items).filter(item => item.available > 0).map(item => ({
               key: item.id, item, label: item.cardName,
               description: [item.setCode.toUpperCase(), "#" + item.collectorNumber, item.foilStatus, item.condition, item.locationName].join(" · "),
             }))}
@@ -336,6 +337,7 @@ function TradeInventorySearch({
                     <img
                       src={item.imageUri}
                       alt=""
+                      loading="lazy"
                       className="h-14 w-10 rounded object-cover"
                     />
                   ) : (
@@ -370,7 +372,7 @@ function TradeInventorySearch({
                       {selected ? "Added" : item.available}
                     </span>
                     <span className="rounded border border-zinc-800 px-2 py-1 text-xs text-zinc-500">
-                      {colorIdentityLabel(item.colorIdentity)}
+                      {colorIdentityLabel(item.colorIdentity) === "C" ? "Colorless" : colorIdentityLabel(item.colorIdentity)}
                     </span>
                   </span>
                 </button>
@@ -379,7 +381,7 @@ function TradeInventorySearch({
             })
           ) : (
             <p className="rounded border border-zinc-800 p-3 text-sm text-zinc-500">
-              {state.trim().length < 2
+              {loading ? "Loading cards…" : !leagueSeason && state.trim().length < 2
                 ? "Start typing to search tradeable cards."
                 : "No matching available cards."}
             </p>
@@ -634,7 +636,7 @@ export function TradeBuilder({
       </details>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-3">
         <p className="text-xs text-zinc-500">
-          {offered.reduce((sum, line) => sum + line.quantity, 0)} cards offered
+          {offered.reduce((sum, line) => sum + line.quantity, 0)} {offered.reduce((sum, line) => sum + line.quantity, 0) === 1 ? "card" : "cards"} offered
           {" · "}
           {requested.reduce((sum, line) => sum + line.quantity, 0)} requested
           {offeredDecks.length || requestedDecks.length ? ` · ${offeredDecks.length} whole decks offered / ${requestedDecks.length} requested` : ""}

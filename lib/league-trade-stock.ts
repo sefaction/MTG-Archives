@@ -14,7 +14,7 @@ export async function leagueTradeStock(
   if ("names" in filter && !filter.names.length) return [];
   const spent = { month, acceptedAt: { not: null }, cancelledAt: null };
   const card: Prisma.CardWhereInput =
-    "query" in filter
+    "query" in filter && filter.query.length >= 2
       ? {
           OR: [
             cardNameContains(filter.query),
@@ -41,7 +41,7 @@ export async function leagueTradeStock(
       },
     },
     orderBy: [{ inventoryItem: { card: { name: "asc" } } }, { id: "asc" }],
-    take: 30,
+    take: "query" in filter && filter.query.length < 2 ? 1000 : 100,
   });
   return copies.map((copy) => ({
     ...toTradeBuilderItem(copy.inventoryItem, preferredPriceProvider),

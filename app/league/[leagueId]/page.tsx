@@ -303,29 +303,27 @@ export default async function CommanderLeagueDashboard({
                 <table className="w-full">
                   <thead>
                     <tr>
-                      <th className="p-3 text-left">Rank</th>
-                      <th className="p-3 text-left">Player</th>
-                      <th className="p-3 text-right">GP</th>
-                      <th className="p-3 text-right">W</th>
-                      <th className="p-3 text-right">L</th>
-                      <th className="p-3 text-right">D</th>
-                      <th className="p-3 text-right">Finish</th>
-                      <th className="p-3 text-right">Pts</th>
+                      <th className="px-2 py-3 sm:p-3 text-left">Rank</th>
+                      <th className="px-2 py-3 sm:p-3 text-left">Player</th>
+                      <th className="px-2 py-3 sm:p-3 text-right">Pts</th>
+                      <th className="px-2 py-3 sm:p-3 text-right">GP</th>
+                      <th className="px-2 py-3 sm:p-3 text-right">W</th>
+                      <th className="px-2 py-3 sm:p-3 text-right">L</th>
+                      <th className="px-2 py-3 sm:p-3 text-right">D</th>
+                      <th className="px-2 py-3 sm:p-3 text-right">Finish</th>
                     </tr>
                   </thead>
                   <tbody>
                     {standings.map((row, index) => (
                       <tr key={row.memberId}>
-                        <td className="p-3">{league.seasonLocationTypeId ? standings.findIndex(other => compareSeasonRank(row, other) === 0) + 1 : index + 1}</td>
-                        <td className="p-3 font-medium">{row.displayName}</td>
-                        <td className="p-3 text-right">{row.games}</td>
-                        <td className="p-3 text-right">{row.wins}</td>
-                        <td className="p-3 text-right">{row.losses}</td>
-                        <td className="p-3 text-right">{row.draws}</td>
-                        <td className="p-3 text-right">{row.finishScore}</td>
-                        <td className="p-3 text-right font-bold">
-                          {row.points}
-                        </td>
+                        <td className="px-2 py-3 sm:p-3">{league.seasonLocationTypeId ? standings.findIndex(other => compareSeasonRank(row, other) === 0) + 1 : index + 1}</td>
+                        <td className="px-2 py-3 sm:p-3 font-medium">{row.displayName}</td>
+                        <td className="px-2 py-3 sm:p-3 text-right font-bold">{row.points}</td>
+                        <td className="px-2 py-3 sm:p-3 text-right">{row.games}</td>
+                        <td className="px-2 py-3 sm:p-3 text-right">{row.wins}</td>
+                        <td className="px-2 py-3 sm:p-3 text-right">{row.losses}</td>
+                        <td className="px-2 py-3 sm:p-3 text-right">{row.draws}</td>
+                        <td className="px-2 py-3 sm:p-3 text-right">{row.finishScore}</td>
                       </tr>
                     ))}
                     {!standings.length ? (
@@ -495,7 +493,7 @@ export default async function CommanderLeagueDashboard({
         <section className="grid min-w-0 gap-4 lg:grid-cols-2">
           <div className="app-panel min-w-0 p-4">
             <h2 className="text-2xl font-semibold">League players</h2>
-            <ul className="mt-3 max-h-72 space-y-2 overflow-auto">
+            <ul className="mt-3 space-y-2">
               {league.members.map((member) => (
                 <li
                   key={member.id}
@@ -538,7 +536,7 @@ export default async function CommanderLeagueDashboard({
                 ? "Each player’s season location contributes to the League pool."
                 : "Only explicitly linked public locations are part of this league."}
             </p>
-            <ul className="mt-3 max-h-72 space-y-2 overflow-auto">
+            <ul className="mt-3 space-y-2">
               {league.locations.map((entry) => {
                 const owner =
                   entry.location.ownerPlayer.users[0]?.displayName ||

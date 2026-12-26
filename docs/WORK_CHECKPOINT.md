@@ -1,4 +1,12 @@
-## Current - Saves stuck on "Committing..." (Claude), December 25, 2026
+## Current - League practice month (Claude), December 25, 2026
+
+Branch `feature/league-practice-month` from main 34e45212. Brian asked for a full eight-player
+month on a test copy, with the rough spots listed and fixed. January and February were played
+on a throwaway local database; results are in [League workspaces](LEAGUE_WORKSPACES.md).
+Fixes #1467. #1463, #1465 and #1466 below are merged and running in production. Not merged or deployed. Not done: physical
+scanning, and the Docker-only `league-lifecycle.spec.ts`, whose selectors were updated unrun.
+
+## Previous - Saves stuck on "Committing..." (Claude), December 25, 2026
 
 #1464 is on `fix/1464-next-16`: Next 15.5.25 -> 16.5.3. On a throwaway local
 database, deck imports stalled in 9 of 49 runs on 15.5.25 and 5 of 36 on
@@ -7,7 +15,7 @@ would cover #1399. Changes and limits are in [dependency notes](DEPENDENCY_SECUR
 Not merged or deployed. The full-page loads in Trades (#1400) and the League
 (#1465) are still in place.
 
-## Current - Everyday League screens, December 25, 2026
+## Previous - Everyday League screens, December 25, 2026
 
 Branch `feature/league-everyday`, stacked on `feature/league-menus` (PR #1463). Brian: League menus are functional but not user friendly; scanning, trades and inventory should follow the normal screens, and League-only options should be clear. Decisions: decks stay hidden from other players until the game they are played in is over; dates of first packs and game one do not matter; the 2027 league already has its 8 players; no Collector pricing or Card Hunt. Behavior is in LEAGUE_WORKSPACES.md. No schema change. Fixed on the way: League season forms could stay on "Saving…" after the change was saved. Checked on a throwaway database, not with a physical scanner. Merge needs Brian's approval for each PR.
 
@@ -30,7 +38,7 @@ acceptance. Audit findings are in the shared session notes
 picker's "Open draft", the collapsed add-cards searches, partner name links, the
 saved-card pager, and the cumulative totals tiles.
 
-## Current - Trade holding locations (Claude), December 22, 2026
+## Previous - Trade holding locations (Claude), December 22, 2026
 
 #1401 (Brian's request): per-member Trade outgoing and Trade received holding
 locations, four PRs. Merged: #1402 (c74e6359), #1403 (b47e3f88), #1404
@@ -56,7 +64,7 @@ Branch `perf/page-load` makes every link that stays on Trades a full page
 load (as the League trading panel already does) with a static regression test.
 Not deployed; local Docker review pending (about 2 GB free memory).
 
-## Current - Recognition performance, December 21, 2026
+## Previous - Recognition performance, December 21, 2026
 
 Laptop Codex owns #1386 and #1387 through #1393 for review only.
 [PR #1395](https://github.com/sefaction/MTG-Archives/pull/1395)
@@ -72,7 +80,7 @@ and PRs for evidence and remaining gates. Preserve full fallback and installed
 worker counts. No merge authority. Next verify final checks and independent
 review before any separately approved merge.
 
-## Current - Wishlist and trade overhaul (Claude), December 21, 2026
+## Previous - Wishlist and trade overhaul (Claude), December 21, 2026
 
 Brian asked for the traditional Wishlist pages to match Inventory's controls,
 with trade and request tools, fillable wishes on the trade desk and a pull
@@ -117,7 +125,7 @@ seen on the way are filed as #1382 and #1394; #1378 (Trades filter parity)
 stays open. Not deployed; the local Docker desktop/phone review and user
 acceptance are pending.
 
-## Current - December 21 review queue
+## Previous - December 21 review queue
 
 Brian requested open issues through ready-for-review PRs. Laptop Codex is
 working from `33370629` in isolated worktrees. The [live PR list](https://github.com/sefaction/MTG-Archives/pulls)
@@ -164,7 +172,7 @@ on `9ebdfa3a` predate the shortage calculation. Docker Desktop is stopped with
 insufficient memory for the local stack and build together. Local review and
 individual merge approval remain pending. No runtime or production resources claimed.
 
-## Current - Admin scan ownership, December 20, 2026
+## Previous - Admin scan ownership, December 20, 2026
 
 Brian requested scanning for another member, including their destinations and
 pending batches. Laptop branch `feature/admin-scan-as` starts at `83219ef4`.
@@ -186,347 +194,347 @@ use the cached printing identifiers and selected finish. The
 records the revision, focused tests, browser checks, runtime handoff and CI.
 Individual merge approval is pending.
 
-## Current - Scanner credential loss after START, December 16, 2026
+## Previous - Scanner credential loss after START, December 16, 2026
 
 [PR #1342](https://github.com/sefaction/MTG-Archives/pull/1342) on `fix/scanner-credential-recovery` from `d91dd471` covers #1148. An owner can approve a replacement connection on the original computer to finish transferring saved images, close an interrupted run with a durable missing-image receipt, or confirm an observed empty feed. Exact revision, database, browser and Windows fixture evidence are tracked on the PR. Local Docker is offline. Review is the next handoff. Brian requested pausing the issue queue after this issue reaches review.
 
-## Current - Deck Library folder actions, December 16, 2026
+## Previous - Deck Library folder actions, December 16, 2026
 
 Branch `feature/member-library-actions` from `d91dd471` implements the folder workflow in #1312. It shares the site writers and five-minute undo, with signed previews, grant checks and replay. The PR records the database and desktop/phone evidence. Local Docker is offline. The hosted runner owns the disposable databases. Further plugin parity remains on #1312.
 
-## Current - Deck Library browsing in ChatGPT, December 16, 2026
+## Previous - Deck Library browsing in ChatGPT, December 16, 2026
 
 Branch `feature/member-library-browse` from `d91dd471` addresses part of #1312. Members can browse folders, count direct contents and combine folder, tag, bracket and format filters. The member PostgreSQL fixture compares two owners, public discovery and paged roots. The PR records exact-head checks and cumulative verification.
 
-## Current - Hosted workflow regressions, December 16, 2026
+## Previous - Hosted workflow regressions, December 16, 2026
 
 Branch `test/1278-review-regressions` from `d91dd471` addresses [#1278](https://github.com/sefaction/MTG-Archives/issues/1278). The acquisition PostgreSQL job already exercises scanner runs and acquisition commit. A dedicated hosted job exercises first-admin provisioning, six browser/API scenarios and a database move/delete race. The PR records exact-head results, failures and remaining checks. The disposable runner owns both fixture databases.
 
-## Current - Member sample hands and opening probabilities, December 16, 2026
+## Previous - Member sample hands and opening probabilities, December 16, 2026
 
 Branch `feature/member-sample-hands` from `d91dd471` covers [#1312](https://github.com/sefaction/MTG-Archives/issues/1312) seeded opening hands, London mulligans and opening odds for owned or published decks. Reuses the site engine and the transactional snapshot reader shared with #1330. The PR tracks probability and replay tests, desktop and phone seeded draws, and private access and freshness in PostgreSQL. Source worktree only. Hosted review supplies the database and browser while local Docker is offline. Next step after exact-head checks is review.
 
-## Current - Administrator notification delivery health, December 16, 2026
+## Previous - Administrator notification delivery health, December 16, 2026
 
 Branch `feature/admin-delivery-health` from `d91dd471` adds separately authorized queue and attempt reads under [#1312](https://github.com/sefaction/MTG-Archives/issues/1312). Admin Mode and explicit checkbox consent grant access. The site and connector share full status counts. The PR tracks exact-head migration, scoped PostgreSQL, revocation, paging, and desktop and phone checks. The isolated source worktree owns this batch. Hosted jobs provide runtime review while local Docker is offline. Next step after validation is review.
 
-## Current - Historical member price digest reads, December 16, 2026
+## Previous - Historical member price digest reads, December 16, 2026
 
 Branch `feature/member-price-digests` from `d91dd471` gives [#1312](https://github.com/sefaction/MTG-Archives/issues/1312) recipient-scoped digest discovery and paged captured moves and corrections. The dated page and connector share the snapshot reader. The PR records hosted two-recipient database checks and desktop and phone parity, including truncated and catch-up digests. Source only on the laptop while Docker is offline. Next step after exact-head checks is review.
 
-## Current - Decklist export in ChatGPT, December 16, 2026
+## Previous - Decklist export in ChatGPT, December 16, 2026
 
 Branch `feature/member-deck-export` from `d91dd471` covers the existing text export workflow for [#1312](https://github.com/sefaction/MTG-Archives/issues/1312). Members can download an owned or published deck, with ordinary lists also returned inline. The site download checks current visibility. The PR records formatter tests, hosted two-account visibility and large-list checks, and desktop and phone file comparisons. Source worktree only. Hosted validation supplies the review runtime while local Docker is offline. Next step after qualification is review.
 
-## Current - Member price alert settings and digest continuity, December 16, 2026
+## Previous - Member price alert settings and digest continuity, December 16, 2026
 
 Branch `feature/member-price-alerts` from `d91dd471` covers [#1157](https://github.com/sefaction/MTG-Archives/issues/1157) and part of [#1312](https://github.com/sefaction/MTG-Archives/issues/1312). The site and ChatGPT share validated price-alert settings, preserve the active window and digest progress on edits, and start a fresh window on re-enabling. The PR tracks pure tests, PostgreSQL grant and cursor assertions, desktop and phone form checks, and exact-head CI. Source worktree only. Hosted review supplies the database and browser while local Docker is offline. Next step after qualification is review.
 
-## Current - Recording physical Bulk Cleanup pulls through ChatGPT, December 16, 2026
+## Previous - Recording physical Bulk Cleanup pulls through ChatGPT, December 16, 2026
 
 [Issue #1312](https://github.com/sefaction/MTG-Archives/issues/1312) includes recorded physical moves, removals, gifts and immediate trades. Branch `feature/member-bulk-actions` from `d91dd471` shares the site transaction and history. Coverage includes grant isolation, changed stock, replay, rollback after a source debit, and a desktop receipt with phone read-only consent. The PR tracks exact-head CI and the cumulative review branch. The worktree owns source only. Hosted checks provide the database and browser review while local Docker is offline. Next step after checks is review.
 
-## Current - ChatGPT notification delivery preferences, December 16, 2026
+## Previous - ChatGPT notification delivery preferences, December 16, 2026
 
 The sole laptop worker owns `feature/member-notification-preferences` from `d91dd471` for [#1312](https://github.com/sefaction/MTG-Archives/issues/1312). Members can read and edit selected notification categories for their existing channels. The site and connector share the preference store. The PR records exact-head CI and the two-member PostgreSQL evidence. No local runtime is reserved.
 
-## Current - Grouped Set Completion and legacy finishes, December 16, 2026
+## Previous - Grouped Set Completion and legacy finishes, December 16, 2026
 
 The sole laptop worker owns `fix/collector-grouped-finish` from `d91dd471` for [#1173](https://github.com/sefaction/MTG-Archives/issues/1173). An eligible owned English printing counts toward grouped Set Completion even when its recorded finish falls outside the catalog. Only a catalog-matching finish counts toward exact variants. The PR records local tests and the isolated database fixture for the missing-only view and Wishlist actions. No local runtime reservation is held.
 
-## Current - Deck mana analysis in ChatGPT, December 16, 2026
+## Previous - Deck mana analysis in ChatGPT, December 16, 2026
 
 Branch `feature/member-deck-mana` from `d91dd471` adds complete-deck curve and land-source analysis under the archive read grant for [#1312](https://github.com/sefaction/MTG-Archives/issues/1312). It shares the site snapshot, visibility rules and calculation functions. The PR records exact-head checks, database evidence and any remaining client acceptance. The sole laptop worker owns this source branch and has no local runtime reservation.
 
-## Current - Physical section order for pull lists, December 16, 2026
+## Previous - Physical section order for pull lists, December 16, 2026
 
 The sole laptop worker owns `fix/pull-storage-order` from `d91dd471` for [#1176](https://github.com/sefaction/MTG-Archives/issues/1176). Card Hunt and Bulk Cleanup use location-specific layout positions on site and in the shared planners. Clustered cleanup retains its pull-count priority. Local comparison tests and the hosted desktop and phone database fixture qualify ordering, including unconfigured section names. Exact-head results and review status are recorded in the PR. No shared local runtime is held.
 
-## Current - Saved Set Completion wishes, December 16, 2026
+## Previous - Saved Set Completion wishes, December 16, 2026
 
 Brian chose to keep wishes and their preferences when a matching copy is owned and show them again when the last match leaves. Branch `fix/active-set-wishes` from `d91dd471` covers owner and public Wishlist reads, ChatGPT, card detail and grouped/variant overlap in #1175. The related directory improvement is in #1327. The PR records database and layout verification on synthetic data.
 
-## Current - Owned Collector set directory, December 16, 2026
+## Previous - Owned Collector set directory, December 16, 2026
 
 Branch `feature/member-owned-set-directory` from `d91dd471` covers the shared set directory for #1312 and the query cost in #1175. PostgreSQL groups positive English stock by set before results reach the website or ChatGPT. The PR records owner isolation and counting evidence. Fulfillment and overlapping set wishes remain on #1175.
 
-## Current - Legacy pricing refresh interruption, December 16, 2026
+## Previous - Legacy pricing refresh interruption, December 16, 2026
 
 Brian chose explicit administrator resolution after verifying that the old worker stopped. Branch `fix/legacy-price-interruption` from `d91dd471` covers the remaining #1103 upgrade case. The PR records authorization, concurrent retry, original history, schedule conservation and desktop/phone fixtures. No existing installation or historical feed was modified.
 
-## Current - Scan language conflict ordering, December 16, 2026
+## Previous - Scan language conflict ordering, December 16, 2026
 
 Branch `fix/recognition-language-order` from `d91dd471` investigates #1209. The fixture forces raw and dependent catalog results to share a timestamp in both ID orders. The PR records selected stages, controlled conflict positions and repeated PostgreSQL validation. No physical scanner is involved.
 
-## Current - Guest card requests in ChatGPT, December 16, 2026
+## Previous - Guest card requests in ChatGPT, December 16, 2026
 
 Branch `feature/plugin-guest-card-requests` from `d91dd471` adds the member request inbox, current printing availability, and status changes for #1312. The PR records owner-only read and write tests, the Card Hunt handoff and status transition checks. Local and hosted tests use synthetic requests.
 
-## Current - Member inbox, December 16, 2026
+## Previous - Member inbox, December 16, 2026
 
 Branch `fix/notification-inbox-snapshot` from `d91dd471` covers #1158 and the inbox workflow in #1312. Website and ChatGPT bulk reads use the same recipient and exclusive cutoff. The PR records browser pagination, later arrivals, replay and write-grant checks on synthetic accounts.
 
-## Current - PostgreSQL import CI timeout, December 16, 2026
+## Previous - PostgreSQL import CI timeout, December 16, 2026
 
 Branch `fix/import-ci-time-budget` from `d91dd471` addresses [#1316](https://github.com/sefaction/MTG-Archives/issues/1316). Hosted CI cancelled the import job on #1320 exactly ten minutes after it started. The PR qualifies a fifteen-minute budget with the full existing suite. Only GitHub-hosted test resources are involved.
 
-## Current - Public Wishlist deck visibility, December 16, 2026
+## Previous - Public Wishlist deck visibility, December 16, 2026
 
 Branch `fix/public-wishlist-deck-visibility` from `d91dd471` covers [#1193](https://github.com/sefaction/MTG-Archives/issues/1193). Brian chose public decks only. The public Wishlist reader applies the existing effective visibility rule before computing needs. The PR records shared reader, suggestion and connector coverage.
 
-## Current - ChatGPT deck rename parity, December 16, 2026
+## Previous - ChatGPT deck rename parity, December 16, 2026
 
 Branch `fix/plugin-deck-location-name` from `d91dd471` addresses [#1198](https://github.com/sefaction/MTG-Archives/issues/1198). Connector and site deck edits synchronize existing storage names inside the owner-locked transaction. The PR records the MCP regression and CI.
 
-## Current - Photo uploads beyond the first review page, December 16, 2026
+## Previous - Photo uploads beyond the first review page, December 16, 2026
 
 Branch `fix/photo-upload-slot-1146` from `d91dd471` addresses [#1146](https://github.com/sefaction/MTG-Archives/issues/1146). The HTTP handler checks the exact reserved slot before reading bytes. The capture fixture exercises uploads and retakes for slots 101 through 150 and rejects a slot belonging to another batch. The PR records qualification and review status.
 
-## Current - Paired scan review parity, December 16, 2026
+## Previous - Paired scan review parity, December 16, 2026
 
 Branch `feature/paired-scan-parity` from `d91dd471` covers [#1299](https://github.com/sefaction/MTG-Archives/issues/1299). Paired batches share the progress strip and inventory requirements and retain their own Pairing controls. The PR tracks desktop and phone verification. The dedicated browser fixture uses synthetic scan data.
 
-## Current - ChatGPT Bulk Cleanup plans and settings, December 16, 2026
+## Previous - ChatGPT Bulk Cleanup plans and settings, December 16, 2026
 
 Branch `feature/plugin-bulk-plans` from `d91dd471` covers personal pull plans and settings under [#1312](https://github.com/sefaction/MTG-Archives/issues/1312). The PR records the shared service checks, database fixture and remaining physical action coverage. Workspace discovery exposes 47 tools before this change. Review and deployment are separate.
 
-## Current - ChatGPT archive queries, December 15, 2026
+## Previous - ChatGPT archive queries, December 15, 2026
 
 Brian requested full member and explicitly authorized administrator parity, including novel questions over archive data. [Issue #1312](https://github.com/sefaction/MTG-Archives/issues/1312) tracks the program and remaining workflows. Branch `feature/plugin-archive-queries` from `fd8952a5` adds filtered inventory totals and groups, catalog filters and optional linked card details on decklists. The PR records exact-head checks and the isolated database fixture. The production MCP listed 47 tools while this conversation exposed six scan tools. Workspace discovery and end-to-end acceptance are tracked separately.
 
-## Current - Production release blocked by connector consent fixture, December 14, 2026
+## Previous - Production release blocked by connector consent fixture, December 14, 2026
 
 [Issue #1308](https://github.com/sefaction/MTG-Archives/issues/1308) tracks the failing desktop callback assertion in the main publisher. Branch `fix/release-consent-callback` from `fd8952a5` exercises the real authorization POST and checks the application's redirect locally. The PR records the fixture and exact-head CI. Publication and installation are verified separately on the approved Horoserve update.
 
-## Current - Bulk Cleanup pull strategy, December 14, 2026
+## Previous - Bulk Cleanup pull strategy, December 14, 2026
 
 [Issue #1309](https://github.com/sefaction/MTG-Archives/issues/1309) is on `feature/bulk-cleanup-section-pulls` from `6b4817f4`. Brian chose fewer source sections across the entire list as the primary objective. Highest box first is the default. The clustered plan preserves marked quantities and uses a bounded search for interconnected collections. The PR records the exact revision, CI, database and desktop/phone checks. Review resources belong to this branch. Next step after qualification is Brian's individual merge decision.
 
-## Current - ChatGPT administrator account directory, December 15, 2026
+## Previous - ChatGPT administrator account directory, December 15, 2026
 
 [Issue #1312](https://github.com/sefaction/MTG-Archives/issues/1312) includes explicitly authorized administrator workflows. Branch `feature/plugin-admin-directory` from `fd8952a5` introduces a separate opt-in directory read grant. See the PR for account isolation, revocation, migration, desktop and phone qualification. Next steps are review and later installed-client verification.
 
-## Current - Explicit admin batch-list authorization, December 13, 2026
+## Previous - Explicit admin batch-list authorization, December 13, 2026
 
 Brian asked to fix ChatGPT authorization for viewing all users’ open scan batches after the existing reconnect requested only personal scan scopes. Branch `fix/connector-admin-scan-list` from `54db1d29` adds a read-only MCP tool that advertises the separate admin scope and reuses the existing authorized batch listing and cursor. Personal and legacy clients retain their scope checks. The PR tracks connector-protocol, PostgreSQL and consent verification. The isolated branch owns no production resources; no deployment or change to the active ChatGPT grant is part of this work. After approval and deployment, verify the real ChatGPT consent screen offers the admin checkbox and the active grant lists all users only after consent.
 
-## Current - Reviewed deck library changes in ChatGPT, December 15, 2026
+## Previous - Reviewed deck library changes in ChatGPT, December 15, 2026
 
 Branch `feature/plugin-deck-organization` from `fd8952a5` adds decklist evidence and confirmed tag and bracket edits for one or more owned ordinary decks. [Issue #1312](https://github.com/sefaction/MTG-Archives/issues/1312) tracks wider parity. The PR records privacy, stale-card, atomicity and replay checks and remaining workspace qualification.
 
-## Current - Quick add by hand, December 13, 2026
+## Previous - Quick add by hand, December 13, 2026
 
 Brian asked for a very quick way to add cards by hand and chose the defaults: Near Mint, English, Nonfoil; location remembered on this device; focus back to the name box after each add. [PR #1307](https://github.com/sefaction/MTG-Archives/pull/1307) on `feature/quick-add-cards` from main 9a5513e4 adds Add cards → Quick add (`/imports/quick`): choose a location once, name type-ahead, pick from `PrintingPicker`, immediate save, per-addition Undo and +1. Unit suite passed apart from the two known Windows backup tests. The new `quick-add` browser spec passed at 1366 and 390 px against this branch on `next dev` port 13090, with the shared database and a throwaway user. The 13001 stack was not rebuilt and the dev server is stopped. Next step: exact-head CI, then Brian's individual approval.
 
-## Current - Scan setup checklist and paused Inventory blocker, December 13, 2026
+## Previous - Scan setup checklist and paused Inventory blocker, December 13, 2026
 
 Brian asked for a friendlier scan, review, bulk and Inventory flow in which blockers are visible. PR 1 of three, on `feature/scan-setup-checklist` from main 234aa455. Shared `ActionRequirements` checklist: scan setup Start lists scanner, destination, free space and limit, each with a fix button that opens the tab and focuses the control. Setup tabs carry ✓/! markers. A paused counted batch's Inventory step offers End batch with saved cards in place, and an open photo batch offers Stop capture. The local stack on port 13001 runs this branch's `mtg-archives-web:local` image; the rollback image is ghcr main f9df17313f45. The new spec `scan-action-requirements` passed on desktop and phone. Five older scan specs fail on main as well (#1296). PR 2 (`feature/scan-batch-progress`, stacked on PR 1) adds the batch progress strip: stages, one Next step link and count buttons that filter the cards. The summary splits "to review" from "waiting on batch". PR 3 (`feature/scan-tabs-bulk`, stacked on PR 2): batch tabs are Capture · Review · Send to bulk · Inventory · Batch. Display options and Bulk match review moved into Review. Excess cards get a badge with Send to bulk, and the strip adds "N going to bulk" plus a "Pull N excess cards for bulk" step. Paired review parity is #1299. Stale scan specs are #1296.
 
-## Current - Approved integration, December 13, 2026
+## Previous - Approved integration, December 13, 2026
 
 Brian authorized all fourteen PRs #1281 through #1294 for main. The integration branch `integration/main-1281-1294` preserves every approved head. The deck deletion, price paging and quantity paging follow-ups have been merged into their respective parent branches. The application and migration files match the locally qualified cumulative build 2fdd0cbf. Final Compose recovery documentation and its one-shot CI drill are also included. The integration PR records combined CI and the resulting main revision. After merge reconcile #1111, #1136, #1153, #1167, #1172, #1180, #1192, #1267 and #1276. The grouped and filtered performance criteria keep #1111 open. The installed Compose Manager change for #1180 is documented in docs/UNRAID_UPDATES.md.
 
-## Current - Owner Inventory quantity paging, December 12, 2026
+## Previous - Owner Inventory quantity paging, December 12, 2026
 
 The sole laptop worker is extending [#1111](https://github.com/sefaction/MTG-Archives/issues/1111) on `perf/1111-owner-quantity-pages`, based on the owner totals in [#1291](https://github.com/sefaction/MTG-Archives/pull/1291) at b9ad19ea. The quantity page reuses the same stock freshness checks and totals. The branch adds two sort indexes and tests tied quantities across finishes, both directions, page boundaries and changes during stock transactions. The PR tracks current-head CI, upgrade, scale, write costs and both layouts. Filtered and grouped quantity sorts retain their existing readers.
 
-## Current - Inventory color filters, December 12, 2026
+## Previous - Inventory color filters, December 12, 2026
 
 The sole laptop worker is continuing [#1111](https://github.com/sefaction/MTG-Archives/issues/1111) on `perf/1111-inventory-color-filters` from `9f303336`. The bounded SQL reader now applies structured Colors and Color identity filters before grouping eligible lots. The migration derives both fields from the catalog. The application evaluator remains available for unusual legacy JSON. The PR tracks ordinary upgrade, owner/admin/public results, color modes and front-face changes, scale timings, both layouts and current-head CI. Other Inventory sorting and filtering work remains on the tracker.
 
-## Current - Mixed Inventory search, December 12, 2026
+## Previous - Mixed Inventory search, December 12, 2026
 
 The sole laptop worker owns the remaining [#1192](https://github.com/sefaction/MTG-Archives/issues/1192) search work on `perf/1192-mixed-inventory-search` from main `9f303336`. Signed-in and public Inventory share indexed text and rarity conditions, residual color evaluation and same-line wildcard matching. The migration backfills individual lines of multiline catalog text and refreshes them when card data changes. Sixteen focused tests passed. [PR #1292](https://github.com/sefaction/MTG-Archives/pull/1292) tracks PostgreSQL parity, the three reported search timings at 150,000 copies, both layouts, current-head CI and the local review revision. The existing regex engine and cache bounds are retained. Production and physical resources are outside this batch.
 
-## Current - Owner Inventory name pages, December 12, 2026
+## Previous - Owner Inventory name pages, December 12, 2026
 
 The sole laptop worker is continuing [#1111](https://github.com/sefaction/MTG-Archives/issues/1111) on `perf/1111-owner-page-index` from `9f303336`. The ordinary unfiltered owner name page reads indexed printing/finish rows and exact totals. Changes to stock record the affected printings. The page uses live SQL if a concurrent change prevents a consistent indexed read. Public, admin-wide, filtered and grouped-name views keep their existing predicates and behavior. PostgreSQL verification covers upgrade, concurrent stock changes, transfer, finish, rename, rollback and empty results. Larger-scale HTTP timings, local desktop/phone and current-head CI are tracked in the PR. The broader performance issue remains open.
 
-## Current - Worker startup after long migrations, December 12, 2026
+## Previous - Worker startup after long migrations, December 12, 2026
 
 The sole laptop worker owns #1180 on `fix/1180-compose-migrations` from `9f303336`. The normal Compose startup runs schema deployment before web health polling starts. Standalone web startup still verifies the schema. The installed Compose Manager change and migration recovery are documented in [normal updates](UNRAID_UPDATES.md). [PR #1290](https://github.com/sefaction/MTG-Archives/pull/1290) tracks exact-head CI and individual review. With the normal web health deadline, an isolated 140-second migration finished before web started. One Compose start made web healthy and brought all four dependent worker services up in 173 seconds. The acquisition, catalog and notification roles ran their real commands. A database readiness probe occupied the recognition role. A failed migration held web and all four workers, and a repaired retry restarted them with the existing fixture data intact. The cumulative test image is a42f8188. The disposable stack and volume have been retired. Installation changes and deployment remain separate.
 
-## Current - Zero-quantity Inventory cleanup, December 12, 2026
+## Previous - Zero-quantity Inventory cleanup, December 12, 2026
 
 Sole laptop worker on fix/1172-bounded-zero-cleanup refreshed onto main at 9f303336 for #1172. Scan candidate IDs in pages, lock and recheck each page, bulk-insert its full audits and remove its eligible lots atomically. Preserve trade reservations and report success or a retry at the maintenance form. Local scale, desktop/phone and hosted checks are pending.
 
-## Current - Undo bulk Inventory removals, December 12, 2026
+## Previous - Undo bulk Inventory removals, December 12, 2026
 
 Sole laptop worker on feature/1167-bulk-stock-delete-undo from 9f303336 for #1167. Inventory selection, matching results and location contents share an actor-scoped undo receipt for the lots actually removed. Preserve historical links, storage capacity, current authority and retry safety. Exact-head PostgreSQL and browser verification are pending. Physical and League deck deletion remains separate.
 
-## Current - Physical deck deletion undo, December 12, 2026
+## Previous - Physical deck deletion undo, December 12, 2026
 
 The sole laptop worker continues #1167 on feature/1167-physical-deck-undo, stacked on League undo #1283 at bad0ebce. Capture the deck storage, returned copies and any merged stacks with the deck receipt. Restore checks changed or newly reserved stock, historical references and current authority. The local review and PostgreSQL results belong in the PR. Inventory and location contents are covered separately by #1282. Cleanup #1281 passed all ten checks and desktop and phone review and is awaiting individual review.
 
-## Current - League deck deletion undo, December 12, 2026
+## Previous - League deck deletion undo, December 12, 2026
 
 The sole laptop worker is continuing #1167 on feature/1167-league-deck-undo from 9f303336. The League deck list offers the same five-minute deletion undo as the ordinary Deck Library. Restore checks membership, current authority and the original monthly slot. Recorded match decks stay locked. The inventory bulk undo is tracked in #1282. Returning stock from a deleted physical deck remains open. Hosted PostgreSQL and desktop and phone qualification are pending.
 
-## Current - Collector pricing and Inventory pagination, December 12, 2026
+## Previous - Collector pricing and Inventory pagination, December 12, 2026
 
 The sole laptop worker is implementing #1276 on feature/1276-collector-inventory-parity from 9f303336. Collector prices each visible finish using the viewer's provider and the shared money formatter. Inventory uses the common pager and saves the signed-in viewer's page size, including its existing 250-row choice. The migration extends the account constraint. The 31 focused Collector and filter tests passed. CI and local desktop and phone verification are pending.
 
-## Current - Inventory price paging, December 12, 2026
+## Previous - Inventory price paging, December 12, 2026
 
 The sole laptop worker is continuing #1111 on perf/1111-inventory-price-pages, based on grouped paging PR #1286 at 6257bb26. Sort using the chosen provider, exact finish and currency, and apply USD range filters before grouping. Historical quotes with ambiguous JavaScript coercion or key order retain the application reader. SQL equivalence, scale, local browser checks and current-head CI are tracked in the PR.
 
-## Current - Grouped Inventory paging, December 12, 2026
+## Previous - Grouped Inventory paging, December 12, 2026
 
 The sole laptop worker resumed #1111 from 9f303336 on perf/1111-inventory-grouped-pages. The shared reader now groups printings by Oracle identity or normalized name and finish before paging in PostgreSQL. The expanded comparison covers printing membership and order for the owner, admin and public paths. Hosted checks and the design-size benchmark are pending. Price sorting and the cost of cold loads and totals remain on the issue.
 
-## Current - Administrator role upgrade, December 12, 2026
+## Previous - Administrator role upgrade, December 12, 2026
 
 Brian chose to keep existing admin access and label those accounts Admin. The sole laptop worker is implementing #1153 and #1267 on fix/1153-authoritative-admin-roles from 9f303336. The migration captures preexisting username candidates and converts player grants. Web startup consumes the candidates once under the account lock. Subsequent authorization uses the stored role. The guard checks for another active administrator who can use admin tools before removing that access. Hosted checks and the local upgrade and browser results are tracked in the PR.
 
-## Current - Wishlist deck-needs query, December 12, 2026
+## Previous - Wishlist deck-needs query, December 12, 2026
 
 The sole laptop worker resumed #1136 on perf/1136-wishlist-deck-plan from 9f303336. On the local restored collection with two manual wishes, the original deck-needs query took 8,881 ms and repeated a stock aggregation 17,460 times. Grouping stock at physical deck locations and joining exact, Oracle and fallback-name matches reduced that query to 62 ms. All 408 rows matched in both directions within one database snapshot. Current-head CI and full Wishlist HTTP measurements remain pending.
 
-## Current - Approved remaining PR integration, December 12, 2026
+## Previous - Approved remaining PR integration, December 12, 2026
 
 Brian approved all five remaining PRs for merge. Reversible identity (#1188 / #1184) merged at 89fbd7d7. Integration branch integration/approved-five-20261212 retains the migration (#1252), login (#1263), browser origin (#1264) and pricing finish (#1265) heads. Application code matches the qualified local review build 867270b8 on port 13821. All 51 original PR checks passed. The integration PR records combined CI and the merge revision. After merge, reconcile #1114, #1150, #1151 and #1156.
 
-## Current - Price alert finish scope, December 12, 2026
+## Previous - Price alert finish scope, December 12, 2026
 
 Sole laptop worker on fix/1156-price-alert-finish-scope from 2c596fcc for #1156. The price alert settings describe the selected finish and label the non-foil default. Existing subscriptions and digest matching retain their finish selection. Five focused price digest tests passed. Desktop and phone identified the Non-foil default, saved Foil and Etched respectively, and retained the selection after reloading. PR #1265 tracks current-head CI and individual review. PR #1265 is refreshed against main d1594bad. Five focused digest tests passed. The selector and bound options match the browser-qualified desktop and phone revision. The current PR checks cover the merged base.
 
-## Current - Browser API writes, December 12, 2026
+## Previous - Browser API writes, December 12, 2026
 
 Sole laptop worker on fix/1151-cookie-api-origin from 2c596fcc for #1151. Check the browser origin before parsing cookie-authenticated requests. JSON deck and hunt actions require JSON, while form uploads and selected Inventory exports retain their native formats. Scanner helper and connector token routes keep their existing authentication. Desktop and phone both returned HTTP 200 for the authenticated JSON deck preview and multipart Inventory CSV selection export. The JSON preview also succeeded through a local HTTPS proxy. Seventeen focused tests passed. The first CI run exposed a deck trade fixture sending a POST without browser origin headers. Updated tests preserve the underlying reservation and ownership assertions. PR #1264 tracks current-head CI and individual review. PR #1264 is refreshed against main d1594bad. Inventory selection export retains both the CSV stream and the browser-origin guard. Account view preferences, printing stock lookup and multipart CSV preview now use the shared origin comparison. Sixteen focused tests passed. Browser verification of the newly integrated controls and current-head CI are tracked in the PR.
 
-## Current - Login password verification, December 12, 2026
+## Previous - Login password verification, December 12, 2026
 
 Sole laptop worker on fix/1150-login-password-check from 2c596fcc for #1150. Unknown and disabled accounts run the same password comparison path as a wrong password, using a fixed hash at the ordinary account work factor. The session transaction still rechecks active status and the stored hash. On desktop and phone, missing, disabled and wrong-password attempts displayed the same failure. A valid account reached the dashboard. Nine focused tests passed. The cumulative review also verified Secure session and admin-mode cookies over local HTTPS. Current-head checks and individual review are tracked in PR #1263. PR #1263 is refreshed against main d1594bad. All nine focused login and session tests passed. The login implementation is the same as the browser-qualified revision. The current PR checks cover the merged base.
 
-## Current - Web startup after a failed migration, December 12, 2026
+## Previous - Web startup after a failed migration, December 12, 2026
 
 Sole laptop worker on fix/1114-hold-failed-web-migrations from 2c596fcc for #1114. A recorded unfinished migration holds startup before seed or web and names the migration and documented recovery. Normal startup and the previous three targeted recovery cases remain available. Product 3facad68 passed all ten hosted checks. An isolated PostgreSQL fixture in cumulative image e6e098ae verified healthy and rolled-back records, identification of an unfinished migration and exit on SIGTERM. Healthy startup served the login page on local review port 13821. Automatic approval review rejected both versions of the local end-to-end failure, repair and restart drill with no further reason. The PR remains draft for that verification and individual approval.
 
-## Current - Reversible card identity, December 12, 2026
+## Previous - Reversible card identity, December 12, 2026
 
 PR #1188 is refreshed against main d1594bad. The merge retains the current recovery CI client installation and runs the reversible-printing backfill and replay. Six focused tests passed, including the Collector row with both catalog printings. The PR records the earlier PostgreSQL, desktop and phone evidence. Current-head CI is required for review.
 
-## Current - Approved PR integration, December 12, 2026
+## Previous - Approved PR integration, December 12, 2026
 
 Brian authorized merging the 59 PRs in the readiness report and closing resolved issues. PR #1186 merged at 03c874da. The integration branch retains the other 58 original heads and reconciles their shared application and database paths. Individual PRs record feature evidence. Combined-head CI and post-merge issue reconciliation are required before handoff. Production deployment remains separate.
 
-## Current - Delete decks without a linked player, December 12, 2026
+## Previous - Delete decks without a linked player, December 12, 2026
 
 Sole laptop worker on fix/1143-delete-unlinked-owner-decks from 2c596fcc for #1143. An authorized owner or admin can delete an unlinked account’s list when no physical cards are stored in it. Ownership and physical stock are checked under the deletion lock. On desktop and phone an unlinked owner and an administrator each deleted an empty deck. A peer had read-only access. PostgreSQL retained the legacy stocked deck and all four original copies after deletion was refused. All 14 focused tests passed. PR #1262 tracks hosted checks and individual review.
 
-## Current - Deck health and read-only views, December 12, 2026
+## Previous - Deck health and read-only views, December 12, 2026
 
 Sole laptop worker on fix/1142-deck-health-and-privacy from 2c596fcc for #1142. The header and editor count deck-size sections, with separate section totals. Read-only views omit ownership metrics when the inventory is unavailable. The owner and League views retain their existing access checks. The 100-card main deck showed 40% owned coverage and 60 missing to its owner. Four sideboard and seven maybeboard cards stayed out of its size and colors. A read-only visitor saw no ownership figures or private location. Desktop and phone also passed the League view. All 51 focused tests passed. PR #1261 tracks hosted checks and individual review.
 
-## Current - Deck rows and committed stock, December 12, 2026
+## Previous - Deck rows and committed stock, December 12, 2026
 
 Sole laptop worker on fix/1140-deck-row-commitments from 2c596fcc for #1140, #1141 and #1144. The editor restores its previously unmounted preview, and the batch reads deck rows and committed stock once. Bulk commitment preserves uncommitted printing requests and checks source revisions and storage ownership. Reducing listed quantity below committed cards requires returning them first. PR #1260 passed 34 focused tests and all ten hosted jobs at 5cbbbe4d. Actual bulk preview and apply committed 100 rows in 2.63 seconds at 1366px and 1.59 seconds at 390px, with 100 audit entries, 100 physical copies and the unfilled requested printing preserved. Both layouts showed the committed row’s minimum; the PostgreSQL action suite rejected a forged quantity reduction and inactive, foreign or stale source stock. See PR for exact-head checks and individual approval.
 
-## Current - Viewer-local dates and times, December 12, 2026
+## Previous - Viewer-local dates and times, December 12, 2026
 
 Sole laptop worker on fix/1138-viewer-local-times from 2c596fcc for #1138. The shared ViewerTime component uses an ISO instant during initial render and the viewer’s browser locale and zone after hydration. Calendar dates and explicitly UTC operational evidence keep their meaning. PR #1259 passed local production build and browser review. The same 01:30 UTC instant appeared on December 9 at 7:30 PM in Chicago and December 10 at 10:30 AM in Tokyo. Server HTML carried the ISO instant. Deck Library showed the corresponding local day, and the other main routes passed without hydration errors at 1366px and 390px. CI at the corrected product head passed. Individual approval is pending.
 
-## Current - Admin Inventory destinations, December 12, 2026
+## Previous - Admin Inventory destinations, December 12, 2026
 
 Sole laptop worker on fix/1133-admin-destination-owners from 2c596fcc for #1133. Admin pickers and filter labels distinguish destination owners. Select-all moves count other owners’ matching copies under the movement transaction and report the skipped quantity. PR #1258 passed a 1366px and 390px mixed-owner test. Both showed two Box 1 options with the respective owner names. The admin moved the three eligible copies and the receipt reported seven skipped. PostgreSQL verified all seven stayed at the other owner’s source. Filtering to that source alone reported zero moved and seven skipped on each layout. See the PR for exact-head CI and individual approval.
 
-## Current - Reservations in placement and inventory moves, December 12, 2026
+## Previous - Reservations in placement and inventory moves, December 12, 2026
 
 Sole laptop worker on fix/1132-count-held-scanner-space from 2c596fcc for #1132 and #1149. Count other pending batches against parent and section space in acquisition preview and commit, exclude the current batch, and recheck explicit Inventory Fill operations before moving. PR #1257 passed 13 focused tests. PostgreSQL rejected a stale Fill and preserved the original stock. Both 1366px and 390px showed five available spaces and moved exactly five, leaving 65 stored and 20 held out of 85. The acquisition PostgreSQL suite verified competing reservations, stale previews, own-batch exclusion and overfill confirmation. All ten hosted jobs passed at 2dfddcae after correcting a type incompatibility. The PR records current-head CI. Individual approval is pending.
 
-## Current - Default inventory location, December 12, 2026
+## Previous - Default inventory location, December 12, 2026
 
 Sole laptop worker on fix/1131-protect-default-location from 2c596fcc for #1131. The root Unassigned location keeps its name and active state when edited. A legacy inactive default stays inactive on lookup. An owner can explicitly reactivate it in Manage. The first hosted run caught implicit reactivation during Card Hunt and handoffs. Other settings remain editable. PR #1256 passed all 32 focused tests and the corrected product head passed all ten hosted jobs, including both original failures. Local PostgreSQL rejected forged renames and deactivation. At 1366px and 390px the owner saved another setting, with seven copies retaining their original stack and location. A phone user explicitly reactivated the legacy inactive default. The PR tracks current-head CI and individual approval.
 
-## Current - Deck import ownership and formats, December 12, 2026
+## Previous - Deck import ownership and formats, December 12, 2026
 
 Sole laptop worker on fix/1126-deck-import-owner-and-formats from 2c596fcc for #1126 and #1127. Existing-deck resolution uses the deck owner, including an owner without a linked player. Arena companions map to Sideboard, About and Name metadata are skipped, and Moxfield etched prints retain their finish and edition. PR #1255 passed 37 focused tests. At 1366px and 390px, the resolver returned the deck owner’s three copies, the requester’s eleven on a deckless preview and zero for an unlinked owner. Another member received 403 for the foreign deck. Both browser reviews showed Sideboard and the etched finish. Exact-head CI is recorded on the PR. Individual approval is pending.
 
-## Current - Interrupted backup guards, December 12, 2026
+## Previous - Interrupted backup guards, December 12, 2026
 
 Sole laptop worker on fix/1115-show-correction-backup-guards from 2c596fcc for #1115. Admin Backups lists unreleased correction guards and the supported command for releasing a specific guard after confirming the backup has stopped. Both the page and CLI share the query. PR #1254 passed 25 focused tests. Local PostgreSQL and both 1366px and 390px browser checks verified administrator visibility, UTC times, exact per-guard release, required stopped-backup confirmation and replay with zero changes. The PR records exact-head CI. Individual approval is pending.
 
-## Current - Commit large CSV batches, December 12, 2026
+## Previous - Commit large CSV batches, December 12, 2026
 
 Sole laptop worker on fix/1125-chunk-import-commits, stacked on #1249. Product 2a87b99d passed all ten hosted checks, including both writer orders with acquisition. In cumulative image 1e5373ee the previously failing 5,000-ready-row batch committed 10,000 copies on phone in 67.3 s. A 10,000-row desktop batch committed 20,000 copies in 151.7 s. Each had exactly one audit and receipt per row, visible partial progress and a reachable final receipt page. Both layouts uploaded a quantity of 2,147,483,648 and received a parse error with zero copies written. The PostgreSQL regression proves interruption and retry, stale confirmation and exact-once writes. The runtime test used synthetic data. Individual merge approval is pending.
 
-## Current - Collection pricing totals, December 12, 2026
+## Previous - Collection pricing totals, December 12, 2026
 
 Sole laptop worker on fix/1112-price-owned-collections-in-sql from 2c596fcc for #1112 and #1113. Scope covers owner-scoped SQL totals and exact-finish USD estimates, plus grouped holdings for historical prices. Product efdd6ae3 passed all ten hosted checks and 22 focused tests. The cumulative 2c29e90f image was exercised at 1366px and 390px with 100,000 owned lots, 150,000 copies, 5,000 printings, 100 locations and a separate 1,500-copy collection. Both layouts displayed $525,008 and 49,999 unpriced copies, all 100 location rows, filtered owned historical gains and the data-status tab. Five desktop loads took 405–776 ms, five phone loads 395–784 ms. The fixture measures a synthetic local collection. Individual merge approval is pending. See PR #1251 for current-head checks.
 
-## Current - Import undo and trade reservations, December 12, 2026
+## Previous - Import undo and trade reservations, December 12, 2026
 
 Sole laptop worker on fix/1107-protect-reserved-import-undo from 2c596fcc for #1107. Undo locks the batch, imported receipts and affected lots, then reads active reservations before reversing rows. Product revision 944795dc passed all ten hosted checks. On cumulative revision b45c98d6, PostgreSQL observed a proposal that committed during undo. Modern and legacy holds retained their copies, exact coverage permitted reversal, and repeating undo wrote no extra audit. At 1366px and 390px an administrator used Batch maintenance to reverse two free copies and retained both held copies with a row explanation. The separate capacity benchmark runs on its named CI database. Individual merge approval is pending. [PR #1250](https://github.com/sefaction/MTG-Archives/pull/1250).
 
-## Current - Large CSV batch review, December 12, 2026
+## Previous - Large CSV batch review, December 12, 2026
 
 Sole laptop worker on fix/1202-paginate-import-review. PR #1249 is stacked on #1234 for off-page destination consent. Product c624b7bd passed all ten hosted checks. The cumulative 1e5373ee image served 25 rows per page. After skipping hidden workspace queries, ten 5,000-row opens per width took 146–613 ms at 1366px and 154–626 ms at 390px. Three earlier phone samples exceeded three seconds before this change. Batch-wide resume, cancellation, status/search, page 200, and a two-row commit including the off-page fallback were verified. Add, History, CSV and Export opened at both widths. The original 5,000-ready-row confirmation rolled back before #1253 and committed exactly 10,000 copies with #1253. Both PRs are needed for that complete workflow. Individual approval is pending.
 
-## Current - Inventory query cost, December 12, 2026
+## Previous - Inventory query cost, December 12, 2026
 
 Sole laptop worker for #1192 on fix/1192-bound-inventory-query-cost from 2c596fcc. Owner and public Inventory share indexed text predicates and a bounded compiled-query cache. Regular expressions use RE2 matching with a 128-character limit. Qualification includes migration, legacy face metadata, ownership and timed ordinary local searches at 150,000 copies. Product f87b8a43 passed all ten checks. Local cumulative faad6cac backfilled 25,000 printings (75,000 indexed values) on 100,000 lots / 150,000 copies. The anonymous API returned 1,250 printings in each benign query. Seven warm requests had medians of 265 ms for o:flying, 241 ms for o:/flying/ and 265 ms for t:dragon. Two earlier o:flying requests exceeded 2 s (2.73 and 4.07 s). The repeated run ranged from 245 to 368 ms warm for that query. Its timing does not explain the earlier outliers. Desktop and phone checks passed for both public and signed-in pages. PR #1248 tracks exact-head CI and individual approval.
 
-## Current - Mixed Inventory bulk selections, December 12, 2026
+## Previous - Mixed Inventory bulk selections, December 12, 2026
 
 Sole laptop worker on fix/1191-skip-protected-bulk-stacks from 2c596fcc for #1191. Bulk Move and Delete keep deck and trade-reserved stacks in place, act on the eligible selection and report the protected count. The hosted database fixture covers a partial grouped move, all-protected delete and matching delete. The first Core run exposed a test delegate that returned ordinary rows for every reservation lookup. After modeling its empty trade relations, 36 focused tests and all ten hosted checks passed at efb2197c. Cumulative build 767b9180 moved two copies, deleted four eligible copies and reported two protected stacks at both 1366px and 390px. PostgreSQL retained the deck copy, both reserved copies and the proposal reference. With #1220 applied, single-stack undo must require one actual deletion. The PR tracks final CI and individual merge approval.
 
-## Current - Initial administrator provisioning, December 12, 2026
+## Previous - Initial administrator provisioning, December 12, 2026
 
 Sole laptop worker on fix/1177-bootstrap-once for #1177 from 2c596fcc. Scope covers fresh credentials, durable first-install state, concurrent starts and ordinary upgrades after account renames. #1153 retains its separate decision about historical grants. PR #1246 product 8e9e9623 passed ten hosted checks. Local PostgreSQL verified concurrent first provisioning, an unsuccessful first start followed by a successful retry, rename and deletion. The ordinary entrypoint twice served /login after upgrading a populated database, with the seed unset and an identical user-row fingerprint. Both Compose templates resolved without seed defaults. Cumulative image 9d066d9d includes this startup code. The PR tracks final CI and individual merge approval.
 
-## Current - Pasted Card Hunt face names, December 12, 2026
+## Previous - Pasted Card Hunt face names, December 12, 2026
 
 Sole laptop worker on `fix/1171-hunt-face-names` from `2c596fcc` for #1171. Deck import and Card Hunt share face-name matching for catalog discovery, allocation and confirmation. Validation covers complete names, both faces, identifiers, quantities and owner visibility. PR #1245 product 9d6132f5 passed all ten hosted checks. Local PostgreSQL verified both faces and complete rollback across 108 tables. On cumulative b570d662 at widths 1366 and 390, each face and the full name found both copies, asking for both faces left two short, and a partial name found none. The fixture was isolated from the review database. The final PR head requires hosted CI and individual merge approval.
 
-## Current - Ordinary stock in Card Hunt, Bulk Cleanup and Give, December 12, 2026
+## Previous - Ordinary stock in Card Hunt, Bulk Cleanup and Give, December 12, 2026
 
 Sole laptop worker on fix/1170-ordinary-stock-plans from 2c596fcc for #1170. The ordinary planners and handoff confirmations share the season-stock exclusion. A definite database integrity refusal closes its request, while ambiguous transport errors keep their existing retry behavior. Linked #1196 is separate Inventory editor work. Real database coverage includes season storage, tracked copies and replay of a rejected handoff. Cumulative local build 9cdeeadf on port 13821 passed PostgreSQL Give and League fixtures and desktop/phone review. Four ordinary copies were available, three were still needed and no protected lots appeared. The final dialog also keeps an unmatched rejection receipt pending. Hosted checks and individual merge approval are tracked in PR #1244.
 
-## Current - Active administrator safeguards, December 12, 2026
+## Previous - Active administrator safeguards, December 12, 2026
 
 Sole laptop worker on fix/1154-admin-account-guards from 2c596fcc for #1154. Account editing protects self-deactivation and the last active effective administrator in one database transaction. The shared authorization policy is consulted after serialization. #1153 tracks the separate legacy-role decision. [PR #1243](https://github.com/sefaction/MTG-Archives/pull/1243) passed all ten hosted checks at product head c34932da. In a disposable PostgreSQL database two simultaneous demotions left exactly one active administrator with a valid session. The 1366-pixel desktop and 390-pixel phone account editors explained both self-deactivation and last-admin refusals and kept the original role and session. Cumulative local build 20bcdec0 contains the change. The PR records final-head CI. Individual merge approval is required.
 
-## Current - Inventory CSV at collection scale, December 12, 2026
+## Previous - Inventory CSV at collection scale, December 12, 2026
 
 Sole laptop worker on fix/1152-inventory-export-stream from 2c596fcc for #1152. Both CSV formats and existing owner, location, selection and filter scopes use a stable database snapshot with bounded reads. [PR #1242](https://github.com/sefaction/MTG-Archives/pull/1242) passed all ten hosted checks at product head 5830074f. A desktop downloaded 100,000 lots (150,000 copies) as a 159,147,997-byte full CSV. Quarter-by-quarter web RSS peaks were 345, 350, 344 and 344 MiB. A 390-pixel phone downloaded the same collection in Moxfield format. Download hashes matched the published files. Concurrent same-name downloads retained each owner’s rows, and an interrupted large export preserved the previous archive and removed its partial. Cumulative local build 40e9e8ca contains these changes. The PR records final-head CI. Merge requires individual approval.
 
-## Current - uncertain scanner starts, December 12, 2026
+## Previous - uncertain scanner starts, December 12, 2026
 
 Sole laptop worker on fix/1147-scanner-reconciliation from 2c596fcc for #1147. An owner who observed no feed and checked that the stopped helper has no pending originals can close that segment in Scan review or the Batch Dashboard, including Trash. A matching durable start identity and empty segment are required. Preserve the start marker, record the operator observation separately from a native outcome and permanently fence replay of the retired execution. [PR #1241](https://github.com/sefaction/MTG-Archives/pull/1241) passed all ten hosted checks at product head bd2525e8. PostgreSQL verified both marker paths, replay, refusal with saved evidence, release, new batch admission and Trash expiry. In synthetic browser tests, the owner settled an active segment on desktop and a trashed segment on a 390-pixel phone. Both retained the original execution, recorded the observation and released capacity. The cumulative local build a0c27cba ran on port 13821. The PR records final-head CI. Individual merge approval and physical acceptance remain separate.
 
-## Current - one-for-one League trade reversals, December 12, 2026
+## Previous - one-for-one League trade reversals, December 12, 2026
 
 Sole laptop worker on fix/1139-league-trade-reversal from 2c596fcc for #1139. An accepted onward trade of either copy blocks reversal before any stock, audit or monthly slot change. Existing cancellation authority and ordinary two-sided reversal still apply. The PostgreSQL season exercise covers participants and administrators, both trade histories and all three copies. The cumulative production build c6c4661c includes product 74c60f85. The local PostgreSQL season exercise passed. At 1366px and 390px an administrator used the trade history to reverse a completed trade with an onward transfer. Both displayed the specific refusal, preserving owners, quantities, confirmations and both original trade records. All ten hosted checks passed on the product revision. PR #1240 tracks final-head CI. Individual merge approval is pending.
 
-## Current - Wishlist collection-scale reads, December 12, 2026
+## Previous - Wishlist collection-scale reads, December 12, 2026
 
 Sole laptop worker on perf/1136-wishlist-queries from 2c596fcc for #1136. PostgreSQL aggregates commitments by printing and deck before loading missing deck rows. Inventory counts are limited to wanted printings, oracle equivalents and legacy name matches. Actual stack IDs are returned only for available deck commit options. The archive connector shares the same reader. The actual PostgreSQL views matched the original reader in 24 manual, deck, and combined comparisons plus both no-player views. At 15,000 and 150,000 copies, warm median full-page HTTP time went from 461 to 76 ms and from 4,569 to 58 ms respectively (three warm samples per size, two manual wishes, one ordinary deck). Desktop and phone displayed the expected wanted card at both sizes on cumulative build c6c4661c. The standalone changes passed all ten hosted checks at e964676e. PR #1239 tracks the final checkpoint head. Individual merge approval is pending.
 
-## Current - rejected location forms, December 12, 2026
+## Previous - rejected location forms, December 12, 2026
 
 Sole laptop worker on fix/1130-location-form-feedback from 2c596fcc, issue #1130. Both editing a location and moving its contents keep the form and inputs on expected validation errors. The edit and its audit run in one transaction. Whole-stack storage moves retain their original stock IDs and trade holds. Existing partial-split restrictions still apply. 52 focused checks passed. The cumulative production build 0cc42efb contains product 662073b5. At both 1366px and 390px the form retained typed values through a duplicate sibling name and active-child rejection. A stale inactive destination left four copies in place. Retrying moved the original four-copy stack and preserved its active trade link. Initial UI qualification exposed native form resets. The corrected submission passed both layouts. The separate acquisition language progress failure is recorded on #1209. PR #1238 tracks current-head CI. Individual merge approval is pending.
 
-## Current - storage section occupancy, December 12, 2026
+## Previous - storage section occupancy, December 12, 2026
 
 Sole laptop worker on fix/1129-storage-section-identity from 2c596fcc for #1129. Locations, Inventory moves and filters, bulk cleanup and scanner capacity share section identity across case and whitespace. The migration backfills a derived key while preserving raw placement names. If a historical layout has duplicate aliases, display its first name and apply the tightest configured limit. 83 focused checks passed. All ten hosted jobs passed on product revision ab7495c3, including the actual PostgreSQL comparisons. The ordinary startup migration on the cumulative local image 305c3e73 kept the original text, timestamps and quantities of four old-schema placements. Both 1366px and 390px showed five copies in Box A, three free spaces, one unsectioned copy and seven separate copies in Box AA. The exact Inventory link returned five copies, and the scanner capacity endpoint agreed. PR #1237 tracks final-head CI. Individual merge approval is pending.
 
-## Current - CSV file uploads, December 12, 2026
+## Previous - CSV file uploads, December 12, 2026
 
 Sole laptop worker on `fix/1124-csv-upload` from `2c596fcc` for #1124 and #1235. The upload form posts to an authenticated multipart route with a 16 MiB file limit. An HTTP 303 takes the browser to the saved review. The route counts actual incoming bytes, checks owner scope, and retains the existing CSV parser, storage and background matching. Preview rows are saved in bounded writes within a transaction. Thirty-one focused tests passed, including the exact file limit, multi-MiB input, malformed input, and over-limit requests without a declared size. Product `756628dd` passed all ten CI checks and a cumulative production build at `10f0eb0b`. The first build caught a duplicated form-encoding attribute. The corrected build serves the local review on port 13821 and includes the CSV matching, printing and destination review changes. On 1,366-pixel desktop and 390-pixel phone, the normal form uploaded a 2,220,234-byte CSV, followed its HTTP 303 to the new batch, committed six copies and reopened the same batch. A file one byte above 16 MiB returned a visible limit message and created no batch. The formerly stalled three-row example navigated to review on both layouts, preserved the errors, and allowed correction and commit. The larger 5,000-row rendering problem in #1202 remains separate. [PR #1236](https://github.com/sefaction/MTG-Archives/pull/1236) awaits individual approval.
 
-## Current - unavailable CSV destinations, December 12, 2026
+## Previous - unavailable CSV destinations, December 12, 2026
 
 Sole laptop worker on `fix/1123-csv-location-review` from `2c596fcc` for #1123. The preview identifies ready rows with an unavailable location. Commit requires explicit fallback confirmation bound to the reviewed rows, names and quantities, then rechecks destinations in the original serializable transaction. The receipt identifies the actual destination and the requested CSV name. Eight focused tests passed. The PostgreSQL fixture covers cross-owner names, stale consent, atomic rejection, receipt counts and replay. The cumulative local build at 10f0eb0b contains product revision 95295422. Both 1366px and 390px browsers observed the unknown count rise from one to two after a location was deactivated. The stale submission wrote zero copies, cleared consent and showed both destinations. Renewed confirmation committed six copies with two fallback row receipts. All ten hosted checks passed on 95295422. See PR #1234 for current-head CI. Individual merge approval is pending.
 
-## Current - import printing identity, December 12, 2026
+## Previous - import printing identity, December 12, 2026
 
 Sole laptop worker on `fix/1122-import-printing-name` for #1122 from `2c596fcc`. [Issue and reproduction](https://github.com/sefaction/MTG-Archives/issues/1122). The shared Inventory CSV and deck importer checks requested card and face names before accepting an exact local or remote set/collector match. A conflict shows both names and keeps the row available for manual review. The recorded M10 #147 mismatch, face aliases, older exact-printing and retry paths passed 25 focused tests. Twenty-five focused tests and all ten hosted checks passed at product head `6b01c4ae`. The cumulative production build `3b31f368` served desktop and phone review at port 13821. With a conflicting name for ECL #262, both the Inventory CSV review and the deck importer displayed the supplied and catalog names and selected no printing. The test used local catalog data. The remote comparison was covered through the real importer with an isolated HTTP response. The initial image exposed incorrect punctuation in the message, corrected before the final browser review. [PR #1233](https://github.com/sefaction/MTG-Archives/pull/1233) awaits individual approval.
 
-## Current - CSV import matching, December 12, 2026
+## Previous - CSV import matching, December 12, 2026
 
 The sole laptop worker owns #1119, #1120 and #1121 on `fix/1119-csv-resolution` from `2c596fcc`. The matcher walks each batch in row order and saves its position across a configured pause. A failed lookup remains available for explicit retry. A parse error stays visible until corrected or skipped, and mixed commits count rejected rows. The normal database upgrade repairs previously mislabeled CSV matches without changing stock. Fifteen focused tests passed. The prior-main migration fixture retained a corrected row, an imported row and an explicit skip, and turned the bad row and its completed batch into visible errors. Product `fe4a4b3a` passed 15 focused tests, the PostgreSQL import suite and the 150,000-copy capacity and receipt checks. The first local run stopped at the harness database-name guard. The complete run used an owned disposable `import_integrity` database and passed. All ten hosted checks passed at `a41eb1d5`. A normal cumulative production build `b12c15ce` served desktop and 390-pixel phone review. On both devices the browser uploaded two invalid rows and one valid row, retried an invalid row without changing the error, corrected one quantity, committed five copies, and retained the last failure in the batch and row history. In these runs the saved batch was reopened directly after automatic navigation stalled. A separate older image exhibited the navigation problem too. [#1235](https://github.com/sefaction/MTG-Archives/issues/1235) tracks that behavior. The two disposable database fixtures were retired. The shared local review is at port 13821. [PR #1232](https://github.com/sefaction/MTG-Archives/pull/1232) awaits individual approval.
 
-## Current - bounded Inventory pages, December 12, 2026
+## Previous - bounded Inventory pages, December 12, 2026
 
 Partial #1111. Branch `perf/1111-inventory-sql-pages` from `2c596fcc`. [Sole worker claim](https://github.com/sefaction/MTG-Archives/issues/1111#issuecomment-7649020384). The initial owner page, list API and public reader now share a selector. Exact-printing name, quantity, set and release-date pages can filter, order and limit group keys in PostgreSQL. The application path still handles grouped cards, price/JSON filters, other sorts, unsupported access predicates and PostgreSQL without ICU. Private, admin and public hydration retain their original scope. Normal startup installs the optional ICU collation.
 
@@ -543,51 +551,51 @@ Full HTML responses were timed after one warm-up, with three measured requests e
 
 The large public name baseline ranged from 1,469 to 9,253 ms. Exact totals still aggregate matching lots. Grouped-card and price views use the application path. Keep #1111 open to address those views and measure the remaining collection-size and cold-cache cost. At widths of 1,366 and 390 pixels, the real owner and public routes displayed the filtered second page. The cumulative production build `61f27015` is running on the laptop at port 13821. Integrated name search uses the folded column from #1190. Main and this branch work without that column.
 
-## Current - preserving manual Wishlist details, December 12, 2026
+## Previous - preserving manual Wishlist details, December 12, 2026
 
 Issue #1109, branch `fix/1109-wishlist-details` from `2c596fcc`, [sole laptop claim](https://github.com/sefaction/MTG-Archives/issues/1109#issuecomment-7648906424). Main reproduced the quick-add data loss. The quantity increment succeeded while priority, notes, finish, condition and language were erased. The fix preserves omitted details. Search treats empty optional fields as defaults on re-add, and Edit shows the three printing preferences and permits explicit clearing. Owner-only updates still verify the current account. The separate connector quantity-setting tool already preserves omitted metadata.
 
 Real PostgreSQL verified concurrent increments, Search re-add with blank/default and provided values, partial edits, explicit clears and owner isolation. All 46 focused tests passed. The fixture database was retired and runtime lock released. Product `cdd3a3e0` passed all ten hosted checks. The cumulative [owner Wishlist](http://127.0.0.1:13821/wishlist) runs `eb9593e8`, including the earlier native add form. Two independent accounts on desktop and phone used Quick add, re-added the exact printing through Search with blank optional fields, and edited the saved preferences. Both ended with four copies, the original priority and notes, a cleared finish, condition NM and language ES. The runtime claim was released. [PR #1230](https://github.com/sefaction/MTG-Archives/pull/1230) tracks final-head checks and individual approval.
 
-## Current - database guard for Inventory quantities, December 12, 2026
+## Previous - database guard for Inventory quantities, December 12, 2026
 
 Issue #1106, branch `fix/1106-nonnegative-inventory` from `2c596fcc`. [Laptop claim](https://github.com/sefaction/MTG-Archives/issues/1106#issuecomment-7648791617). Normal update migrations report existing negative rows and install a nonnegative check for new writes. A separate validation step keeps older discrepancies intact and allows ordinary startup. The Unraid guide includes the full read-only report and the validation command after authorized corrections. Zero stock remains valid. Local PostgreSQL passed both a clean install and an ordinary upgrade from main with a negative lot and a zero lot. The legacy lot kept its original value, a new negative failed, a prior write rolled back, zero was accepted, and the simulated correction allowed validation. Both disposable databases were retired. The cumulative [local installation](http://127.0.0.1:13821/inventory) started on `31bcf59b`, applying both migrations through the web entrypoint, serving HTTP 200 and reporting a validated constraint. The exact runtime locks were released. [PR #1229](https://github.com/sefaction/MTG-Archives/pull/1229) tracks final checks and individual review. Production data and settings were outside this qualification.
 
-## Current - Inventory stack edits and splits, December 12, 2026
+## Previous - Inventory stack edits and splits, December 12, 2026
 
 Issue #1105, branch `fix/1105-inventory-stack-reservations` from `2c596fcc`. [Laptop claim](https://github.com/sefaction/MTG-Archives/issues/1105#issuecomment-7648597782). Main accepted a quantity below the active reservation in the new real PostgreSQL regression. The fix checks the quantity and revision shown to the user under the source lock, protects current and legacy reservations and revalidates any merge target under its own lock. Compatible unreserved stack edits still follow the intentional stacking rules from PR #143. Deck workflows and owner checks retain their existing boundaries.
 
 37 focused tests passed. Two simultaneous splits and a simultaneous edit/split waited on the same PostgreSQL row and produced one valid write each, preserving six total copies and the reservation. Changing the reserved printing or finish failed, an old form failed, and a cancelled trade released the merge. Disposable database retired and lock released. The first production build exposed a client import of server crypto through Bulk Cleanup. The unchanged shared reservation query now lives in a small module with a type-only database dependency, preserving the original export for existing callers. Product `29d1681a` passed all ten hosted checks. The cumulative [Inventory review](http://127.0.0.1:13821/inventory) runs `841ecd4a`. Actual desktop (1366px) and phone (390px) sessions rejected a below-reservation edit, oversized split and stale edit, then split two free copies while preserving the two reserved copies on their original stack. Browser output and image binding are retained locally. Build and browser work ended and the exact runtime claim was released. [PR #1228](https://github.com/sefaction/MTG-Archives/pull/1228) records final-head CI and individual review status.
 
-## Current - ordinary deck list deletion undo, December 12, 2026
+## Previous - ordinary deck list deletion undo, December 12, 2026
 
 Partial #1167, branch `feature/1167-deck-list-delete-undo` from `2c596fcc`. The sole laptop worker resumed the queue after the trade recovery PR. [Claim](https://github.com/sefaction/MTG-Archives/issues/1167#issuecomment-7648404680). Five-minute actor-scoped recovery restores the list, entries, folder/tag assignments and unchanged historical trade links. Deletes with physical deck locations or League records remain on the tracker. Disposable PostgreSQL passed owner and admin restore, expired and cross-account attempts, replay, intervening history, and physical deck exclusion. First synthetic trade used an invalid digest and was corrected. The fixture database was retired and its lock released. Product `b303abdc` passed all ten hosted checks. [PR #1227](https://github.com/sefaction/MTG-Archives/pull/1227). The cumulative [Deck Library](http://127.0.0.1:13821/decks) runs `e6f955e7`. Real 1366px and 390px sessions cancelled and accepted deletion, saw the Undo button fully in view, and recovered both private lists with seven copies each under their original IDs. A second signed-in account opening the receipt URL saw neither the name nor Undo. Both receipts were consumed. The first readiness poll ended during ordinary startup; the web then served both workflows. Runtime lock released after verification. Final checkpoint CI and individual merge approval are pending.
 
-## Current - Physical trade destination recovery, December 12, 2026
+## Previous - Physical trade destination recovery, December 12, 2026
 
 The laptop worker owns [#1104](https://github.com/sefaction/MTG-Archives/issues/1104) on `fix/1104-trade-confirmation-destination`. Ordinary exchanges use the recipient's Unassigned location if their earlier receiving location becomes unavailable. The last confirmation, transfers and audit commit together. Both participants can finish exchanges stranded with two existing confirmations. Whole-deck recipient settings and consent remain required. [PR #1226](https://github.com/sefaction/MTG-Archives/pull/1226) records product revision `49b711f4`. A real PostgreSQL action reproduced both stranded confirmations on main. The updated action passed ownership, quantity conservation, a concurrent retry and rollback of the final confirmation. At 1366 and 390 pixels, both a newly confirmed exchange and an older double-confirmed exchange completed through [local Trades](http://127.0.0.1:13821/trades). The four exchanges retained four copies apiece and one completion event each. Cumulative revision `ee7fe13e` is loaded and the local runtime locks are released. CI exposed two outdated assumptions in its tests: concurrent reads before the trade lock, and a last confirmation surviving a transfer rollback. The revised checks synchronize before the lock and compare the full trade ledger with its pre-confirmation state. The PR tracks exact-head CI and individual merge approval.
 
-## Current - Undo deleting an unused location, December 12, 2026
+## Previous - Undo deleting an unused location, December 12, 2026
 
 The laptop worker owns unused storage location deletion on `feature/1167-undo-location-deletion` under [#1167](https://github.com/sefaction/MTG-Archives/issues/1167). The scope includes restoring the original location and the foreign keys detached by deletion, with checks for later edits and access changes. [PR #1225](https://github.com/sefaction/MTG-Archives/pull/1225) records product revision `234ae1e5` and hosted checks. The local PostgreSQL drill passed all four foreign-key cases, rollback on a changed trade or League roster, admin mode, expiry, sibling conflicts and concurrent replay. At 1366px and 390px the owner cancelled and then confirmed deletion, saw the full undo button and restored the original private location. Another account saw no receipt. Each saved filter, selection, parent, description and both audit events were verified. Cumulative revision `02556aaa` serves [Locations](http://127.0.0.1:13821/locations). The dedicated drill database was retired and both local runtime locks are released. Individual merge approval is pending. Location-wide stock deletion and whole decks remain separate.
 
-## Current - Interrupted daily pricing refresh, December 12, 2026
+## Previous - Interrupted daily pricing refresh, December 12, 2026
 
 The laptop worker owns [#1103](https://github.com/sefaction/MTG-Archives/issues/1103) on `fix/1103-interrupted-pricing-refresh`. New imports record their run and the pricing database holds its session lock. Recovery preserves failed attempts and retries only a scheduled job whose session ended. [PR #1224](https://github.com/sefaction/MTG-Archives/pull/1224) records product revision `d9df5511`. Main reproduced both stuck claims and the missing retry. The updated image passed the same real process interruption, live-worker, schedule deduplication, price projection and retention checks. TypeScript, 24 focused tests and the existing PostgreSQL identifier, interrupted-source and archive drills passed. At widths 1366 and 390, [Admin Prices](http://127.0.0.1:13825/admin/prices) displayed the two failed claims and one successful replacement, with zero health polls after completion. The dedicated review DB and web remain available and the runtime lock is released. Anonymous historical attempts remain under the disposition of #854. The PR tracks exact-head CI and individual merge approval.
 
-## Current - Undo a location parent change, December 12, 2026
+## Previous - Undo a location parent change, December 12, 2026
 
 The laptop worker completed the Locations editor portion of [#1167](https://github.com/sefaction/MTG-Archives/issues/1167) on `feature/1167-location-parent-undo`. [PR #1223](https://github.com/sefaction/MTG-Archives/pull/1223) records CI and the PostgreSQL ownership, hierarchy and concurrent replay checks. Product revision `56600f0a` passed 58 focused checks. Local cumulative revision `73b871d3` serves [Locations](http://127.0.0.1:13821/locations). At widths 1366 and 390, the owner moved and restored a location with the entire undo button visible after saving. Another account saw no receipt. The description, nested location, search filter and audit survived undo. Earlier builds restored the parent but left the action offscreen. The browser-tested build uses direct navigation after a parent change. The runtime lock is released and the verified web and database are retained. Individual merge approval is pending. Stock deletion and whole-deck removal remain on the parent issue.
 
-## Current - Backups during scan photo expiry, December 12, 2026
+## Previous - Backups during scan photo expiry, December 12, 2026
 
 The laptop worker owns [#1101](https://github.com/sefaction/MTG-Archives/issues/1101) and [PR #1222](https://github.com/sefaction/MTG-Archives/pull/1222) on `fix/1101-backup-live-scan-files` from main. Product head `f399ccae` passed 42 focused Windows checks. The cumulative build `b813ef39` at http://127.0.0.1:13824/admin/backups passed 46 Linux checks. The earlier copier failed when a photo disappeared. The corrected writer finished while the real acquisition purge removed two enumerated files. An isolated restore recovered the database marker, byte-identical retained images and an ordinary upload ending in .part. Desktop and phone users in admin mode could create or download the completed archives. The scratch restore database was retired and the runtime lock released. An unrelated Microsoft APT feed returned 403 before the recovery drill. The branch now includes the shared PostgreSQL client bootstrap from #1211. The PR tracks exact-head checks and individual merge approval. #1099 and #1100 cover share-local staging and archive publication.
 
-## Current - Publish complete backup archives, December 12, 2026
+## Previous - Publish complete backup archives, December 12, 2026
 
 Issue [#1100](https://github.com/sefaction/MTG-Archives/issues/1100) and [PR #1221](https://github.com/sefaction/MTG-Archives/pull/1221) use branch `fix/1100-publish-complete-backups` on #1185. Product head `cd6c17e6` publishes complete backups with canonical names. The first hosted recovery drill rejected an extra filename suffix. It passed after the writer reserved timestamps exclusively. All 44 focused tests passed on Windows and Linux. The cumulative local review at http://127.0.0.1:13823/admin/backups uses image `4f750ea4`. At 1366 and 390 pixels the two valid PostgreSQL backups remained downloadable during an interrupted write. A truncated archive with a readable manifest returned 404. Retrying retained the two most recent completed backups. The isolated review stays available and its runtime lock was released. PR checks and individual merge approval are tracked on #1221. Age versus count semantics remain on #1117.
 
-## Current - Single-stack Inventory deletion undo, December 12, 2026
+## Previous - Single-stack Inventory deletion undo, December 12, 2026
 
 [PR #1220](https://github.com/sefaction/MTG-Archives/pull/1220) on `feature/1167-inventory-delete-undo` extends [#1167](https://github.com/sefaction/MTG-Archives/issues/1167) to the Inventory editor, card detail, row menu and explicitly selected single stack. Product revision `99d228b4` passed all ten checks, including the PostgreSQL reference and reservation drill. The cumulative local review at http://127.0.0.1:13821/inventory uses `78580ad7`. Eight desktop and phone cases confirmed cancellation, owner isolation, full lot and audit restoration, and return to the filtered list. The PR records the earlier storage-counter conflict and blank page after undo. The current review and previous working image are retained. The runtime lock has been released. Multiple stacks, all-matching and location-wide deletion and whole-deck removals remain on #1167. Individual merge approval is pending.
 
@@ -595,73 +603,73 @@ Issue [#1100](https://github.com/sefaction/MTG-Archives/issues/1100) and [PR #12
 
 Sole laptop worker on `feature/1167-inventory-delete-undo`. [PR #1220](https://github.com/sefaction/MTG-Archives/pull/1220), based on #1211, implements the individual Inventory editor portion of #1167. Product head `c8cb7cfd` is in the cumulative local Docker review `93bb2b92` at http://127.0.0.1:13821/inventory. Both 1366px and 390px binder-to-editor paths cancelled a deletion, confirmed it, verified account isolation and restored the exact three-copy lot and audit history with the original filter. The isolated PostgreSQL drill also verified reference conservation, intervening edits, reservations, concurrent replay and expiry. The first browser passes exposed a confirmation and a stale result that kept the editor open. The PR preserves that evidence and tracks required CI and individual merge approval. The card detail deletion shortcut and location-wide and bulk removals still use the bulk path. They and whole-deck removals remain on [#1167](https://github.com/sefaction/MTG-Archives/issues/1167).
 
-## Current - Deck Library folder undo, December 11, 2026
+## Previous - Deck Library folder undo, December 11, 2026
 
 Sole laptop worker resumed #1167 on `feature/1167-deck-folder-undo` from `2c596fcc`. This batch covers folder moves and deletions including their direct deck and child-folder memberships. PR #1219 records exact CI and local desktop and phone qualification. Its first PostgreSQL run caught an invalid test snapshot digest. The capture job also hit the hosted package mirror failure tracked in #1210. The branch includes the shared bootstrap from #1211. Local PostgreSQL and both browser sizes restored original memberships. One phone run committed a move but missed its undo control until reload. The Deck Library also reproduced the date hydration error tracked in #1138. This branch renders a stable initial date and formats it in the browser after hydration. Inventory deletion and whole-deck changes remain open on #1167. Merge requires individual approval.
 
-## Current - owner Wishlist browsing, December 11, 2026
+## Previous - owner Wishlist browsing, December 11, 2026
 
 Sole laptop worker resumed #1169 on `feature/1169-owner-shared-browser`, based on #1214. The owner Wishlist now uses the public Wishlist browser with private editing, scoped keyboard suggestions, and real infinite loading. #1217 covers printing selection separately. [PR #1218](https://github.com/sefaction/MTG-Archives/pull/1218) product revision `7e41204b` passed all ten CI jobs. The synthetic Docker installation on port 13821 ran cumulative revision `9f50366c`. Its only subsequent source change was a TypeScript annotation. Desktop and phone checks covered second-page note editing, selection, binder sorting, two keyboard name searches without a network lookup, public projection, anonymous denial and private-account isolation. #1190 fixes the search reset reproduced during qualification. #1136 still tracks the cost of loading a full Wishlist page. The local runtime guard is released. Individual merge approval remains pending.
 
-## Current - owner Wishlist printing selection, December 11, 2026
+## Previous - owner Wishlist printing selection, December 11, 2026
 
 Sole laptop worker on `feature/1169-wishlist-printing-picker`, based on [#1205](https://github.com/sefaction/MTG-Archives/pull/1205). Covers [#1206](https://github.com/sefaction/MTG-Archives/issues/1206) within [#1169](https://github.com/sefaction/MTG-Archives/issues/1169). Both printing-change forms use personal owned and available counts, keyboard selection and explicit submission. Check the PR for current evidence. The wider owner browser migration remains open.
 
-## Current - filtered list CSV, December 11, 2026
+## Previous - filtered list CSV, December 11, 2026
 
 Sole laptop worker on `feature/1168-list-csv`, based on [#1187](https://github.com/sefaction/MTG-Archives/pull/1187). Covers the CSV portion of [#1168](https://github.com/sefaction/MTG-Archives/issues/1168). The owner Wishlist, participant-scoped trade history, and managed Locations export matching rows across pages. Shared formatting also serves Inventory and Wishlist selection. See the PR for local review and CI evidence. Shared prices are in [#1215](https://github.com/sefaction/MTG-Archives/pull/1215).
 
-## Current - shared price formatting, December 11, 2026
+## Previous - shared price formatting, December 11, 2026
 
 Sole laptop worker on `feature/1168-shared-prices`, covering the price display portion of [#1168](https://github.com/sefaction/MTG-Archives/issues/1168). The same formatter serves card prices and financial totals in owner and public views with existing visibility rules. Currency and finish selection stay with their existing callers. See the PR for focused, CI and cumulative browser evidence. CSV export remains open.
 
-## Current - manual Wishlist removal undo, December 11, 2026
+## Previous - manual Wishlist removal undo, December 11, 2026
 
 Sole laptop worker on `feature/1167-single-wish-undo`, stacked on [#1187](https://github.com/sefaction/MTG-Archives/pull/1187), for [#1167](https://github.com/sefaction/MTG-Archives/issues/1167). Both owner removal forms use the selected wish revision and the same actor-scoped receipt. The server enforces a five-minute window for single and bulk undo. Check the PR for exact-head CI, cumulative browser evidence and prerequisite merge state. Storage moves are separately under review in [#1213](https://github.com/sefaction/MTG-Archives/pull/1213). Deck moves and other removals remain open.
 
-## Current - Shared destructive confirmation, December 11, 2026
+## Previous - Shared destructive confirmation, December 11, 2026
 
 Laptop branch `feature/1167-shared-confirmations` owns the confirmation portion of #1167. The existing native confirmation behavior is shared across server actions, deck editing, playtest and storage changes. Removing one manual Wishlist entry names the card before submission. The parent remains open for time-limited, conflict-safe undo. PR #1187 covers bulk Wishlist removal and undo. Qualification and individual merge approval are tracked in the issue-linked PR.
 
-## Current - PostgreSQL recovery CI setup, December 11, 2026
+## Previous - PostgreSQL recovery CI setup, December 11, 2026
 
 Laptop branch `fix/1210-ci-postgres-client` owns #1210. Two #1208 recovery-job attempts failed before the drill on an unrelated APT index. The recovery and import jobs check all three PostgreSQL 16 client binaries before installing and use the signed Ubuntu archive when installation is necessary. The issue-linked PR records exact-head recovery runs and package setup evidence.
 
-## Current - Route loading feedback, December 11, 2026
+## Previous - Route loading feedback, December 11, 2026
 
 Laptop branch `feature/1166-route-loading-feedback` owns #1166. Scope covers eight named routes and pending feedback for native GET searches, the manual Wishlist submit and Location filters. Check route rendering, browser navigation and form completion in the cumulative local review. Current-head CI, review evidence and merge approval are tracked on the issue-linked PR. Manual Wishlist additions use a same-origin POST and a 303 back to the same filtered list after a committed server action occasionally left the browser waiting after Back.
 
-## Current - Account view preferences, December 11, 2026
+## Previous - Account view preferences, December 11, 2026
 
 Laptop branch `feature/1165-account-view-preferences` owns #1165. Scope includes collection columns and sizes, Hunt layout and the deck view override and account default. The migration adds an optional JSON column on User. Browser import is explicit because historical settings have no recorded account identity. Verify two separate browser sessions, two accounts, persisted choices and ordinary migration on the cumulative review installation. See the issue-linked PR for current CI and runtime evidence.
 
-## Current - Shared printing picker, December 11, 2026
+## Previous - Shared printing picker, December 11, 2026
 
 The laptop owns #1164 on `feature/1164-shared-printing-picker` ([PR #1205](https://github.com/sefaction/MTG-Archives/pull/1205)). Product commit `cc26b0af` passed 35 focused tests and all ten CI checks. Cumulative local build `0f308f35` on port 13821 passed keyboard and scoped-stock checks for Decks, Hunt, League season and scan correction at 1366 and 390 pixels. Selecting a scan printing kept the saved review and revision intact. The synthetic photo and catalog exercise software only. #1206 tracks the owner Wishlist follow-up. Current-head CI, local review and merge approval are tracked on the PR.
 
-## Current - Shared pagination, December 11, 2026
+## Previous - Shared pagination, December 11, 2026
 
 The laptop owns #1163 on feature/1163-shared-pagination from 2c596fcc. Scope covers Locations, owner Wishlist, trade history, Imports and Notifications, with an account default for page size. The normal upgrade adds a nullable User column. Forty-eight focused tests passed. See the issue-linked PR for current-head CI and local review. Docker is currently qualifying the search and reversible-printing changes. Merge requires individual approval.
 
-## Current - Card-name search parity, December 11, 2026
+## Previous - Card-name search parity, December 11, 2026
 
 Brian confirmed the existing laptop claim for [#1161](https://github.com/sefaction/MTG-Archives/issues/1161) belongs to this worker. The interrupted batch resumes on `feature/1161-card-name-search` from `2c596fcc`. Search suggestions share a keyboard control and a scoped endpoint. PostgreSQL maintains folded card and face names on catalog writes. [Draft PR #1190](https://github.com/sefaction/MTG-Archives/pull/1190) tracks exact-head verification, the migration fixture, public and League access checks and desktop/phone review. Related drawer [PR #1189](https://github.com/sefaction/MTG-Archives/pull/1189) is ready at 6f95de67 with ten passing checks and desktop and phone review on port 13822. Individual merge approvals are pending.
 
-## Current - Shared card detail drawer, December 11, 2026
+## Previous - Shared card detail drawer, December 11, 2026
 
 Attended laptop owner `attended-detail-1162` holds [#1162](https://github.com/sefaction/MTG-Archives/issues/1162) on `feature/1162-card-detail-drawer` from `2c596fcc`. Inventory, deck entries, Card Hunt, Pull and Collector share card details while retaining existing row actions and public/League visibility. The owner-scoped lookup runs when a drawer opens. The Collector and deck controls passed 32 focused tests. Cumulative Docker review, desktop and phone workflow checks, and exact-head CI are pending. [PR #1189](https://github.com/sefaction/MTG-Archives/pull/1189) tracks revisions, remaining checks and the local review handoff. Individual merge approval is pending.
 
-## Current - Wishlist bulk actions, December 11, 2026
+## Previous - Wishlist bulk actions, December 11, 2026
 
 The laptop queue worker holds [#1160](https://github.com/sefaction/MTG-Archives/issues/1160#issuecomment-7635933835) on `feature/1160-wishlist-bulk` from `2c596fcc`. Scope covers filtered selection across pages, manual priority and quantity, confirmed removal with undo, and CSV export. Deck-derived needs retain their decklist source. The latest removal is recoverable across reloads through an owner-scoped receipt. The 12 focused Wishlist checks pass. PostgreSQL, desktop and phone review, and exact-head CI are next.
 
 The preceding [urgent backup PR #1185](https://github.com/sefaction/MTG-Archives/pull/1185) is ready at `e10de6f6`. Its ten CI checks, real constrained backup, desktop and phone failure messages, and phone recovery passed. Its isolated review is at http://127.0.0.1:13819/admin/backups. Individual merge approval is pending.
 
-## Current - Backup creation on the backup share, December 11, 2026
+## Previous - Backup creation on the backup share, December 11, 2026
 
 The laptop queue worker owns [urgent issue #1099](https://github.com/sefaction/MTG-Archives/issues/1099#issuecomment-7632278412) on `fix/1099-backup-staging`. Implementation `3d1e7ef8` stages creation under the configured backup share and reports creation errors in Admin Backups. All 40 focused tests passed. The local read-only container created a real PostgreSQL backup with 1 MiB of temp space and a 6 MiB random upload. The extracted upload matched byte for byte, the dump contained the fixture table, and the archive excluded nested backups and temporary correction files. The fixture containers and network were retired and the runtime lock released. CI and desktop/phone admin review are next. The production incident cause and deployment remain unverified.
 
-## Current - storage move undo, December 11, 2026
+## Previous - storage move undo, December 11, 2026
 
 Sole laptop worker on `feature/1167-storage-move-undo` for [#1167](https://github.com/sefaction/MTG-Archives/issues/1167). Inventory and Locations can undo the actor's most recent physical storage move for five minutes. PostgreSQL fixture covers whole and split lots, unassigned storage, ownership, expiry, intervening edits, live trade references and concurrent replay. Confirmations are in [#1212](https://github.com/sefaction/MTG-Archives/pull/1212). Exact-head checks and cumulative desktop/phone results are recorded in the storage PR. Deck moves and removal workflows remain open. Local synthetic data only.
 
@@ -669,15 +677,15 @@ Sole laptop worker on `feature/1167-storage-move-undo` for [#1167](https://githu
 
 Brian requested the full 2027 season workflow and a local testing installation. Laptop owner `league-2027 / attended-commander-league` uses branch `feature/commander-league-2027` from `da4a14ac`. The Foundry Commander League 2027 note records the agreed rules. Scope includes personal season inventory, openings and printing corrections, pair trades and wishes, match deck snapshots, pods, standings and prize packs. Initial live queue review found no matching open issue or PR. Implemented the season workspace and storage, capture, trade and scoring workflows. Local PostgreSQL verified simultaneous submissions and trade acceptance, same-name corrections, partial handoffs and reversals, scan-to-copy provenance, absence concessions and pod finalization. Dedicated preview uses port 13727 and isolated database league_preview. The initial Docker build exposed a 2 GiB Node heap ceiling during type checking. The adjusted image built and served the local review on 127.0.0.1:13727. An eight-player demo has separate January openings and two pods. The year-long database fixture now plays all 24 pods and verifies the recorded December prize roll. PR #1095 tracks code and exact-head checks. The first CI run caught a legacy action harness dependency, missing route crosswalk entries and an outdated stock fixture. The follow-up preserves the legacy path and updates the fixtures. All 11 hosted checks passed at 7dc44ebf. The final change protects ordinary trade reservations and labels League months in UTC. The PR records final build, browser and CI evidence. The eight-player local review is served at http://127.0.0.1:13727/league/cmxhmwkip0003pog6py2q3z5v/season. The local capture and catalog workers share its isolated database. Brian requested the ordinary inventory and trade page experience inside the season. The same branch and PR now include League-scoped table/binder inventory, card details and opening links, the standard proposal builder, partner wishes, active handoffs and filtered League history. Season standings now use the full dashboard width. One compact row shows each pod’s status for the month and opens its decklists. Game history retains the round filter. The League deck library now shares the Archive’s sortable table, commander-art cards and search, with League player, month and frozen-state filters plus tags and brackets from the visible League decks. The selected League uses the Archive navigation shell with its own destinations, including on shared deck tools. League deck coverage uses the owner’s League stock. The PR records the current revision and local playtest evidence.
 
-## Current - Location contents deletion, December 5, 2026
+## Previous - Location contents deletion, December 5, 2026
 
 Brian reported repeated production timeouts and requested a fix. Branch `fix/location-delete-performance` starts at `e7722b05`. Owner `location-delete-20261205 / attended-location-delete` uses an isolated local database and review app. Scope is indexed inventory-reference checks, bounded database waits, transaction rollback and visible delete results. PR evidence records same-data timings, preservation checks, browser review and CI. Production data changes, deployment and merge are separate.
 
-## Current - Add Cards opens Scan batches - December 5, 2026
+## Previous - Add Cards opens Scan batches - December 5, 2026
 
 Brian requested Scan batches as the Add Cards entry and visible top-level alternatives. Branch `fix/add-cards-scan-first` starts at `b8997eee`. The local owner is `add-cards-20261205 / attended-add-cards-scan-first`. Direct CSV reviews, legacy export links and manual-add receipts retain their destinations. The PR tracks browser checks, exact-head CI and the local review handoff. Individual merge approval and production rollout are pending.
 
-## Current - Token scan controls and automatic single-sided review - November30,2026
+## Previous - Token scan controls and automatic single-sided review - November30,2026
 
 Owner token-scan-controls-20261130 / attended-token-scan-controls, laptop; isolated feature/token-scan-controls from main0f571068, related to issue1056. Brian explicitly requests automatic single-sided detection for advertising reverses and selected "Restore all applicable normal scanning controls" in this conversation. Implementation/local review/one PR authorized; no merge, production or physical scanner authority. Root WIP and previous review data remain protected. Live issue/comment/open-PR reads found no conflicting claim; current claim https://github.com/sefaction/MTG-Archives/issues/1056#issuecomment-7295869333 . Connector comment creation returned403; normal authenticated GitHub CLI fallback succeeded.
 
@@ -693,7 +701,7 @@ Bulk selection and default pull-list order now use numeric box suffixes across n
 
 No duplicate open PR or matching bulk-order issue found; no new issue needed for this scoped request. Private .local-data/bulk-high-boxes-20261129 will own resource admission, exact targets, tests and final handoff. No runtime claim/mutation yet. Next admit one bounded build with fresh logical fixture/review DBs; verify actual recommendations/actions and loaded UI, then open/finish one PR. Keep previous13525/13535 reviews/unique data; retire only owned terminal qualifiers and release exact owner.
 
-## Current - Approved paired scan and binder merges - November28,2026
+## Previous - Approved paired scan and binder merges - November28,2026
 
 Brian explicitly authorized both PR1075 and1076: "go ahead and push both to main", after disclosure of pending physical duplex acceptance. PR1075 merged17ab618e, complete tree equal to software-qualified73bd15e6 with12passingchecks. Physical optical/duplex metadata/order/blank/interruption evidence remains pending in1056/307; no source opened or production action. Helper0.5/software source publication is separate from installed acceptance.
 

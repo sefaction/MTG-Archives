@@ -204,6 +204,12 @@ export default async function SeasonPage({
                   />
                 </label>
               </div>
+              {month < 12 && (
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" name="applyLater" className="mt-1" />
+                  <span>Use the same packs, prize packs and trade limit for every later month. Each month still needs its own set.</span>
+                </label>
+              )}
             </SeasonForm>
           ) : (
             <p>

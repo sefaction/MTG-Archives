@@ -11,9 +11,21 @@ export function compareSeasonRank(a: SeasonRank, b: SeasonRank) {
 }
 
 export function podStatusLabel(game: { status: CommanderLeagueGameStatus; outcomeRecorded: boolean }) {
-  if (game.status === "COMPLETED") return "Finalized";
+  if (game.status === "COMPLETED") return "Finished";
   if (game.status === "CANCELLED") return "Cancelled";
-  return game.outcomeRecorded ? "Draft result" : "Scheduled";
+  return game.outcomeRecorded ? "Result saved, not finished yet" : "Not played yet";
+}
+
+/** Asked before a decklist is frozen; says so when the deck is not a full Commander deck. */
+export function submitDeckQuestion(whose: string, count: number) {
+  return `Submit ${whose} decklist of ${count} ${count === 1 ? "card" : "cards"}? ${count === 100 ? "" : "A Commander deck normally has 100. "}It is frozen for this game and cannot be changed or taken back.`;
+}
+
+/** The finishing places decide the result: one player alone in first wins, several in first draw. */
+export function resultsFromPlaces(places: number[]) {
+  const first = places.filter((place) => place === 1).length;
+  if (!first) throw new Error("Choose who finished first.");
+  return places.map((place) => (place !== 1 ? "LOSS" as const : first === 1 ? "WIN" as const : "DRAW" as const));
 }
 
 // Players occupying a tied group's places share their average placement credit.
