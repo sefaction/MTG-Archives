@@ -508,6 +508,7 @@ export function DeckListEditor({
   const [helpOpen, setHelpOpen] = useState(false);
   const [textOpen, setTextOpen] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
+  const touching = useRef(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggleGroup = (label: string) => setCollapsed((current) => {
     const next = new Set(current);
@@ -818,6 +819,7 @@ export function DeckListEditor({
       openMenu(element.dataset.deckRow!, fromKeyboard ? box.left + 16 : event.clientX, fromKeyboard ? box.top + 28 : event.clientY);
     },
     onPointerDown: (event: React.PointerEvent) => {
+      touching.current = event.pointerType === "touch";
       cancelPress();
       press.current.opened = false;
       const rowId = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]")?.dataset.deckRow;
@@ -829,6 +831,8 @@ export function DeckListEditor({
       if (Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10) cancelPress();
     },
     onDragStart: (event: React.DragEvent) => {
+      // On a touch screen a long press opens the menu, so it must not start a drag.
+      if (touching.current) { event.preventDefault(); return; }
       const element = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]");
       if (!element) return;
       event.dataTransfer.setData("text/plain", rows.find((row) => row.id === element.dataset.deckRow)?.cardName ?? "");

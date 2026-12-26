@@ -1,4 +1,10 @@
-## Current - Deck builder quick edits (Claude), December 26, 2026
+## Current - Deck builder stats, text editing and dragging (Claude), December 26, 2026
+
+Branch `feature/deck-builder-parity`, stacked on `feature/deck-quick-edits` (PR #1473). Brian asked for a
+near replica of Moxfield's deck builder before anything else in #1470. This is steps 6 and 7 and part of 9.
+No database change. Not merged or deployed. Docker-only browser tests not run.
+
+## Previous - Deck builder quick edits (Claude), December 26, 2026
 
 Branch `feature/deck-quick-edits`, stacked on `feature/deck-quick-add` (PR #1472). Step 3 of #1470,
 approved by Brian: plus and minus on each card, a card menu and keyboard shortcuts. No database change.

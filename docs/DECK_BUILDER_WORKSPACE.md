@@ -19,6 +19,10 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | All card views, grouping, sorting, row details and printing/commitment editing | Builder toolbar and card list | Public viewers retain browsing only |
 | Select all/current/missing/unowned, optimize subsets | Selection & printing tools dialog | Selection shortcuts available before selecting; mutations only after selection |
 | Selected move/remove/return/printing preview | Same dialog, shown only with selection | Existing server operations and confirmations |
+| Mana curve, colors, card types, price, format rules and tokens | Under the cards, for anyone who can see the deck; the header shows the price and a link to rule problems | Uses the stored card data. Casual and Other have no rules to check |
+| Edit as text | Toolbar | Editable decks only. Saves only the lines that differ, so other cards keep their notes and printings. If any line cannot be read, nothing is saved |
+| Drag a card to another section or off the deck | Any view, with a mouse | Same limits as the card menu. Touch screens use the card menu |
+| Fold a group; group by subtype or artist | Card list | Folding lasts until the page is left |
 | Analysis, Sample Hands, Playtest | Shared Deck tools navigation; Back to deck on each tool | Same deck context, including public and League; sandbox remains device-local |
 | Folders, tags, bracket filters, library views and creation | Existing Decks library | Unchanged in this batch |
 
