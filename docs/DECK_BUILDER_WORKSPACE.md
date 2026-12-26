@@ -14,6 +14,7 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | Paste and review decklist | Direct Paste decklist link to existing import route | Existing management/locked-deck guards |
 | Export deck list | Builder header download | Text lines use quantity, card name and optional set/collector number, grouped by Commander, Mainboard, Sideboard and Maybeboard; available to anyone allowed to view the deck |
 | Return all commitments, settings, banner editing, safe delete | Deck options dialog | Existing forms and confirmation rules |
+| Plus, minus, move to a section, make commander, remove | On each card: buttons, a right-click, long-press or ⋯ menu, and keys (listed under Shortcuts) | Editable decks only. Refused while it would leave physical copies or proxies without a listed card; the message says what to do. A removed card can be put back from the message |
 | Overlapping stacks for each group (the default view) | Card list | Shows each title; a dot marks cards that are missing copies. An explicit Compact, Table or Binder account default still applies |
 | All card views, grouping, sorting, row details and printing/commitment editing | Builder toolbar and card list | Public viewers retain browsing only |
 | Select all/current/missing/unowned, optimize subsets | Selection & printing tools dialog | Selection shortcuts available before selecting; mutations only after selection |

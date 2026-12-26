@@ -8,12 +8,10 @@ import { CardNameSearch, cardSearchUrl, useCardSearch } from "./CardNameSearch";
 import { cn, filterInputClass, filterPrimaryButtonClass, filterSelectClass } from "./filterStyles";
 
 /** Type a card name, press Enter, repeat. */
-export function DeckQuickAdd({ deckId, sections, onAdd, message, error }: {
+export function DeckQuickAdd({ deckId, sections, onAdd }: {
   deckId: string;
   sections: DeckSection[];
   onAdd: (addition: QuickAddition) => void;
-  message: string;
-  error: string;
 }) {
   const [text, setText] = useState("");
   const [section, setSection] = useState<DeckSection>(DeckSection.MAINBOARD);
@@ -53,6 +51,8 @@ export function DeckQuickAdd({ deckId, sections, onAdd, message, error }: {
     <form
       aria-label="Quick add"
       className="app-panel p-3"
+      // With nothing typed, Escape leaves the box so the card shortcuts work.
+      onKeyDown={(event) => { if (event.key === "Escape" && !text) input.current?.blur(); }}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -85,9 +85,9 @@ export function DeckQuickAdd({ deckId, sections, onAdd, message, error }: {
         </label>
         <button type="submit" className={filterPrimaryButtonClass} disabled={name.length < 2}>Add</button>
       </div></div>
-      {error || search.error ? <p role="alert" className="mt-2 text-sm text-red-300">{error || search.error}</p> : null}
+      {search.error ? <p role="alert" className="mt-2 text-sm text-red-300">{search.error}</p> : null}
       <p role="status" className="mt-1 text-sm text-[var(--app-muted)] empty:hidden">
-        {unclear || (search.data && !options.length ? `No card called “${name}” can be added here. Try Add exact printing.` : message)}
+        {unclear || (search.data && !options.length ? `No card called “${name}” can be added here. Try Add exact printing.` : "")}
       </p>
     </form>
   );

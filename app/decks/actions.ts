@@ -1,6 +1,8 @@
 "use server";
 import { bulkReservations } from "@/lib/bulk-cleanup-service";
 import { selectedDeckStock } from "@/lib/deck-committed-printings";
+import { editDeckRow } from "@/lib/deck-quick-edit";
+import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
 
 import { captureDeckList, DeckUndoConflict, restoreDeckList } from "@/lib/deck-list-undo";
 import { DeckStorageConflict, prepareDeckStorage } from "@/lib/deck-storage-undo";
@@ -801,6 +803,25 @@ export async function updateDeckCard(fd: FormData) {
     }
   });
   revalidatePath(`/decks/${deckId}`);
+}
+
+/** Plus, minus, move and remove from the card itself. Errors come back as text so the page can show them. */
+export async function quickEditDeckCard(input: { deckId: string; rowId: string; change: DeckRowChange }): Promise<{ error?: string }> {
+  const { change } = input;
+  if (!(change.kind === "remove" || (change.kind === "count" && (change.by === 1 || change.by === -1)) ||
+      (change.kind === "section" && Object.values(DeckSection).includes(change.section)))) return { error: "Choose a change." };
+  const deckId = String(input.deckId);
+  try {
+    const { deck } = await requireManagedDeck(deckId);
+    await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      await editDeckRow(tx, { deckId, rowId: String(input.rowId), ownerUserId: deck.ownerUserId, ownerPlayerId: deck.ownerUser.playerId, change });
+    });
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The change could not be saved. Refresh and try again." };
+  }
+  revalidatePath(`/decks/${deckId}`);
+  return {};
 }
 
 export async function removeDeckCard(fd: FormData) {

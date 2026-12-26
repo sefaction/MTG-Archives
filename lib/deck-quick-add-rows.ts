@@ -52,3 +52,51 @@ export function withQuickAddition(rows: DeckEditorRow[], { option, quantity, sec
     card: option.card,
   }];
 }
+
+export type DeckRowChange =
+  | { kind: "count"; by: 1 | -1 }
+  | { kind: "section"; section: DeckSection }
+  | { kind: "remove" };
+export type DeckRowEdit = { rowId: string; change: DeckRowChange };
+
+/** The entry a not yet saved row stands for, once its addition is saved. */
+export function pendingRowKey(id: string) {
+  if (!isPendingRow(id)) return null;
+  const [section, ...cardId] = id.slice(PENDING.length).split(":");
+  return { section: section as DeckSection, cardId: cardId.join(":") };
+}
+
+/** Show an edit at once. The saved deck replaces it when the page updates. */
+export function withRowEdit(rows: DeckEditorRow[], { rowId, change }: DeckRowEdit): DeckEditorRow[] {
+  const row = rows.find((item) => item.id === rowId);
+  if (!row) return rows;
+  const without = () => rows.filter((item) => item !== row);
+  const recount = (item: DeckEditorRow, by: number) => ({
+    ...item,
+    quantity: item.quantity + by,
+    missing: item.isBasicLand ? 0 : Math.min(item.quantity + by, Math.max(0, item.quantity + by - (item.quantity - item.missing))),
+  });
+  if (change.kind === "remove") return without();
+  if (change.kind === "count")
+    return row.quantity + change.by < 1 ? without() : rows.map((item) => (item === row ? recount(item, change.by) : item));
+  if (change.section === row.section) return rows;
+  const same = row.card && rows.find((item) => item !== row && item.card?.id === row.card?.id && item.section === change.section);
+  if (same) return without().map((item) => (item === same ? recount(item, row.quantity) : item));
+  return rows.map((item) => (item === row ? {
+    ...row,
+    id: isPendingRow(row.id) ? `${PENDING}${change.section}:${row.card?.id}` : row.id,
+    section: change.section,
+    isCommander: change.section === "COMMANDER",
+  } : item));
+}
+
+export type DeckListChange = { add: QuickAddition } | { edit: DeckRowEdit };
+export const withDeckChange = (rows: DeckEditorRow[], change: DeckListChange) =>
+  "add" in change ? withQuickAddition(rows, change.add) : withRowEdit(rows, change.edit);
+
+export type DeckShortcut = "more" | "fewer" | "remove" | "menu" | "add" | DeckSection;
+const SHORTCUTS = new Map<string, DeckShortcut>(Object.entries({
+  "+": "more", "=": "more", "-": "fewer", Delete: "remove", ".": "menu", "/": "add",
+  c: "COMMANDER", d: "MAINBOARD", s: "SIDEBOARD", m: "MAYBEBOARD",
+}));
+export const deckShortcut = (key: string): DeckShortcut | undefined => SHORTCUTS.get(key.length === 1 ? key.toLowerCase() : key);

@@ -8,10 +8,12 @@ import { defaultDeckView } from "@/lib/view-preferences";
 import { confirmAction } from "./feedback/confirmAction";
 import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { DeckQuickAdd } from "./DeckQuickAdd";
 import { DeckStacks } from "./DeckStacks";
-import { isPendingRow, withQuickAddition, type QuickAddition } from "@/lib/deck-quick-add-rows";
+import { DeckEditToast } from "./DeckEditToast";
+import { DeckCardMenu, DeckRowStepper } from "./DeckCardMenu";
+import { deckShortcut, isPendingRow, withDeckChange, type DeckRowChange, type QuickAddition } from "@/lib/deck-quick-add-rows";
 import { DeckWorkspaceDialog } from "./DeckWorkspaceDialog";
 import { DeckStorageDestination } from "./DeckStorageDestination";
 import type { StorageLocation } from "@/lib/storage-sections";
@@ -31,6 +33,7 @@ import {
   addRealCopyToDeck,
   movePhysicalDeckCopy,
   quickAddDeckCard,
+  quickEditDeckCard,
   removeDeckCard,
   updateDeckCard,
   setDeckProxyCount,
@@ -498,14 +501,15 @@ export function DeckListEditor({
 }) {
   const [selectionOpen, setSelectionOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [rows, showAddition] = useOptimistic(savedRows, withQuickAddition);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [rows, showChange] = useOptimistic(savedRows, withDeckChange);
   const [, startAdding] = useTransition();
-  const [quickAdd, setQuickAdd] = useState({ message: "", error: "" });
+  const [quickAdd, setQuickAdd] = useState<{ message: string; error: string; removed?: QuickAddition }>({ message: "", error: "" });
   function addQuickly(addition: QuickAddition) {
     const label = `${addition.quantity} ${addition.option.name}`;
     setQuickAdd({ message: `Adding ${label}…`, error: "" });
     startAdding(async () => {
-      showAddition(addition);
+      showChange({ add: addition });
       let error = "";
       try {
         error = (await quickAddDeckCard({ deckId, cardId: addition.option.cardId, quantity: addition.quantity, section: addition.section })).error ?? "";
@@ -516,6 +520,42 @@ export function DeckListEditor({
         ? { message: "", error: `${label}: ${error}` }
         : { ...current, message: `Added ${label} to ${deckSectionLabel(addition.section)}.` });
     });
+  }
+  const justRemoved = useRef(false);
+  const keyRow = useRef("");
+  function editRow(rowId: string, change: DeckRowChange) {
+    const row = rows.find((item) => item.id === rowId);
+    if (!row || !canEdit) return;
+    const removes = change.kind === "remove" || (change.kind === "count" && row.quantity + change.by < 1);
+    if (removes && row.notes && !confirmAction(`Remove ${row.cardName} and its notes from this deck?`)) return;
+    if (removes) {
+      justRemoved.current = true;
+      window.setTimeout(() => { justRemoved.current = false; }, 400);
+      setMenu(null);
+    }
+    const done = removes ? `Removed ${row.quantity} ${row.cardName}.`
+      : change.kind === "section" ? `Moved ${row.quantity} ${row.cardName} to ${deckSectionLabel(change.section)}.`
+      : change.kind === "count" ? `${row.quantity + change.by} ${row.cardName} in ${deckSectionLabel(row.section)}.` : "";
+    const removed = removes && row.card
+      ? { option: { cardId: row.card.id, name: row.cardName, owned: row.availableExact, card: row.card }, quantity: row.quantity, section: row.section }
+      : undefined;
+    setQuickAdd({ message: "Saving…", error: "" });
+    startAdding(async () => {
+      showChange({ edit: { rowId, change } });
+      let error = "";
+      try {
+        error = (await quickEditDeckCard({ deckId, rowId, change })).error ?? "";
+      } catch {
+        error = "The change may not have been saved. Refresh to check.";
+      }
+      // A failed step keeps its message while later steps save.
+      setQuickAdd((current) => error ? { message: "", error: `${row.cardName}: ${error}` } : { ...current, message: done, removed });
+    });
+  }
+  /** For the card's own buttons and keys. The next card slides under the pointer after a
+   * removal, so one press too many must not change it. */
+  function stepRow(rowId: string, change: DeckRowChange) {
+    if (!justRemoved.current) editRow(rowId, change);
   }
   const { params: browseParams, change: changeBrowse } = useBrowseQuery();
   const { cardView } = useWorkflowDefaults();
@@ -582,7 +622,16 @@ export function DeckListEditor({
   const [moveNotice, setMoveNotice] = useState("");
   const [bulkCommitOpen, setBulkCommitOpen] = useState(false);
   const [expanded, setExpandedRow] = useState<string | null>(null);
-  const setExpanded = (id: string | null) => { if (!id || !isPendingRow(id)) setExpandedRow(id); };
+  const [drawerTab, setDrawerTab] = useState<"overview" | "commit">("overview");
+  const [menu, setMenu] = useState<{ rowId: string; x: number; y: number } | null>(null);
+  const openMenu = (rowId: string, x: number, y: number) => setMenu({ rowId, x, y });
+  const cardArea = useRef<HTMLDivElement>(null);
+  const press = useRef<{ timer?: number; x: number; y: number; opened: boolean }>({ x: 0, y: 0, opened: false });
+  const setExpanded = (id: string | null, tab: "overview" | "commit" = "overview") => {
+    if (id && isPendingRow(id)) return;
+    setDrawerTab(tab);
+    setExpandedRow(id);
+  };
   const [preview, setPreview] = useState<DeckOptimizationPreview | null>(null);
   const [included, setIncluded] = useState<Set<string>>(new Set());
   const [moveSection, setMoveSection] = useState<DeckSection>(
@@ -687,6 +736,90 @@ export function DeckListEditor({
       };
     })
     .filter((move): move is NonNullable<typeof move> => Boolean(move));
+
+  // The card under the pointer, or the focused one. The preview shows which card a key will change.
+  const onShortcut = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    onShortcut.current = (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]")) return;
+      const target = event.target as HTMLElement;
+      const inMenu = Boolean(target.closest("[role=menu]"));
+      if (target.closest("input, select, textarea, [contenteditable=true]")) return;
+      const shortcut = deckShortcut(event.key);
+      if (!shortcut) return;
+      if (shortcut === "add") {
+        event.preventDefault();
+        setMenu(null);
+        document.querySelector<HTMLInputElement>("form[aria-label='Quick add'] input")?.focus();
+        return;
+      }
+      const inArea = (element: Element | null | undefined) =>
+        element && cardArea.current?.contains(element) ? element.closest<HTMLElement>("[data-deck-row]") : null;
+      const hovered = inArea(cardArea.current?.querySelector("[data-deck-row]:hover"));
+      const focused = inArea(document.activeElement);
+      const element = [hovered, focused].find((item) => item?.dataset.deckRow === previewRowId) ?? hovered ?? focused;
+      const rowId = inMenu ? menu?.rowId : element?.dataset.deckRow;
+      if (!rowId) return;
+      event.preventDefault();
+      // Holding a key repeats on the same card only.
+      if (event.repeat && keyRow.current !== rowId) return;
+      keyRow.current = rowId;
+      if (shortcut === "menu") {
+        const box = element?.getBoundingClientRect();
+        if (box && !inMenu) openMenu(rowId, box.left + 16, box.top + 28);
+      } else if (shortcut === "more" || shortcut === "fewer") {
+        stepRow(rowId, { kind: "count", by: shortcut === "more" ? 1 : -1 });
+      } else if (event.repeat) {
+        return;
+      } else if (shortcut === "remove") {
+        stepRow(rowId, { kind: "remove" });
+      } else if (sections.includes(shortcut)) {
+        setMenu(null);
+        if (rows.find((row) => row.id === rowId)?.section !== shortcut) editRow(rowId, { kind: "section", section: shortcut });
+      }
+    };
+  });
+  useEffect(() => {
+    if (!canEdit) return;
+    const listen = (event: KeyboardEvent) => onShortcut.current(event);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [canEdit]);
+  const cancelPress = () => window.clearTimeout(press.current.timer);
+  // Right-click, the keyboard's menu key, or a long press on a touch screen, in every view.
+  const cardGestures = canEdit ? {
+    onContextMenu: (event: React.MouseEvent) => {
+      const element = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]");
+      if (!element) return;
+      event.preventDefault();
+      cancelPress();
+      if (press.current.opened) return;
+      const box = element.getBoundingClientRect();
+      const fromKeyboard = !event.clientX && !event.clientY;
+      openMenu(element.dataset.deckRow!, fromKeyboard ? box.left + 16 : event.clientX, fromKeyboard ? box.top + 28 : event.clientY);
+    },
+    onPointerDown: (event: React.PointerEvent) => {
+      cancelPress();
+      press.current.opened = false;
+      const rowId = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]")?.dataset.deckRow;
+      if (event.pointerType !== "touch" || !rowId) return;
+      const { clientX: x, clientY: y } = event;
+      press.current = { x, y, opened: false, timer: window.setTimeout(() => { press.current.opened = true; openMenu(rowId, x, y); }, 450) };
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      if (Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10) cancelPress();
+    },
+    onPointerUp: cancelPress,
+    onPointerCancel: cancelPress,
+    // Lifting the finger after a long press must not also open the card.
+    onClickCapture: (event: React.MouseEvent) => {
+      if (!press.current.opened) return;
+      press.current.opened = false;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  } : {};
+  const menuRow = menu && rows.find((row) => row.id === menu.rowId);
 
   function selectIds(ids: string[]) {
     setSelected(new Set(ids.filter((id) => !isPendingRow(id))));
@@ -897,7 +1030,7 @@ export function DeckListEditor({
   return (
     <section className="space-y-3" id="deck-workspace">
       {moveNotice && <p role="status" className="app-panel p-3">{moveNotice}</p>}
-      {canEdit && <DeckQuickAdd deckId={deckId} sections={sections} onAdd={addQuickly} message={quickAdd.message} error={quickAdd.error} />}
+      {canEdit && <DeckQuickAdd deckId={deckId} sections={sections} onAdd={addQuickly} />}
       {poolPicker}
       {outsidePoolRows.length ? (
         <details className="rounded border border-amber-700 bg-amber-950/20 p-3 text-sm text-amber-200">
@@ -1115,6 +1248,8 @@ export function DeckListEditor({
           {canEdit && showPrivateInventory && !bulkCommitOpen && bulkCommitMoves.length > 0 && (
             <button type="button" className="deck-workspace-button" onClick={() => setBulkCommitOpen(true)}>Preview available copies for this deck</button>
           )}
+          {canEdit && <button type="button" className="deck-workspace-button [@media(hover:none)]:hidden" aria-expanded={helpOpen}
+            aria-controls="deck-shortcuts" onClick={() => setHelpOpen((open) => !open)}>Shortcuts</button>}
           <div className="text-sm text-stone-400">
             {totalQuantity} cards ·{" "}
             {rows.length} rows
@@ -1275,7 +1410,18 @@ export function DeckListEditor({
         />
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+      {canEdit && helpOpen && (
+        <p id="deck-shortcuts" className="app-panel p-3 text-sm">
+          Right-click a card for its menu, or point at it and press: <kbd>+</kbd> one more · <kbd>−</kbd> one fewer ·{" "}
+          <kbd>Del</kbd> remove · <kbd>.</kbd> menu · <kbd>C</kbd> commander · <kbd>D</kbd> mainboard · <kbd>S</kbd> sideboard ·{" "}
+          <kbd>M</kbd> maybeboard. <kbd>/</kbd> jumps to Add a card, and <kbd>Esc</kbd> leaves it.
+        </p>
+      )}
+      {canEdit && rows.length > 0 && (
+        <p className="hidden px-1 text-xs text-[var(--app-muted)] [@media(hover:none)]:block">Press and hold a card for quick edits.</p>
+      )}
+      <div ref={cardArea} {...cardGestures}
+        className={cn("grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]", canEdit && "[&_[data-deck-row]]:select-none [&_[data-deck-row]]:[-webkit-touch-callout:none]")}>
         <DeckPreviewRail
           row={previewRow}
           onOpen={setExpanded}
@@ -1283,7 +1429,8 @@ export function DeckListEditor({
           showOwnership={showOwnership}
         />
         {viewMode === "stacks" ? (
-          <DeckStacks groups={groups} showOwnership={showOwnership} onOpen={setExpanded} onPreview={setPreviewRowId} />
+          <DeckStacks groups={groups} showOwnership={showOwnership} onOpen={setExpanded} onPreview={setPreviewRowId}
+            onEdit={canEdit ? stepRow : undefined} onMenu={openMenu} />
         ) : viewMode === "compact" ? (
           <CompactDeckView
             deckId={deckId}
@@ -1293,6 +1440,7 @@ export function DeckListEditor({
             selected={selected}
             expanded={expanded}
             setExpanded={setExpanded}
+            onEdit={stepRow}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1311,6 +1459,7 @@ export function DeckListEditor({
             selected={selected}
             expanded={expanded}
             setExpanded={setExpanded}
+            onEdit={stepRow}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1329,6 +1478,7 @@ export function DeckListEditor({
             selected={selected}
             expanded={expanded}
             setExpanded={setExpanded}
+            onEdit={stepRow}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1342,12 +1492,19 @@ export function DeckListEditor({
         )}
       </div>
 
+      {canEdit && <DeckEditToast message={quickAdd.message} error={quickAdd.error}
+        onPutBack={quickAdd.removed && (() => addQuickly(quickAdd.removed!))} />}
+      {canEdit && menu && menuRow && <DeckCardMenu key={`${menu.rowId}:${menu.x}:${menu.y}`} row={menuRow} x={menu.x} y={menu.y} sections={sections}
+        onEdit={editRow} onOpen={() => setExpanded(menuRow.id)}
+        onPrinting={isPendingRow(menuRow.id) ? undefined : () => setExpanded(menuRow.id, "commit")} onClose={() => setMenu(null)} />}
       {canEdit && moveRow && <DeckMoveWorkspace key={moveRow.id} deckId={deckId} row={moveRow}
         sections={sections} locations={returnLocations} physical={showPrivateInventory}
         onClose={() => setMoving(null)} onSaved={notice => {
           setMoving(null); setMoveNotice(notice); router.refresh();
         }} />}
       <DeckEntryDrawer
+        key={`${expanded}:${drawerTab}`}
+        startTab={drawerTab}
         onMove={id => { setExpanded(null); setMoving(id); }}
         deckId={deckId}
         row={selectedDrawerRow}
@@ -1390,6 +1547,7 @@ type DeckViewProps = {
   selected: Set<string>;
   expanded: string | null;
   setExpanded: (id: string | null) => void;
+  onEdit: (rowId: string, change: DeckRowChange) => void;
   onMove: (id: string) => void;
   setPreviewRowId: (id: string) => void;
   toggleSelected: (rowId: string, checked: boolean) => void;
@@ -1535,6 +1693,7 @@ function CompactDeckRow({
         "grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-1 px-2 py-1 text-xs hover:bg-emerald-950/20",
         expanded && "bg-cyan-950/20",
       )}
+      data-deck-row={row.id}
       onMouseEnter={() => props.setPreviewRowId(row.id)}
     >
       {props.canEdit ? (
@@ -1591,9 +1750,10 @@ function CompactDeckRow({
           ...
         </button>
       </div>
-      <div className="col-start-3 flex min-w-0 items-center gap-1 text-[11px] text-stone-500">
+      <div className="col-span-2 col-start-3 flex min-w-0 items-center gap-1 text-[11px] text-stone-500">
         <span>{deckSectionLabel(row.section)}</span>
         <ManaCost value={row.card?.manaCost ?? null} />
+        {props.canEdit && <DeckRowStepper row={row} onEdit={props.onEdit} className="ml-auto inline-flex" />}
       </div>
     </div>
   );
@@ -1674,6 +1834,7 @@ function TextDeckRow({
         "border-t border-[#252d28] align-middle hover:bg-emerald-950/20",
         expanded && "bg-cyan-950/20",
       )}
+      data-deck-row={row.id}
       onMouseEnter={() => props.setPreviewRowId(row.id)}
     >
       {props.canEdit ? (
@@ -1689,7 +1850,7 @@ function TextDeckRow({
         </td>
       ) : null}
       <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold text-stone-100">
-        {row.quantity}
+        {props.canEdit ? <DeckRowStepper row={row} onEdit={props.onEdit} className="inline-flex" /> : row.quantity}
       </td>
       <td className="min-w-[220px] px-2 py-1.5">
         <button
@@ -1761,6 +1922,7 @@ function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
                     "app-card p-2",
                     expanded && "ring-1 ring-cyan-600",
                   )}
+                  data-deck-row={row.id}
                   onMouseEnter={() => props.setPreviewRowId(row.id)}
                 >
                   {props.canEdit ? (
@@ -1791,7 +1953,8 @@ function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
                   <div className="mt-2 flex flex-wrap gap-1">
                     {props.showOwnership && listStatusBadges(row, props.showPrivateInventory)}
                   </div>
-                  <div className="mt-2">
+                  <div className="mt-2 space-y-2">
+                    {props.canEdit && <DeckRowStepper row={row} onEdit={props.onEdit} className="inline-flex" />}
                     <CardActions
           move={props.canEdit ? () => props.onMove(row.id) : undefined}
           name={`${row.cardName} from ${deckSectionLabel(row.section)}`}
@@ -1856,6 +2019,7 @@ function CardActions({
 }
 
 function DeckEntryDrawer({
+  startTab,
   deckId,
   row,
   sections,
@@ -1868,6 +2032,7 @@ function DeckEntryDrawer({
   previewOwned,
   previewCheapest,
 }: {
+  startTab: "overview" | "commit";
   deckId: string;
   row: DeckEditorRow | null;
   sections: DeckSection[];
@@ -1882,7 +2047,7 @@ function DeckEntryDrawer({
 }) {
   const [activeTab, setActiveTab] = useState<
     "overview" | "inventory" | "commit"
-  >("overview");
+  >(startTab);
   const editVersion = JSON.stringify([
     row?.id,
     row?.quantity,

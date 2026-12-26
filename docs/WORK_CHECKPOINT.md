@@ -1,4 +1,10 @@
-## Current - Deck builder quick add and cards first (Claude), December 26, 2026
+## Current - Deck builder quick edits (Claude), December 26, 2026
+
+Branch `feature/deck-quick-edits`, stacked on `feature/deck-quick-add` (PR #1472). Step 3 of #1470,
+approved by Brian: plus and minus on each card, a card menu and keyboard shortcuts. No database change.
+Not merged or deployed. Docker-only browser tests not run. Next in #1470: playtester basics.
+
+## Previous - Deck builder quick add and cards first (Claude), December 26, 2026
 
 Branch `feature/deck-quick-add`, stacked on `feature/league-deck-month` (PR #1471). Steps 1 and 2 of
 #1470, approved by Brian: an always-visible quick add box, a card stacks view as the default, and less

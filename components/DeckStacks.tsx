@@ -3,6 +3,8 @@
 import type { DeckEditorRow } from "./DeckListEditor";
 import { getInventoryCardImagePair, type InventoryCardImageFace } from "@/lib/inventory-card-images";
 import { ownershipStatus } from "@/lib/deck-view";
+import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
+import { DeckRowStepper } from "./DeckCardMenu";
 import { cn } from "./filterStyles";
 
 function frontImage(row: DeckEditorRow) {
@@ -15,11 +17,14 @@ function frontImage(row: DeckEditorRow) {
 }
 
 /** Overlapping cards, one stack for each group. Each card shows its title; the last one shows in full. */
-export function DeckStacks({ groups, showOwnership, onOpen, onPreview }: {
+export function DeckStacks({ groups, showOwnership, onOpen, onPreview, onEdit, onMenu }: {
   groups: Array<{ label: string; rows: DeckEditorRow[]; quantity: number }>;
   showOwnership: boolean;
   onOpen: (rowId: string) => void;
   onPreview: (rowId: string) => void;
+  /** Left out for a deck the viewer cannot change. */
+  onEdit?: (rowId: string, change: DeckRowChange) => void;
+  onMenu?: (rowId: string, x: number, y: number) => void;
 }) {
   return (
     <div className="columns-[9rem] gap-3 sm:columns-[12rem]">
@@ -35,7 +40,7 @@ export function DeckStacks({ groups, showOwnership, onOpen, onPreview }: {
               const short = status === "Missing" || status === "Partial" ? `, ${row.missing} missing` : "";
               return (
                 // Pull each card up over the one before it, leaving the title strip (14.5% of the width) showing.
-                <li key={row.id} className={cn("relative", index > 0 && "-mt-[125%]")}>
+                <li key={row.id} data-deck-row={row.id} className={cn("group/card relative", index > 0 && "-mt-[125%]")}>
                   <button
                     type="button"
                     aria-haspopup="dialog"
@@ -59,6 +64,8 @@ export function DeckStacks({ groups, showOwnership, onOpen, onPreview }: {
                       <span className="absolute right-0 top-0 rounded-bl bg-black/85 px-2 text-sm font-bold text-white">×{row.quantity}</span>
                     )}
                   </button>
+                  {onEdit && <DeckRowStepper row={row} onEdit={onEdit} onMenu={onMenu}
+                    className="absolute right-0 top-0 hidden group-focus-within/card:flex group-hover/card:flex" />}
                 </li>
               );
             })}
