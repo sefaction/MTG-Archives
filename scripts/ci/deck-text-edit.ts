@@ -48,7 +48,7 @@ async function verify(tx: Prisma.TransactionClient) {
 
   const box = await tx.inventoryLocation.create({ data: { ownerPlayerId: tag, name: tag, normalizedName: tag, kind: "DECK", deckId: deck.id } });
   await tx.inventoryItem.create({ data: { currentOwnerId: tag, cardId: ring.id, locationId: box.id, quantity: 2, condition: "NM" } });
-  await assert.rejects(save(`1 ${tag} Ring`), /2 physical copies/, "text cannot drop below the copies in the deck");
+  await assert.rejects(save(`1 ${tag} Ring`), /2 of your copies/, "text cannot drop below the copies in the deck");
 }
 
 db.$transaction(async (tx) => { await verify(tx); throw rollback; }, { timeout: 60_000 })

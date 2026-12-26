@@ -43,9 +43,9 @@ async function verify(tx: Prisma.TransactionClient) {
   const box = await tx.inventoryLocation.create({ data: { ownerPlayerId: me, name: me, normalizedName: me, kind: "DECK", deckId: deck.id } });
   await tx.inventoryItem.create({ data: { currentOwnerId: me, cardId: card.id, locationId: box.id, quantity: 4, condition: "NM" } });
   await edit(joined.id, count(-1));
-  await assert.rejects(edit(joined.id, count(-1)), /4 physical copies/, "the list never drops below the copies in the deck");
-  await assert.rejects(edit(joined.id, { kind: "remove" }), /4 physical copies/);
-  await assert.rejects(edit(joined.id, to(DeckSection.MAYBEBOARD)), /4 physical copies/);
+  await assert.rejects(edit(joined.id, count(-1)), /4 of your copies/, "the list never drops below the copies in the deck");
+  await assert.rejects(edit(joined.id, { kind: "remove" }), /4 of your copies/);
+  await assert.rejects(edit(joined.id, to(DeckSection.MAYBEBOARD)), /4 of your copies/);
   await edit(joined.id, to(DeckSection.MAINBOARD));
   await edit(joined.id, count(1));
   await tx.deckProxyCount.create({ data: { ownerUserId: me, deckCardId: joined.id, quantity: 1 } });
