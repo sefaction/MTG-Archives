@@ -872,7 +872,7 @@ export function DeckListEditor({
         className="app-panel flex flex-wrap items-end gap-3 p-3"
         onSubmit={(event) => event.preventDefault()}
       >
-        <label className="min-w-0 flex-1 text-sm">
+        <label className="w-full min-w-0 text-sm sm:w-auto sm:flex-1">
           Search deck cards
           <input
             type="search"
@@ -1478,7 +1478,7 @@ function CompactDeckRow({
     : fullyCommitted
       ? "Committed"
       : ownershipStatus(row);
-  const ownedTone = fullyCommitted
+  const ownedTone = fullyCommitted || row.isBasicLand
     ? "bg-emerald-500"
     : ownedStatus === "Owned exact" || ownedStatus === "Basic land"
       ? "bg-emerald-500"

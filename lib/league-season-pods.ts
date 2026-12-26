@@ -1,11 +1,9 @@
-import {
-  pointsForResult,
-  type CommanderLeagueResultValue,
-} from "./commander-league";
+import { pointsForResult } from "./commander-league";
 import { field, seasonRanks, whole, type SeasonContext } from "./league-season";
 import {
   placementGroups,
   requireSelection,
+  resultsFromPlaces,
   seasonPrizes,
   topPodChoices,
 } from "./league-season-rules";
@@ -29,7 +27,17 @@ export async function configureMonth(ctx: SeasonContext, form: FormData) {
     where,
     data: { setCode, packsPerPlayer, prizePacks, tradeLimit },
   });
-  if (prizePacks !== round.prizePacks)
+  const applyLater = field(form, "applyLater") === "on";
+  if (applyLater) {
+    const later = { leagueId: ctx.league.id, monthNumber: { gt: month }, games: { none: {} } };
+    await ctx.tx.commanderLeagueRound.updateMany({ where: later, data: { packsPerPlayer, prizePacks } });
+    // A month's trade limit can only go up.
+    await ctx.tx.commanderLeagueRound.updateMany({
+      where: { ...later, OR: [{ tradeLimit: null }, { tradeLimit: { lt: tradeLimit } }] },
+      data: { tradeLimit },
+    });
+  }
+  if (applyLater || prizePacks !== round.prizePacks)
     await ctx.tx.commanderLeague.update({
       where: { id: ctx.league.id },
       data: { prizeRollWinners: [] },
@@ -58,7 +66,7 @@ export async function seatPods(ctx: SeasonContext, form: FormData) {
     })) !== 2
   )
     throw new Error(
-      "Finalize both pods from the previous month before assigning these seats.",
+      "Finish both pods from the previous month before assigning these seats.",
     );
   const ranks = await seasonRanks(ctx.tx, leagueId, month - 1);
   const { guaranteed, candidates, seats } = topPodChoices(ranks);
@@ -181,38 +189,17 @@ export async function updatePod(
   const absentId = field(form, "absentId");
   if (absentId && !game.participants.some((p) => p.memberId === absentId))
     throw new Error("Select an absent player from this pod.");
-  const entries = game.participants.map((p) => {
-    const absent = p.memberId === absentId;
-    const result = absent
-      ? "LOSS"
-      : (field(form, "result_" + p.id) as CommanderLeagueResultValue);
-    if (!["WIN", "LOSS", "DRAW"].includes(result))
-      throw new Error("Choose a result for each player.");
-    const finishPosition = absent
-      ? 4
-      : whole(form, "place_" + p.id, 1, absentId ? 3 : 4);
-    return { id: p.id, absent, result, finishPosition };
-  });
-  const groups = placementGroups(entries.map((e) => e.finishPosition));
-  const winners = entries.filter((e) => e.result === "WIN");
-  const draws = entries.filter((e) => e.result === "DRAW");
-  if (
-    !(
-      winners.length === 1 &&
-      winners[0].finishPosition === 1 &&
-      groups.get(1) === 1 &&
-      !draws.length
-    ) &&
-    !(
-      winners.length === 0 &&
-      draws.length >= 2 &&
-      draws.every((e) => e.finishPosition === 1) &&
-      groups.get(1) === draws.length
-    )
-  )
-    throw new Error(
-      "Record one winner in first place, or the surviving players tied in first for a draw.",
-    );
+  const places = game.participants.map((p) =>
+    p.memberId === absentId ? 4 : whole(form, "place_" + p.id, 1, absentId ? 3 : 4),
+  );
+  const results = resultsFromPlaces(places);
+  const groups = placementGroups(places);
+  const entries = game.participants.map((p, i) => ({
+    id: p.id,
+    absent: p.memberId === absentId,
+    result: results[i],
+    finishPosition: places[i],
+  }));
   const playedAt = new Date(field(form, "playedAt"));
   if (
     !Number.isFinite(playedAt.getTime()) ||

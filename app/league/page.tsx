@@ -102,8 +102,7 @@ export default async function CommanderLeaguesPage({
           Create a yearly league
         </summary>
         <p className="app-muted mt-1 text-sm">
-          Twelve monthly rounds are created automatically. Players must be
-          linked archive users. Enter a season location type to enable openings, pair trades, pods and prize packs.
+          Twelve monthly rounds are created automatically. Give the season a storage name to use packs, League trades, pods and prize packs.
         </p>
         <LeaguePageForm action={createCommanderLeague} className="mt-5 space-y-5">
           <div className="grid gap-4 md:grid-cols-5">
@@ -123,7 +122,7 @@ export default async function CommanderLeaguesPage({
                 type="number"
                 min={2020}
                 max={2200}
-                defaultValue={new Date().getFullYear()}
+                defaultValue={new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear()}
                 required
                 className={cn(filterInputClass, "w-full")}
               />
@@ -170,9 +169,9 @@ export default async function CommanderLeaguesPage({
             />
           </label>
           <label className="block">
-            Season location type
+            Season storage name
             <input name="seasonLocationType" placeholder="League 2027" maxLength={60} className={cn(filterInputClass, "block w-full")} />
-            <span className="app-muted text-sm">Creates a personal location for each player. Leave blank to select public locations manually.</span>
+            <span className="app-muted text-sm">Gives each player their own League storage with this name. Leave blank to share public locations instead.</span>
           </label>
           <div className="grid gap-5 lg:grid-cols-2">
             <fieldset className="min-w-0 rounded border border-zinc-800 p-4">
@@ -189,10 +188,11 @@ export default async function CommanderLeaguesPage({
                 }))}
               />
             </fieldset>
-            <fieldset className="min-w-0 rounded border border-zinc-800 p-4">
-              <legend className="px-2 font-semibold">
-                Public inventory locations
-              </legend>
+            <details className="min-w-0 rounded border border-zinc-800 p-4">
+              <summary className="cursor-pointer font-semibold">
+                Share public locations instead
+              </summary>
+              <p className="app-muted my-2 text-sm">Not needed when the season has its own storage.</p>
               <LeaguePicker
                 name="locationId"
                 label="Public inventory locations"
@@ -202,7 +202,7 @@ export default async function CommanderLeaguesPage({
                   label: `${location.ownerName} · ${location.name}`,
                 }))}
               />
-            </fieldset>
+            </details>
           </div>
           <SubmitButton pendingLabel="Creating…" className={filterPrimaryButtonClass}>
             Create Commander league

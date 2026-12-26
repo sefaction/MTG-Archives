@@ -101,6 +101,7 @@ test("League season, linked printings, member decks and recorded matches retain 
     });
     await create.getByLabel("League name", { exact: true }).fill(tag);
     await create.getByLabel("Year", { exact: true }).fill("2026");
+    await create.getByText("Share public locations instead").click();
     await create
       .locator(`input[name="locationId"][value="${f.users[0].locationId}"]`)
       .check();
@@ -207,8 +208,8 @@ test("League season, linked printings, member decks and recorded matches retain 
           .click();
       if (index === 1)
         await expect(
-          form.locator('select[name="memberId"] option'),
-        ).toHaveCount(1);
+          form.locator('select[name="memberId"]'),
+        ).toHaveCount(0);
       await form.locator('select[name="roundId"]').selectOption(round.id);
       await form
         .getByLabel("Deck name", { exact: true })

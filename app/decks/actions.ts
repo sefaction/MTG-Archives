@@ -61,6 +61,7 @@ import {
   requireLeaguePrinting,
 } from "@/lib/commander-league-inventory";
 
+import { isBasicLandCard } from "@/lib/card-types";
 import { getDeckRowCommittedQuantity, planCommittedDeckPrintings, readDeckPrintingState, syncCommittedDeckPrintings } from "@/lib/deck-committed-printings";
 import { isHeldLocationKind } from "@/lib/location-kinds";
 
@@ -524,7 +525,9 @@ export async function addDeckCard(fd: FormData) {
 
   const { user, deck } = await requireManagedDeck(deckId);
   if (deck.commanderLeagueDeck) {
-    await requireLeaguePrinting(deck.commanderLeagueDeck.leagueId, card.id);
+    // Players bring their own basic lands to a season, so those need no League copy.
+    if (!(deck.commanderLeagueDeck.league.seasonLocationTypeId && isBasicLandCard(card)))
+      await requireLeaguePrinting(deck.commanderLeagueDeck.leagueId, card.id);
   }
   if (deck.commanderLeagueDeck && (commitImmediately || addInventoryCopy)) {
     rejectLeagueInventoryCommitment(deck);
@@ -662,6 +665,23 @@ export async function addDeckCard(fd: FormData) {
   revalidatePath(`/decks/${deckId}`);
   revalidatePath("/inventory");
   revalidatePath("/locations");
+}
+
+/** One-tap add from the player's League cards. Returns the problem instead of leaving the page. */
+export async function addLeagueDeckCard(input: { deckId: string; cardId: string; quantity: number; commander?: boolean }): Promise<{ error?: string }> {
+  const { deck } = await requireManagedDeck(String(input.deckId));
+  if (!deck.commanderLeagueDeck?.league.seasonLocationTypeId) return { error: "Open a League season deck first." };
+  const form = new FormData();
+  form.set("deckId", deck.id);
+  form.set("cardId", String(input.cardId));
+  form.set("quantity", String(input.quantity));
+  form.set("section", input.commander === true ? DeckSection.COMMANDER : DeckSection.MAINBOARD);
+  try {
+    await addDeckCard(form);
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The card could not be added. Refresh and try again." };
+  }
+  return {};
 }
 
 export async function setDeckProxyCount(fd: FormData) {

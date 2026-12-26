@@ -74,6 +74,11 @@ import {
 } from "@/components/DeckListEditor";
 import { DeckBannerEditor } from "@/components/DeckBannerEditor";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
+import { LeagueDeckCards } from "@/components/league/LeagueDeckCards";
+import { isBasicLandCard } from "@/lib/card-types";
+import { leagueDeckCards } from "@/lib/league-deck-cards";
+import { SeasonForm } from "@/app/league/[leagueId]/season/forms";
+import { submitDeckQuestion } from "@/lib/league-season-rules";
 import {
   cn,
   filterDangerButtonClass,
@@ -385,6 +390,21 @@ export default async function DeckDetailPage({
   const showSeasonInventory = Boolean(leagueDeck?.league.seasonLocationTypeId && seasonMember);
   const ownershipWarnings = showSeasonInventory && leagueDeck?.member.user.playerId
     ? await leagueDeckOwnershipWarnings(prisma, leagueDeck.leagueId, leagueDeck.member.user.playerId, deck.cards) : [];
+  const seasonDeckEditable = Boolean(canEdit && showSeasonInventory);
+  const [myLeagueCards, draftSeat] = seasonDeckEditable && leagueDeck
+    ? await Promise.all([
+        leagueDeck.member.user.playerId
+          ? leagueDeckCards(prisma, leagueDeck.leagueId, leagueDeck.member.user.playerId, deck.cards) : null,
+        prisma.commanderLeagueGameParticipant.findFirst({
+          where: { memberId: leagueDeck.memberId, absent: false, deckSubmission: null,
+            game: { roundId: leagueDeck.roundId, status: "DRAFT", podNumber: { not: null } } },
+          select: { gameId: true },
+        }),
+      ])
+    : [null, null];
+  const leagueDeckTotal = deck.cards.filter((entry) => isDeckTotalSection(entry.section)).reduce((sum, entry) => sum + entry.quantity, 0);
+  const ownLeagueDeck = seasonMember?.id === leagueDeck?.memberId;
+  const commanders = deck.cards.filter((entry) => entry.section === DeckSection.COMMANDER && entry.card);
   const leaguePool = leagueDeck && (!leagueDeck.league.seasonLocationTypeId || showSeasonInventory)
     ? await getLeaguePoolAvailability(leagueDeck.leagueId, deck.cards.map((entry) => ({
         id: entry.cardId ?? entry.id,
@@ -450,7 +470,9 @@ export default async function DeckDetailPage({
     return {
       id: deckCard.id,
       cardName: deckCard.cardName,
-      leaguePoolStatus: leaguePool?.get(deckCard.cardId ?? deckCard.id)?.status,
+      // Players supply their own basic lands in a season.
+      leaguePoolStatus: showSeasonInventory && isBasicLandCard(deckCard.card)
+        ? "IN_POOL" : leaguePool?.get(deckCard.cardId ?? deckCard.id)?.status,
       section: deckCard.section,
       quantity: deckCard.quantity,
       notes: deckCard.notes,
@@ -723,22 +745,38 @@ export default async function DeckDetailPage({
                 : "Your cards stay in your League storage while you build."}
             </p>
           </div>
-          {memberLeague && <Link
-            href={`/league/${leagueDeck.leagueId}`}
-            className="rounded border border-cyan-700 px-3 py-2 text-cyan-100"
-          >
-            League home
-          </Link>}
+          <div className="flex flex-wrap items-start gap-3">
+            {seasonDeckEditable && (draftSeat ? (leagueDeckTotal > 0 &&
+              <SeasonForm view={{ leagueId: leagueDeck.leagueId, month: leagueDeck.round.monthNumber, tab: "pods", player: leagueDeck.memberId }}
+                action="submitDeck" fields={{ gameId: draftSeat.gameId, memberId: leagueDeck.memberId }} tone="primary" pending="Submitting…"
+                submit={ownLeagueDeck ? "Submit my decklist" : `Submit ${leagueDeck.member.user.displayName}’s decklist`}
+                confirm={submitDeckQuestion(ownLeagueDeck ? "your" : `${leagueDeck.member.user.displayName}’s`, leagueDeckTotal)} />
+            ) : <p className="app-muted max-w-60">You can submit this deck here once the {leagueDeck.round.name} pods are drawn.</p>)}
+            {memberLeague && <Link
+              href={`/league/${leagueDeck.leagueId}`}
+              className="rounded border border-cyan-700 px-3 py-2 text-cyan-100"
+            >
+              League home
+            </Link>}
+          </div>
         </section>
       ) : null}
 
       {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <section className="app-panel space-y-2 p-4">
-        <h2 className="font-semibold">League ownership checks</h2>
-        <p>These entries can still be submitted as played.</p>
-        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · {w.owned} held of {w.quantity} played · {w.pool === 0 ? "Outside the season pool" : w.pool > w.owned ? "Another player holds a League copy" : "Insufficient League copies"}
+        <h2 className="font-semibold">{ownLeagueDeck ? "Cards you do not have" : "Cards this player does not have"}</h2>
+        <p>The deck can still be submitted with these in it.</p>
+        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · has {w.owned} of {w.quantity} · {w.pool === 0 ? "Nobody in the League has it" : w.pool > w.owned ? "Another player has one" : "Not enough copies in the League"}
           {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades&month=${leagueDeck.round.monthNumber}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
         </li>)}</ul></section>}
       <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
+
+      {myLeagueCards && leagueDeck && (
+        <LeagueDeckCards key={commanders.map((entry) => entry.cardName).join("|")} deckId={deck.id} {...myLeagueCards}
+          title={ownLeagueDeck ? "My League cards" : `${leagueDeck.member.user.displayName}’s League cards`}
+          commanderColors={commanders.length
+            ? [...new Set(commanders.flatMap((entry) => Array.isArray(entry.card?.colorIdentity) ? entry.card.colorIdentity.map(String) : []))]
+            : null} />
+      )}
 
       {canEdit && inventoryCommitmentEnabled && mismatchedPrintings > 0 && (
         <div role="status" className="app-panel space-y-2 border-amber-600 p-4">
@@ -787,7 +825,7 @@ export default async function DeckDetailPage({
                   inventoryCommitmentEnabled={inventoryCommitmentEnabled}
                   cardSearchEndpoint={
                     leagueDeck
-                      ? `/api/league/card-search?leagueId=${leagueDeck.leagueId}&scope=deck`
+                      ? `/api/league/card-search?leagueId=${leagueDeck.leagueId}&scope=deck${showSeasonInventory ? `&memberId=${leagueDeck.memberId}` : ""}`
                       : "/api/decks/card-search"
                   }
                 />

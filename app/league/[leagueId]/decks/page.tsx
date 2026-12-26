@@ -129,58 +129,13 @@ export default async function LeagueDecksPage({
     }),
   );
 
-  return (
-    <main className="task-workspace min-w-0 space-y-6 p-4 sm:p-6 lg:p-8">
-      <LeagueNav
-        leagueId={league.id}
-        name={league.name}
-        active="decks"
-        seasonInventory={!!league.seasonLocationTypeId}
-      />
-      {query.deletedDeck && (
-        <DeckDeletionNotice receipt={undo ? { ...undo, expiresAt: undo.expiresAt.getTime() } : null} />
-      )}
-      <header>
-        <h1 className="break-words text-3xl font-bold">League decks</h1>
-        <p className="app-muted mt-2 max-w-3xl">
-          {league.seasonLocationTypeId
-            ? "Build with your own League cards and basic lands. Submit your deck on the Pods page when you are ready."
-            : "Build with printings from linked public locations. Recording a game freezes its decklists."}
-        </p>
-        <p className="mt-2 text-sm">
-          Other players see your deck after the game it is played in.
-          {hidden > 0 && ` ${hidden} ${hidden === 1 ? "deck is" : "decks are"} hidden until then.`}
-        </p>
-      </header>
-      {query.notice === "created" && <p role="status" className="rounded border border-zinc-700 p-3">Deck created. Its player can open and build it. To build it for them, turn on Admin mode.</p>}
-      {query.error ? (
-        <p className="rounded border border-red-800 bg-red-950/40 p-3 text-red-100">
-          {query.error}
-        </p>
-      ) : null}
-
-      <DeckWorkspace
-        decks={decks}
-        folders={[]}
-        tags={workspaceTags}
-        formatOptions={[]}
-        visibilityOptions={[]}
-        bracketOptions={bracketSelectOptions().filter((option) =>
-          decks.some((deck) => String(deck.bracket) === option.value),
-        )}
-        readOnly
-        showOwner
-        league={{
-          rounds: league.rounds.map((r) => ({ value: r.id, label: r.name })),
-          players: league.members.map((m) => ({
-            value: m.id,
-            label: m.user.displayName,
-          })),
-        }}
-      >
+  const requestedRound = league.rounds.find((round) => round.id === query.round);
+  const copyable = Boolean(league.seasonLocationTypeId) &&
+    (canAssignPlayers ? league.members : [myMembership]).some((member) => member.decks.length > 0);
+  const newDeck = (
         <details
           className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
-          open={Boolean(query.error) || !decks.length}
+          open={Boolean(query.error || requestedRound) || !decks.length}
         >
           <summary className="cursor-pointer font-semibold text-sky-100">
             New deck
@@ -190,19 +145,18 @@ export default async function LeagueDecksPage({
             className="mt-4 grid gap-3 md:grid-cols-2"
           >
             <input type="hidden" name="leagueId" value={league.id} />
-            <label className="block text-sm">
+            {canAssignPlayers ? <label className="block text-sm">
               <span className="app-muted mb-1 block">Player</span>
               <select
                 name="memberId"
                 defaultValue={
-                  canAssignPlayers &&
                   league.members.some((m) => m.id === query.player)
                     ? query.player
                     : myMembership.id
                 }
                 className={cn(filterInputClass, "w-full")}
               >
-                {(canAssignPlayers ? league.members : [myMembership]).map(
+                {league.members.map(
                   (member) => (
                     <option key={member.id} value={member.id}>
                       {member.user.displayName}
@@ -210,7 +164,7 @@ export default async function LeagueDecksPage({
                   ),
                 )}
               </select>
-            </label>
+            </label> : <input type="hidden" name="memberId" value={myMembership.id} />}
             <label className="block text-sm">
               <span className="app-muted mb-1 block">Month</span>
               <select
@@ -230,6 +184,7 @@ export default async function LeagueDecksPage({
               <span className="app-muted mb-1 block">Deck name</span>
               <input
                 name="name"
+                defaultValue={requestedRound ? `${requestedRound.name} deck` : undefined}
                 required
                 maxLength={120}
                 className={cn(filterInputClass, "w-full")}
@@ -244,11 +199,69 @@ export default async function LeagueDecksPage({
                 className={cn(filterInputClass, "w-full")}
               />
             </label>
+            {copyable && (
+              <label className="flex items-start gap-2 text-sm md:col-span-2">
+                <input type="checkbox" name="copyLast" defaultChecked className="mt-1" />
+                <span>Start with the cards from {canAssignPlayers ? "the player’s" : "my"} last League deck, if there is one</span>
+              </label>
+            )}
             <SubmitButton pendingLabel="Creating…" className={filterPrimaryButtonClass}>
               Create league deck
               </SubmitButton>
           </LeaguePageForm>
         </details>
+  );
+  return (
+    <main className="task-workspace min-w-0 space-y-6 p-4 sm:p-6 lg:p-8">
+      <LeagueNav
+        leagueId={league.id}
+        name={league.name}
+        active="decks"
+        seasonInventory={!!league.seasonLocationTypeId}
+      />
+      {query.deletedDeck && (
+        <DeckDeletionNotice receipt={undo ? { ...undo, expiresAt: undo.expiresAt.getTime() } : null} />
+      )}
+      <header>
+        <h1 className="break-words text-3xl font-bold">League decks</h1>
+        <p className="app-muted mt-2 max-w-3xl">
+          {league.seasonLocationTypeId
+            ? "Build with your own League cards and basic lands. Submit your deck from its page once the pods are drawn."
+            : "Build with printings from linked public locations. Recording a game freezes its decklists."}
+        </p>
+        <p className="mt-2 text-sm">
+          Other players see your deck after the game it is played in.
+          {hidden > 0 && ` ${hidden} ${hidden === 1 ? "deck is" : "decks are"} hidden until then.`}
+        </p>
+      </header>
+      {query.notice === "created" && <p role="status" className="rounded border border-zinc-700 p-3">Deck created. Its player can open and build it. To build it for them, turn on Admin mode.</p>}
+      {query.error ? (
+        <p className="rounded border border-red-800 bg-red-950/40 p-3 text-red-100">
+          {query.error}
+        </p>
+      ) : null}
+
+      {requestedRound && newDeck}
+      <DeckWorkspace
+        decks={decks}
+        folders={[]}
+        tags={workspaceTags}
+        formatOptions={[]}
+        visibilityOptions={[]}
+        bracketOptions={bracketSelectOptions().filter((option) =>
+          decks.some((deck) => String(deck.bracket) === option.value),
+        )}
+        readOnly
+        showOwner
+        league={{
+          rounds: league.rounds.map((r) => ({ value: r.id, label: r.name })),
+          players: league.members.map((m) => ({
+            value: m.id,
+            label: m.user.displayName,
+          })),
+        }}
+      >
+        {!requestedRound && newDeck}
       </DeckWorkspace>
     </main>
   );

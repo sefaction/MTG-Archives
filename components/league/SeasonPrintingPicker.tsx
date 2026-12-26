@@ -20,17 +20,20 @@ export function SeasonPrintingPicker({
   onPick,
   initialQuery = "",
   name = "cardId",
+  setCode,
 }: {
   leagueId: string;
   initialQuery?: string;
   name?: string;
+  /** Printings from this set are listed first. */
+  setCode?: string | null;
   onPick?: (printing: Printing) => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [focused, setFocused] = useState(false);
   const [selected, setSelected] = useState<Printing | null>(null);
   const { data: cards, error, loading } = useCardSearch<Printing[]>(focused && !selected && query.trim().length >= 2
-    ? cardSearchUrl("season", query, new URLSearchParams({ leagueId })) : null);
+    ? cardSearchUrl("season", query, new URLSearchParams({ leagueId, ...(setCode ? { preferSet: setCode } : {}) })) : null);
   function select(card: Printing) {
     if (onPick) { onPick(card); setQuery(""); }
     else { setSelected(card); setQuery(printingLabel(card)); }
@@ -41,7 +44,7 @@ export function SeasonPrintingPicker({
         Find a printing
         <CardNameSearch aria-label="Find a printing" className={cn(filterInputClass, "block w-full")} value={query}
           placeholder="Card name | set | collector number" onPick={select}
-          options={(cards ?? []).map(card => ({ key: card.id, item: card, label: printingLabel(card) }))}
+          options={[]}
           onValue={value => { setFocused(true); setSelected(null); setQuery(value); }}
           onFocus={() => setFocused(true)} />
       </label>
@@ -69,8 +72,10 @@ type Entry = {
 export function OpeningEntries({
   leagueId,
   initial,
+  setCode,
 }: {
   leagueId: string;
+  setCode?: string | null;
   initial: Entry[];
 }) {
   const [rows, setRows] = useState(initial);
@@ -78,6 +83,7 @@ export function OpeningEntries({
     <div className="space-y-2">
       <SeasonPrintingPicker
         leagueId={leagueId}
+        setCode={setCode}
         onPick={(card) =>
           setRows([
             ...rows,
