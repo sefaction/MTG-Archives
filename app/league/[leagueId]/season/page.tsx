@@ -1,23 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LeagueNav } from "@/components/league/LeagueNav";
-import { requireLogin, isAdminModeEnabled } from "@/lib/auth";
+import { requireLogin, isAdminModeEnabled, isAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readLeagueTradeBoard } from "@/lib/league-trade-board";
 import { listPageSize } from "@/lib/list-browse";
-import { BrowseSubmitButton } from "@/components/feedback/BrowseSubmitButton";
-import { cn, filterButtonClass, filterInputClass } from "@/components/filterStyles";
-import { MonthOptions, monthName, SeasonForm } from "./forms";
+import { LeagueMonthPicker } from "@/components/league/LeagueMonthPicker";
+import { currentGameMonth } from "@/lib/league-opening-record";
+import { cn, filterInputClass } from "@/components/filterStyles";
+import { SeasonForm } from "./forms";
 import { OpeningPanel } from "./opening-panel";
-import { TradingPanel } from "./trading-panel";
+import { TradingPanel, type LeagueTradeParams } from "./trading-panel";
 import { PodPanel, PrizePanel } from "./pod-panel";
 
 export const dynamic = "force-dynamic";
 const headings = {
   setup: "Month settings",
-  openings: "Pack openings",
-  trades: "League trades",
-  pods: "Pods & decklists",
+  openings: "Packs",
+  trades: "Trades",
+  pods: "Pods and decklists",
   prizes: "Prize packs",
 };
 export default async function SeasonPage({
@@ -25,19 +26,12 @@ export default async function SeasonPage({
   searchParams,
 }: {
   params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{
+  searchParams: Promise<LeagueTradeParams & {
     month?: string;
     tab?: string;
-    player?: string;
     error?: string;
-    card?: string;
     view?: string;
-    status?: string;
-    page?: string;
     pageSize?: string;
-    participant?: string;
-    offer?: string;
-    request?: string;
   }>;
 }) {
   const user = await requireLogin();
@@ -68,11 +62,14 @@ export default async function SeasonPage({
   const me = league.members.find((m) => m.userId === user.id)!;
   const organizer = league.createdByUserId === user.id;
   const today = new Date();
+  const tab = q.tab && Object.hasOwn(headings, q.tab) ? (q.tab as keyof typeof headings) : "openings";
+  // Packs and pods open on the game that is still to be finished.
   const month =
     league.rounds.find((r) => r.monthNumber === Number(q.month))?.monthNumber ??
-    (today.getFullYear() === league.year ? today.getMonth() + 1 : 1);
+    (tab === "openings" || tab === "pods" || tab === "setup"
+      ? await currentGameMonth(prisma, leagueId)
+      : today.getFullYear() === league.year ? today.getMonth() + 1 : 1);
   const round = league.rounds.find((r) => r.monthNumber === month)!;
-  const tab = q.tab && Object.hasOwn(headings, q.tab) ? (q.tab as keyof typeof headings) : "openings";
   const member = league.members.find((m) => m.id === q.player) ?? me;
   const tradeView = q.card
     ? "wishlist"
@@ -86,32 +83,15 @@ export default async function SeasonPage({
     player: member.id,
     ...(tab === "trades" ? { view: tradeView } : {}),
   };
-  const [openings, absences] =
-    tab === "openings"
-      ? await Promise.all([
-          prisma.leagueOpening.findMany({
-            where: { leagueId, gameMonth: month },
-            select: { memberId: true, submittedAt: true, openingMonth: true },
-          }),
-          month > 1
-            ? prisma.commanderLeagueGameParticipant.findMany({
-                where: {
-                  absent: true,
-                  game: {
-                    leagueId,
-                    outcomeRecorded: true,
-                    round: { monthNumber: month - 1 },
-                  },
-                },
-                select: { memberId: true },
-              })
-            : [],
-        ])
-      : [[], []];
   const board =
     tab === "trades"
-      ? await readLeagueTradeBoard({ leagueId, month, me, organizer })
+      ? await readLeagueTradeBoard({ leagueId, me, organizer })
       : null;
+  // Changing the month keeps the player and the cards already picked for a trade.
+  const pageQuery = new URLSearchParams(Object.entries({
+    tab, player: q.player, offer: q.offer, request: q.request,
+    ...(tab === "trades" ? { view: tradeView } : {}),
+  }).flatMap(([key, value]) => (value ? [[key, value]] : []))).toString();
   const fields = cn(filterInputClass, "block w-full");
   return (
     <main className="task-workspace mx-auto max-w-6xl space-y-5 p-4 sm:p-8">
@@ -139,54 +119,35 @@ export default async function SeasonPage({
             : undefined
         }
       />
-      <header>
-        <Link href={`/league/${leagueId}`} className="underline">
-          {league.name}
-        </Link>
-        <h1 className="text-3xl font-bold">{tab === "trades" && tradeView === "wishlist" ? "League wishlist" : headings[tab]}</h1>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="collection-heading">{tab === "trades" && tradeView === "wishlist" ? "Wishlist" : headings[tab]}</h1>
+        {tab !== "prizes" && (tab !== "trades" || tradeView === "desk") && (
+          <LeagueMonthPicker month={month} base={`/league/${leagueId}/season?${pageQuery}`} />
+        )}
       </header>
       {q.error && (
         <p role="alert" className="rounded border border-red-700 p-3">
           {q.error}
         </p>
       )}
-      {tab !== "prizes" && (
-        <form className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="tab" value={tab} />
-          {tab === "trades" && (
-            <>
-              <input type="hidden" name="view" value={tradeView} />
-              <input type="hidden" name="player" value={member.id} />
-              {q.offer && (
-                <input type="hidden" name="offer" value={q.offer} />
-              )}{" "}
-              {q.request && (
-                <input type="hidden" name="request" value={q.request} />
-              )}
-            </>
-          )}
-          <label>
-            League month
-            <select className={fields} name="month" defaultValue={month}>
-              <MonthOptions />
-            </select>
-          </label>
-          {tab === "openings" && (
-            <label>
-              Player
-              <select className={fields} name="player" defaultValue={member.id}>
-                {league.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.user.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <BrowseSubmitButton pendingLabel="Loading…" className={filterButtonClass}>
-            Show
-          </BrowseSubmitButton>
-        </form>
+      {tab === "setup" && (
+        <section className="app-panel overflow-x-auto p-4">
+          <h2 className="text-xl font-semibold">All months</h2>
+          <table className="mt-2 w-full text-left text-sm">
+            <thead><tr>{["Month", "Set", "Packs each", "Prize packs", "Trades per pair"].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+            <tbody>
+              {league.rounds.map((r) => (
+                <tr key={r.id} className={r.id === round.id ? "bg-[var(--app-accent-soft)]" : undefined}>
+                  <td className="p-2"><a className="underline" href={`/league/${leagueId}/season?tab=setup&month=${r.monthNumber}`}>{r.name}</a></td>
+                  <td className="p-2">{r.setCode?.toUpperCase() ?? "Not set"}</td>
+                  <td className="p-2">{r.packsPerPlayer ?? "Not set"}</td>
+                  <td className="p-2">{r.prizePacks}</td>
+                  <td className="p-2">{r.tradeLimit ?? "Not set"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
       {tab === "setup" && (
         <section className="app-panel space-y-3 p-4">
@@ -200,7 +161,7 @@ export default async function SeasonPage({
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <label>
-                  Pack set
+                  Set code
                   <input
                     className={fields}
                     name="setCode"
@@ -232,7 +193,7 @@ export default async function SeasonPage({
                   />
                 </label>
                 <label>
-                  Trades per pair
+                  Trades allowed between each pair (can only go up)
                   <input
                     className={fields}
                     type="number"
@@ -253,83 +214,18 @@ export default async function SeasonPage({
           )}
         </section>
       )}
-      {tab === "openings" && (
-        <details className="app-panel p-4">
-          <summary className="font-semibold">
-            {round.name} pack allotments ·{" "}
-            {openings.filter((o) => o.submittedAt).length}/
-            {league.members.length} openings submitted
-          </summary>
-          <p>
-            {round.setCode ?? "Set pending"} ·{" "}
-            {round.packsPerPlayer ?? "Unconfigured"} packs per player for this
-            game
-          </p>
-          <ul>
-            {league.members.map((m) => {
-              const opening = openings.find((o) => o.memberId === m.id),
-                absent = absences.some((a) => a.memberId === m.id);
-              return (
-                <li key={m.id}>
-                  <Link
-                    className="underline"
-                    href={`?tab=openings&month=${month}&player=${m.id}`}
-                  >
-                    {m.user.displayName}
-                  </Link>
-                  {" · "}
-                  {opening?.submittedAt
-                    ? `Submitted for the ${monthName(opening.openingMonth)} opening`
-                    : opening
-                      ? "Draft"
-                      : absent
-                        ? "Set aside after absence"
-                        : "Awaiting opening"}
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      )}
-      {tab === "openings" && (
-        <OpeningPanel
-          view={view}
-          member={member}
-          me={me.id}
-          organizer={organizer}
-          adminMode={await isAdminModeEnabled(user)}
-          type={league.seasonLocationType.name}
-        />
-      )}
-      {board && (
-        <TradingPanel
-          board={board}
-          view={view}
-          me={me}
-          members={league.members}
-          organizer={organizer}
-          limit={round.tradeLimit}
-          card={q.card}
-          historyStatus={q.status}
-          historyMember={q.participant}
-          initialOffer={q.offer}
-          initialRequest={q.request}
-          preferredPriceProvider={user.preferredPriceProvider}
-          page={q.page}
-          pageSize={listPageSize(q.pageSize, user.listPageSize ?? 25)}
-        />
-      )}
-      {tab === "pods" && (
-        <PodPanel view={view} round={round} me={me.id} organizer={organizer} />
-      )}
-      {tab === "prizes" && (
-        <PrizePanel
-          view={view}
-          rounds={league.rounds}
-          winners={league.prizeRollWinners}
-          organizer={organizer}
-        />
-      )}
+      {tab === "openings" && await OpeningPanel({
+        view, round, member, me: me.id, organizer, members: league.members,
+        adminMode: await isAdminModeEnabled(user), siteAdmin: isAdminUser(user), type: league.seasonLocationType.name,
+      })}
+      {board && await TradingPanel({
+        board, view, me, organizer, params: q, members: league.members, limit: round.tradeLimit,
+        preferredPriceProvider: user.preferredPriceProvider, pageSize: listPageSize(q.pageSize, user.listPageSize ?? 25),
+      })}
+      {tab === "pods" && await PodPanel({
+        view, round, me: me.id, organizer, adminMode: await isAdminModeEnabled(user),
+      })}
+      {tab === "prizes" && await PrizePanel({ view, organizer, rounds: league.rounds, winners: league.prizeRollWinners })}
     </main>
   );
 }

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { formatDecklistText, decklistFilename, deckExportCardSelect } from "@/lib/deck-export";
-import { canViewDeck } from "@/lib/decks";
+import { canViewDeck, leagueDeckRevealSelect } from "@/lib/decks";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(
@@ -16,6 +16,7 @@ export async function GET(
     include: {
       ownerUser: { select: { deckDefaultVisibility: true, isActive: true } },
       cards: { select: deckExportCardSelect },
+      commanderLeagueDeck: { select: leagueDeckRevealSelect },
     },
   });
   if (!deck || !canViewDeck(user, deck, scope?.mode === "admin")) notFound();

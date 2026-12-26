@@ -1,7 +1,8 @@
 "use server";
 import { Prisma } from "@prisma/client";
-import { revalidatePath } from "next/cache";
-import { requireLogin, isAdminModeEnabled } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { requireLogin, isAdminModeEnabled, isAdminUser, setAdminMode } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { field, withSeason } from "@/lib/league-season";
 import {
   configureMonth,
@@ -9,9 +10,9 @@ import {
   updatePod,
   recordPrizeRoll,
 } from "@/lib/league-season-pods";
-import { correctPrinting, updateOpening } from "@/lib/league-season-openings";
-import { registerSeasonCopy } from "@/lib/league-season-register";
-import { addWish, changeSeasonTrade } from "@/lib/league-season-trades";
+import { correctPrinting, linkOpeningScan, updateOpening } from "@/lib/league-season-openings";
+import { registerSeasonCopy, registerSeasonStock } from "@/lib/league-season-register";
+import { addWish, changeSeasonTrade, removeWish } from "@/lib/league-season-trades";
 
 export async function seasonAction(
   _previous: { error?: string; message?: string } | null,
@@ -35,15 +36,21 @@ export async function seasonAction(
         case "prizeRoll":
           return recordPrizeRoll(ctx, form);
         case "saveOpening":
-        case "submitOpening":
+        case "addOpening":
         case "flagOpening":
-          return updateOpening(ctx, form, action, adminMode);
+          return updateOpening(ctx, form, action);
+        case "linkScan":
+          return linkOpeningScan(ctx, form, adminMode);
         case "correct":
           return correctPrinting(ctx, form);
         case "register":
           return registerSeasonCopy(ctx, form);
+        case "registerAll":
+          return registerSeasonStock(ctx, form);
         case "wish":
           return addWish(ctx, form);
+        case "removeWish":
+          return removeWish(ctx, form);
         case "offer":
         case "accept":
         case "confirm":
@@ -64,10 +71,32 @@ export async function seasonAction(
           : "Unable to save the change.";
     return { error: message.slice(0, 300) };
   }
-  revalidatePath(`/league/${leagueId}`, "layout");
-  return action === "register"
-    ? { message: "One physical copy registered for League trading." }
-    : {};
+  // LeagueActionForm loads the page fresh; see the note there before adding a refresh here.
+  return {};
+}
+
+/** Opens the normal Scan page with the player, storage and month already chosen. */
+export async function scanPacksForPlayer(form: FormData) {
+  const user = await requireLogin();
+  const leagueId = field(form, "leagueId");
+  const member = await prisma.commanderLeagueMember.findFirst({
+    where: {
+      id: field(form, "memberId"), leagueId, active: true,
+      league: { seasonLocationTypeId: { not: null }, members: { some: { userId: user.id, active: true } } },
+    },
+    select: { userId: true, user: { select: { playerId: true } }, league: { select: { createdByUserId: true } } },
+  });
+  if (!member?.user.playerId) redirect(`/league/${encodeURIComponent(leagueId)}`);
+  if (member.userId !== user.id) {
+    // The same rule as Scan as: only an Archive admin can scan for someone else.
+    if (member.league.createdByUserId !== user.id || !isAdminUser(user))
+      redirect(`/league/${leagueId}/season?tab=openings`);
+    await setAdminMode(true);
+  }
+  const query = new URLSearchParams({
+    input: "scanner", scanAs: member.user.playerId, league: leagueId, packs: field(form, "month"),
+  });
+  redirect(`/imports/scan?${query}#new-scan-batch`);
 }
 
 export async function submitLeagueProposal(
@@ -98,6 +127,7 @@ export async function submitLeagueProposal(
       values.set(copyKey, lines[0].inventoryItemId);
     }
     values.set("month", String(month));
+    values.set("counterTradeId", String(form.get("counterTradeId") ?? ""));
     values.set("receiverMemberId", receiverMemberId);
     await withSeason(leagueId, user.id, (ctx) =>
       changeSeasonTrade(ctx, values, "offer"),
@@ -112,6 +142,5 @@ export async function submitLeagueProposal(
           : "The selected copies are unavailable. Refresh the draft.",
     };
   }
-  revalidatePath(`/league/${leagueId}`, "layout");
   return { status: "success", message: "League proposal sent. Awaiting the recipient’s acceptance." };
 }

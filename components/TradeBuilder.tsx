@@ -487,7 +487,7 @@ export function TradeBuilder({
     );
   const disabledReason = useMemo(() => {
     if (!receiverPlayerId) return "Choose a trade partner first.";
-    if (leagueSeason) return offered.length === 1 && requested.length === 1 ? "" : "Select one League copy on each side.";
+    if (leagueSeason) return offered.length === 1 && requested.length === 1 ? "" : "Choose one card on each side. League trades are one card for one card.";
     if (!hasTradeContents(offered.length + offeredDecks.length, requested.length + requestedDecks.length))
       return "Choose at least one available card or whole deck to offer or request. You can leave the other side empty for a gift.";
     return "";
@@ -543,14 +543,14 @@ export function TradeBuilder({
             <h2 className="font-semibold text-sky-100">{counterTradeId ? "Counter offer" : "Proposal draft"}</h2>
             <p className={cn("text-xs", counterTradeId ? "text-amber-200" : "text-zinc-400")}>
               {counterTradeId ? `Sending this replaces ${receiverName}'s original proposal.`
-                : leagueSeason ? `Exchange one physical copy each with ${receiverName} for ${leagueSeason.roundName}.` : `Build a multi-card exchange or trade whole decks with ${receiverName}.`}
+                : leagueSeason ? `Trade one card for one card with ${receiverName}. It counts toward ${leagueSeason.roundName}.` : `Build a multi-card exchange or trade whole decks with ${receiverName}.`}
             </p>
           </div>
         </div>
         <div className="space-y-2">
           <TradeSlot
             title={give}
-            emptyLabel={leagueSeason ? "Choose a copy from your League inventory." : "Search your inventory and add one or more cards."}
+            emptyLabel={leagueSeason ? "Search your League cards and add one." : "Search your inventory and add one or more cards."}
             lines={offered}
             side="offered"
             onAdd={(item) => addTradeLine(setOffered, item, Boolean(leagueSeason))}
@@ -572,7 +572,7 @@ export function TradeBuilder({
         />
           <TradeSlot
             title={receive}
-            emptyLabel={leagueSeason ? "Choose a copy from your partner’s League inventory." : "Nothing requested. Leave this side empty to give a gift."}
+            emptyLabel={leagueSeason ? "Search your partner’s League cards and add one." : "Nothing requested. Leave this side empty to give a gift."}
             lines={requested}
             side="requested"
             onAdd={(item) => addTradeLine(setRequested, item, Boolean(leagueSeason))}
@@ -652,7 +652,7 @@ export function TradeBuilder({
               {!group.lines.length && !group.decks.length && <p>Nothing &middot; one-sided gift</p>}
             </section>
           ))}
-          {leagueSeason && <p>{leagueSeason.roundName} · One pair slot is used when the recipient accepts.</p>}
+          {leagueSeason && <p>{leagueSeason.roundName} · One of your trades with this player is used when they accept.</p>}
           {message && <p>{message}</p>}
           {counterTradeId && <p>Sending this counter replaces the original proposal.</p>}
           <div className="flex flex-wrap gap-3">

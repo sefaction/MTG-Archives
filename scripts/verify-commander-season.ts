@@ -27,7 +27,7 @@ import { validateProposedTrade } from "../lib/trade-create";
 import { leagueInventoryScope } from "../lib/league-inventory-scope";
 import { leagueTradeStock } from "../lib/league-trade-stock";
 import { readInventoryList } from "../lib/inventory-list";
-import { registerSeasonCopy } from "../lib/league-season-register";
+import { registerSeasonCopy, registerSeasonStock } from "../lib/league-season-register";
 import { linkSeasonStorage } from "../lib/league-season-storage";
 import {
   configureMonth,
@@ -35,8 +35,9 @@ import {
   updatePod,
   recordPrizeRoll,
 } from "../lib/league-season-pods";
-import { correctPrinting, updateOpening } from "../lib/league-season-openings";
-import { addWish, changeSeasonTrade } from "../lib/league-season-trades";
+import { commitAcquisitionCards, previewAcquisitionCommit } from "../lib/acquisition-commit-service";
+import { correctPrinting, linkOpeningScan, updateOpening } from "../lib/league-season-openings";
+import { addWish, changeSeasonTrade, removeWish } from "../lib/league-season-trades";
 import { leagueDeckOwnershipWarnings } from "../lib/league-deck-ownership";
 
 function form(values: Record<string, string | number | string[]>): FormData {
@@ -158,14 +159,16 @@ async function main() {
       ]),
     });
   for (const i of [0, 1, 2]) {
-    await tx(i, (c) => updateOpening(c, draft(i), "saveOpening", false));
-    const submit = form({ memberId: member[i].id, gameMonth: 1, revision: 1 });
+    await tx(i, (c) => updateOpening(c, draft(i), "saveOpening"));
+    const add = draft(i);
+    add.set("revision", "1");
     const attempts = await Promise.allSettled([
-      tx(i, (c) => updateOpening(c, submit, "submitOpening", false)),
-      tx(i, (c) => updateOpening(c, submit, "submitOpening", false)),
+      tx(i, (c) => updateOpening(c, add, "addOpening")),
+      tx(i, (c) => updateOpening(c, add, "addOpening")),
     ]);
     assert.equal(attempts.filter((r) => r.status === "fulfilled").length, 1);
   }
+  await assert.rejects(tx(1, (c) => updateOpening(c, draft(2), "addOpening")), /your own opening/);
   // Review two identical physical captures, then submit their one opening. Each
   // scan receipt must bind to its own unit even with an identical printing.
   const actor = { userId: users[3].id, adminMode: false };
@@ -235,25 +238,23 @@ async function main() {
     revision: progress.revision,
     command: "STOP",
   });
-  const batch = await prisma.acquisitionSession.findUniqueOrThrow({
-    where: { id: sessionId },
-  });
-  const scanForm = {
-    memberId: member[3].id,
-    gameMonth: 2,
-    openingMonth: 1,
-    batchNumber: batch.batchNumber,
-    revision: 0,
-  };
-  await tx(3, (c) => updateOpening(c, form(scanForm), "saveOpening", false));
-  await tx(3, (c) =>
-    updateOpening(
-      c,
-      form({ ...scanForm, revision: 1 }),
-      "submitOpening",
-      false,
-    ),
-  );
+  // Assign the batch to February's packs, then add it with the normal scan step.
+  const link = (gameMonth: number) => form({ batchId: sessionId, gameMonth });
+  await assert.rejects(tx(1, (c) => linkOpeningScan(c, link(2), false)), /League location you can change/);
+  await assert.rejects(tx(0, (c) => linkOpeningScan(c, link(2), false)), /League location you can change/);
+  await tx(3, (c) => linkOpeningScan(c, link(1), false));
+  await tx(3, (c) => linkOpeningScan(c, link(2), false));
+  const photos = await prisma.acquisitionPhoto.findMany({ where: { run: { session: { id: sessionId } } }, orderBy: { id: "asc" }, select: { id: true } });
+  assert.equal(photos.length, 2);
+  // Two separate additions from one batch belong to the same packs.
+  for (const photo of photos) {
+    const selection = { photoIds: [photo.id], locationId: loc.id, section: "" };
+    const preview = await previewAcquisitionCommit(prisma, actor, sessionId, selection);
+    const commit = { ...selection, requestKey: randomUUID(), previewToken: preview.token, overfillReason: null };
+    await commitAcquisitionCards(prisma, actor, sessionId, commit);
+    await commitAcquisitionCards(prisma, actor, sessionId, commit);
+  }
+  await assert.rejects(tx(3, (c) => linkOpeningScan(c, link(1), false)), /already added/);
   const scanned = await prisma.leagueOpening.findUniqueOrThrow({
     where: { scanSessionId: sessionId },
     include: { copies: { include: { inventoryItem: true } } },
@@ -363,6 +364,16 @@ async function main() {
   assert.equal((await prisma.leagueSeasonTrade.findUniqueOrThrow({ where: { id: first.id } })).acceptedAt, null);
   await prisma.trade.update({ where: { id: priorReservation.id }, data: { status: "CANCELED" } });
   const second = await offer(0, 1, owned(0)[1].id, owned(1)[1].id);
+  const notices = (i: number, type: string) => prisma.notification.count({ where: { recipientUserId: users[i].id, type } });
+  assert.equal(await notices(1, "trade.league_proposed"), 2);
+  assert.equal(await notices(0, "trade.league_proposed"), 0);
+  // A counter closes the offer it answers; only the recipient can send it.
+  const answered = await offer(1, 2, owned(1)[2].id, owned(2)[2].id);
+  const counter = form({ month: 2, offeredCopyId: owned(2)[1].id, requestedCopyId: owned(1)[2].id, counterTradeId: answered.id });
+  await tx(2, (c) => changeSeasonTrade(c, counter, "offer"));
+  assert.ok((await prisma.leagueSeasonTrade.findUniqueOrThrow({ where: { id: answered.id } })).cancelledAt);
+  await assert.rejects(tx(2, (c) => changeSeasonTrade(c, counter, "offer")), /no longer open/);
+  assert.equal(await notices(1, "trade.league_counter_proposed"), 1);
   await tx(0, (c) => addWish(c, form({ cardId: cards[1].id })));
   const accepts = await Promise.allSettled([
     act(1, first.id, "accept"),
@@ -748,6 +759,17 @@ async function main() {
     }),
     1,
   );
+  await assert.rejects(tx(5, (c) => registerSeasonStock(c, form({ memberId: member[4].id }))), /owner or organizer/);
+  await tx(4, (c) => registerSeasonStock(c, form({ memberId: member[4].id })));
+  const units = await prisma.inventoryItem.findMany({ where: { currentOwnerId: existingOwner.playerId!, locationId: destination.id }, include: { seasonCopy: true } });
+  assert.equal(units.length, 3);
+  assert.ok(units.every((unit) => unit.quantity === 1 && unit.seasonCopy));
+  await assert.rejects(tx(4, (c) => registerSeasonStock(c, form({ memberId: member[4].id }))), /no cards left/);
+  const open = await prisma.leagueSeasonWish.findFirstOrThrow({ where: { leagueId: league.id, memberId: member[4].id, fulfilledAt: null } });
+  await assert.rejects(tx(5, (c) => removeWish(c, form({ wishId: open.id }))), /already closed/);
+  await tx(4, (c) => removeWish(c, form({ wishId: open.id })));
+  await assert.rejects(tx(4, (c) => updateOpening(c, form({ memberId: member[4].id, gameMonth: 1, revision: 0,
+    entries: JSON.stringify([{ cardId: cards[0].id, quantity: 1, finish: "NONFOIL" }]) }), "addOpening")), /game is finished/);
   console.log(
     "Verified opening replay, printing corrections, physical copy ownership, wishes, monthly trade races, handoffs, refunds, deck snapshots, concessions, standings and next-month pods.",
   );

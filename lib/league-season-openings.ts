@@ -1,6 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { z } from "zod";
-import { Prisma } from "@prisma/client";
 import { field, whole, type SeasonContext } from "./league-season";
 import { personalSeasonLocation } from "./league-season-storage";
 import { fulfillSeasonWishes } from "./league-season-trades";
@@ -8,129 +5,30 @@ import { writeInventoryReceipt } from "./inventory-receipt";
 import { lockAndReadInventoryCapacity } from "./inventory-capacity";
 import { recordInventoryAudit } from "./inventory-audit";
 import {
-  previewAcquisitionCommitInTransaction,
-  commitAcquisitionCardsInTransaction,
-} from "./acquisition-commit-service";
+  openedInMonth,
+  openingEntriesSchema,
+  openingForBatch,
+  openingJson,
+  readOpeningDraft,
+  requireOpenOpening,
+} from "./league-opening-record";
 
-const manualEntry = z.object({
-  cardId: z.string().min(1),
-  quantity: z.number().int().min(1).max(999),
-  finish: z.enum(["NONFOIL", "FOIL", "ETCHED"]),
-});
-const draftSchema = z.object({
-  entries: z.array(manualEntry),
-  scanCards: z.array(
-    z
-      .object({
-        photoId: z.string(),
-        name: z.string(),
-        cardId: z.string(),
-        setCode: z.string(),
-        collectorNumber: z.string(),
-        finish: z.string(),
-        language: z.string(),
-        condition: z.string(),
-      })
-      .passthrough(),
-  ),
-});
-export type OpeningDraft = z.infer<typeof draftSchema>;
-const json = (value: unknown): Prisma.InputJsonValue =>
-  JSON.parse(JSON.stringify(value));
-
-async function previewScan(
-  ctx: SeasonContext,
-  batch: number,
-  playerId: string,
-  locationId: string,
-  adminMode: boolean,
-) {
-  await ctx.tx
-    .$queryRaw`SELECT id FROM "AcquisitionSession" WHERE "batchNumber" = ${batch} AND "ownerPlayerId" = ${playerId} AND "locationId" = ${locationId} FOR UPDATE`;
-  const session = await ctx.tx.acquisitionSession.findFirst({
-    where: {
-      batchNumber: batch,
-      ownerPlayerId: playerId,
-      locationId,
-      intent: "ADD_NEW",
-      trashedAt: null,
-      deletedAt: null,
-    },
-    include: {
-      run: {
-        select: {
-          candidates: {
-            where: { ignored: false, excluded: false },
-            select: { physicalId: true, receipt: true },
-          },
-          slots: {
-            select: {
-              id: true,
-              generation: true,
-              photos: {
-                where: { side: "FRONT", ready: true, purgedAt: null },
-                select: { id: true, generation: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-  if (!session?.run || session.run.candidates.some((c) => c.receipt))
-    throw new Error(
-      "Choose a reviewed, uncommitted scan batch for this player's season location.",
-    );
-  const slots = new Map(session.run.slots.map((s) => [s.id, s]));
-  const photoIds = session.run.candidates.map((c) => {
-    const slot = slots.get(c.physicalId);
-    const photo = slot?.photos.find((p) => p.generation === slot.generation);
-    if (!photo)
-      throw new Error(
-        "Finish reviewing every physical card in this scan batch first.",
-      );
-    return photo.id;
-  });
-  if (!photoIds.length) throw new Error("This batch has no reviewed cards.");
-  const selection = { photoIds, locationId, section: session.section };
-  const actor = { userId: ctx.userId, adminMode };
-  const preview = await previewAcquisitionCommitInTransaction(
-    ctx.tx,
-    actor,
-    session.id,
-    selection,
-  );
-  if (preview.overfill)
-    throw new Error("The selected season location has insufficient capacity.");
-  if (
-    preview.cards.some((c) => c.openerPlayerId && c.openerPlayerId !== playerId)
-  )
-    throw new Error(
-      "A reviewed card has a different opener. Correct the scan first.",
-    );
-  return { preview, selection, session, actor };
-}
-
-export async function updateOpening(
-  ctx: SeasonContext,
-  form: FormData,
-  action: string,
-  adminMode: boolean,
-) {
-  const memberId = field(form, "memberId");
+function openingMember(ctx: SeasonContext, memberId: string) {
   const member = ctx.league.members.find((m) => m.id === memberId);
   const playerId = member?.user.playerId;
   if (!playerId || (ctx.member.id !== memberId && !ctx.organizer))
     throw new Error("Select your own opening.");
+  return playerId;
+}
+
+/** Saves a hand-typed list for later, or adds its cards to League inventory now. */
+export async function updateOpening(ctx: SeasonContext, form: FormData, action: string) {
+  const memberId = field(form, "memberId");
+  const playerId = openingMember(ctx, memberId);
   const leagueId = ctx.league.id,
     gameMonth = whole(form, "gameMonth", 1, 12);
-  const where = {
-    leagueId_memberId_gameMonth: { leagueId, memberId, gameMonth },
-  };
-  const opening = await ctx.tx.leagueOpening.findUnique({
-    where,
-    include: { scanSession: { select: { batchNumber: true } } },
-  });
+  const where = { leagueId_memberId_gameMonth: { leagueId, memberId, gameMonth } };
+  const opening = await ctx.tx.leagueOpening.findUnique({ where });
   if (action === "flagOpening") {
     const errorFlag = field(form, "errorFlag");
     if (!opening?.submittedAt || !errorFlag || errorFlag.length > 1000)
@@ -138,122 +36,47 @@ export async function updateOpening(
     await ctx.tx.leagueOpening.update({ where, data: { errorFlag } });
     return;
   }
-  if (opening?.submittedAt)
-    throw new Error("This opening has already been submitted.");
   if (whole(form, "revision", 0, 2147483647) !== (opening?.revision ?? 0))
-    throw new Error("The opening draft changed. Reload it before editing.");
-  const location = await personalSeasonLocation(ctx.tx, playerId, ctx.type);
+    throw new Error("Someone else changed these packs. Reload the page to see the current cards.");
+  await requireOpenOpening(ctx.tx, leagueId, memberId, gameMonth, ctx.organizer);
+  const entries = openingEntriesSchema.parse(JSON.parse(field(form, "entries") || "[]"));
+  const draft = readOpeningDraft(opening?.draft);
   if (action === "saveOpening") {
-    const openingMonth = whole(form, "openingMonth", 1, 12);
-    const entries = z
-      .array(manualEntry)
-      .parse(JSON.parse(field(form, "entries") || "[]"));
-    const batch = field(form, "batchNumber");
-    const scan = batch
-      ? await previewScan(
-          ctx,
-          whole(form, "batchNumber", 1, 2147483647),
-          playerId,
-          location.id,
-          adminMode,
-        )
-      : null;
-    const draft = json({ entries, scanCards: scan?.preview.cards ?? [] });
-    const data = {
-      openingMonth,
-      draft,
-      scanSessionId: scan?.session.id ?? null,
-    };
+    const saved = openingJson({ ...draft, entries });
     await ctx.tx.leagueOpening.upsert({
       where,
       create: {
-        ...data,
-        leagueId,
-        memberId,
-        gameMonth,
-        createdByUserId: ctx.userId,
-        revision: 1,
+        leagueId, memberId, gameMonth, openingMonth: openedInMonth(gameMonth),
+        createdByUserId: ctx.userId, draft: saved, revision: 1,
       },
-      update: { ...data, revision: { increment: 1 } },
+      update: { draft: saved, revision: { increment: 1 } },
     });
     return;
   }
-  if (!opening)
-    throw new Error("Save and review the opening draft before submitting.");
-  const draft = draftSchema.parse(opening.draft);
-  if (!draft.entries.length && !draft.scanCards.length)
-    throw new Error("Add at least one card or a reviewed scan batch.");
-  const scan = opening.scanSession
-    ? await previewScan(
-        ctx,
-        opening.scanSession.batchNumber,
-        playerId,
-        location.id,
-        adminMode,
-      )
-    : null;
-  if (
-    (scan &&
-      !draft.scanCards.every((saved, i) => {
-        const current = scan.preview.cards[i];
-        return (
-          current &&
-          Object.entries(saved).every(
-            ([key, value]) =>
-              (current as Record<string, unknown>)[key] === value,
-          )
-        );
-      })) ||
-    (scan?.preview.count ?? 0) !== draft.scanCards.length
-  )
-    throw new Error(
-      "The scan changed. Save a fresh draft and review it before submitting.",
-    );
+  if (!entries.length) throw new Error("Find at least one card to add first.");
+  const location = await personalSeasonLocation(ctx.tx, playerId, ctx.type);
   const capacity = await lockAndReadInventoryCapacity(ctx.tx, {
-    ownerPlayerId: playerId,
-    locationId: location.id,
-    section: null,
+    ownerPlayerId: playerId, locationId: location.id, section: null,
   });
-  const total = draft.entries.reduce(
-    (sum, row) => sum + row.quantity,
-    scan?.preview.count ?? 0,
-  );
-  if (
-    capacity.totalCapacity !== null &&
-    capacity.totalQuantity + total > capacity.totalCapacity
-  )
+  const total = entries.reduce((sum, row) => sum + row.quantity, 0);
+  if (capacity.totalCapacity !== null && capacity.totalQuantity + total > capacity.totalCapacity)
     throw new Error("The season location has insufficient capacity.");
-  const cards = await ctx.tx.card.findMany({
-    where: { id: { in: draft.entries.map((e) => e.cardId) } },
+  const cards = await ctx.tx.card.findMany({ where: { id: { in: entries.map((e) => e.cardId) } } });
+  const now = new Date();
+  const recorded = openingJson({ ...draft, entries: [], added: [...draft.added, ...entries] });
+  const saved = await ctx.tx.leagueOpening.upsert({
+    where,
+    create: {
+      leagueId, memberId, gameMonth, openingMonth: openedInMonth(gameMonth), createdByUserId: ctx.userId,
+      draft: recorded, revision: 1, submittedAt: now, submittedByUserId: ctx.userId,
+    },
+    update: {
+      draft: recorded, revision: { increment: 1 },
+      submittedAt: opening?.submittedAt ?? now, submittedByUserId: opening?.submittedByUserId ?? ctx.userId,
+    },
   });
   const names = new Set<string>();
-  if (scan) {
-    const receipt = await commitAcquisitionCardsInTransaction(
-      ctx.tx,
-      scan.actor,
-      scan.session.id,
-      {
-        ...scan.selection,
-        previewToken: scan.preview.token,
-        requestKey: randomUUID(),
-        overfillReason: null,
-      },
-      { openerPlayerId: playerId },
-    );
-    const stock = await ctx.tx.inventoryItem.findMany({
-      where: { id: { in: receipt.inventoryItemIds } },
-    });
-    await ctx.tx.leagueOpeningCopy.createMany({
-      data: stock.map((item) => ({
-        leagueId,
-        inventoryItemId: item.id,
-        originalCardId: item.cardId,
-        openingId: opening.id,
-      })),
-    });
-    for (const card of scan.preview.cards) names.add(card.name);
-  }
-  for (const entry of draft.entries) {
+  for (const entry of entries) {
     const card = cards.find((c) => c.id === entry.cardId);
     if (
       !card ||
@@ -262,7 +85,7 @@ export async function updateOpening(
         card.finishes.length &&
         !card.finishes.includes(entry.finish.toLowerCase()))
     )
-      throw new Error("Choose a paper printing with an available finish.");
+      throw new Error(`${card?.name ?? "A card"} is not available in that finish. Choose another printing or finish.`);
     names.add(card.name);
     for (let i = 0; i < entry.quantity; i++) {
       const { inventory } = await writeInventoryReceipt(ctx.tx, {
@@ -285,27 +108,57 @@ export async function updateOpening(
         audit: {
           action: "league_opening_submitted",
           actingUserId: ctx.userId,
-          metadata: { openingId: opening.id },
+          metadata: { openingId: saved.id },
         },
       });
       await ctx.tx.leagueOpeningCopy.create({
-        data: {
-          leagueId,
-          openingId: opening.id,
-          originalCardId: card.id,
-          inventoryItemId: inventory.id,
-        },
+        data: { leagueId, openingId: saved.id, originalCardId: card.id, inventoryItemId: inventory.id },
       });
     }
   }
   await fulfillSeasonWishes(ctx, memberId, [...names]);
-  await ctx.tx.leagueOpening.update({
-    where,
-    data: {
-      submittedAt: new Date(),
-      submittedByUserId: ctx.userId,
-      revision: { increment: 1 },
+}
+
+/** Chooses which month's packs a scan batch belongs to, before its cards are added. */
+export async function linkOpeningScan(ctx: SeasonContext, form: FormData, adminMode: boolean) {
+  const { tx, league } = ctx;
+  const gameMonth = whole(form, "gameMonth", 1, 12);
+  const session = await tx.acquisitionSession.findFirst({
+    where: {
+      id: field(form, "batchId"), intent: "ADD_NEW", trashedAt: null, deletedAt: null,
+      location: { active: true, type: ctx.type, commanderLeagueLinks: { some: { leagueId: league.id } } },
     },
+    select: { id: true, ownerPlayerId: true, run: { select: { candidates: { where: { receipt: { isNot: null } }, take: 1, select: { id: true } } } } },
+  });
+  const member = league.members.find((m) => m.user.playerId === session?.ownerPlayerId);
+  if (!session || !member || (member.id !== ctx.member.id && !(ctx.organizer && adminMode)))
+    throw new Error("This scan batch is not in a League location you can change.");
+  if (session.run?.candidates.length)
+    throw new Error("Cards from this batch were already added, so its month cannot change.");
+  await requireOpenOpening(tx, league.id, member.id, gameMonth, ctx.organizer);
+  const previous = await openingForBatch(tx, member.id, session.id);
+  if (previous?.gameMonth === gameMonth) return;
+  if (previous) {
+    const draft = readOpeningDraft(previous.draft);
+    await tx.leagueOpening.update({
+      where: { id: previous.id },
+      data: {
+        draft: openingJson({ ...draft, batches: draft.batches.filter((id) => id !== session.id) }),
+        revision: { increment: 1 },
+        ...(previous.scanSessionId === session.id ? { scanSessionId: null } : {}),
+      },
+    });
+  }
+  const where = { leagueId_memberId_gameMonth: { leagueId: league.id, memberId: member.id, gameMonth } };
+  const draft = readOpeningDraft((await tx.leagueOpening.findUnique({ where, select: { draft: true } }))?.draft);
+  const saved = openingJson({ ...draft, batches: [...draft.batches, session.id] });
+  await tx.leagueOpening.upsert({
+    where,
+    create: {
+      leagueId: league.id, memberId: member.id, gameMonth, openingMonth: openedInMonth(gameMonth),
+      createdByUserId: ctx.userId, draft: saved, revision: 1,
+    },
+    update: { draft: saved, revision: { increment: 1 } },
   });
 }
 

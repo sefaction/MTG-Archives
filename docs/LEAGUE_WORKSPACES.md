@@ -7,6 +7,26 @@ Decks, Wishlist, Trades, Games, Stats and Manage. "Season play" is gone. Its add
 work: pack openings are under Inventory, pods and prize packs under Games, and month settings
 under Manage. Leagues without season storage show Home, Decks, Games, Stats and Manage.
 
+## Everyday season work (December 25, 2026)
+
+Brian asked for League tasks to follow the normal Archive screens.
+
+- **Scanning.** Packs lists every player with a Scan button that opens the normal Scan page
+  with the player, League storage and month chosen. "Add to Inventory" there records the packs;
+  there is no separate League submission. Scanning for someone else needs an Archive admin
+  who is the League organizer, and turns Admin mode on. Cards sent to bulk stay ordinary stock.
+- **Trades.** The Trade desk, Active trades and History use the same parts as Trades
+  (`components/TradeLayout.tsx`, `components/TradeHistoryControls.tsx`). A trade stays one card
+  for one card, with the monthly limit for each pair. A counter offer closes the offer it answers.
+- **Inventory.** The same sorts, filters, views and page sizes as Inventory, plus Owner.
+- **Home.** Shows each player's packs, deck, trades and pod for the current game, and what the
+  organizer still has to do.
+- **Decks.** Brian's rule: a League deck is visible only to its player until a game it was
+  played in is finished. `canViewDeck` and `publicDeckWhere` in `lib/decks.ts` hold the rule.
+  An organizer needs Archive Admin mode to open or edit another player's hidden deck.
+
+Collector pricing and Card Hunt are not needed for the League (Brian, December 25, 2026).
+
 | Task | Home |
 | --- | --- |
 | Find or create a yearly league | `/league`; member leagues first, creation disclosure opens for a new member or validation error |

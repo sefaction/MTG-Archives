@@ -4,6 +4,8 @@ import { field, whole, type SeasonContext } from "./league-season";
 import { personalSeasonLocation } from "./league-season-storage";
 import { lockInventoryDestinations } from "./inventory-capacity";
 import { recordInventoryAudit } from "./inventory-audit";
+import { leagueMonthName } from "./league-months";
+import { notifyTradePlayers } from "./trade-notifications";
 
 export const wishNameKey = (name: string) => name.trim().toLowerCase();
 export async function fulfillSeasonWishes(
@@ -39,6 +41,35 @@ export async function addWish(ctx: SeasonContext, form: FormData) {
     });
 }
 
+export async function removeWish(ctx: SeasonContext, form: FormData) {
+  const removed = await ctx.tx.leagueSeasonWish.deleteMany({
+    where: { id: field(form, "wishId"), leagueId: ctx.league.id, memberId: ctx.member.id, fulfilledAt: null },
+  });
+  if (!removed.count) throw new Error("That wish is already closed.");
+}
+
+/** Sends the same kind of notice an ordinary trade does, linked to the League. */
+async function notifyLeagueTrade(
+  ctx: SeasonContext,
+  trade: { id: string; month: number },
+  event: string,
+  playerIds: string[],
+  title: string,
+  message: string,
+  finished = false,
+) {
+  await notifyTradePlayers(ctx.tx, {
+    type: `trade.league_${event}`,
+    title,
+    message,
+    recipientPlayerIds: playerIds,
+    actorUserId: ctx.userId,
+    href: `/league/${ctx.league.id}/season?tab=trades&view=${finished ? "history" : "active"}&focusTrade=${trade.id}`,
+    sourceType: "league_trade",
+    sourceId: `${trade.id}:${event}`,
+  });
+}
+
 export async function changeSeasonTrade(
   ctx: SeasonContext,
   form: FormData,
@@ -59,7 +90,7 @@ export async function changeSeasonTrade(
           location: { active: true, type: ctx.type },
         },
       },
-      include: { inventoryItem: true },
+      include: { inventoryItem: { include: { card: { select: { name: true } } } } },
     });
     const offered = copies.find((c) => c.id === offeredCopyId),
       requested = copies.find((c) => c.id === requestedCopyId);
@@ -77,7 +108,20 @@ export async function changeSeasonTrade(
       throw new Error(
         "Choose one of your League copies and one copy from another season player.",
       );
-    await tx.leagueSeasonTrade.create({
+    const counterTradeId = field(form, "counterTradeId");
+    if (counterTradeId) {
+      // A counter replaces the offer it answers, exactly like an ordinary trade.
+      const replaced = await tx.leagueSeasonTrade.updateMany({
+        where: {
+          id: counterTradeId, leagueId, proposerId: receiver.id, receiverId: member.id,
+          acceptedAt: null, cancelledAt: null,
+        },
+        data: { cancelledAt: new Date(), cancelledByUserId: ctx.userId },
+      });
+      if (replaced.count !== 1)
+        throw new Error("The offer you are countering is no longer open. Check Active trades.");
+    }
+    const created = await tx.leagueSeasonTrade.create({
       data: {
         leagueId,
         month,
@@ -87,6 +131,9 @@ export async function changeSeasonTrade(
         requestedCopyId,
       },
     });
+    await notifyLeagueTrade(ctx, created, counterTradeId ? "counter_proposed" : "proposed", [receiver.user.playerId!],
+      `${member.user.displayName} ${counterTradeId ? "sent a League counter offer" : "offered a League trade"}`,
+      `${offered.inventoryItem.card.name} for your ${requested.inventoryItem.card.name} · ${leagueMonthName(month)}`);
     return;
   }
   const trade = await tx.leagueSeasonTrade.findFirstOrThrow({
@@ -106,6 +153,8 @@ export async function changeSeasonTrade(
     throw new Error("Both players must have active season inventory.");
   const participant = [trade.proposerId, trade.receiverId].includes(member.id);
   const where = { id: trade.id };
+  const others = [proposer, receiver].filter((m) => m.id !== member.id).map((m) => m.user.playerId!);
+  const cards = `${trade.offeredCopy.inventoryItem.card.name} for ${trade.requestedCopy.inventoryItem.card.name} · ${leagueMonthName(trade.month)}`;
   if (trade.cancelledAt) throw new Error("This trade is already closed.");
   if (action === "confirm") {
     if (!trade.acceptedAt || !participant)
@@ -114,8 +163,12 @@ export async function changeSeasonTrade(
       member.id === trade.proposerId
         ? "proposerConfirmedAt"
         : "receiverConfirmedAt";
-    if (!trade[key])
+    if (!trade[key]) {
       await tx.leagueSeasonTrade.update({ where, data: { [key]: new Date() } });
+      const done = Boolean(trade.proposerConfirmedAt || trade.receiverConfirmedAt);
+      await notifyLeagueTrade(ctx, trade, done ? "completed" : "half_confirmed", others,
+        done ? "League trade completed" : `${member.user.displayName} confirmed the League exchange`, cards, done);
+    }
     return;
   }
   const now = new Date();
@@ -172,6 +225,9 @@ export async function changeSeasonTrade(
         where,
         data: { cancelledAt: now, cancelledByUserId: ctx.userId },
       });
+      const declined = trade.receiverId === member.id;
+      await notifyLeagueTrade(ctx, trade, declined ? "declined" : "cancelled", others,
+        `${member.user.displayName} ${declined ? "declined" : "withdrew"} a League trade`, cards, true);
       return;
     }
   }
@@ -257,4 +313,6 @@ export async function changeSeasonTrade(
       ? { acceptedAt: now }
       : { cancelledAt: now, cancelledByUserId: ctx.userId },
   });
+  await notifyLeagueTrade(ctx, trade, accepting ? "accepted" : "reversed", others,
+    `${member.user.displayName} ${accepting ? "accepted" : "cancelled"} a League trade`, cards, !accepting);
 }

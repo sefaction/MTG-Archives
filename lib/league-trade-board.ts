@@ -1,66 +1,57 @@
 import { prisma } from "./prisma";
+import { leagueTradeState } from "./league-trade-status";
 
 type Viewer = { id: string; role: string; user: { playerId: string | null } };
 
-/** One month's trades and open wishes, split the way the Trades tabs show them. */
-export async function readLeagueTradeBoard({
-  leagueId,
-  month,
-  me,
-  organizer,
-}: {
+/** Every League trade the viewer can see and the open wishes they can act on. */
+export async function readLeagueTradeBoard({ leagueId, me, organizer }: {
   leagueId: string;
-  month: number;
   me: Viewer;
   organizer: boolean;
 }) {
-  const [trades, heldNames] = await Promise.all([
+  const copy = { include: { inventoryItem: { include: { card: true } } } };
+  const player = { select: { userId: true, user: { select: { displayName: true } } } };
+  const [found, held] = await Promise.all([
     prisma.leagueSeasonTrade.findMany({
       where: {
         leagueId,
-        month,
-        ...(me.role === "ADMIN" || organizer
-          ? {}
-          : { OR: [{ proposerId: me.id }, { receiverId: me.id }] }),
+        ...(me.role === "ADMIN" || organizer ? {} : { OR: [{ proposerId: me.id }, { receiverId: me.id }] }),
       },
-      include: {
-        offeredCopy: { include: { inventoryItem: { include: { card: true } } } },
-        requestedCopy: { include: { inventoryItem: { include: { card: true } } } },
-      },
+      include: { offeredCopy: copy, requestedCopy: copy, proposer: player, receiver: player },
       orderBy: [{ proposedAt: "desc" }, { id: "asc" }],
     }),
-    prisma.inventoryItem.findMany({
-      where: {
-        currentOwnerId: me.user.playerId ?? "",
-        quantity: { gt: 0 },
-        location: { active: true, commanderLeagueLinks: { some: { leagueId } } },
-      },
-      distinct: ["cardId"],
-      select: { card: { select: { name: true } } },
+    prisma.leagueOpeningCopy.findMany({
+      where: { leagueId, inventoryItem: { quantity: 1, location: { active: true } } },
+      orderBy: { id: "asc" },
+      select: { id: true, inventoryItem: { select: { currentOwnerId: true, card: { select: { name: true } } } } },
     }),
   ]);
+  const trades = found.map((trade) => ({
+    ...trade,
+    state: leagueTradeState(trade, trade.receiver.userId),
+    proposerName: trade.proposer.user.displayName,
+    receiverName: trade.receiver.user.displayName,
+    cardNames: [trade.offeredCopy.inventoryItem.card.name, trade.requestedCopy.inventoryItem.card.name],
+  }));
+  /** Card name to the copies each player holds. */
+  const holders = new Map<string, { copyId: string; playerId: string }[]>();
+  for (const row of held) {
+    const key = row.inventoryItem.card.name.toLowerCase();
+    holders.set(key, [...(holders.get(key) ?? []), { copyId: row.id, playerId: row.inventoryItem.currentOwnerId }]);
+  }
+  const mine = [...holders].filter(([, copies]) => copies.some((c) => c.playerId === me.user.playerId)).map(([name]) => name);
   const wanted = await prisma.leagueSeasonWish.findMany({
-    where: {
-      leagueId,
-      fulfilledAt: null,
-      OR: [
-        { memberId: me.id },
-        {
-          nameKey: {
-            in: [...new Set(heldNames.map((c) => c.card.name.toLowerCase()))],
-          },
-        },
-      ],
-    },
+    where: { leagueId, fulfilledAt: null, OR: [{ memberId: me.id }, { nameKey: { in: mine } }] },
     orderBy: { cardName: "asc" },
   });
-  const terminal = (t: (typeof trades)[number]) =>
-    Boolean(t.cancelledAt || (t.proposerConfirmedAt && t.receiverConfirmedAt));
+  const finished = (trade: (typeof trades)[number]) =>
+    Boolean(trade.cancelledAt || (trade.proposerConfirmedAt && trade.receiverConfirmedAt));
   return {
     trades,
     wanted,
-    active: trades.filter((t) => !terminal(t)),
-    history: trades.filter(terminal),
+    holders,
+    active: trades.filter((trade) => !finished(trade)),
+    history: trades.filter(finished),
   };
 }
 export type LeagueTradeBoard = Awaited<ReturnType<typeof readLeagueTradeBoard>>;

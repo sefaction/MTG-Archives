@@ -7,7 +7,11 @@ would cover #1399. Changes and limits are in [dependency notes](DEPENDENCY_SECUR
 Not merged or deployed. The full-page loads in Trades (#1400) and the League
 (#1465) are still in place.
 
-## Current - One Commander League menu, December 25, 2026
+## Current - Everyday League screens, December 25, 2026
+
+Branch `feature/league-everyday`, stacked on `feature/league-menus` (PR #1463). Brian: League menus are functional but not user friendly; scanning, trades and inventory should follow the normal screens, and League-only options should be clear. Decisions: decks stay hidden from other players until the game they are played in is over; dates of first packs and game one do not matter; the 2027 league already has its 8 players; no Collector pricing or Card Hunt. Behavior is in LEAGUE_WORKSPACES.md. No schema change. Fixed on the way: League season forms could stay on "Saving…" after the change was saved. Checked on a throwaway database, not with a physical scanner. Merge needs Brian's approval for each PR.
+
+## Previous - One Commander League menu, December 25, 2026
 
 Brian asked for Commander League to be brought up to date before January, starting with the menus. PR 1 of six, on `feature/league-menus` from main 8ab0b2e3. `lib/league-menu.ts` is the single League menu for the sidebar, top bar, phone menu and section strip. League pages use the shared buttons, confirmations, times and paging. No schema or rule changes. Next, in order: pack openings and organizer fixes; decks and game night; Home and notifications; trades and wishlist parity; inventory and stats parity. Open questions for Brian: first pack and game dates, whether eight players are confirmed, and whether decks stay hidden until a pod is finalized.
 

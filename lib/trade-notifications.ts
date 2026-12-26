@@ -41,11 +41,30 @@ export async function recordTradeEvent(
       metadataJson: input.metadata,
     },
   });
-  const recipientPlayerIds = Array.from(
-    new Set(input.notification?.recipientPlayerIds.filter(Boolean) ?? []),
-  );
-  if (!input.notification || !recipientPlayerIds.length) return event;
+  if (input.notification) await notifyTradePlayers(store, {
+    ...input.notification,
+    actorUserId: input.actorUserId,
+    href: "/trades?view=active",
+    sourceType: "trade_event",
+    sourceId: event.id,
+    metadata: { tradeId: input.tradeId, eventType: input.eventType },
+  });
+  return event;
+}
 
+/** Tells the other side of a trade; ordinary and League trades use the same setting. */
+export async function notifyTradePlayers(
+  store: Omit<TradeNotificationStore, "tradeEvent">,
+  input: NonNullable<RecordTradeEventInput["notification"]> & {
+    actorUserId?: string | null;
+    href: string;
+    sourceType: string;
+    sourceId: string;
+    metadata?: Prisma.InputJsonValue;
+  },
+) {
+  const recipientPlayerIds = Array.from(new Set(input.recipientPlayerIds.filter(Boolean)));
+  if (!recipientPlayerIds.length) return;
   const recipients = await store.user.findMany({
     where: {
       playerId: { in: recipientPlayerIds },
@@ -67,20 +86,16 @@ export async function recordTradeEvent(
       {
         recipientUserId: recipient.id,
         actorUserId: input.actorUserId,
-        type: input.notification.type,
+        type: input.type,
         category: TRADE_NOTIFICATION_CATEGORY,
-        title: input.notification.title,
-        message: input.notification.message,
-        href: "/trades?view=active",
-        sourceType: "trade_event",
-        sourceId: event.id,
-        metadata: {
-          tradeId: input.tradeId,
-          eventType: input.eventType,
-        },
+        title: input.title,
+        message: input.message,
+        href: input.href,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        metadata: input.metadata,
       },
       store,
     );
   }
-  return event;
 }

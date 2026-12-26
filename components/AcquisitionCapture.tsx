@@ -1,4 +1,6 @@
 "use client";
+import { LeagueScanPacks } from "./league/LeagueScanPacks";
+import type { LeagueScanContext } from "@/lib/league-scan-context";
 import { storageSectionKey } from "@/lib/storage-layout";
 import { acquisitionPhaseLabel } from "@/lib/acquisition-phase-label";
 import { ViewerTime } from "@/components/ViewerTime";
@@ -120,6 +122,8 @@ export function AcquisitionCapture({
   initialSetup = null,
   setupMessage = "",
   openerChoices = [],
+  leaguePacks = null,
+  startInLeague = false,
 }: {
   userId: string;
   canOperate?: boolean;
@@ -134,11 +138,14 @@ export function AcquisitionCapture({
   initialSetup?: ScannerContinuation | null;
   setupMessage?: string;
   openerChoices?: AcquisitionOpenerChoice[];
+  leaguePacks?: LeagueScanContext | null;
+  /** Opened from the League: its storage is already chosen. */
+  startInLeague?: boolean;
 }) {
   const ownerPlayerId = scanAs?.ownerPlayerId;
   const ownerParam = ownerPlayerId ? "&scanAs=" + encodeURIComponent(ownerPlayerId) : "";
   const setupUrl = "/imports/scan?input=" + (photoInput ?? "scanner");
-  const [locationId, setLocationId] = useState(initialSetup?.locationId ?? "");
+  const [locationId, setLocationId] = useState(initialSetup?.locationId ?? (startInLeague ? leaguePacks?.defaultLocationId : undefined) ?? "");
   const [section, setSection] = useState(initialSetup?.section ?? "");
   const router = useRouter(), [refreshingCapacity, refreshCapacity] = useTransition();
   const [quantity, setQuantity] = useState(initialSetup?.batchLimit ?? 1);
@@ -952,6 +959,8 @@ export function AcquisitionCapture({
           </p>}
         </div>
       ))}
+      {leaguePacks && leaguePacks.locationIds.includes(leaguePacks.batchLocationId ?? locationId) &&
+        <LeagueScanPacks context={leaguePacks} batchId={batchId} />}
       {progress?.correctionLibrary && progress.correctionLibrary.pendingCount > 0 && (
         // One line above the batch; the details open on their own only when something needs attention.
         <details role="status" className={panel} open={progress.correctionLibrary.warnings.length > 0}>

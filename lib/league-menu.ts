@@ -61,7 +61,7 @@ export function leagueMenu({
         ...(playerId
           ? [{ value: "mine", label: "My cards", href: link("/inventory", { ownerId: playerId }) }]
           : []),
-        { value: "openings", label: "Pack openings", href: season("openings") },
+        { value: "openings", label: "Packs", href: season("openings") },
       ],
     });
   menu.push({ section: "decks", label: "Decks", href: link("/decks") });
@@ -86,7 +86,7 @@ export function leagueMenu({
       href: seasonInventory ? season("pods") : history,
       tabs: seasonInventory
         ? [
-            { value: "pods", label: "Pods & decklists", href: season("pods") },
+            { value: "pods", label: "Pods and decklists", href: season("pods") },
             { value: "history", label: "Game history", href: history },
             { value: "prizes", label: "Prize packs", href: season("prizes") },
           ]
