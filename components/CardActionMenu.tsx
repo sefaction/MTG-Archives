@@ -22,7 +22,7 @@ export function CardActionMenu({ label, x, y, onClose, children }: {
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const element = menu.current;
-    element?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+    element?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
     const outside = (event: Event) => { if (!element?.contains(event.target as Node)) close.current(); };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("wheel", outside, { passive: true });
@@ -55,7 +55,7 @@ export function CardActionMenu({ label, x, y, onClose, children }: {
           onClose();
           return;
         }
-        const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+        const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)")];
         const at = items.indexOf(document.activeElement as HTMLElement);
         const next = event.key === "ArrowDown" ? (at + 1) % items.length : event.key === "ArrowUp" ? (at - 1 + items.length) % items.length
           : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
@@ -71,12 +71,12 @@ export function CardActionMenu({ label, x, y, onClose, children }: {
 
 export const cardActionItemClass = "flex min-h-10 w-full items-center justify-between gap-6 rounded px-3 text-left text-sm hover:bg-[var(--app-surface-2)] focus:bg-[var(--app-surface-2)] focus:outline-none";
 
-export function CardActionItem({ onClick, shortcut, danger, children }: {
-  onClick: () => void; shortcut?: string; danger?: boolean; children: ReactNode;
+export function CardActionItem({ onClick, shortcut, danger, disabled, children }: {
+  onClick: () => void; shortcut?: string; danger?: boolean; disabled?: boolean; children: ReactNode;
 }) {
   return (
-    <button type="button" role="menuitem" onClick={onClick}
-      className={cn(cardActionItemClass, danger && "text-red-300")}>
+    <button type="button" role="menuitem" onClick={onClick} disabled={disabled}
+      className={cn(cardActionItemClass, danger && "text-red-300", disabled && "opacity-50")}>
       {children}{shortcut && <kbd>{shortcut}</kbd>}
     </button>
   );

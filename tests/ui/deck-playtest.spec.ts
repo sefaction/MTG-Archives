@@ -50,7 +50,7 @@ async function ensureMainboard(
   deckPath: string,
 ) {
   await page.goto(`${deckPath}/playtest`);
-  await expect(page.getByRole("button", { name: "New game" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Game", exact: true })).toBeEnabled();
   // A deck with cards opens on its opening hand.
   if (await page.getByRole("region", { name: "Opening hand" }).isVisible()) return;
 
@@ -113,24 +113,26 @@ test("manual playtest actions are reversible and never persist to the deck", asy
   await page.keyboard.press("Escape");
   await expect(permanent.getByLabel("1 counters")).toBeVisible();
 
-  await page.getByLabel("Draw a card on Next turn").uncheck();
+  await page.getByRole("button", { name: "Game", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Draw each turn: on" }).click();
   await page.keyboard.press("n");
-  await expect(page.getByText("2", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Turn 2", { exact: true })).toBeVisible();
   await expect(permanent.getByRole("button", { name: /^Tap / })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(permanent.getByRole("button", { name: /^Untap / })).toBeVisible();
   await page.getByRole("button", { name: "Redo" }).click();
 
-  await page.getByRole("button", { name: "Lose 5 life" }).click();
-  await expect(
-    page.getByRole("region", { name: "Playtest controls" }),
-  ).toContainText("15");
+  const life = page.getByLabel("Life total");
+  await page.getByRole("button", { name: "Lose 1 life" }).click();
+  await expect(life).toHaveValue("19");
+  await life.fill("15");
+  await life.press("Enter");
+  await expect(life).toHaveValue("15");
 
-  await page.getByText("Search library", { exact: true }).click();
-  await page.getByLabel("Search library cards").fill("");
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Search…" }).click();
   await page
-    .getByText("Search library", { exact: true })
-    .locator("..")
+    .getByRole("dialog")
     .getByRole("button", { name: "Graveyard" })
     .first()
     .click();
@@ -138,6 +140,7 @@ test("manual playtest actions are reversible and never persist to the deck", asy
     page.getByRole("region", { name: "Graveyard" }).locator("article"),
   ).toHaveCount(1);
 
+  await page.keyboard.press("Escape");
   await page.reload();
   await expect(hand.locator("article")).toHaveCount(6);
   await expect(battlefield.locator("article")).toHaveCount(1);
@@ -146,7 +149,9 @@ test("manual playtest actions are reversible and never persist to the deck", asy
     page.getByText("Restored this device's saved playtest."),
   ).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Clear saved session" }).click();
+  await page.getByRole("button", { name: "Game", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save or load…" }).click();
+  await page.getByRole("button", { name: "Clear and start fresh" }).click();
   await expect(page.getByRole("region", { name: "Opening hand" })).toBeVisible();
   expect(writes).toEqual([]);
 
@@ -202,7 +207,8 @@ test("the full table takes dragged cards where they are dropped", async ({ page 
 
 test("creatures take counters and an effect that ends with the turn", async ({ page }) => {
   await openPopulatedPlaytest(page);
-  await page.getByRole("button", { name: "Tokens", exact: true }).click();
+  await page.getByRole("button", { name: "Battlefield", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Tokens…" }).click();
   await page.getByLabel("Another token").fill("1/1 Soldier");
   await page.getByRole("button", { name: "Add token" }).click();
   await page.keyboard.press("Escape");
@@ -211,7 +217,8 @@ test("creatures take counters and an effect that ends with the turn", async ({ p
   await soldier.hover();
   await soldier.getByRole("button", { name: "Add one +1/+1 to 1/1 Soldier" }).click();
   await expect(soldier.getByRole("button", { name: /is 2\/2/ })).toBeVisible();
-  await page.getByRole("button", { name: "All creatures…" }).click();
+  await page.getByRole("button", { name: "Battlefield", exact: true }).click();
+  await page.getByRole("menuitem", { name: "All creatures…" }).click();
   const panel = page.getByRole("dialog");
   await panel.getByRole("button", { name: "+3/+3" }).click();
   await panel.getByRole("button", { name: "Trample" }).click();

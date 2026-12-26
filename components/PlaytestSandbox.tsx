@@ -32,7 +32,9 @@ import { CommanderTax, LibrarySearch, PlaytestCardPicture, TableContext, ZonePan
 import { usePlaytestGestures, type PlaytestDrop } from "./usePlaytestGestures";
 import { PlaytestOpeningHand } from "./PlaytestOpeningHand";
 import { cardImage, displayedName, imagePair, zoneLabels } from "./playtestCard";
-import { PlaytestAdvancedControls } from "./PlaytestAdvancedControls";
+import { CardActionItem } from "./CardActionMenu";
+import { PlaytestDice, PlaytestLayout, PlaytestPlayers, PlaytestSelection, PlaytestTopCards } from "./PlaytestTools";
+import { ToolbarMenu } from "./ToolbarMenu";
 import { PlaytestStatsPanel, type StatsScope } from "./PlaytestStats";
 import {
   cn,
@@ -75,6 +77,42 @@ function dispatchMessage(action: PlaytestHistoryAction) {
   }
 }
 
+/** Each tool that opens in its own window, and its title. */
+const TOOLS = {
+  search: "Search library",
+  top: "Scry, surveil or reveal",
+  layout: "Layout and card size",
+  players: "Players and commander damage",
+  dice: "Coin and dice",
+  shuffle: "Repeat a shuffle",
+  save: "Save or load",
+  shortcuts: "Shortcuts",
+};
+
+/** Life, with − and +, or type a new total. */
+function LifeTotal({ life, onChange }: { life: number; onChange: (delta: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const finish = () => {
+    const next = Math.round(Number(typed));
+    if (typed?.trim() && Number.isFinite(next) && Math.abs(next) <= 99999 && next !== life) onChange(next - life);
+    setTyped(null);
+  };
+  const step = cn(filterButtonClass, "min-h-9 min-w-9 px-2 text-base");
+  return (
+    <div role="group" aria-label="Life" className="flex items-center gap-1">
+      <span className="text-xs text-[var(--app-muted)]">Life</span>
+      <button type="button" aria-label="Lose 1 life" className={step} onClick={() => onChange(-1)}>−</button>
+      <input aria-label="Life total" inputMode="numeric" value={typed ?? String(life)} className={cn(filterInputClass, "min-h-9 w-14 px-1 text-center text-xl font-bold")}
+        onFocus={(event) => event.target.select()} onChange={(event) => setTyped(event.target.value)} onBlur={finish}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") { event.preventDefault(); setTyped(null); }
+        }} />
+      <button type="button" aria-label="Gain 1 life" className={step} onClick={() => onChange(1)}>+</button>
+    </div>
+  );
+}
+
 export function PlaytestSandbox({
   cards,
   tokens,
@@ -98,9 +136,8 @@ export function PlaytestSandbox({
   const [viewing, setViewing] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [drawEachTurn, setDrawEachTurn] = useState(true);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [tool, setTool] = useState<keyof typeof TOOLS | null>(null);
   const [full, setFull] = useState(false);
-  const [more, setMore] = useState(false);
   const [openZone, setOpenZone] = useState<PlaytestZone | null>(null);
   const [tokensOpen, setTokensOpen] = useState(false);
   const [layout, setLayout] = useState("grid");
@@ -162,6 +199,7 @@ export function PlaytestSandbox({
       setStorageMessage(
         "Saved session cleared.",
       );
+      setTool(null);
     } catch {
       setStorageMessage("Device storage could not be cleared.");
     }
@@ -300,7 +338,6 @@ export function PlaytestSandbox({
   function enterTable(on: boolean) {
     setFull(on);
     setOpenZone(null);
-    setMore(false);
     setLayout(on ? "free" : "grid");
   }
   useEffect(() => {
@@ -312,6 +349,10 @@ export function PlaytestSandbox({
   const piles: PlaytestZone[] = ["library", "commandZone", "graveyard", "exile", ...(state.zones.sideboard.length ? ["sideboard" as const] : [])];
   const menuCard = menu && find(menu.id);
   const viewed = viewing && find(viewing)?.card;
+  const selectedIds = PLAYTEST_ZONES.flatMap((zone) => state.zones[zone]).filter((card) => selected.has(card.instanceId)).map((card) => card.instanceId);
+  const opening = Boolean(state.opening);
+  const barButton = "min-h-9 px-3 py-1.5 text-sm max-sm:hidden";
+  const menuButton = cn(filterButtonClass, "min-h-9 px-3 py-1.5 text-sm");
 
   return (
     <TableContext.Provider
@@ -331,191 +372,47 @@ export function PlaytestSandbox({
         ? "fixed inset-0 z-50 !m-0 flex min-w-0 flex-col gap-1.5 bg-[var(--app-bg)] p-1.5"
         : "min-w-0 space-y-3"}>
         <section className={cn("app-panel", full ? "relative z-40 shrink-0 p-1.5" : "p-3")} aria-label="Playtest controls">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="rounded-md border border-red-900 bg-red-950/30 px-3 py-1.5 text-center">
-                <p className="text-[9px] uppercase tracking-wide text-red-200">
-                  Life
-                </p>
-                <p className="text-xl font-bold text-red-50">{state.life}</p>
-              </div>
-              {(full ? [-1, 1] : [-5, -1, 1, 5]).map((delta) => (
-                <button
-                  key={delta}
-                  type="button"
-                  aria-label={`${delta > 0 ? "Gain" : "Lose"} ${Math.abs(delta)} life`}
-                  className={cn(filterButtonClass, "px-2 py-1.5 text-xs")}
-                  onClick={() => dispatch({ type: "ADJUST_LIFE", delta })}
-                >
-                  {delta > 0 ? "+" : ""}
-                  {delta}
-                </button>
-              ))}
-              <div className="ml-1 rounded-md border border-[var(--app-border)] bg-[var(--app-control)] px-3 py-1.5 text-center">
-                <p className="text-[9px] uppercase tracking-wide text-[var(--app-muted)]">
-                  Turn
-                </p>
-                <p className="text-xl font-bold text-[var(--app-text)]">
-                  {state.turn}
-                </p>
-              </div>
-            </div>
-            {full && <button type="button" aria-expanded={more} className={cn(filterButtonClass, "min-h-9 px-2 text-xs sm:hidden")} onClick={() => setMore(!more)}>More</button>}
-            <div
-              className={cn("flex flex-wrap gap-1.5", full && !more && "max-sm:hidden")}
-              aria-label="Frequent playtest actions"
-            >
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "DRAW", count: 1 })}
-                disabled={Boolean(state.opening) || !state.zones.library.length}
-                className={cn(
-                  filterPrimaryButtonClass,
-                  "px-2.5 py-1.5 text-xs max-sm:hidden",
-                )}
-              >
-                Draw
-              </button>
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "MILL", count: 1 })}
-                disabled={Boolean(state.opening) || !state.zones.library.length}
-                className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}
-              >
-                Mill
-              </button>
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "SHUFFLE_LIBRARY" })}
-                disabled={Boolean(state.opening) || state.zones.library.length < 2}
-                className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}
-              >
-                Shuffle
-              </button>
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "UNTAP_ALL" })}
-                disabled={!state.zones.battlefield.some((card) => card.tapped)}
-                className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs max-sm:hidden")}
-              >
-                Untap all
-              </button>
-              <button
-                type="button"
-                onClick={nextTurn}
-                disabled={Boolean(state.opening)}
-                className={cn(
-                  filterPrimaryButtonClass,
-                  "px-2.5 py-1.5 text-xs max-sm:hidden",
-                )}
-              >
-                Next turn
-              </button>
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "UNDO" })}
-                disabled={!history.past.length}
-                className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs max-sm:hidden")}
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "REDO" })}
-                disabled={!history.future.length}
-                className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs max-sm:hidden")}
-              >
-                Redo
-              </button>
-              <button
-                type="button"
-                onClick={() => newGame(randomSeed())}
-                className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}
-              >
-                New game
-              </button>
-              <button type="button" disabled={Boolean(state.opening)} onClick={() => setTokensOpen(true)} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
-                Tokens
-              </button>
-              <button type="button" disabled={!state.zones.battlefield.length} onClick={() => setEditing({ scope: "creatures" })} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
-                All creatures…
-              </button>
-              {full && <button type="button" disabled={!state.zones.battlefield.some((card) => card.position)} onClick={() => dispatch({ type: "LINE_UP" })} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
-                Line up cards
-              </button>}
-              <button type="button" aria-pressed={full} onClick={() => enterTable(!full)} className={cn(full ? filterButtonClass : filterPrimaryButtonClass, "px-2.5 py-1.5 text-xs")}>
-                {full ? "Close table" : "Full table"}
-              </button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <LifeTotal life={state.life} onChange={(delta) => dispatch({ type: "ADJUST_LIFE", delta })} />
+            <p className="text-sm text-[var(--app-muted)]">Turn <strong className="text-xl text-[var(--app-text)]">{state.turn}</strong></p>
+            <div className="ml-auto flex flex-wrap gap-1.5" role="group" aria-label="Frequent playtest actions">
+              <button type="button" onClick={nextTurn} disabled={opening} className={cn(filterPrimaryButtonClass, barButton)}>Next turn</button>
+              <button type="button" onClick={() => dispatch({ type: "DRAW", count: 1 })} disabled={opening || !state.zones.library.length} className={cn(filterButtonClass, barButton)}>Draw</button>
+              <button type="button" onClick={() => dispatch({ type: "UNDO" })} disabled={!history.past.length} className={cn(filterButtonClass, barButton)}>Undo</button>
+              <button type="button" onClick={() => dispatch({ type: "REDO" })} disabled={!history.future.length} className={cn(filterButtonClass, barButton)}>Redo</button>
+              <ToolbarMenu label="Library" disabled={opening} className={menuButton}>{(run) => <>
+                <CardActionItem disabled={!state.zones.library.length} onClick={run(() => full ? setOpenZone("library") : setTool("search"))}>Search…</CardActionItem>
+                <CardActionItem shortcut="S" disabled={state.zones.library.length < 2} onClick={run(() => dispatch({ type: "SHUFFLE_LIBRARY" }))}>Shuffle</CardActionItem>
+                <CardActionItem disabled={!state.zones.library.length} onClick={run(() => dispatch({ type: "MILL", count: 1 }))}>Mill 1 card</CardActionItem>
+                <CardActionItem disabled={!state.zones.library.length} onClick={run(() => setTool("top"))}>Scry, surveil or reveal…</CardActionItem>
+              </>}</ToolbarMenu>
+              <ToolbarMenu label="Battlefield" disabled={opening} className={menuButton}>{(run) => <>
+                <CardActionItem onClick={run(() => setTokensOpen(true))}>Tokens…</CardActionItem>
+                <CardActionItem shortcut="A" disabled={!state.zones.battlefield.length} onClick={run(() => setEditing({ scope: "creatures" }))}>All creatures…</CardActionItem>
+                <CardActionItem shortcut="U" disabled={!state.zones.battlefield.some((card) => card.tapped)} onClick={run(() => dispatch({ type: "UNTAP_ALL" }))}>Untap all</CardActionItem>
+                {full ? <CardActionItem disabled={!state.zones.battlefield.some((card) => card.position)} onClick={run(() => dispatch({ type: "LINE_UP" }))}>Line up cards</CardActionItem>
+                  : <CardActionItem onClick={run(() => setTool("layout"))}>Layout and card size…</CardActionItem>}
+              </>}</ToolbarMenu>
+              <ToolbarMenu label="Game" className={menuButton}>{(run) => <>
+                <CardActionItem onClick={run(() => newGame(randomSeed()))}>New game</CardActionItem>
+                <CardActionItem onClick={run(() => setTool("shuffle"))}>Repeat a shuffle…</CardActionItem>
+                <CardActionItem onClick={run(() => { setDrawEachTurn(!drawEachTurn); setMessage(drawEachTurn ? "Next turn no longer draws a card." : "Next turn draws a card."); })}>Draw each turn: {drawEachTurn ? "on" : "off"}</CardActionItem>
+                <CardActionItem onClick={run(() => setTool("players"))}>Players and commander damage…</CardActionItem>
+                <CardActionItem onClick={run(() => setTool("dice"))}>Coin and dice…</CardActionItem>
+                <CardActionItem onClick={run(() => setTool("save"))}>Save or load…</CardActionItem>
+                <CardActionItem onClick={run(() => setTool("shortcuts"))}>Shortcuts</CardActionItem>
+                {full && <CardActionItem shortcut="Esc" onClick={run(() => enterTable(false))}>Close table</CardActionItem>}
+              </>}</ToolbarMenu>
+              {!full && <button type="button" onClick={() => enterTable(true)} className={cn(filterPrimaryButtonClass, "min-h-9 px-3 py-1.5 text-sm")}>Full table</button>}
             </div>
           </div>
-          <div className={cn("mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--app-border)] pt-2", full && "mt-1 pt-1", full && !more && "max-sm:hidden")}>
-            <p className="text-xs text-[var(--app-muted)]" aria-live="polite">
-              {message ||
-                "Manual sandbox: no rules enforced; saved deck and inventory never change."}
-            </p>
-            <label className="flex min-h-6 items-center gap-2 text-xs">
-              <input type="checkbox" checked={drawEachTurn} onChange={(event) => setDrawEachTurn(event.target.checked)} />
-              Draw a card on Next turn
-            </label>
-            <button type="button" aria-expanded={helpOpen} className="text-xs text-[var(--app-link)]" onClick={() => setHelpOpen(!helpOpen)}>Shortcuts</button>
-            <details className="relative">
-              <summary
-                role="button"
-                className="cursor-pointer text-xs text-[var(--app-link)]"
-              >
-                Repeat a shuffle
-              </summary>
-              <form
-                className="absolute right-0 top-full z-40 mt-1 w-72 space-y-2 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-surface-2)] p-3 shadow-xl shadow-black/50"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const seed = seedInput.trim() || randomSeed();
-                  newGame(seed);
-                }}
-              >
-                <label className="block text-xs text-[var(--app-text)]">
-                  Playtest seed
-                  <input
-                    value={seedInput}
-                    maxLength={200}
-                    onChange={(event) => setSeedInput(event.target.value)}
-                    className={cn(filterInputClass, "mt-1 w-full text-xs")}
-                  />
-                </label>
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    className={cn(
-                      filterPrimaryButtonClass,
-                      "flex-1 px-2 py-1.5 text-xs",
-                    )}
-                  >
-                    Restart
-                  </button>
-                  <button
-                    type="button"
-                    className={cn(
-                      filterButtonClass,
-                      "flex-1 px-2 py-1.5 text-xs",
-                    )}
-                    onClick={() => {
-                      newGame(randomSeed());
-                    }}
-                  >
-                    New shuffle
-                  </button>
-                </div>
-              </form>
-            </details>
+          <div className={cn("flex min-h-9 items-center", full ? "mt-1" : "mt-2")}>
+            {selectedIds.length && !opening ? <PlaytestSelection cardIds={selectedIds} dispatch={dispatch} clear={() => setSelected(new Set())} /> : (
+              <p className="text-xs text-[var(--app-muted)]" aria-live="polite">
+                {message || (saving && storageMessage) || "Nothing here changes your saved deck or Inventory. You apply the rules yourself."}
+              </p>
+            )}
           </div>
-          {helpOpen && (
-            <div className="mt-2 space-y-1 border-t border-[var(--app-border)] pt-2 text-sm">
-              <p><kbd>D</kbd> draw · <kbd>N</kbd> next turn · <kbd>U</kbd> untap all · <kbd>S</kbd> shuffle · <kbd>A</kbd> change all creatures · <kbd>Z</kbd> undo · <kbd>Y</kbd> redo</p>
-              <p>Point at a card, then: <kbd>P</kbd> play or tap · <kbd>B</kbd> battlefield · <kbd>H</kbd> hand · <kbd>G</kbd> graveyard · <kbd>E</kbd> exile ·
-                <kbd>C</kbd> command zone · <kbd>L</kbd> top of library · <kbd>+</kbd> <kbd>−</kbd> loyalty or counters · <kbd>X</kbd> counters, power and abilities · <kbd>F</kbd> turn over · <kbd>V</kbd> view larger</p>
-              <p>Click a card in your hand to play it, and a card on the battlefield to tap it. Drag any card to move it. Right-click or long-press it for its menu.</p>
-            </div>
-          )}
         </section>
 
         {editing ? (
@@ -545,6 +442,119 @@ export function PlaytestSandbox({
               Resume device saving
             </button>
           </div>
+        ) : null}
+        {tool ? (
+          <DeckWorkspaceDialog title={TOOLS[tool]} onClose={() => setTool(null)}>
+            {tool === "search" ? <div className="space-y-2">
+              <LibrarySearch library={state.zones.library} dispatch={dispatch} />
+              <button type="button" className={cn(filterPrimaryButtonClass, "px-3")} onClick={() => { dispatch({ type: "SHUFFLE_LIBRARY" }); setTool(null); }}>Shuffle and close</button>
+            </div>
+              : tool === "top" ? <PlaytestTopCards state={state} dispatch={dispatch} done={() => setTool(null)} />
+              : tool === "layout" ? <PlaytestLayout layout={layout} setLayout={setLayout} scale={scale} setScale={setScale} />
+              : tool === "players" ? <PlaytestPlayers state={state} dispatch={dispatch} />
+              : tool === "dice" ? <PlaytestDice result={state.randomResult} dispatch={dispatch} />
+              : tool === "shuffle" ? (
+              <form className="space-y-3" onSubmit={(event) => {
+                event.preventDefault();
+                newGame(seedInput.trim() || randomSeed());
+                setTool(null);
+              }}>
+                <p className="text-sm text-[var(--app-muted)]">The same code always deals the same cards in the same order. Copy this one to play this shuffle again.</p>
+                <label className="block text-sm">
+                  Shuffle code
+                  <input value={seedInput} maxLength={200} onChange={(event) => setSeedInput(event.target.value)} className={cn(filterInputClass, "mt-1 w-full")} />
+                </label>
+                <button type="submit" className={cn(filterPrimaryButtonClass, "px-3")}>Start again with this shuffle</button>
+              </form>
+            ) : tool === "shortcuts" ? (
+              <div className="space-y-2 text-sm">
+                <p><kbd>D</kbd> draw · <kbd>N</kbd> next turn · <kbd>U</kbd> untap all · <kbd>S</kbd> shuffle · <kbd>A</kbd> change all creatures · <kbd>Z</kbd> undo · <kbd>Y</kbd> redo</p>
+                <p>Point at a card, then: <kbd>P</kbd> play or tap · <kbd>B</kbd> battlefield · <kbd>H</kbd> hand · <kbd>G</kbd> graveyard · <kbd>E</kbd> exile ·
+                <kbd>C</kbd> command zone · <kbd>L</kbd> top of library · <kbd>+</kbd> <kbd>−</kbd> loyalty or counters · <kbd>X</kbd> counters, power and abilities · <kbd>F</kbd> turn over · <kbd>V</kbd> view larger</p>
+                <p>Click a card in your hand to play it, and a card on the battlefield to tap it. Drag any card to move it. Right-click or long-press it for its menu.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+          <p className="text-xs text-[var(--app-muted)]">
+            {saving
+              ? "Autosaving on this device only."
+              : "Device saving paused."}{" "}
+            Undo steps are not saved.
+          </p>
+          <p role="status" className="text-xs">
+            {storageMessage}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={filterButtonClass}
+              onClick={() => {
+                if (
+                  confirmAction("Clear this saved playtest and start fresh?")
+                )
+                  clearSession();
+              }}
+            >
+              Clear and start fresh
+            </button>
+            <button
+              type="button"
+              className={filterButtonClass}
+              onClick={() => {
+                try {
+                  const url = URL.createObjectURL(
+                    new Blob([serializePlaytest(state, cards)], {
+                      type: "application/json",
+                    }),
+                  );
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = "playtest-v1.json";
+                  link.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                } catch (error) {
+                  setStorageMessage(
+                    error instanceof Error ? error.message : "Export failed.",
+                  );
+                }
+              }}
+            >
+              Save to a file
+            </button>
+            <label className="min-w-0 text-xs">
+              Load from a file
+              <input
+                aria-label="Load from a file"
+                type="file"
+                accept=".json,application/json"
+                className="mt-1 block w-full max-w-64"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  try {
+                    if (file.size > PLAYTEST_FILE_LIMIT)
+                      throw new Error("Playtest file exceeds the 1 MB limit.");
+                    const restored = restorePlaytest(await file.text(), cards, tokens);
+                    dispatch({ type: "RESTORE", state: restored });
+                    setSeedInput(restored.seed);
+                    setSelected(new Set());
+                    setStorageMessage(
+                      "Loaded the saved game. Undo goes back to the one before.",
+                    );
+                    setTool(null);
+                  } catch (error) {
+                    setStorageMessage(
+                      error instanceof Error ? error.message : "Import failed.",
+                    );
+                  }
+                }}
+              />
+            </label>
+          </div>
+              </div>
+            )}
+          </DeckWorkspaceDialog>
         ) : null}
         {tokensOpen ? (
           <PlaytestTokens tokens={tokens} total={Object.values(state.zones).flat().length} dispatch={dispatch} onClose={() => setTokensOpen(false)} />
@@ -626,17 +636,7 @@ export function PlaytestSandbox({
                 <br />
                 remaining
               </div>
-              <details className="mt-3 rounded border border-[var(--app-border)] bg-[var(--app-control)]">
-                <summary
-                  role="button"
-                  className="cursor-pointer px-2 py-1.5 text-xs text-[var(--app-link)]"
-                >
-                  Search library
-                </summary>
-                <div className="space-y-2 border-t border-[var(--app-border)] p-2">
-                  <LibrarySearch library={state.zones.library} dispatch={dispatch} />
-                </div>
-              </details>
+              <button type="button" disabled={!state.zones.library.length} className={cn(filterButtonClass, "mt-3 w-full px-2 py-1.5 text-xs")} onClick={() => setTool("search")}>Search library</button>
             </section>
 
             <ZonePanel
@@ -671,102 +671,6 @@ export function PlaytestSandbox({
           /> : null}
         </div>
         </div>
-        )}
-        {state.opening || full ? null : (
-        <PlaytestAdvancedControls
-          state={state}
-          dispatch={dispatch}
-          selected={selected}
-          clearSelection={() => setSelected(new Set())}
-          layout={layout}
-          setLayout={setLayout}
-          scale={scale}
-          setScale={setScale}
-        />
-        )}
-        {full ? null : (
-        <section
-          className="app-panel space-y-2 p-3"
-          aria-label="Device session"
-        >
-          <p className="text-xs text-[var(--app-muted)]">
-            {saving
-              ? "Autosaving on this device only."
-              : "Device saving paused."}{" "}
-            Files and browser storage may reveal your deck on this device. Undo
-            history is not saved.
-          </p>
-          <p role="status" className="text-xs">
-            {saving ? storageMessage : ""}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={filterButtonClass}
-              onClick={() => {
-                if (
-                  confirmAction("Clear this saved playtest and start fresh?")
-                )
-                  clearSession();
-              }}
-            >
-              Clear saved session
-            </button>
-            <button
-              type="button"
-              className={filterButtonClass}
-              onClick={() => {
-                try {
-                  const url = URL.createObjectURL(
-                    new Blob([serializePlaytest(state, cards)], {
-                      type: "application/json",
-                    }),
-                  );
-                  const link = document.createElement("a");
-                  link.href = url;
-                  link.download = "playtest-v1.json";
-                  link.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
-                } catch (error) {
-                  setStorageMessage(
-                    error instanceof Error ? error.message : "Export failed.",
-                  );
-                }
-              }}
-            >
-              Export playtest
-            </button>
-            <label className="min-w-0 text-xs">
-              Import playtest file
-              <input
-                aria-label="Import playtest file"
-                type="file"
-                accept=".json,application/json"
-                className="mt-1 block w-full max-w-64"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (!file) return;
-                  try {
-                    if (file.size > PLAYTEST_FILE_LIMIT)
-                      throw new Error("Playtest file exceeds the 1 MB limit.");
-                    const restored = restorePlaytest(await file.text(), cards, tokens);
-                    dispatch({ type: "RESTORE", state: restored });
-                    setSeedInput(restored.seed);
-                    setSelected(new Set());
-                    setStorageMessage(
-                      "Imported validated playtest. Undo returns to your previous state.",
-                    );
-                  } catch (error) {
-                    setStorageMessage(
-                      error instanceof Error ? error.message : "Import failed.",
-                    );
-                  }
-                }}
-              />
-            </label>
-          </div>
-        </section>
         )}
         {/* On a phone the board is taller than the screen, so the moves you make every turn stay in reach. */}
         <div role="group" aria-label="Turn actions" className="sticky bottom-0 z-30 -mx-1 grid shrink-0 grid-cols-5 gap-1 border-t border-[var(--app-border)] bg-[var(--app-surface)] p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:hidden">

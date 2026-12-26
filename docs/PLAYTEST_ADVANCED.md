@@ -4,10 +4,15 @@ Issues #167 / #162 and #222. Device-local tabletop only; no rules engine, networ
 
 ## Playing a game
 
+- The bar shows life (− and +, or type a total), the turn, Next turn, Draw, Undo and Redo. Everything else is in three menus, on the page and on the full table:
+  - **Library**: search, shuffle, mill, and scry, surveil or reveal.
+  - **Battlefield**: tokens, all creatures, untap all, and either layout and card size (on the page) or line up cards (on the full table).
+  - **Game**: new game, repeat a shuffle, draw each turn on or off, players and commander damage, coin and dice, save or load, shortcuts, close table.
+- While cards are selected, the line under the bar holds what to do with them.
 - A game starts with seven cards to keep or mulligan. Each mulligan draws seven again, and keeping puts one card on the bottom per mulligan. With a commander, life starts at 40 and the first mulligan is free. Otherwise life starts at 20.
 - Click a card in hand or the command zone to play it. Instants and sorceries go to the graveyard; everything else goes to the battlefield. Playing a commander adds 2 to its tax. Click a battlefield card to tap or untap it. Click a card anywhere else to view it larger. Costs and rules are not checked.
 - Right-click, long press or the ⋯ button opens the card's menu, so nothing needs dragging. Dragging works with a mouse, pen or finger, and Escape cancels it.
-- D draws, N starts the next turn (untap and, unless unticked, draw), U untaps, S shuffles, Z and Y undo and redo, K and M keep and mulligan. Keys for the card under the pointer are listed under Shortcuts. On a phone, a bar at the bottom holds Draw, Untap all, Next turn, Undo and Redo.
+- D draws, N starts the next turn (untap and, unless Draw each turn is off, draw), U untaps, S shuffles, Z and Y undo and redo, K and M keep and mulligan. Keys for the card under the pointer are listed under Shortcuts. On a phone, a bar at the bottom holds Draw, Untap all, Next turn, Undo and Redo.
 - Lands sit in their own row in the grid layout.
 - **Full table** fills the screen: a free battlefield, one row for the hand, and a pile for each other zone. A pile shows its top card; its name opens all of it. Cards stay where they are dropped, and **Line up cards** tidies them. Close table or Escape leaves.
 - On the full table a finger drags a card at once (upwards from the hand, which scrolls sideways). On the ordinary page it holds the card first, so swiping still scrolls. Holding still opens the menu. A mouse drag near the top or bottom of the page scrolls it.
@@ -35,7 +40,7 @@ Issues #167 / #162 and #222. Device-local tabletop only; no rules engine, networ
 - Files contain deck-entry references and runtime annotations, not arbitrary card metadata or image URLs. Restore reconstructs cards from the currently authorized snapshot, validates unique instances, and requires every original deck card exactly once. Temporary IDs and commander tax sources are validated too.
 - A deck signature covers entry identity, name, printing, quantity, section and commander designation. A changed/different deck produces a visible refusal, leaves the old save untouched and pauses autosave. No silent partial restore. Clear or explicitly resume saving to replace a stale save.
 - An untouched game is not saved, so looking at the playtester while building a deck never leaves a stale save. While saving is paused, a notice above the board says why and offers to resume. An opening hand still being decided is saved in an optional field, so older version 1 files still load.
-- Clear saved session removes that viewer/deck key and restarts locally with saving paused. Explicit resume re-enables saving. Imported valid files are undoable; if saving is active, they replace the current device save. Invalid files do not change game state.
+- Clear and start fresh removes that viewer/deck key and restarts locally with saving paused. Explicit resume re-enables saving. Imported valid files are undoable; if saving is active, they replace the current device save. Invalid files do not change game state.
 - Metadata-only updates to a printing use current authorized metadata; they do not require stale-save rejection. No deck data is loaded from another user or server by an imported file.
 
 ## Verification

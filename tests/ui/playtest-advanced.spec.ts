@@ -61,13 +61,15 @@ test("advanced manual playtest persists safely and never writes authoritative ca
     const distantName = fixture.cards.find(
       (card) => card.id === distantId,
     )!.cardName;
-    await page.getByText("Search library", { exact: true }).click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Search…" }).click();
     await page.getByLabel("Search library cards").fill(distantName);
-    const library = page.getByRole("region", { name: "Library", exact: true });
+    const library = page.getByRole("dialog");
     await expect(library.getByText(distantName, { exact: true })).toBeVisible();
     await library
       .getByRole("button", { name: "Battlefield", exact: true })
       .click();
+    await page.keyboard.press("Escape");
     const battlefield = page.getByRole("region", {
       name: "Battlefield",
       exact: true,
@@ -89,7 +91,10 @@ test("advanced manual playtest persists safely and never writes authoritative ca
     await expect(
       battlefield.getByText("Mana sources", { exact: true }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Battlefield", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Layout and card size…" }).click();
     await page.getByLabel("Battlefield layout").selectOption("free");
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await battlefield.locator("article").first().focus();
     await page.keyboard.press("ArrowRight");
     await expect
@@ -98,19 +103,26 @@ test("advanced manual playtest persists safely and never writes authoritative ca
           JSON.parse(await saved()).state.zones.battlefield[0].position.x,
       )
       .toBe(6);
+    await page.getByRole("button", { name: "Battlefield", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Layout and card size…" }).click();
     await page.getByLabel("Battlefield layout").selectOption("grouped");
-    await page
-      .getByText("Tokens, library and random tools", { exact: true })
-      .click();
-    await page.getByLabel("Token name").fill("1/1 Soldier");
-    await page
-      .getByRole("button", { name: "Create token", exact: true })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Battlefield", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Tokens…" }).click();
+    await page.getByLabel("Another token").fill("1/1 Soldier");
+    await page.getByRole("button", { name: "Add token" }).click();
+    await page.keyboard.press("Escape");
     await expect(battlefield.locator("article")).toHaveCount(3);
+    await page.getByRole("button", { name: "Game", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Coin and dice…" }).click();
     await page.getByRole("button", { name: "Roll die", exact: true }).click();
     await expect(page.getByText(/^d6: [1-6]$/)).toBeVisible();
     await page.getByRole("button", { name: "Flip coin", exact: true }).click();
     await expect(page.getByText(/^(Heads|Tails)$/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Scry, surveil or reveal…" }).click();
+    await page.getByLabel("Top cards").fill("3");
     await page.getByRole("button", { name: "Surveil", exact: true }).click();
     const revealed = page.getByLabel("Revealed library cards");
     await expect(
@@ -124,7 +136,7 @@ test("advanced manual playtest persists safely and never writes authoritative ca
       revealed.getByRole("button", { name: "Put in graveyard" }),
     ).toHaveCount(2);
     await revealed.getByRole("button", { name: "Put bottom" }).first().click();
-    await revealed.getByRole("button", { name: "Done looking" }).click();
+    await page.getByRole("button", { name: "Done looking" }).click();
     await battlefield.getByRole("checkbox").nth(0).check();
     await battlefield.getByRole("checkbox").nth(1).check();
     await page.getByLabel("Move selected cards to").selectOption("exile");
@@ -138,17 +150,19 @@ test("advanced manual playtest persists safely and never writes authoritative ca
     ).toHaveCount(2);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(battlefield.locator("article")).toHaveCount(3);
-    await page
-      .getByText("Players and commander damage (0)", { exact: true })
-      .click();
+    await page.getByRole("button", { name: "Game", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Players and commander damage…" }).click();
     await page.getByLabel("New player name").fill("Opponent One");
     await page.getByRole("button", { name: "Add player panel" }).click();
     await page.getByLabel("Player life", { exact: true }).fill("27");
     await page.getByLabel("Commander damage source").fill("Esika");
     await page.getByRole("button", { name: "Add damage", exact: true }).click();
     await expect(page.getByText("Esika: 1", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Game", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Save or load…" }).click();
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export playtest" }).click();
+    await page.getByRole("button", { name: "Save to a file" }).click();
     const download = await downloadPromise;
     const exported = readFileSync((await download.path())!, "utf8");
     expect(JSON.parse(exported).version).toBe(1);
@@ -157,23 +171,27 @@ test("advanced manual playtest persists safely and never writes authoritative ca
     await expect(
       page.getByText("Restored this device's saved playtest."),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Game", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Save or load…" }).click();
     await page
-      .getByLabel("Import playtest file")
+      .getByLabel("Load from a file")
       .setInputFiles({
         name: "bad.json",
         mimeType: "application/json",
         buffer: Buffer.from('{"version":99}'),
       });
     await expect(
-      page.getByText(/Invalid or unsupported playtest file/),
+      page.getByRole("dialog").getByText(/Invalid or unsupported playtest file/),
     ).toBeVisible();
     await expect(battlefield.locator("article")).toHaveCount(3);
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Clear saved session" }).click();
+    await page.getByRole("button", { name: "Clear and start fresh" }).click();
     await expect(page.getByRole("region", { name: "Opening hand" })).toBeVisible();
     await expect.poll(saved).toBe("");
+    await page.getByRole("button", { name: "Game", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Save or load…" }).click();
     await page
-      .getByLabel("Import playtest file")
+      .getByLabel("Load from a file")
       .setInputFiles({
         name: "valid.json",
         mimeType: "application/json",
@@ -197,7 +215,10 @@ test("advanced manual playtest persists safely and never writes authoritative ca
       .getByRole("dialog")
       .getByRole("button", { name: "Close", exact: true })
       .click();
+    await page.getByRole("button", { name: "Battlefield", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Layout and card size…" }).click();
     await page.getByLabel("Battlefield layout").selectOption("free");
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await battlefield.scrollIntoViewIfNeeded();
     expect(
       await page.evaluate(
