@@ -8,6 +8,7 @@ export function CardActionMenu({ label, x, y, onClose, children }: {
   label: string; x: number; y: number; onClose: () => void; children: ReactNode;
 }) {
   const menu = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
 
@@ -40,6 +41,13 @@ export function CardActionMenu({ label, x, y, onClose, children }: {
       aria-label={label}
       className="fixed z-50 max-h-[calc(100dvh-1rem)] w-60 overflow-y-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] p-1 shadow-xl"
       onContextMenu={(event) => event.preventDefault()}
+      onPointerDownCapture={() => { pressed.current = true; }}
+      onClickCapture={(event) => {
+        // A long press opens the menu under the finger. Lifting it is not a choice.
+        if (!event.detail || pressed.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape" || event.key === "Tab") {
           event.preventDefault();

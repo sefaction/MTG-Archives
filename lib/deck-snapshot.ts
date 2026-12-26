@@ -5,6 +5,7 @@ import {
   DefaultCollectionVisibility,
   Visibility,
 } from "@prisma/client";
+import { deckTokens, type DeckToken } from "./deck-tokens";
 import { publicDeckWhere } from "./decks";
 import { prisma } from "./prisma";
 import { resolveDeckVisibility } from "./visibility";
@@ -64,7 +65,12 @@ export type DeckSnapshot = {
   effectiveVisibility: DefaultCollectionVisibility;
   ownerDisplayName: string;
   cards: DeckSnapshotEntry[];
+  tokens: DeckToken[];
 };
+
+function withoutParts<T extends { allParts: unknown }>({ allParts: _allParts, ...card }: T) {
+  return card;
+}
 
 function stringArray(value: unknown) {
   return Array.isArray(value)
@@ -163,6 +169,7 @@ export async function loadVisibleDeckSnapshot(
               cardFaces: true,
               setCode: true,
               collectorNumber: true,
+              allParts: true,
             },
           },
         },
@@ -185,6 +192,7 @@ export async function loadVisibleDeckSnapshot(
       deck.visibility,
     ),
     ownerDisplayName: deck.ownerUser.displayName,
+    tokens: deckTokens(deck.cards.filter((entry) => entry.section !== "MAYBEBOARD" || entry.isCommander)),
     cards: deck.cards.map((entry) => ({
       id: entry.id,
       cardId: entry.cardId,
@@ -194,7 +202,7 @@ export async function loadVisibleDeckSnapshot(
       isCommander: entry.isCommander,
       card: entry.card
         ? {
-            ...entry.card,
+            ...withoutParts(entry.card),
             colors: stringArray(entry.card.colors),
             colorIdentity: stringArray(entry.card.colorIdentity),
             producedMana:

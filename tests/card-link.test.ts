@@ -90,7 +90,7 @@ test("cards on trade, scan, deck, wishlist and dashboard surfaces open the drawe
     ["components/DeckImportPanel.tsx", /<CardLink name=\{line\.selectedCardSummary\.name\}/],
     ["components/ManaCurveAnalysis.tsx", /<CardLink name=\{entry\.cardName\} cardId=\{entry\.cardId\} className="block w-full"/],
     ["components/ManaProductionAnalysis.tsx", /<CardLink name=\{card\.cardName\} \/>/],
-    ["components/PlaytestSandbox.tsx", /<CardLink name=\{card\.entry\.cardName\}/],
+    ["components/PlaytestZones.tsx", /<CardLink name=\{card\.entry\.cardName\}/],
   ] as const) assert.match(readFileSync(path, "utf8"), pattern, path);
 });
 

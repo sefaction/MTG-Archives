@@ -1,28 +1,21 @@
 "use client";
 
 import { confirmAction } from "./feedback/confirmAction";
-import { CardLink } from "./CardLink";
 import {
-  Fragment,
-  useMemo,
   useRef,
   useReducer,
   useState,
   useEffect,
-  createContext,
-  useContext,
-  type DragEvent,
-  type ReactNode,
 } from "react";
 import type { DeckSnapshotEntry } from "@/lib/deck-snapshot";
+import type { DeckToken } from "@/lib/deck-tokens";
+import { spotAt } from "@/lib/playtest-layout";
 import {
   PLAYTEST_ZONES,
   cardsToBottom,
   createPlaytestHistory,
   playsToGraveyard,
   playtestHistoryReducer,
-  searchPlaytestLibrary,
-  type PlaytestCard,
   type PlaytestHistoryAction,
   type PlaytestZone,
 } from "@/lib/playtest";
@@ -33,6 +26,9 @@ import {
 } from "@/lib/playtest-storage";
 import { DeckWorkspaceDialog } from "./DeckWorkspaceDialog";
 import { CARD_KEYS, PlaytestCardMenu, type PlaytestCardCommand } from "./PlaytestCardMenu";
+import { PlaytestTokens } from "./PlaytestTokens";
+import { CommanderTax, LibrarySearch, PlaytestCardPicture, TableContext, ZonePanel, ZonePile } from "./PlaytestZones";
+import { usePlaytestGestures, type PlaytestDrop } from "./usePlaytestGestures";
 import { PlaytestOpeningHand } from "./PlaytestOpeningHand";
 import { cardImage, displayedName, imagePair, zoneLabels } from "./playtestCard";
 import {
@@ -45,17 +41,6 @@ import {
   filterInputClass,
   filterPrimaryButtonClass,
 } from "./filterStyles";
-
-const isLand = (card: PlaytestCard) => /\bland\b/i.test(card.entry.card?.cardFaces[card.faceIndex]?.typeLine || card.entry.card?.typeLine || "");
-const DRAG_TYPE = "application/x-mtg-archives-playtest-card";
-const TableContext = createContext({
-  selected: new Set<string>(),
-  toggle: (_id: string) => {},
-  command: (_id: string, _command: PlaytestCardCommand) => {},
-  menu: (_id: string, _x: number, _y: number) => {},
-  layout: "grid",
-  scale: 136,
-});
 
 function randomSeed() {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -91,284 +76,14 @@ function dispatchMessage(action: PlaytestHistoryAction) {
   }
 }
 
-const clickVerb = (card: PlaytestCard, zone: PlaytestZone) =>
-  zone === "battlefield" ? (card.tapped ? "Untap" : "Tap") : zone === "hand" || zone === "commandZone" ? "Play" : "View";
-
-function PlaytestCardView({
-  card,
-  zone,
-  dispatch,
-  compact = false,
-}: {
-  card: PlaytestCard;
-  zone: PlaytestZone;
-  dispatch: (action: PlaytestHistoryAction) => void;
-  compact?: boolean;
-}) {
-  const image = cardImage(card);
-  const table = useContext(TableContext);
-  const name = displayedName(card);
-  const free = zone === "battlefield" && table.layout === "free";
-  const width = compact ? Math.min(112, table.scale) : table.scale;
-  return (
-    <article
-      data-playtest-card={card.instanceId}
-      tabIndex={free ? 0 : undefined}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || !free) return;
-        const delta = {
-          ArrowLeft: [-5, 0],
-          ArrowRight: [5, 0],
-          ArrowUp: [0, -5],
-          ArrowDown: [0, 5],
-        }[event.key];
-        if (!delta) return;
-        event.preventDefault();
-        dispatch({
-          type: "POSITION_CARD",
-          cardId: card.instanceId,
-          x: (card.position?.x ?? 0) + delta[0]!,
-          y: (card.position?.y ?? 0) + delta[1]!,
-        });
-      }}
-      style={{ width: free ? width : `min(${width}px, 28vw)` }}
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData(
-          DRAG_TYPE,
-          JSON.stringify({ cardId: card.instanceId, from: zone }),
-        );
-      }}
-      className={cn(
-        "group/card relative min-w-0 select-none rounded-md [-webkit-touch-callout:none]",
-        table.selected.has(card.instanceId) && "ring-2 ring-cyan-400",
-      )}
-      aria-label={`${name} in ${zoneLabels[zone]}`}
-    >
-      <button
-        type="button"
-        aria-label={`${clickVerb(card, zone)} ${name}`}
-        title={name}
-        // The second click of a double-click would act on whichever card slid into this place.
-        onClick={(event) => { if (event.detail < 2) table.command(card.instanceId, { kind: "activate" }); }}
-        className={cn(
-          "relative block w-full rounded-md transition-transform duration-150 motion-reduce:transition-none",
-          card.tapped && "rotate-90 scale-[0.72]",
-        )}
-      >
-        {image ? (
-          <img
-            src={image}
-            alt=""
-            className="aspect-[488/680] w-full rounded-md object-cover shadow-md shadow-black/30"
-            draggable={false}
-            loading="lazy"
-            decoding="async"
-            width={244}
-            height={340}
-          />
-        ) : (
-          <span className="flex aspect-[488/680] items-center justify-center rounded-md border border-[var(--app-border)] bg-[var(--app-control)] p-2 text-center text-xs">
-            {name}
-          </span>
-        )}
-        {card.counters > 0 ? (
-          <span aria-label={`${card.counters} counters`} className="absolute inset-x-0 top-1/2 mx-auto w-fit rounded-full border border-cyan-300 bg-cyan-950 px-2 py-0.5 text-sm font-bold text-cyan-50">
-            {card.counters}
-          </span>
-        ) : null}
-      </button>
-      <input
-        type="checkbox"
-        aria-label={`Select ${name}`}
-        checked={table.selected.has(card.instanceId)}
-        onChange={() => table.toggle(card.instanceId)}
-        className={cn("absolute left-1 top-1 h-5 w-5", !table.selected.size && "opacity-0 focus:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:hidden")}
-      />
-      <button
-        type="button"
-        aria-label={`Card actions for ${name}`}
-        aria-haspopup="menu"
-        onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); table.menu(card.instanceId, box.left, box.bottom); }}
-        className="absolute right-0 top-0 flex h-7 min-w-7 items-center justify-center rounded bg-black/80 font-bold text-white opacity-0 focus:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-100"
-      >
-        ⋯
-      </button>
-      {card.origin !== "deck" ? <p className="truncate text-xs text-amber-200">{card.origin}</p> : null}
-      {card.group ? (
-        <p className="truncate text-xs text-cyan-200">{card.group}</p>
-      ) : null}
-      {card.powerModifier || card.toughnessModifier ? (
-        <p className="text-xs">
-          {card.powerModifier >= 0 ? "+" : ""}
-          {card.powerModifier}/{card.toughnessModifier >= 0 ? "+" : ""}
-          {card.toughnessModifier}
-        </p>
-      ) : null}
-      {Object.entries(card.namedCounters).map(([counter, value]) => (
-        <p key={counter} className="truncate text-xs text-amber-200">
-          {counter}: {value}
-        </p>
-      ))}
-    </article>
-  );
-}
-
-function ZonePanel({
-  zone,
-  cards,
-  dispatch,
-  children,
-  className,
-  compact = false,
-}: {
-  zone: PlaytestZone;
-  cards: PlaytestCard[];
-  dispatch: (action: PlaytestHistoryAction) => void;
-  children?: ReactNode;
-  className?: string;
-  compact?: boolean;
-}) {
-  const table = useContext(TableContext);
-  const free = zone === "battlefield" && table.layout === "free";
-  const shownCards =
-    zone === "battlefield" && table.layout === "grouped"
-      ? [...cards].sort((a, b) => a.group.localeCompare(b.group))
-      : zone === "battlefield" && !free
-        // Lands sit in a row of their own, under everything else.
-        ? [...cards].sort((a, b) => Number(isLand(a)) - Number(isLand(b)))
-        : cards;
-  const firstLand = zone === "battlefield" && table.layout === "grid" ? shownCards.findIndex(isLand) : -1;
-  function acceptDrop(event: DragEvent<HTMLElement>) {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-  }
-
-  function dropCard(event: DragEvent<HTMLElement>) {
-    event.preventDefault();
-    try {
-      const data = JSON.parse(event.dataTransfer.getData(DRAG_TYPE)) as {
-        cardId?: string;
-        from?: PlaytestZone;
-      };
-      if (
-        data.cardId &&
-        data.from &&
-        PLAYTEST_ZONES.includes(data.from) &&
-        (data.from !== zone || free)
-      ) {
-        dispatch({
-          type: "MOVE_CARD",
-          cardId: data.cardId,
-          from: data.from,
-          to: zone,
-        });
-        if (free) {
-          const board = event.currentTarget.querySelector<HTMLElement>(
-            "[data-battlefield-board]",
-          );
-          if (board) {
-            const rect = board.getBoundingClientRect();
-            dispatch({
-              type: "POSITION_CARD",
-              cardId: data.cardId,
-              x:
-                ((event.clientX - rect.left - table.scale / 2) /
-                  (rect.width - table.scale)) *
-                100,
-              y: ((event.clientY - rect.top - 40) / (rect.height - 400)) * 100,
-            });
-          }
-        }
-      }
-    } catch {
-      // Ignore drag data from outside the sandbox.
-    }
-  }
-
-  return (
-    <section
-      aria-label={zoneLabels[zone]}
-      onDragOver={acceptDrop}
-      onDrop={dropCard}
-      className={cn(
-        "app-panel min-w-0 p-2.5",
-        zone === "battlefield" && "min-h-64",
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-[var(--app-text)]">
-          {zoneLabels[zone]}
-        </h2>
-        <span className="rounded-full border border-[var(--app-border)] bg-[var(--app-control)] px-2 py-0.5 text-[10px] text-[var(--app-muted)]">
-          {cards.length}
-        </span>
-      </div>
-      {children}
-      {cards.length ? (
-        <div
-          className={
-            free
-              ? "mt-2 max-w-full overflow-auto rounded border border-[var(--app-border)]"
-              : undefined
-          }
-        >
-          <div
-            data-battlefield-board={free ? "true" : undefined}
-            style={
-              free
-                ? { width: 960, height: 900, position: "relative" }
-                : undefined
-            }
-            className={cn(
-              "mt-2 flex min-w-0 flex-wrap items-start gap-2",
-              zone === "hand" && "flex-nowrap overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible",
-            )}
-          >
-            {shownCards.map((card, index) => (
-              <Fragment key={card.instanceId}>
-              {index === firstLand && index > 0 && <div className="basis-full" />}
-              <div
-                className="shrink-0"
-                style={
-                  free
-                    ? {
-                        position: "absolute",
-                        left: `${((card.position?.x ?? (index % 5) * 20) / 100) * (960 - table.scale)}px`,
-                        top: `${((card.position?.y ?? Math.min(100, Math.floor(index / 5) * 25)) / 100) * 500}px`,
-                      }
-                    : undefined
-                }
-              >
-                <PlaytestCardView
-                  key={card.instanceId}
-                  card={card}
-                  zone={zone}
-                  dispatch={dispatch}
-                  compact={compact}
-                />
-              </div>
-              </Fragment>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="mt-2 flex min-h-20 items-center justify-center rounded border border-dashed border-[var(--app-border)] px-3 text-center text-xs text-[var(--app-muted)]">
-          {zone === "battlefield" ? "Click a card in your hand to play it." : "No cards."}
-        </div>
-      )}
-    </section>
-  );
-}
-
 export function PlaytestSandbox({
   cards,
+  tokens,
   initialSeed,
   storageKey,
 }: {
   cards: DeckSnapshotEntry[];
+  tokens: DeckToken[];
   initialSeed: string;
   storageKey: string;
 }) {
@@ -379,15 +94,16 @@ export function PlaytestSandbox({
   );
   const [message, setMessage] = useState("");
   const [seedInput, setSeedInput] = useState(initialSeed);
-  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(new Set<string>());
   const [editing, setEditing] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [drawEachTurn, setDrawEachTurn] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
-  const pointed = useRef<string | null>(null);
-  const press = useRef<{ timer?: number; x: number; y: number; opened: boolean; touch: boolean }>({ x: 0, y: 0, opened: false, touch: false });
+  const [full, setFull] = useState(false);
+  const [more, setMore] = useState(false);
+  const [openZone, setOpenZone] = useState<PlaytestZone | null>(null);
+  const [tokensOpen, setTokensOpen] = useState(false);
   const [layout, setLayout] = useState("grid");
   const [scale, setScale] = useState(136);
   const [storageReady, setStorageReady] = useState(false);
@@ -402,7 +118,7 @@ export function PlaytestSandbox({
       try {
         const text = localStorage.getItem(storageKey);
         if (text) {
-          const restored = restorePlaytest(text, cards);
+          const restored = restorePlaytest(text, cards, tokens);
           baseDispatch({ type: "RESTORE", state: restored, fresh: true });
           setSeedInput(restored.seed);
           setStorageMessage("Restored this device's saved playtest.");
@@ -419,7 +135,7 @@ export function PlaytestSandbox({
       setStorageReady(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [cards, storageKey]);
+  }, [cards, tokens, storageKey]);
 
   useEffect(() => {
     // An untouched game is not worth keeping, and would go stale with the next change to the deck.
@@ -494,7 +210,7 @@ export function PlaytestSandbox({
     else if (action.kind === "move") {
       // Moving a selected card moves everything selected with it.
       const cardIds = selected.has(id) ? [...selected] : [id];
-      baseDispatch({ type: "MOVE_CARDS", cardIds, to: action.to, position: action.position });
+      baseDispatch({ type: "MOVE_CARDS", cardIds, to: action.to, position: action.position ?? (action.to === "battlefield" || action.to === "hand" ? "bottom" : "top") });
       if (cardIds.length > 1) setSelected(new Set());
       setMessage(`Moved ${cardIds.length > 1 ? `${cardIds.length} cards` : name} to ${zoneLabels[action.to]}.`);
     }
@@ -508,6 +224,30 @@ export function PlaytestSandbox({
   }
   const nextTurn = () => dispatch({ type: "UNTAP_ALL_AND_ADVANCE", draw: drawEachTurn });
 
+  function drop({ id, zone, x, y, grabX, grabY }: PlaytestDrop) {
+    const found = find(id);
+    if (!found) return;
+    const board = zone === "battlefield" && layout === "free" ? document.querySelector<HTMLElement>("[data-battlefield-board]") : null;
+    const box = board?.getBoundingClientRect(), card = Number(board?.dataset.cardWidth);
+    const at = box && card ? spotAt(x - box.left - grabX * card, y - box.top - grabY * card, { width: box.width, height: box.height, card }) : undefined;
+    if (found.zone === zone) {
+      if (at) baseDispatch({ type: "POSITION_CARD", cardId: id, ...at });
+      return;
+    }
+    const cardIds = selected.has(id) ? [...selected] : [id];
+    if (found.zone === "commandZone" && zone === "battlefield" && cardIds.length === 1) {
+      baseDispatch({ type: "PLAY_CARD", cardId: id, at });
+      return setMessage(`Played ${displayedName(found.card)}.${id in state.commanderTax ? " It costs 2 more next time." : ""}`);
+    }
+    baseDispatch({ type: "MOVE_CARDS", cardIds, to: zone, position: zone === "battlefield" || zone === "hand" ? "bottom" : "top", at });
+    if (cardIds.length > 1) setSelected(new Set());
+    setMessage(`Moved ${cardIds.length > 1 ? `${cardIds.length} cards` : displayedName(found.card)} to ${zoneLabels[zone]}.`);
+  }
+  const { gestures, drag, over, ghost, pointed } = usePlaytestGestures({
+    onMenu: (id, x, y) => setMenu({ id, x, y }), closeMenu: () => setMenu(null), onDrop: drop,
+  });
+  const dragged = drag && find(drag.id)?.card;
+
   const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     onKey.current = (event) => {
@@ -519,6 +259,12 @@ export function PlaytestSandbox({
         return dispatch({ type: key === "y" || event.shiftKey ? "REDO" : "UNDO" });
       }
       if (event.ctrlKey || event.metaKey) return;
+      if (key === "escape" && full) {
+        event.preventDefault();
+        if (openZone) setOpenZone(null);
+        else enterTable(false);
+        return;
+      }
       if (state.opening) {
         if (event.repeat) return;
         if (key === "m") dispatch({ type: "MULLIGAN" });
@@ -548,53 +294,21 @@ export function PlaytestSandbox({
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const cardAt = (target: EventTarget) => (target as HTMLElement).closest<HTMLElement>("[data-playtest-card]")?.dataset.playtestCard ?? null;
-  const cancelPress = () => window.clearTimeout(press.current.timer);
-  // Right-click, the keyboard's menu key, or a long press on a touch screen.
-  const gestures = {
-    onPointerOver: (event: React.PointerEvent) => { pointed.current = event.pointerType === "touch" ? null : cardAt(event.target); },
-    onPointerLeave: () => { pointed.current = null; },
-    onContextMenu: (event: React.MouseEvent) => {
-      const id = cardAt(event.target);
-      if (!id) return;
-      event.preventDefault();
-      cancelPress();
-      if (press.current.opened) return;
-      const box = (event.target as HTMLElement).getBoundingClientRect();
-      const keyboard = !event.clientX && !event.clientY;
-      setMenu({ id, x: keyboard ? box.left : event.clientX, y: keyboard ? box.bottom : event.clientY });
-    },
-    onPointerDown: (event: React.PointerEvent) => {
-      cancelPress();
-      const id = cardAt(event.target);
-      const { clientX: x, clientY: y } = event;
-      const touch = event.pointerType === "touch";
-      press.current = { x, y, touch, opened: false };
-      if (touch && id) press.current.timer = window.setTimeout(() => { press.current.opened = true; setMenu({ id, x, y }); }, 450);
-    },
-    onPointerMove: (event: React.PointerEvent) => {
-      if (Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10) cancelPress();
-    },
-    onPointerUp: cancelPress,
-    onPointerCancel: cancelPress,
-    onDragStartCapture: (event: DragEvent) => {
-      // On a touch screen a long press opens the menu, so it must not start a drag.
-      if (press.current.touch) { event.preventDefault(); event.stopPropagation(); }
-    },
-    onClickCapture: (event: React.MouseEvent) => {
-      // Lifting the finger after a long press must not also play the card.
-      if (!press.current.opened) return;
-      press.current.opened = false;
-      event.preventDefault();
-      event.stopPropagation();
-    },
-  };
+  function enterTable(on: boolean) {
+    setFull(on);
+    setOpenZone(null);
+    setMore(false);
+    setLayout(on ? "free" : "grid");
+  }
+  useEffect(() => {
+    if (!full) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [full]);
+  const piles: PlaytestZone[] = ["library", "commandZone", "graveyard", "exile", ...(state.zones.sideboard.length ? ["sideboard" as const] : [])];
   const menuCard = menu && find(menu.id);
   const viewed = viewing && find(viewing)?.card;
-
-  const searchResults = useMemo(() => {
-    return searchPlaytestLibrary(state.zones.library, search);
-  }, [search, state.zones.library]);
 
   return (
     <TableContext.Provider
@@ -605,10 +319,15 @@ export function PlaytestSandbox({
         menu: (id, x, y) => setMenu({ id, x, y }),
         layout,
         scale,
+        full,
+        dragged: drag?.id ?? null,
+        over: drag ? over : null,
       }}
     >
-      <fieldset disabled={!storageReady} className="min-w-0 space-y-3">
-        <section className="app-panel p-3" aria-label="Playtest controls">
+      <fieldset disabled={!storageReady} className={full
+        ? "fixed inset-0 z-50 !m-0 flex min-w-0 flex-col gap-1.5 bg-[var(--app-bg)] p-1.5"
+        : "min-w-0 space-y-3"}>
+        <section className={cn("app-panel", full ? "relative z-40 shrink-0 p-1.5" : "p-3")} aria-label="Playtest controls">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="rounded-md border border-red-900 bg-red-950/30 px-3 py-1.5 text-center">
@@ -617,7 +336,7 @@ export function PlaytestSandbox({
                 </p>
                 <p className="text-xl font-bold text-red-50">{state.life}</p>
               </div>
-              {[-5, -1, 1, 5].map((delta) => (
+              {(full ? [-1, 1] : [-5, -1, 1, 5]).map((delta) => (
                 <button
                   key={delta}
                   type="button"
@@ -638,8 +357,9 @@ export function PlaytestSandbox({
                 </p>
               </div>
             </div>
+            {full && <button type="button" aria-expanded={more} className={cn(filterButtonClass, "min-h-9 px-2 text-xs sm:hidden")} onClick={() => setMore(!more)}>More</button>}
             <div
-              className="flex flex-wrap gap-1.5"
+              className={cn("flex flex-wrap gap-1.5", full && !more && "max-sm:hidden")}
               aria-label="Frequent playtest actions"
             >
               <button
@@ -711,9 +431,18 @@ export function PlaytestSandbox({
               >
                 New game
               </button>
+              <button type="button" disabled={Boolean(state.opening)} onClick={() => setTokensOpen(true)} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
+                Tokens
+              </button>
+              {full && <button type="button" disabled={!state.zones.battlefield.some((card) => card.position)} onClick={() => dispatch({ type: "LINE_UP" })} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
+                Line up cards
+              </button>}
+              <button type="button" aria-pressed={full} onClick={() => enterTable(!full)} className={cn(full ? filterButtonClass : filterPrimaryButtonClass, "px-2.5 py-1.5 text-xs")}>
+                {full ? "Close table" : "Full table"}
+              </button>
             </div>
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--app-border)] pt-2">
+          <div className={cn("mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--app-border)] pt-2", full && "mt-1 pt-1", full && !more && "max-sm:hidden")}>
             <p className="text-xs text-[var(--app-muted)]" aria-live="polite">
               {message ||
                 "Manual sandbox: no rules enforced; saved deck and inventory never change."}
@@ -778,7 +507,7 @@ export function PlaytestSandbox({
               <p><kbd>D</kbd> draw · <kbd>N</kbd> next turn · <kbd>U</kbd> untap all · <kbd>S</kbd> shuffle · <kbd>Z</kbd> undo · <kbd>Y</kbd> redo</p>
               <p>Point at a card, then: <kbd>P</kbd> play or tap · <kbd>B</kbd> battlefield · <kbd>H</kbd> hand · <kbd>G</kbd> graveyard · <kbd>E</kbd> exile ·
                 <kbd>C</kbd> command zone · <kbd>L</kbd> top of library · <kbd>+</kbd> <kbd>−</kbd> counters · <kbd>F</kbd> turn over · <kbd>V</kbd> view larger</p>
-              <p>Click a card in your hand to play it, and a card on the battlefield to tap it. Right-click or long-press any card for its menu.</p>
+              <p>Click a card in your hand to play it, and a card on the battlefield to tap it. Drag any card to move it. Right-click or long-press it for its menu.</p>
             </div>
           )}
         </section>
@@ -810,6 +539,14 @@ export function PlaytestSandbox({
             </button>
           </div>
         ) : null}
+        {tokensOpen ? (
+          <PlaytestTokens tokens={tokens} total={Object.values(state.zones).flat().length} dispatch={dispatch} onClose={() => setTokensOpen(false)} />
+        ) : null}
+        {drag && dragged ? (
+          <div ref={ghost} aria-hidden="true" className="pointer-events-none fixed z-[60] rotate-2 opacity-90" style={{ left: drag.left, top: drag.top, width: drag.width }}>
+            <PlaytestCardPicture card={dragged} />
+          </div>
+        ) : null}
         {menu && menuCard ? (
           <PlaytestCardMenu key={menu.id} {...menuCard} x={menu.x} y={menu.y} selected={selected.has(menu.id)}
             onCommand={(action) => command(menu.id, action)} onClose={() => setMenu(null)} />
@@ -821,7 +558,32 @@ export function PlaytestSandbox({
           </DeckWorkspaceDialog>
         ) : null}
         {state.opening ? (
-          <PlaytestOpeningHand key={`${state.seed}:${state.opening.mulligans}`} state={state} dispatch={dispatch} />
+          <div className={full ? "min-h-0 flex-1 overflow-y-auto" : undefined}>
+            <PlaytestOpeningHand key={`${state.seed}:${state.opening.mulligans}`} state={state} dispatch={dispatch} />
+          </div>
+        ) : full ? (
+          <div {...gestures} className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto_auto] gap-1.5 sm:grid-cols-[minmax(0,1fr)_8.5rem] sm:grid-rows-[minmax(0,1fr)_auto]">
+            <ZonePanel zone="battlefield" cards={state.zones.battlefield} dispatch={dispatch} />
+            <aside aria-label="Other zones" className="flex min-w-0 gap-1 sm:row-span-2 sm:min-h-0 sm:flex-col sm:overflow-y-auto">
+              {piles.map((zone) => (
+                <ZonePile key={zone} zone={zone} cards={state.zones[zone]} dispatch={dispatch} open={openZone === zone} onOpen={() => setOpenZone(openZone === zone ? null : zone)} />
+              ))}
+            </aside>
+            <ZonePanel zone="hand" cards={state.zones.hand} dispatch={dispatch} />
+            {openZone ? (
+              <div role="group" aria-label={`All of ${zoneLabels[openZone]}`} className="absolute inset-x-0 top-0 z-20 max-h-[70%] overflow-y-auto rounded-lg border border-[var(--app-border-strong)] bg-[var(--app-surface)] p-2 shadow-2xl shadow-black sm:left-auto sm:right-[9rem] sm:w-[min(38rem,70%)]">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="text-xs text-[var(--app-muted)]">{openZone === "library" ? "Looking through the library does not shuffle it." : "Top card first."}</p>
+                  <button type="button" className={cn(filterButtonClass, "min-h-9 px-3 text-xs")} onClick={() => setOpenZone(null)}>Close {zoneLabels[openZone].toLowerCase()}</button>
+                </div>
+                {openZone === "library" ? <div className="space-y-2"><LibrarySearch library={state.zones.library} dispatch={dispatch} /></div> : (
+                  <ZonePanel zone={openZone} cards={state.zones[openZone]} dispatch={dispatch} compact>
+                    {openZone === "commandZone" && state.zones.commandZone.length ? <CommanderTax state={state} dispatch={dispatch} /> : null}
+                  </ZonePanel>
+                )}
+              </div>
+            ) : null}
+          </div>
         ) : (
         <div {...gestures} className="space-y-3">
         <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_18rem]">
@@ -840,36 +602,9 @@ export function PlaytestSandbox({
 
           <aside className="grid min-w-0 content-start gap-3 sm:grid-cols-2 xl:grid-cols-1">
             <section
-              className="app-panel min-w-0 p-2.5"
+              className={cn("app-panel min-w-0 p-2.5", drag && over === "library" && "ring-2 ring-[var(--app-accent)]")}
               aria-label="Library"
-              onDragOver={(event) => {
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                try {
-                  const data = JSON.parse(
-                    event.dataTransfer.getData(DRAG_TYPE),
-                  ) as { cardId?: string; from?: PlaytestZone };
-                  if (
-                    data.cardId &&
-                    data.from &&
-                    PLAYTEST_ZONES.includes(data.from) &&
-                    data.from !== "library"
-                  ) {
-                    dispatch({
-                      type: "MOVE_CARD",
-                      cardId: data.cardId,
-                      from: data.from,
-                      to: "library",
-                      position: "top",
-                    });
-                  }
-                } catch {
-                  // Ignore drag data from outside the sandbox.
-                }
-              }}
+              data-playtest-zone="library"
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-[var(--app-text)]">
@@ -892,57 +627,7 @@ export function PlaytestSandbox({
                   Search library
                 </summary>
                 <div className="space-y-2 border-t border-[var(--app-border)] p-2">
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Card name"
-                    aria-label="Search library cards"
-                    className={cn(filterInputClass, "w-full py-1 text-xs")}
-                  />
-                  <div className="max-h-56 space-y-1 overflow-y-auto">
-                    <p className="text-[10px] text-[var(--app-muted)]">
-                      Showing up to 50 matches from the entire library. Narrow
-                      the search for more.
-                    </p>
-                    {searchResults.map((card) => (
-                      <div
-                        key={card.instanceId}
-                        className="rounded border border-[var(--app-border)] bg-[var(--app-surface)] p-1.5"
-                      >
-                        <p className="truncate text-xs text-[var(--app-text)]">
-                          <CardLink name={card.entry.cardName} cardId={card.entry.cardId ?? undefined} />
-                        </p>
-                        <div className="mt-1 flex gap-1">
-                          {(["hand", "battlefield", "graveyard"] as const).map(
-                            (to) => (
-                              <button
-                                key={to}
-                                type="button"
-                                className={cn(
-                                  filterButtonClass,
-                                  "flex-1 px-1 py-0.5 text-[10px]",
-                                )}
-                                onClick={() =>
-                                  dispatch({
-                                    type: "SEARCH_LIBRARY",
-                                    cardId: card.instanceId,
-                                    to,
-                                  })
-                                }
-                              >
-                                {zoneLabels[to]}
-                              </button>
-                            ),
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                    {!searchResults.length ? (
-                      <p className="py-3 text-center text-xs text-[var(--app-muted)]">
-                        No matching cards.
-                      </p>
-                    ) : null}
-                  </div>
+                  <LibrarySearch library={state.zones.library} dispatch={dispatch} />
                 </div>
               </details>
             </section>
@@ -953,57 +638,7 @@ export function PlaytestSandbox({
               dispatch={dispatch}
               compact
             >
-              {state.zones.commandZone.length ? (
-                <div className="mt-2 space-y-1">
-                  {state.zones.commandZone.map((card) => (
-                    <div
-                      key={card.instanceId}
-                      className="flex items-center justify-between gap-2 rounded border border-[var(--app-border)] px-2 py-1"
-                    >
-                      <span className="truncate text-[10px] text-[var(--app-muted)]">
-                        {card.entry.cardName}: tax{" "}
-                        {state.commanderTax[card.instanceId] ?? 0}
-                      </span>
-                      <span className="flex gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Decrease commander tax for ${card.entry.cardName}`}
-                          className={cn(
-                            filterButtonClass,
-                            "px-1.5 py-0 text-xs",
-                          )}
-                          onClick={() =>
-                            dispatch({
-                              type: "ADJUST_COMMANDER_TAX",
-                              cardId: card.instanceId,
-                              delta: -2,
-                            })
-                          }
-                        >
-                          -2
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Increase commander tax for ${card.entry.cardName}`}
-                          className={cn(
-                            filterButtonClass,
-                            "px-1.5 py-0 text-xs",
-                          )}
-                          onClick={() =>
-                            dispatch({
-                              type: "ADJUST_COMMANDER_TAX",
-                              cardId: card.instanceId,
-                              delta: 2,
-                            })
-                          }
-                        >
-                          +2
-                        </button>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
+              {state.zones.commandZone.length ? <CommanderTax state={state} dispatch={dispatch} /> : null}
             </ZonePanel>
           </aside>
         </div>
@@ -1030,7 +665,7 @@ export function PlaytestSandbox({
         </div>
         </div>
         )}
-        {state.opening ? null : (
+        {state.opening || full ? null : (
         <PlaytestAdvancedControls
           state={state}
           dispatch={dispatch}
@@ -1042,6 +677,7 @@ export function PlaytestSandbox({
           setScale={setScale}
         />
         )}
+        {full ? null : (
         <section
           className="app-panel space-y-2 p-3"
           aria-label="Device session"
@@ -1107,7 +743,7 @@ export function PlaytestSandbox({
                   try {
                     if (file.size > PLAYTEST_FILE_LIMIT)
                       throw new Error("Playtest file exceeds the 1 MB limit.");
-                    const restored = restorePlaytest(await file.text(), cards);
+                    const restored = restorePlaytest(await file.text(), cards, tokens);
                     dispatch({ type: "RESTORE", state: restored });
                     setSeedInput(restored.seed);
                     setSelected(new Set());
@@ -1124,8 +760,9 @@ export function PlaytestSandbox({
             </label>
           </div>
         </section>
+        )}
         {/* On a phone the board is taller than the screen, so the moves you make every turn stay in reach. */}
-        <div role="group" aria-label="Turn actions" className="sticky bottom-0 z-30 -mx-1 grid grid-cols-5 gap-1 border-t border-[var(--app-border)] bg-[var(--app-surface)] p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:hidden">
+        <div role="group" aria-label="Turn actions" className="sticky bottom-0 z-30 -mx-1 grid shrink-0 grid-cols-5 gap-1 border-t border-[var(--app-border)] bg-[var(--app-surface)] p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:hidden">
           {([
             ["Draw", { type: "DRAW" }, Boolean(state.opening) || !state.zones.library.length],
             ["Untap all", { type: "UNTAP_ALL" }, !state.zones.battlefield.some((card) => card.tapped)],

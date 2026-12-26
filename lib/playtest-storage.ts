@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { DeckSection } from "@prisma/client";
 import type { DeckSnapshotEntry } from "./deck-snapshot";
+import type { DeckToken } from "./deck-tokens";
 import {
   expandPlaytestDeck,
   MAX_PLAYTEST_CARDS,
   PLAYTEST_ZONES,
+  tokenEntry,
   type PlaytestCard,
   type PlaytestGameState,
 } from "./playtest";
@@ -30,6 +31,8 @@ const cardSchema = z
     instanceId: z.string().min(1).max(200),
     entryId: z.string().min(1).max(200).nullable(),
     tokenName: z.string().min(1).max(120).nullable(),
+    /** Which of the deck's own tokens to draw it as. Never an address. */
+    tokenArt: z.string().uuid().optional(),
     origin: z.enum(["deck", "token", "copy"]),
     tapped: z.boolean(),
     faceIndex: z.union([z.literal(0), z.literal(1)]),
@@ -124,6 +127,7 @@ export function serializePlaytest(
               ...card,
               entryId: ids.has(entry.id) ? entry.id : null,
               tokenName: ids.has(entry.id) ? null : entry.cardName,
+              ...(!ids.has(entry.id) && entry.card?.scryfallId ? { tokenArt: entry.card.scryfallId } : {}),
             }),
           ),
         ]),
@@ -140,6 +144,7 @@ export function serializePlaytest(
 export function restorePlaytest(
   text: string,
   entries: DeckSnapshotEntry[],
+  tokens: DeckToken[] = [],
 ): PlaytestGameState {
   if (new TextEncoder().encode(text).length > PLAYTEST_FILE_LIMIT)
     throw new Error("Playtest file exceeds the 1 MB limit.");
@@ -175,7 +180,7 @@ export function restorePlaytest(
   const zones = {} as PlaytestGameState["zones"];
   for (const zone of PLAYTEST_ZONES) {
     zones[zone] = state.zones[zone].map((saved): PlaytestCard => {
-      const { entryId, tokenName, ...card } = saved;
+      const { entryId, tokenName, tokenArt, ...card } = saved;
       if (seen.has(card.instanceId) || seen.size >= MAX_PLAYTEST_CARDS)
         throw new Error("Duplicate or excessive playtest cards.");
       seen.add(card.instanceId);
@@ -193,18 +198,11 @@ export function restorePlaytest(
         (card.origin === "token" && entryId !== null)
       )
         throw new Error("Invalid temporary card identity.");
+      const known = tokenArt ? tokens.find((token) => token.scryfallId === tokenArt) : undefined;
       const entry = entryId
         ? entryMap.get(entryId)
         : tokenName
-          ? {
-              id: card.instanceId,
-              cardId: null,
-              cardName: tokenName,
-              section: DeckSection.MAINBOARD,
-              quantity: 1,
-              isCommander: false,
-              card: null,
-            }
+          ? tokenEntry(card.instanceId, tokenName, known && { scryfallId: known.scryfallId, type: known.type })
           : null;
       if (!entry || (entryId !== null && tokenName !== null))
         throw new Error("Unknown temporary card source.");

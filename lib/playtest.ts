@@ -1,5 +1,6 @@
 import { DeckSection } from "@prisma/client";
 import type { DeckSnapshotEntry } from "./deck-snapshot";
+import { tokenImage } from "./deck-tokens";
 import { createSeededRandom } from "./sample-hands";
 
 export const PLAYTEST_ZONES = [
@@ -36,8 +37,11 @@ export type PlaytestCard = {
   powerModifier: number;
   toughnessModifier: number;
   group: string;
-  position: { x: number; y: number } | null;
+  position: PlaytestPosition | null;
 };
+
+export type PlaytestPosition = { x: number; y: number };
+export type PlaytestTokenArt = { scryfallId: string | null; type: string };
 
 export type PlaytestGameState = {
   seed: string;
@@ -71,6 +75,7 @@ export type PlaytestAction =
       cardId: string;
       from: PlaytestZone;
       to: PlaytestZone;
+      /** "bottom" also means last in the hand or on the battlefield. */
       position?: "top" | "bottom";
     }
   | {
@@ -84,7 +89,7 @@ export type PlaytestAction =
   | { type: "SET_TAPPED"; cardId: string; tapped?: boolean }
   | { type: "UNTAP_ALL_AND_ADVANCE"; draw?: boolean }
   | { type: "UNTAP_ALL" }
-  | { type: "PLAY_CARD"; cardId: string }
+  | { type: "PLAY_CARD"; cardId: string; at?: PlaytestPosition }
   | { type: "MULLIGAN" }
   | { type: "KEEP_HAND"; bottom?: string[] }
   | { type: "NEW_GAME"; entries: DeckSnapshotEntry[]; seed: string }
@@ -97,12 +102,15 @@ export type PlaytestAction =
       cardIds: string[];
       to: PlaytestZone;
       position?: "top" | "bottom";
+      /** Where the cards land on the free table. */
+      at?: PlaytestPosition;
     }
+  | { type: "LINE_UP" }
   | { type: "POSITION_CARD"; cardId: string; x: number; y: number }
   | { type: "GROUP_CARD"; cardId: string; group: string }
   | { type: "NAMED_COUNTER"; cardId: string; name: string; delta: number }
   | { type: "MODIFY_PT"; cardId: string; power: number; toughness: number }
-  | { type: "CREATE_TOKEN"; name: string }
+  | { type: "CREATE_TOKEN"; name: string; token?: PlaytestTokenArt }
   | { type: "COPY_CARD"; cardId: string }
   | { type: "REMOVE_TEMPORARY"; cardId: string }
   | { type: "SHUFFLE_SELECTED"; cardIds: string[] }
@@ -294,9 +302,9 @@ function moveCard(
         position === "bottom" ? [...remaining, card] : [card, ...remaining],
     });
   }
-  const moved = to === "battlefield" ? card : { ...card, tapped: false };
+  const moved = to === "battlefield" ? card : { ...card, tapped: false, position: null };
   const destination =
-    to === "library" && position === "bottom"
+    position === "bottom"
       ? [...state.zones[to], moved]
       : [moved, ...state.zones[to]];
   return withZones(state, {
@@ -341,6 +349,24 @@ function updateCard(
   return state;
 }
 
+/** Puts cards at one place on the free table, stepping each one aside so all can be seen. */
+function placeCards(state: PlaytestGameState, ids: string[], at: PlaytestPosition) {
+  return ids.reduce((next, cardId, index) => next.zones.battlefield.some((card) => card.instanceId === cardId)
+    ? playtestReducer(next, { type: "POSITION_CARD", cardId, x: at.x + index * 3, y: at.y + index * 2 }) : next, state);
+}
+
+/** What a token shows. The art comes only from a token its own deck makes. */
+export function tokenEntry(id: string, name: string, token?: PlaytestTokenArt): DeckSnapshotEntry {
+  const image = tokenImage(token?.scryfallId ?? null);
+  return {
+    id, cardId: null, cardName: name, section: DeckSection.MAINBOARD, quantity: 1, isCommander: false,
+    card: token ? {
+      id, scryfallId: token.scryfallId, name, manaCost: null, manaValue: null, typeLine: token.type, colors: [], colorIdentity: [],
+      producedMana: null, layout: "token", imageUri: image, imageUris: image ? { normal: image } : {}, cardFaces: [], setCode: "", collectorNumber: "",
+    } : null,
+  };
+}
+
 export function playtestReducer(
   state: PlaytestGameState,
   action: PlaytestAction,
@@ -370,9 +396,10 @@ export function playtestReducer(
       if (!from) return state;
       const card = state.zones[from].find((item) => item.instanceId === action.cardId)!;
       const to = playsToGraveyard(card) ? "graveyard" : "battlefield";
+      const placed = action.at ? { ...card, position: action.at } : card;
       const played = withZones(state, {
         [from]: state.zones[from].filter((item) => item !== card),
-        [to]: to === "battlefield" ? [...state.zones.battlefield, card] : [card, ...state.zones.graveyard],
+        [to]: to === "battlefield" ? [...state.zones.battlefield, placed] : [card, ...state.zones.graveyard],
       });
       return from === "commandZone" ? playtestReducer(played, { type: "ADJUST_COMMANDER_TAX", cardId: card.instanceId, delta: 2 }) : played;
     }
@@ -387,8 +414,12 @@ export function playtestReducer(
         );
         if (from) next = moveCard(next, id, from, action.to, action.position);
       }
-      return next;
+      return action.at ? placeCards(next, ids, action.at) : next;
     }
+    case "LINE_UP":
+      return state.zones.battlefield.some((card) => card.position)
+        ? withZones(state, { battlefield: state.zones.battlefield.map((card) => ({ ...card, position: null })) })
+        : state;
     case "POSITION_CARD":
       if (!Number.isFinite(action.x) || !Number.isFinite(action.y))
         return state;
@@ -461,15 +492,7 @@ export function playtestReducer(
         action.type === "CREATE_TOKEN" ? action.name.trim().slice(0, 120) : "";
       if (action.type === "CREATE_TOKEN" && !name) return state;
       const id = `temporary:${state.nextId}`;
-      const entry: DeckSnapshotEntry = source?.entry ?? {
-        id,
-        cardId: null,
-        cardName: name,
-        section: DeckSection.MAINBOARD,
-        quantity: 1,
-        isCommander: false,
-        card: null,
-      };
+      const entry = source?.entry ?? tokenEntry(id, name, action.type === "CREATE_TOKEN" ? action.token : undefined);
       const card = {
         ...runtimeCard(entry, 1),
         instanceId: id,

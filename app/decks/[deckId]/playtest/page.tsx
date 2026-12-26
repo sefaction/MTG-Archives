@@ -72,6 +72,7 @@ export default async function DeckPlaytestPage({
       ) : (
         <PlaytestSandbox
           cards={deck.cards}
+          tokens={deck.tokens}
           key={createHash("sha256")
             .update(
               JSON.stringify({

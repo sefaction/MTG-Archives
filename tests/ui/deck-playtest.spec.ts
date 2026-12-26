@@ -180,3 +180,24 @@ test("playtest controls and zones remain usable on a narrow touch layout", async
   );
   expect(horizontalOverflow).toBe(false);
 });
+
+test("the full table takes dragged cards where they are dropped", async ({ page }) => {
+  await openPopulatedPlaytest(page);
+  await page.getByRole("button", { name: "Full table" }).click();
+  const hand = page.getByRole("region", { name: "Hand" });
+  const battlefield = page.getByRole("region", { name: "Battlefield" });
+  const card = (await hand.locator("article").first().boundingBox())!;
+  const board = (await battlefield.boundingBox())!;
+  const target = { x: board.x + board.width / 2, y: board.y + board.height / 2 };
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(hand.locator("article")).toHaveCount(6);
+  const landed = (await battlefield.locator("article").first().boundingBox())!;
+  expect(Math.abs(landed.x + landed.width / 2 - target.x)).toBeLessThan(25);
+  // Letting go is not also a click, which would have tapped it.
+  await expect(battlefield.getByRole("button", { name: /^Tap / })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Full table" })).toBeVisible();
+});

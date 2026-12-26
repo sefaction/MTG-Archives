@@ -1,4 +1,13 @@
-## Current - Playtester basics (Claude), December 26, 2026
+## Current - Playtester table (Claude), December 26, 2026
+
+Branch `feature/playtest-table`, stacked on `feature/playtest-basics` (PR #1477). Step 8 of #1470, asked for by
+Brian: a full-screen table, dragging, and deck tokens with art. No database change. Not merged or deployed.
+Brian wants desktop first: further phone work on the playtester goes in its own issue.
+
+The local review copy on port 13001 holds all open PRs in this stack. Database backup from before the trial:
+`.local-data/backups/before-trial-20261226`, with image `mtg-archives-web:before-trial-20261226`.
+
+## Previous - Playtester basics (Claude), December 26, 2026
 
 Branch `feature/playtest-basics`, stacked on `feature/deck-card-filters` (PR #1476). Step 4 of #1470, asked for
 by Brian: opening hand and mulligans, click to play or tap, one-key actions, a menu on each card and a turn bar
