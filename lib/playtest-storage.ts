@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { DeckSection } from "@prisma/client";
 import type { DeckSnapshotEntry } from "./deck-snapshot";
+import type { DeckToken } from "./deck-tokens";
 import {
   expandPlaytestDeck,
   MAX_PLAYTEST_CARDS,
   PLAYTEST_ZONES,
+  tokenEntry,
   type PlaytestCard,
   type PlaytestGameState,
 } from "./playtest";
@@ -30,6 +31,8 @@ const cardSchema = z
     instanceId: z.string().min(1).max(200),
     entryId: z.string().min(1).max(200).nullable(),
     tokenName: z.string().min(1).max(120).nullable(),
+    /** Which of the deck's own tokens to draw it as. Never an address. */
+    tokenArt: z.string().uuid().optional(),
     origin: z.enum(["deck", "token", "copy"]),
     tapped: z.boolean(),
     faceIndex: z.union([z.literal(0), z.literal(1)]),
@@ -37,6 +40,9 @@ const cardSchema = z
     namedCounters: counters(12, 40),
     powerModifier: integer,
     toughnessModifier: integer,
+    basePt: z.object({ power: integer, toughness: integer }).strict().optional(),
+    abilities: z.array(z.string().min(1).max(40)).max(12).optional(),
+    turn: z.object({ power: integer, toughness: integer, abilities: z.array(z.string().min(1).max(40)).max(12) }).strict().optional(),
     group: z.string().max(60),
     position: z
       .object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) })
@@ -57,6 +63,7 @@ const schema = z
         nextId: z.number().int().min(1).max(1_000_000),
         randomCount: z.number().int().min(0).max(1_000_000),
         randomResult: z.string().max(100),
+        opening: z.object({ mulligans: z.number().int().min(0).max(8), freeFirst: z.boolean() }).strict().optional(),
         commanderTax: z.record(z.string().max(200), count),
         opponents: z
           .array(
@@ -123,6 +130,7 @@ export function serializePlaytest(
               ...card,
               entryId: ids.has(entry.id) ? entry.id : null,
               tokenName: ids.has(entry.id) ? null : entry.cardName,
+              ...(!ids.has(entry.id) && entry.card?.scryfallId ? { tokenArt: entry.card.scryfallId } : {}),
             }),
           ),
         ]),
@@ -139,6 +147,7 @@ export function serializePlaytest(
 export function restorePlaytest(
   text: string,
   entries: DeckSnapshotEntry[],
+  tokens: DeckToken[] = [],
 ): PlaytestGameState {
   if (new TextEncoder().encode(text).length > PLAYTEST_FILE_LIMIT)
     throw new Error("Playtest file exceeds the 1 MB limit.");
@@ -155,7 +164,7 @@ export function restorePlaytest(
     );
   if (parsed.data.signature !== signature(entries))
     throw new Error(
-      "This saved playtest belongs to a different or changed deck. Clear it to start fresh; the saved file was not applied.",
+      "The saved playtest is for a different or changed deck, so it was not loaded.",
     );
   const base = expandPlaytestDeck(entries);
   const originals = new Map(
@@ -174,7 +183,7 @@ export function restorePlaytest(
   const zones = {} as PlaytestGameState["zones"];
   for (const zone of PLAYTEST_ZONES) {
     zones[zone] = state.zones[zone].map((saved): PlaytestCard => {
-      const { entryId, tokenName, ...card } = saved;
+      const { entryId, tokenName, tokenArt, ...card } = saved;
       if (seen.has(card.instanceId) || seen.size >= MAX_PLAYTEST_CARDS)
         throw new Error("Duplicate or excessive playtest cards.");
       seen.add(card.instanceId);
@@ -192,18 +201,11 @@ export function restorePlaytest(
         (card.origin === "token" && entryId !== null)
       )
         throw new Error("Invalid temporary card identity.");
+      const known = tokenArt ? tokens.find((token) => token.scryfallId === tokenArt) : undefined;
       const entry = entryId
         ? entryMap.get(entryId)
         : tokenName
-          ? {
-              id: card.instanceId,
-              cardId: null,
-              cardName: tokenName,
-              section: DeckSection.MAINBOARD,
-              quantity: 1,
-              isCommander: false,
-              card: null,
-            }
+          ? tokenEntry(card.instanceId, tokenName, known)
           : null;
       if (!entry || (entryId !== null && tokenName !== null))
         throw new Error("Unknown temporary card source.");

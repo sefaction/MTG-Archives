@@ -527,10 +527,9 @@ async function main() {
         },
         include: { cards: { include: { card: true } } },
       });
-      await prisma.commanderLeagueDeck.create({
+      const draft = await prisma.commanderLeagueDeck.create({
         data: {
           leagueId: league.id,
-          roundId: pod.roundId,
           memberId: p.memberId,
           archiveDeckId: d.id,
           name: d.name,
@@ -546,18 +545,29 @@ async function main() {
         warnings.map((w) => w.name),
         ["Command Tower"],
       );
+      const foreign = await prisma.commanderLeagueDeck.findFirst({ where: { leagueId: league.id, memberId: { not: p.memberId } } });
+      for (const leagueDeckId of ["", ...(foreign ? [foreign.id] : [])])
+        await assert.rejects(
+          tx(0, (c) => updatePod(c, form({ gameId: pod.id, memberId: p.memberId, leagueDeckId }), "submitDeck")),
+          /not been submitted yet/,
+        );
       await tx(0, (c) =>
         updatePod(
           c,
-          form({ gameId: pod.id, memberId: p.memberId }),
+          form({ gameId: pod.id, memberId: p.memberId, leagueDeckId: draft.id }),
           "submitDeck",
         ),
+      );
+      assert.equal(draft.roundId, null);
+      assert.equal(
+        (await prisma.commanderLeagueDeck.findUniqueOrThrow({ where: { id: draft.id } })).roundId,
+        pod.roundId,
       );
       await assert.rejects(
         tx(0, (c) =>
           updatePod(
             c,
-            form({ gameId: pod.id, memberId: p.memberId }),
+            form({ gameId: pod.id, memberId: p.memberId, leagueDeckId: draft.id }),
             "submitDeck",
           ),
         ),
@@ -634,10 +644,9 @@ async function main() {
             },
           },
         });
-        await prisma.commanderLeagueDeck.create({
+        const draft = await prisma.commanderLeagueDeck.create({
           data: {
             leagueId: league.id,
-            roundId: round.id,
             memberId: participant.memberId,
             archiveDeckId: deck.id,
             name: deck.name,
@@ -646,7 +655,7 @@ async function main() {
         await tx(userIndex, (c) =>
           updatePod(
             c,
-            form({ gameId: game.id, memberId: participant.memberId }),
+            form({ gameId: game.id, memberId: participant.memberId, leagueDeckId: draft.id }),
             "submitDeck",
           ),
         );

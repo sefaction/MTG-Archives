@@ -167,7 +167,7 @@ export async function syncCommittedDeckPrintings(tx: Prisma.TransactionClient, d
         oracleId: card?.oracleId ?? row.oracleId,
         cardName: card?.name ?? row.cardName,
       };
-      await tx.deckCard.create({ data: { ...data, deckId, section: row.section, isCommander: row.isCommander, notes: row.notes } });
+      await tx.deckCard.create({ data: { ...data, deckId, section: row.section, isCommander: row.isCommander, notes: row.notes, tags: row.tags } });
   }
   return changed.size;
 }

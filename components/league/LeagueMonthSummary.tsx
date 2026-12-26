@@ -10,14 +10,14 @@ type Step = { title: string; status: string; href: string; action: string; todo:
 /** Season home: what this player, and the organizer, has to do for the next game. */
 export async function LeagueMonthSummary({ leagueId, me, organizer }: { leagueId: string; me: string; organizer: boolean }) {
   const month = await currentGameMonth(prisma, leagueId);
-  const [round, opening, deck, trades, pods, packs, members] = await Promise.all([
+  const [round, opening, drafts, trades, pods, packs, members] = await Promise.all([
     prisma.commanderLeagueRound.findUniqueOrThrow({ where: { leagueId_monthNumber: { leagueId, monthNumber: month } } }),
     prisma.leagueOpening.findUnique({
       where: { leagueId_memberId_gameMonth: { leagueId, memberId: me, gameMonth: month } },
       select: { _count: { select: { copies: true } } },
     }),
-    prisma.commanderLeagueDeck.findFirst({
-      where: { leagueId, memberId: me, round: { monthNumber: month } },
+    prisma.commanderLeagueDeck.findMany({
+      where: { leagueId, memberId: me, submissions: { none: {} } },
       select: { archiveDeckId: true, archiveDeck: { select: { name: true } } },
     }),
     prisma.leagueSeasonTrade.count({
@@ -36,7 +36,7 @@ export async function LeagueMonthSummary({ leagueId, me, organizer }: { leagueId
       select: {
         podNumber: true, status: true, outcomeRecorded: true,
         participants: {
-          select: { memberId: true, absent: true, member: { select: { user: { select: { displayName: true } } } }, deckSubmission: { select: { id: true } } },
+          select: { memberId: true, absent: true, member: { select: { user: { select: { displayName: true } } } }, deckSubmission: { select: { deckName: true, sourceLeagueDeck: { select: { archiveDeckId: true } } } } },
         },
       },
     }),
@@ -47,14 +47,18 @@ export async function LeagueMonthSummary({ leagueId, me, organizer }: { leagueId
   const name = leagueMonthName(month);
   const pod = pods.find((game) => game.participants.some((p) => p.memberId === me));
   const seat = pod?.participants.find((p) => p.memberId === me);
+  const submitted = seat?.deckSubmission;
+  const deck = drafts.length === 1 ? drafts[0] : null;
+  const deckId = submitted ? submitted.sourceLeagueDeck?.archiveDeckId : deck?.archiveDeckId;
   const cards = opening?._count.copies ?? 0;
   const steps: Step[] = [
     { title: "My packs", status: cards ? `${cards} ${cards === 1 ? "card" : "cards"} added` : "No cards added yet", todo: !cards,
       href: season("openings"), action: cards ? "View my packs" : "Scan my packs" },
     { title: "My deck", todo: !seat?.deckSubmission && !seat?.absent,
-      status: seat?.deckSubmission ? "Decklist submitted" : deck ? `${deck.archiveDeck.name} · not submitted yet` : "No deck yet",
-      href: deck ? `/decks/${deck.archiveDeckId}` : `/league/${leagueId}/decks?round=${round.id}`,
-      action: deck ? "Open my deck" : "Create my deck" },
+      status: submitted ? `${submitted.deckName} · submitted` : drafts.length > 1 ? `${drafts.length} decks · none submitted yet`
+        : deck ? `${deck.archiveDeck.name} · not submitted yet` : "No deck yet",
+      href: deckId ? `/decks/${deckId}` : submitted || drafts.length ? `/league/${leagueId}/decks?player=${me}` : `/league/${leagueId}/decks?new=1`,
+      action: deckId ? "Open my deck" : submitted || drafts.length ? "Open my decks" : "Create my deck" },
     { title: "My trades", todo: trades > 0, status: trades ? `${trades} ${trades === 1 ? "needs" : "need"} my answer` : "Nothing waiting for me",
       href: trades ? `/league/${leagueId}/season?tab=trades&view=active` : `/league/${leagueId}/season?tab=trades`,
       action: trades ? "Answer trades" : "Open the Trade desk" },

@@ -108,8 +108,8 @@ test("Admin Backups flags unreadable webhooks without exposing destinations", as
 test("unlinked member deletes their empty deck", async ({ context, page }) => {
   await signIn(context, unlinked);
   await page.goto("/decks/" + emptyDeck);
-  await page.getByRole("button", { name: "Deck options", exact: true }).click();
-  await page.getByRole("button", { name: "Delete deck", exact: true }).click();
+  await page.getByRole("button", { name: "Deck", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete deck…" }).click();
   page.once("dialog", dialog => dialog.accept());
   await page.locator("#safe-delete").getByRole("button", { name: "Delete deck", exact: true }).click();
   await expect.poll(() => db.deck.count({ where: { id: emptyDeck } })).toBe(0);

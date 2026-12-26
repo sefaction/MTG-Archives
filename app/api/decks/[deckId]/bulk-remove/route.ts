@@ -63,7 +63,7 @@ export async function POST(
         if (quantities.size) {
           if (!destinationLocationId) {
             throw new Error(
-              "Selected rows have committed physical cards. Choose a destination location to return them before removing deck-list rows.",
+              "Some of your copies are in the deck. Choose where they should go before removing these cards.",
             );
           }
           await returnCommittedInventoryFromDeckTx(tx, {

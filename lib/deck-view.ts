@@ -1,9 +1,9 @@
 import { DeckSection } from "@prisma/client";
 import { isBasicLandCard } from "./card-types";
 
-export type DeckViewMode = "compact" | "text" | "grid" | "spoiler";
+export type DeckViewMode = "stacks" | "compact" | "text" | "grid" | "spoiler";
 export type DeckGroupMode =
-  "type" | "section" | "mana" | "color" | "rarity" | "set" | "owned";
+  "type" | "section" | "mana" | "color" | "rarity" | "set" | "owned" | "subtype" | "artist" | "tag";
 export type DeckSortMode =
   "name" | "mana" | "type" | "color" | "price" | "owned" | "set" | "added";
 
@@ -17,6 +17,7 @@ export type DeckViewRow = {
   missing: number;
   isBasicLand?: boolean;
   createdAt?: string | Date | null;
+  tags?: string[];
   card: {
     name: string;
     manaCost: string | null;
@@ -28,6 +29,7 @@ export type DeckViewRow = {
     manaValue?: number | null;
     colorIdentity?: unknown;
     colors?: unknown;
+    artist?: string | null;
   } | null;
 };
 
@@ -115,8 +117,21 @@ export function manaValueBucket(row: DeckViewRow) {
   return value >= 6 ? "6+" : String(Math.max(0, value));
 }
 
+function subtypeLabel(row: DeckViewRow) {
+  const subtypes = row.card?.typeLine.split("//", 1)[0].split(/\s[—-]\s/)[1]?.trim();
+  return subtypes || `${typeGroup(row)} without a subtype`;
+}
+
 export function groupLabel(row: DeckViewRow, mode: DeckGroupMode) {
+  // The commander, sideboard and maybeboard stay apart however the main deck is grouped.
+  if (mode !== "section" && mode !== "owned" && row.section !== DeckSection.MAINBOARD) return typeGroup(row);
   switch (mode) {
+    case "subtype":
+      return subtypeLabel(row);
+    case "tag":
+      return row.tags?.[0] ?? "Untagged";
+    case "artist":
+      return row.card?.artist || "Unknown artist";
     case "type":
       return typeGroup(row);
     case "section":
@@ -135,6 +150,12 @@ export function groupLabel(row: DeckViewRow, mode: DeckGroupMode) {
 }
 
 function groupRank(label: string, mode: DeckGroupMode) {
+  if (mode !== "section" && mode !== "owned") {
+    if (label === "Commander") return -1;
+    if (mode === "tag" && label === "Untagged") return 999;
+    if (label === "Sideboard") return 1000;
+    if (label === "Maybeboard") return 1001;
+  }
   if (mode === "type")
     return typeGroups.indexOf(label) === -1 ? 999 : typeGroups.indexOf(label);
   if (mode === "section") return sectionOrder.indexOf(label as DeckSection);
@@ -208,14 +229,17 @@ export function buildDeckGroups<T extends DeckViewRow>(
 ) {
   const buckets = new Map<string, T[]>();
   for (const row of rows) {
-    const label = groupLabel(row, groupMode);
-    buckets.set(label, [...(buckets.get(label) ?? []), row]);
+    // A card with several tags shows under each of them.
+    const labels = groupMode === "tag" && row.section === DeckSection.MAINBOARD && row.tags?.length
+      ? row.tags : [groupLabel(row, groupMode)];
+    for (const label of labels) buckets.set(label, [...(buckets.get(label) ?? []), row]);
   }
   return [...buckets.entries()]
     .map(([label, groupRows]) => ({
       label,
       rows: [...groupRows].sort((a, b) => compareDeckRows(a, b, sortMode)),
       quantity: groupRows.reduce((total, row) => total + row.quantity, 0),
+      price: groupRows.reduce((total, row) => total + (cardPriceNumber(row.card?.prices) ?? 0) * row.quantity, 0),
     }))
     .sort((a, b) => {
       const rank =

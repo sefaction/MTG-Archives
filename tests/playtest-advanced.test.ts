@@ -5,6 +5,7 @@ import type { DeckSnapshotEntry } from "../lib/deck-snapshot";
 import {
   createPlaytestHistory,
   createPlaytestState,
+  startPlaytest,
   expandPlaytestDeck,
   MAX_PLAYTEST_HISTORY,
   playtestHistoryReducer,
@@ -124,13 +125,14 @@ test("temporary cards, annotations, positions and player panels compose through 
   assert.equal(copy.entry.cardName, "Commander");
   history = playtestHistoryReducer(history, {
     type: "NAMED_COUNTER",
-    cardId: token.instanceId,
+    cardIds: [token.instanceId],
     name: "loyalty",
     delta: 3,
   });
   history = playtestHistoryReducer(history, {
-    type: "MODIFY_PT",
-    cardId: token.instanceId,
+    type: "EFFECT",
+    lasts: "stay",
+    cardIds: [token.instanceId],
     power: 2,
     toughness: -1,
   });
@@ -306,4 +308,15 @@ test("versioned files reject stale, missing, duplicated, oversized or injected s
     playtestStorageKey("a:b", "c"),
     playtestStorageKey("a", "b:c"),
   );
+});
+
+test("a saved game remembers an opening hand that is not kept yet", () => {
+  const state = playtestReducer(startPlaytest(entries, "opening"), { type: "MULLIGAN" });
+  const restored = restorePlaytest(serializePlaytest(state, entries), entries);
+  assert.deepEqual(restored, state);
+  // A game saved before opening hands existed still loads, already under way.
+  assert.equal(restorePlaytest(serializePlaytest(createPlaytestState(entries, "old"), entries), entries).opening, undefined);
+  // Loading the saved game with the page leaves nothing to undo.
+  const loaded = playtestHistoryReducer(createPlaytestHistory(entries, "new"), { type: "RESTORE", state: restored, fresh: true });
+  assert.equal(loaded.past.length, 0);
 });

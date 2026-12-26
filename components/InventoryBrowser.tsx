@@ -1271,6 +1271,7 @@ function CardDetail({
   extraActions,
   context,
   bare = false,
+  headless = false,
 }: {
   cardRequests?: boolean;
   /** One line under the card name saying why this card is shown here. */
@@ -1281,6 +1282,8 @@ function CardDetail({
   context?: ReactNode;
   /** Render only the body, for a drawer the caller opened. */
   bare?: boolean;
+  /** Leave out the title row, for a drawer whose caller draws its own. */
+  headless?: boolean;
   row: InventoryRow;
   onClose: () => void;
   capabilities: InventoryCapabilities;
@@ -1388,7 +1391,7 @@ function CardDetail({
         </div>
       )}
       <div hidden={huntOpen}>
-      <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+      <div hidden={headless} className={headless ? undefined : "mb-4 flex flex-col items-start gap-3 sm:flex-row sm:justify-between"}>
         <div className="min-w-0">
           <h2 id={titleId} className="break-words text-xl font-bold">
             {row.cardName}
@@ -1742,12 +1745,12 @@ function CardDetail({
 }
 
 /** The read-only card drawer every page shares (see components/CardLink.tsx). */
-export function InventoryCardDetails({ row, onClose, subtitle, actions, context, bare, personalDetails = true }: {
-  row: InventoryRow; onClose: () => void; subtitle?: ReactNode; actions?: ReactNode; context?: ReactNode; bare?: boolean;
+export function InventoryCardDetails({ row, onClose, subtitle, actions, context, bare, headless, personalDetails = true }: {
+  row: InventoryRow; onClose: () => void; subtitle?: ReactNode; actions?: ReactNode; context?: ReactNode; bare?: boolean; headless?: boolean;
   personalDetails?: boolean;
 }) {
   return <CardDetail row={row} onClose={onClose} capabilities={READ_ONLY_CAPABILITIES} deckTargets={[]} canHunt={false}
-    showPricing={false} personalDetails={personalDetails} subtitle={subtitle} extraActions={actions} context={context} bare={bare} />;
+    showPricing={false} personalDetails={personalDetails} subtitle={subtitle} extraActions={actions} context={context} bare={bare} headless={headless} />;
 }
 
 // Public browsing omits private storage. Keep that default stable so the

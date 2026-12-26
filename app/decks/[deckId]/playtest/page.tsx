@@ -8,7 +8,7 @@ import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
 import { PlaytestSandbox } from "@/components/PlaytestSandbox";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { deckFormatLabel } from "@/lib/decks";
-import { loadVisibleDeckSnapshot } from "@/lib/deck-snapshot";
+import { loadVisibleDeckSnapshot, withTokenStats } from "@/lib/deck-snapshot";
 import { effectiveVisibilityLabel } from "@/lib/visibility";
 import { playtestStorageKey } from "@/lib/playtest-storage";
 import { MAX_PLAYTEST_CARDS } from "@/lib/playtest";
@@ -27,6 +27,7 @@ export default async function DeckPlaytestPage({
     scope?.mode === "admin",
   );
   if (!deck) notFound();
+  const tokens = await withTokenStats(deck.tokens);
 
   return (
     <main className="task-workspace deck-builder-page min-w-0 space-y-3 p-3 md:p-6">
@@ -72,6 +73,7 @@ export default async function DeckPlaytestPage({
       ) : (
         <PlaytestSandbox
           cards={deck.cards}
+          tokens={tokens}
           key={createHash("sha256")
             .update(
               JSON.stringify({

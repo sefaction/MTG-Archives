@@ -559,6 +559,14 @@ jobs:
         run: npx tsx scripts/ci/unused-location-undo.ts
       - name: Deck list deletion and exact restore
         run: npx tsx scripts/ci/deck-list-undo.ts
+      - name: Deck quick add card choice
+        run: npx tsx scripts/ci/deck-quick-add.ts
+      - name: Deck quick edits keep physical copies, proxies and notes
+        run: npx tsx scripts/ci/deck-quick-edit.ts
+      - name: Deck text edits change only what differs
+        run: npx tsx scripts/ci/deck-text-edit.ts
+      - name: Deck tags, history and undo
+        run: npx tsx scripts/ci/deck-history.ts
       - name: Wishlist details survive quick-add and partial edits
         run: npx tsx scripts/ci/manual-wishlist-details.ts
       - name: Undo expiration and connector credential retention

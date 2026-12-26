@@ -9,6 +9,7 @@ import {
   searchCardPrintsResult,
 } from "./scryfall";
 import { leagueInventoryItemWhere } from "./commander-league-inventory";
+import { basicLandWhere } from "./league-deck-cards";
 import { searchLocalCardCatalog } from "./local-card-search";
 import { isHeldLocationKind } from "./location-kinds";
 
@@ -255,9 +256,11 @@ export async function searchDeckCardPrintings(input: {
         AND: [
           cardMatchWhere,
           {
-            inventoryItems: {
-              some: leagueInventoryItemWhere(input.leagueId),
-            },
+            OR: [
+              { inventoryItems: { some: leagueInventoryItemWhere(input.leagueId) } },
+              // A season player supplies their own basic lands.
+              ...(input.ownerPlayerId ? [{ ...basicLandWhere(), name: { equals: query, mode: "insensitive" as const } }] : []),
+            ],
           },
         ],
       }
@@ -285,6 +288,9 @@ export async function searchDeckCardPrintings(input: {
       })
     : [];
   const leagueCardIds = new Set(leagueItems.map((item) => item.cardId));
+  const heldItems = input.ownerPlayerId
+    ? leagueItems.filter((item) => item.currentOwnerId === input.ownerPlayerId)
+    : leagueItems;
   let scryfallCards: Card[] = [];
   let message = local.length
     ? "Showing cached printings; broadened with Scryfall when useful."
@@ -317,7 +323,7 @@ export async function searchDeckCardPrintings(input: {
 
   const allCards = [...local, ...scryfallCards];
   const ownership = input.leagueId
-    ? leagueItems.reduce((map, item) => {
+    ? heldItems.reduce((map, item) => {
         if (!allCards.some((card) => card.id === item.cardId)) return map;
         const current = map.get(item.cardId) ?? { quantity: 0, locations: [] };
         current.quantity += item.quantity;
@@ -341,7 +347,7 @@ export async function searchDeckCardPrintings(input: {
     ),
   ];
   const oracleTotals = input.leagueId
-    ? leagueItems.reduce((map, item) => {
+    ? heldItems.reduce((map, item) => {
         if (item.card.oracleId && oracleIds.includes(item.card.oracleId)) {
           map.set(
             item.card.oracleId,
@@ -353,7 +359,7 @@ export async function searchDeckCardPrintings(input: {
     : await ownedOracleTotals(input.ownerPlayerId, oracleIds);
   const localIds = new Set(local.map((card) => card.id));
   const availableItems = input.leagueId
-    ? leagueItems.filter((item) =>
+    ? heldItems.filter((item) =>
         allCards.some((card) => card.id === item.cardId),
       )
     : input.ownerPlayerId

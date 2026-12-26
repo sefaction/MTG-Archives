@@ -325,7 +325,7 @@ export async function createLeagueDeck(formData: FormData) {
   const leagueId = text(formData, "leagueId");
   const { membership, user } = await requireLeagueMember(leagueId);
   const memberId = text(formData, "memberId");
-  const roundId = text(formData, "roundId");
+  const copyDeckId = text(formData, "copyDeckId");
   const name = text(formData, "name");
   const description = text(formData, "description") || null;
   if (!name || name.length > 120) {
@@ -334,13 +334,10 @@ export async function createLeagueDeck(formData: FormData) {
   const targetMember = await prisma.commanderLeagueMember.findFirst({
     where: { id: memberId, leagueId, active: true },
   });
-  const round = await prisma.commanderLeagueRound.findFirst({
-    where: { id: roundId, leagueId },
-  });
-  if (!targetMember || !round) {
+  if (!targetMember) {
     fail(
       `/league/${leagueId}/decks`,
-      "Select a league player and submission month.",
+      "Select a league player.",
     );
   }
   if (
@@ -352,15 +349,14 @@ export async function createLeagueDeck(formData: FormData) {
       "Only league administrators can create a deck for another player.",
     );
   }
-  const existing = await prisma.commanderLeagueDeck.findFirst({
-    where: { memberId: targetMember.id, roundId: round.id },
-  });
-  if (existing) {
-    fail(
-      `/league/${leagueId}/decks`,
-      `${round.name} already has a submitted deck for this player.`,
-    );
-  }
+  // The month is chosen later, when the deck is submitted for a game.
+  const source = copyDeckId ? await prisma.commanderLeagueDeck.findFirst({
+    where: { id: copyDeckId, leagueId, memberId: targetMember.id },
+    select: { archiveDeck: { select: { cards: { select: {
+      cardId: true, scryfallId: true, oracleId: true, cardName: true, section: true, quantity: true, isCommander: true, notes: true, tags: true,
+    } } } } },
+  }) : null;
+  if (copyDeckId && !source) fail(`/league/${leagueId}/decks`, "Choose one of this player's League decks to copy.");
   const deck = await prisma.$transaction(async (tx) => {
     const archiveDeck = await tx.deck.create({
       data: {
@@ -369,13 +365,13 @@ export async function createLeagueDeck(formData: FormData) {
         description,
         format: "COMMANDER",
         visibility: "PUBLIC",
+        ...(source ? { cards: { create: source.archiveDeck.cards } } : {}),
       },
     });
     return tx.commanderLeagueDeck.create({
       data: {
         leagueId,
         memberId: targetMember.id,
-        roundId: round.id,
         archiveDeckId: archiveDeck.id,
         name,
         description,

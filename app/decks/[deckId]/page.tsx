@@ -66,14 +66,22 @@ import {
   returnAllCommittedDeckInventory,
   updateDeck,
 } from "../actions";
-import { DeckActionPanels } from "@/components/DeckActionPanels";
 import { DeckCardPicker } from "@/components/DeckCardPicker";
 import {
   DeckListEditor,
   type DeckReturnLocation,
 } from "@/components/DeckListEditor";
 import { DeckBannerEditor } from "@/components/DeckBannerEditor";
+import { copyDeckToLibrary } from "@/app/decks/actions";
+import { deckCardLimits, deckLimitsLabel } from "@/lib/deck-card-limits";
+import { DeckOverview } from "@/components/DeckOverview";
+import { deckOverview } from "@/lib/deck-overview";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
+import { LeagueDeckCards } from "@/components/league/LeagueDeckCards";
+import { isBasicLandCard } from "@/lib/card-types";
+import { leagueDeckCards } from "@/lib/league-deck-cards";
+import { SeasonForm } from "@/app/league/[leagueId]/season/forms";
+import { submitDeckQuestion } from "@/lib/league-season-rules";
 import {
   cn,
   filterDangerButtonClass,
@@ -385,6 +393,22 @@ export default async function DeckDetailPage({
   const showSeasonInventory = Boolean(leagueDeck?.league.seasonLocationTypeId && seasonMember);
   const ownershipWarnings = showSeasonInventory && leagueDeck?.member.user.playerId
     ? await leagueDeckOwnershipWarnings(prisma, leagueDeck.leagueId, leagueDeck.member.user.playerId, deck.cards) : [];
+  const seasonDeckEditable = Boolean(canEdit && showSeasonInventory);
+  const [myLeagueCards, draftSeat] = seasonDeckEditable && leagueDeck
+    ? await Promise.all([
+        leagueDeck.member.user.playerId
+          ? leagueDeckCards(prisma, leagueDeck.leagueId, leagueDeck.member.user.playerId, deck.cards) : null,
+        prisma.commanderLeagueGameParticipant.findFirst({
+          where: { memberId: leagueDeck.memberId, absent: false, deckSubmission: null,
+            game: { leagueId: leagueDeck.leagueId, status: "DRAFT", podNumber: { not: null } } },
+          orderBy: { game: { round: { monthNumber: "asc" } } },
+          select: { gameId: true, game: { select: { round: { select: { name: true, monthNumber: true } } } } },
+        }),
+      ])
+    : [null, null];
+  const leagueDeckTotal = deck.cards.filter((entry) => isDeckTotalSection(entry.section)).reduce((sum, entry) => sum + entry.quantity, 0);
+  const ownLeagueDeck = seasonMember?.id === leagueDeck?.memberId;
+  const commanders = deck.cards.filter((entry) => entry.section === DeckSection.COMMANDER && entry.card);
   const leaguePool = leagueDeck && (!leagueDeck.league.seasonLocationTypeId || showSeasonInventory)
     ? await getLeaguePoolAvailability(leagueDeck.leagueId, deck.cards.map((entry) => ({
         id: entry.cardId ?? entry.id,
@@ -450,7 +474,9 @@ export default async function DeckDetailPage({
     return {
       id: deckCard.id,
       cardName: deckCard.cardName,
-      leaguePoolStatus: leaguePool?.get(deckCard.cardId ?? deckCard.id)?.status,
+      // Players supply their own basic lands in a season.
+      leaguePoolStatus: showSeasonInventory && isBasicLandCard(deckCard.card)
+        ? "IN_POOL" : leaguePool?.get(deckCard.cardId ?? deckCard.id)?.status,
       section: deckCard.section,
       quantity: deckCard.quantity,
       notes: deckCard.notes,
@@ -473,6 +499,7 @@ export default async function DeckDetailPage({
       committedQuantity: committedPrintingPlans.get(deckCard.id)?.committed ?? 0,
       ...(privateProxies ? {proxyQuantity: Math.min(privateProxies.get(deckCard.id) ?? 0,
         Math.max(0, deckCard.quantity - (committedPrintingPlans.get(deckCard.id)?.committed ?? 0)))} : {}),
+      tags: deckCard.tags,
       createdAt: deckCard.createdAt.toISOString(),
       card: deckCard.card
         ? {
@@ -493,6 +520,7 @@ export default async function DeckDetailPage({
             manaValue: deckCard.card.manaValue,
             colorIdentity: deckCard.card.colorIdentity,
             colors: deckCard.card.colors,
+            artist: deckCard.card.artist,
           }
         : null,
     };
@@ -529,6 +557,7 @@ export default async function DeckDetailPage({
     deck.cards.find((card) => card.card)?.card ??
     null;
   const heroImage = heroCard ? deckCardArtCrop(heroCard) : "";
+  const overview = deckOverview(deck.cards, deck.format);
   const heroPosition = `${deck.bannerPositionX}% ${deck.bannerPositionY}%`;
   const heroSize = `auto ${deck.bannerZoom}%`;
 
@@ -537,10 +566,10 @@ export default async function DeckDetailPage({
       <DeckEnvironmentNav league={memberLeague} />
       {reservedForTrade ? <p role="status" className="rounded border border-amber-700 p-3 text-sm text-amber-200">This whole deck is reserved in an active trade. Its list and committed copies are locked until the offer is completed, declined or cancelled. <Link href="/trades?view=active" className="underline">Open Active trades</Link></p> : null}
       <section className="app-panel overflow-hidden">
-        <header className="space-y-2 p-3">
+        <header className="space-y-1 p-3">
           <Link
             href={
-              leagueDeckList && leagueDeck ? `${leagueDeckList}?round=${encodeURIComponent(leagueDeck.roundId)}` : !user || leagueDeck ? "/public/decks" : "/decks"
+              leagueDeckList && leagueDeck ? leagueDeckList : !user || leagueDeck ? "/public/decks" : "/decks"
             }
             className="text-sm"
           >
@@ -551,13 +580,6 @@ export default async function DeckDetailPage({
               {deck.name}
             </h1>
             <div className="flex flex-wrap items-center gap-2">
-              {user?.id === deck.ownerUserId && !leagueDeck && !reservedForTrade ? <Link href={`/trades?offerDeckId=${encodeURIComponent(deck.id)}`} className="deck-workspace-button">Offer whole deck</Link> : null}
-              <a
-                href={`/api/decks/${deck.id}/export`}
-                className="deck-workspace-button"
-              >
-                Export deck list
-              </a>
               <span className="text-xs text-[var(--app-muted)]">
                 Deck builder{!canEdit ? " · Read only" : ""}
               </span>
@@ -567,15 +589,28 @@ export default async function DeckDetailPage({
             {deckFormatLabel(deck.format)} · {formatDeckBracket(deck.bracket)} ·{" "}
             <ColorIdentitySymbols value={deckColorIdentity} /> ·{" "}
             {leagueDeck
-              ? leagueDeckRevealed(leagueDeck) ? "Shown to other players" : "Hidden until played"
-              : `${visibilityLabel(deck.visibility)} · Effective ${effectiveVisibility.toLowerCase()}`}
-          </p>
-          <p className="text-sm">
-            {coverageTotals.totalQuantity} cards
+              ? `${leagueDeck.round ? `${leagueDeck.round.name} ${leagueDeck.league.year} deck` : "Not submitted yet"} · ${leagueDeckRevealed(leagueDeck) ? "Shown to other players" : "Hidden until played"}`
+              : deck.visibility === Visibility.INHERIT ? `Default visibility (${effectiveVisibility.toLowerCase()})` : visibilityLabel(deck.visibility)}{" "}
+            · <span>{coverageTotals.totalQuantity} cards
             {inventoryOwnerId && ` · ${coverageTotals.missing} missing`}
-            {inventoryCommitmentEnabled && inventoryOwnerId && ` · ${coverageTotals.physicallyCommitted} physically committed`}
+            {inventoryCommitmentEnabled && inventoryOwnerId && ` · ${coverageTotals.physicallyCommitted} of your copies in the deck`}
             {!inventoryCommitmentEnabled && " · League decklist"}
+            {estimatedPrice !== null && ` · ${formatMoney(estimatedPrice)}`}</span>
+            {overview.rules && deck.cards.length > 0 && <a href="#deck-stats" className="underline">
+              {overview.rules.problems.length ? `${overview.rules.problems.length} ${overview.rules.label} rule ${overview.rules.problems.length === 1 ? "problem" : "problems"}` : `${overview.rules.label} rules: no problems`}</a>}
           </p>
+          {leagueDeck ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {leagueLocked && <p>Locked permanently because this list was submitted for a recorded match.</p>}
+              {seasonDeckEditable && (draftSeat ? (leagueDeckTotal > 0 &&
+              <SeasonForm view={{ leagueId: leagueDeck.leagueId, month: draftSeat.game.round.monthNumber, tab: "pods", player: leagueDeck.memberId }}
+                action="submitDeck" fields={{ gameId: draftSeat.gameId, memberId: leagueDeck.memberId, leagueDeckId: leagueDeck.id }} tone="primary" pending="Submitting…"
+                submit={`Submit for ${draftSeat.game.round.name}`}
+                confirm={submitDeckQuestion(deck.name, leagueDeckTotal, draftSeat.game.round.name)} />
+              ) : <p className="app-muted">You can submit this deck when the next pods are drawn.</p>)}
+              {memberLeague && <Link href={`/league/${leagueDeck.leagueId}`} className="underline">League home</Link>}
+            </div>
+          ) : null}
         </header>
         <details className="border-t border-[var(--app-border)]">
           <summary className="cursor-pointer px-3 py-2 text-sm">
@@ -620,7 +655,6 @@ export default async function DeckDetailPage({
             >
               {leagueDeck ? (
                 <p className="text-sm">
-                  {leagueDeck.round.name} {leagueDeck.league.year} submission ·{" "}
                   {leagueDeck.member.user.displayName}
                 </p>
               ) : null}
@@ -654,9 +688,9 @@ export default async function DeckDetailPage({
             />}
             {inventoryCommitmentEnabled && inventoryOwnerId ? (
               <DeckHealthCard
-                label="Effective commitment"
+                label="Your copies in the deck"
                 value={`${committedCoveragePercent}%`}
-                detail={`${coverageTotals.physicallyCommitted} physical + ${coverageTotals.assumedBasicLandCommitted} basic lands assumed of ${coverageTotals.totalQuantity}`}
+                detail={`${coverageTotals.physicallyCommitted} copies + ${coverageTotals.assumedBasicLandCommitted} basic lands assumed of ${coverageTotals.totalQuantity}`}
                 percent={committedCoveragePercent}
                 tone="amber"
               />
@@ -680,7 +714,7 @@ export default async function DeckDetailPage({
               }
               detail={
                 inventoryCommitmentEnabled && inventoryOwnerId
-                  ? `${deckWishlistAvailable} missing cards available to commit`
+                  ? `${deckWishlistAvailable} missing cards you could put in`
                   : "Estimated value of listed cards"
               }
               percent={inventoryOwnerId ? Math.min(100, ownedCoveragePercent) : undefined}
@@ -710,47 +744,24 @@ export default async function DeckDetailPage({
         </details>
       </section>
 
-      {leagueDeck ? (
-        <section className="app-panel flex flex-wrap items-center justify-between gap-3 border-cyan-900 p-4 text-sm">
-          <div>
-            <strong>Commander League deck</strong>
-            <p className="app-muted">
-              {leagueDeckRevealed(leagueDeck) ? "Other players can see this deck." : "Hidden from other players until the game it is played in is over."}
-            </p>
-            <p className="app-muted">
-              {leagueLocked
-                ? "Locked permanently because this list was submitted for a recorded match."
-                : "Your cards stay in your League storage while you build."}
-            </p>
-          </div>
-          {memberLeague && <Link
-            href={`/league/${leagueDeck.leagueId}`}
-            className="rounded border border-cyan-700 px-3 py-2 text-cyan-100"
-          >
-            League home
-          </Link>}
-        </section>
-      ) : null}
-
-      {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <section className="app-panel space-y-2 p-4">
-        <h2 className="font-semibold">League ownership checks</h2>
-        <p>These entries can still be submitted as played.</p>
-        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · {w.owned} held of {w.quantity} played · {w.pool === 0 ? "Outside the season pool" : w.pool > w.owned ? "Another player holds a League copy" : "Insufficient League copies"}
-          {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades&month=${leagueDeck.round.monthNumber}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
-        </li>)}</ul></section>}
       <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
+      {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <details className="app-panel p-3 text-sm">
+        <summary className="cursor-pointer font-semibold">{ownLeagueDeck ? "Cards you do not have" : "Cards this player does not have"} ({ownershipWarnings.length})</summary>
+        <p>The deck can still be submitted with these in it.</p>
+        <ul>{ownershipWarnings.map(w => <li key={w.name}>{w.name} · has {w.owned} of {w.quantity} · {w.pool === 0 ? "Nobody in the League has it" : w.pool > w.owned ? "Another player has one" : "Not enough copies in the League"}
+          {w.pool > w.owned && w.cardId && seasonMember?.id === leagueDeck.memberId && <Link className="ml-2 underline" href={`/league/${leagueDeck.leagueId}/season?tab=trades${leagueDeck.round ? `&month=${leagueDeck.round.monthNumber}` : ""}&card=${encodeURIComponent(w.cardId)}`}>Add to League wishlist</Link>}
+        </li>)}</ul></details>}
 
-      {canEdit && inventoryCommitmentEnabled && mismatchedPrintings > 0 && (
-        <div role="status" className="app-panel space-y-2 border-amber-600 p-4">
-          <p>Some committed copies use different printings from this deck list. Match the list to the physical cards, splitting different printings into separate rows. Inventory stays in place.</p>
-          <form action={matchCommittedDeckPrintings}>
-            <input type="hidden" name="deckId" value={deck.id} />
-            <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Matching printings…">Match committed printings</SubmitButton>
-          </form>
-        </div>
-      )}
       <DeckListEditor
         deckId={deck.id}
+        cardLimits={deckLimitsLabel(deckCardLimits({ format: deck.format, league: Boolean(leagueDeck) }, commanders))}
+        poolPicker={myLeagueCards && leagueDeck && (
+        <LeagueDeckCards startOpen={!deck.cards.length} deckId={deck.id} {...myLeagueCards}
+          title={ownLeagueDeck ? "My League cards" : `${leagueDeck.member.user.displayName}’s League cards`}
+          commanderColors={commanders.length
+            ? [...new Set(commanders.flatMap((entry) => Array.isArray(entry.card?.colorIdentity) ? entry.card.colorIdentity.map(String) : []))]
+            : null} />
+      )}
         rows={editorRows}
         sections={deckSections}
         canEdit={canEdit}
@@ -767,18 +778,21 @@ export default async function DeckDetailPage({
             ? `/api/league/card-search?leagueId=${leagueDeck.leagueId}&scope=deck`
             : "/api/decks/card-search"
         }
-        actionControls={
-          canEdit ? (
-            <DeckActionPanels
-              deckName={deck.name}
-              inventoryCommitmentEnabled={inventoryCommitmentEnabled}
-              committedQuantity={committedSummary.committedQuantity}
-              canReturnCommitted={
+        deckName={deck.name}
+        links={{
+          exportHref: `/api/decks/${deck.id}/export`,
+          offerHref: user?.id === deck.ownerUserId && !leagueDeck && !reservedForTrade ? `/trades?offerDeckId=${encodeURIComponent(deck.id)}` : undefined,
+          canCopy: Boolean(user),
+        }}
+        panels={canEdit ? {
+            inventoryCommitmentEnabled: inventoryCommitmentEnabled,
+            committedQuantity: committedSummary.committedQuantity,
+            canReturnCommitted: (
                 inventoryCommitmentEnabled &&
                 committedSummary.committedQuantity > 0 &&
                 normalReturnLocations.length > 0
-              }
-              addCard={
+            ),
+            addCard: (
                 <DeckCardPicker
                   deckId={deck.id}
                   defaultSection={DeckSection.MAINBOARD}
@@ -787,42 +801,34 @@ export default async function DeckDetailPage({
                   inventoryCommitmentEnabled={inventoryCommitmentEnabled}
                   cardSearchEndpoint={
                     leagueDeck
-                      ? `/api/league/card-search?leagueId=${leagueDeck.leagueId}&scope=deck`
+                      ? `/api/league/card-search?leagueId=${leagueDeck.leagueId}&scope=deck${showSeasonInventory ? `&memberId=${leagueDeck.memberId}` : ""}`
                       : "/api/decks/card-search"
                   }
                 />
-              }
-              pasteDecklistHref={`/decks/${deck.id}/import`}
-              pasteDecklist={
-                <div className="space-y-3">
-                  <p className="text-sm text-zinc-300">
-                    Pasted decklists need a full-width review table with
-                    progress, bulk resolution, and manual printing controls.
-                  </p>
-                  <Link
-                    href={`/decks/${deck.id}/import`}
-                    className={filterPrimaryButtonClass}
-                  >
-                    Open deck import page
-                  </Link>
-                </div>
-              }
-              returnCommitted={
+            ),
+            pasteDecklistHref: `/decks/${deck.id}/import`,
+            mismatchedPrintings: mismatchedPrintings,
+            matchPrintings: (
+                <form action={matchCommittedDeckPrintings} className="space-y-3">
+                  <input type="hidden" name="deckId" value={deck.id} />
+                  <p>{mismatchedPrintings} {mismatchedPrintings === 1 ? "card has" : "cards have"} a different printing in the deck than on the list. This changes the list to the cards you put in. Different printings become separate rows. No cards move.</p>
+                  <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Matching…">Match list to my copies</SubmitButton>
+                </form>
+            ),
+            returnCommitted: (
                 <form
                   action={returnAllCommittedDeckInventory}
                   id="return-committed"
                   className="space-y-3"
                 >
                   <p className="text-sm text-zinc-300">
-                    This affects physical committed inventory only. The deck
-                    list stays intact. Currently physically in deck:{" "}
-                    {committedSummary.committedQuantity} cards across{" "}
-                    {committedSummary.committedEntries} inventory entries.
+                    Moves your {committedSummary.committedQuantity} copies from
+                    this deck to storage. The deck list stays the same.
                   </p>
                   <input type="hidden" name="deckId" value={deck.id} />
                   <DeckStorageDestination locations={normalReturnLocations} incomingQuantity={committedSummary.committedQuantity} />
                   <SubmitButton
-                    pendingLabel="Returning…"
+                    pendingLabel="Taking out…"
                     disabled={
                       committedSummary.committedQuantity === 0 ||
                       normalReturnLocations.length === 0
@@ -831,13 +837,13 @@ export default async function DeckDetailPage({
                       filterPrimaryButtonClass,
                       "border-amber-700 text-amber-100 hover:bg-amber-950/40",
                     )}
-                    confirmMessage="Return all physical cards from this deck location to the selected inventory location? The deck list will not be changed."
+                    confirmMessage="Take all your copies out of this deck and move them to the chosen storage? The deck list will not change."
                   >
-                    Return all committed cards
+                    Take all out of the deck
                   </SubmitButton>
                 </form>
-              }
-              settings={
+            ),
+            settings: (
                 <form
                   action={updateDeck}
                   className="space-y-3"
@@ -954,8 +960,8 @@ export default async function DeckDetailPage({
                     Save deck settings
                   </SubmitButton>
                 </form>
-              }
-              deleteDeck={
+            ),
+            deleteDeck: (
                 <form
                   action={deleteDeck}
                   id="safe-delete"
@@ -965,8 +971,8 @@ export default async function DeckDetailPage({
                   <p className="text-sm text-zinc-300">
                     Delete deck list “{deck.name}”.{" "}
                     {committedSummary.committedQuantity > 0
-                      ? `This deck currently contains ${committedSummary.committedQuantity} committed physical cards in ${committedSummary.committedEntries} inventory entries. Choose a location to return them to before deletion. For five minutes, undo can restore this deck and its cards if the returned stock is still available.`
-                      : "No committed physical inventory is currently in this deck location."}
+                      ? `${committedSummary.committedQuantity} of your copies are in it. Choose where they should go. For five minutes, undo can restore the deck and its cards if those copies are still free.`
+                      : "None of your copies are in it."}
                   </p>
                   {committedSummary.committedQuantity > 0 ? (
                     <>
@@ -985,20 +991,19 @@ export default async function DeckDetailPage({
                     className={filterDangerButtonClass}
                     confirmMessage={
                       committedSummary.committedQuantity > 0
-                        ? "Return committed physical cards to the selected location and delete this deck list? Inventory will not be deleted."
+                        ? "Move your copies to the chosen storage and delete this deck list? You keep the cards."
                         : `Delete deck “${deck.name}”? Inventory and card metadata will not be deleted.`
                     }
                   >
                     {committedSummary.committedQuantity > 0
-                      ? "Return committed cards and delete deck"
+                      ? "Take copies out and delete deck"
                       : "Delete deck"}
                   </SubmitButton>
                 </form>
-              }
-            />
-          ) : null
-        }
+            ),
+          } : null}
       />
+      {deck.cards.length > 0 && <DeckOverview data={overview} deckId={deck.id} />}
     </main>
   );
 }

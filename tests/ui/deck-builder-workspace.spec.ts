@@ -56,22 +56,27 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await page.getByRole("button", { name: /^log in$/i }).click();
     await page.waitForURL(/dashboard/);
     await page.setViewportSize({ width: 1366, height: 768 });
-    await page.goto(`/decks/${fixture.deck}`);
+    await page.goto(`/decks/${fixture.deck}?deckView=compact`);
     const [decklistDownload] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("link", { name: "Export deck list" }).click(),
+      page.getByRole("button", { name: "Deck", exact: true }).click()
+        .then(() => page.getByRole("menuitem", { name: "Export list" }).click()),
     ]);
     expect(decklistDownload.suggestedFilename()).toBe("Workspace-fixture-decklist.txt");
     expect(readFileSync(await decklistDownload.path(), "utf8")).toMatch(
       /^Mainboard\n99 Forest(?: \([A-Z0-9]+\) [A-Za-z0-9-]+)?\n$/,
     );
     const workspace = page.locator("#deck-workspace");
-    const add = page.getByRole("button", { name: "Add card", exact: true });
+    const add = page.getByRole("button", { name: "Edit list", exact: true });
+    const openAdd = async () => {
+      await add.click();
+      await page.getByRole("menuitem", { name: "Add exact printing…" }).click();
+    };
     await expect(add).toBeVisible();
     expect((await workspace.boundingBox())!.y).toBeLessThan(420);
     expect(
       (await workspace
-        .getByRole("button", { name: "Forest", exact: true })
+        .locator("[data-deck-row]")
         .first()
         .boundingBox())!.y,
     ).toBeLessThan(768);
@@ -89,7 +94,11 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     // A keyboard opener is restored on Escape; Tab cannot escape the modal.
     await add.focus();
     await page.keyboard.press("Enter");
-    let dialog = page.getByRole("dialog", { name: "Add card", exact: true });
+    await expect(page.getByRole("menu", { name: "Edit list" })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    let dialog = page.getByRole("dialog", { name: "Add exact printing", exact: true });
     await expect(dialog).toBeVisible();
     for (let index = 0; index < 18; index++) {
       await page.keyboard.press("Tab");
@@ -125,38 +134,39 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await expect(add).toBeFocused();
 
     const selection = page.getByRole("button", {
-      name: "Selection & printing tools",
+      name: "Select cards…",
       exact: true,
     });
     await selection.click();
     dialog = page.getByRole("dialog", {
-      name: "Selection & printing tools",
+      name: "Select cards",
       exact: true,
     });
     await expect(
       dialog.getByRole("button", { name: "Move selected", exact: true }),
     ).toHaveCount(0);
     await dialog
-      .getByRole("button", { name: "Select all in current view" })
+      .getByRole("button", { name: "All shown" })
       .click();
-    await expect(dialog.getByText(/101 deck-list cards/)).toBeVisible();
+    await expect(dialog.getByText(/101 on the list/)).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Move selected", exact: true }),
     ).toBeVisible();
     await dialog
-      .getByRole("button", { name: "Clear selection", exact: true })
+      .getByRole("button", { name: "Clear", exact: true })
       .click();
     await page.keyboard.press("Escape");
     await expect(selection).toBeFocused();
 
     await page
-      .getByRole("button", { name: "Deck options", exact: true })
+      .getByRole("button", { name: "Deck", exact: true })
       .click();
+    await page.getByRole("menuitem", { name: "Settings…" }).click();
     dialog = page.getByRole("dialog", { name: "Deck settings", exact: true });
     await expect(dialog.locator('input[name="name"]')).toBeVisible();
-    await dialog
-      .getByRole("button", { name: "Delete deck", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete deck…" }).click();
     const deleteForm = page
       .getByRole("dialog", { name: "Delete deck", exact: true })
       .locator("form");
@@ -175,9 +185,8 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       ),
     ).toBe(1);
     await page.keyboard.press("Escape");
-    await page
-      .getByRole("link", { name: "Paste decklist", exact: true })
-      .click();
+    await add.click();
+    await page.getByRole("menuitem", { name: "Paste a list…" }).click();
     await expect(
       page.getByLabel("Decklist text", { exact: true }),
     ).toBeVisible();
@@ -195,7 +204,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
         .click();
       await expect(add).toBeVisible();
     }
-    for (const value of ["text", "grid", "spoiler", "compact"]) {
+    for (const value of ["text", "grid", "compact"]) {
       await page
         .getByRole("combobox", { name: "View", exact: true })
         .selectOption(value);
@@ -208,7 +217,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await noOverflow(page);
-      await add.click();
+      await openAdd();
       await noOverflow(page);
       await page.screenshot({
         path: `test-results/deck-workspace-add-${width}.png`,
@@ -227,7 +236,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
         () => getComputedStyle(document.body).color,
       );
       await expect(add).toHaveCSS("color", color);
-      await add.click();
+      await openAdd();
       await expect(page.getByRole("dialog")).toHaveCSS("color", color);
       await expect(
         page
@@ -261,10 +270,11 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       await expect.poll(() => zoomPage.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
         .toEqual([683, 384, 2]);
       await noOverflow(zoomPage);
-      const zoomAdd = zoomPage.getByRole("button", { name: "Add card", exact: true });
+      const zoomAdd = zoomPage.getByRole("button", { name: "Edit list", exact: true });
       await expect(zoomAdd).toBeVisible();
       await zoomAdd.click();
-      const zoomAddDialog = zoomPage.getByRole("dialog", { name: "Add card", exact: true });
+      await zoomPage.getByRole("menuitem", { name: "Add exact printing…" }).click();
+      const zoomAddDialog = zoomPage.getByRole("dialog", { name: "Add exact printing", exact: true });
       await expect(zoomAddDialog).toBeVisible();
       const addBox = (await zoomAddDialog.boundingBox())!;
       expect(addBox.y).toBeGreaterThanOrEqual(0);
@@ -284,9 +294,10 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       )).toBe(102);
       await zoomPage.keyboard.press("Escape");
       await expect(zoomAdd).toBeFocused();
-      for (const name of ["Selection & printing tools", "Deck options"]) {
+      for (const [name, item] of [["Select cards…", ""], ["Deck", "Settings…"]]) {
         const opener = zoomPage.getByRole("button", { name, exact: true });
         await opener.click();
+        if (item) await zoomPage.getByRole("menuitem", { name: item }).click();
         const panel = zoomPage.getByRole("dialog");
         await expect(panel).toBeVisible();
         const box = (await panel.boundingBox())!;
@@ -315,21 +326,21 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       ),
     ).toBe(0);
     await page.context().clearCookies();
-    expect((await page.goto(`/decks/${fixture.deck}`))?.status()).toBe(404);
+    // The loading screen has already answered 200, so check what the page holds.
+    const hidden = await (await page.goto(`/decks/${fixture.deck}`))!.text();
+    expect(hidden).not.toMatch(/Workspace fixture|Saved deck description|Forest/);
+    await expect(page.getByText(/could not be found/)).toBeVisible();
     expect((await page.request.get(`/api/decks/${fixture.deck}/export`)).status()).toBe(404);
     await page.goto(`/decks/${fixture.publicDeck}`);
-    await expect(page.getByRole("link", { name: "Export deck list" })).toBeVisible();
+    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Export list"]);
+    await page.keyboard.press("Escape");
     const publicExport = await page.request.get(`/api/decks/${fixture.publicDeck}/export`);
     expect(publicExport.status()).toBe(200);
     expect(await publicExport.text()).toMatch(/^Mainboard\n1 Forest/);
-    await expect(page.getByText(/Read-only deck view/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Read-only deck view/)).toBeVisible();
     await expect(add).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Deck options", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Paste decklist", exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Select cards…", exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: "Analysis", exact: true }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Public workspace" }),
@@ -380,28 +391,26 @@ test("builder options and selected returns conserve committed physical copies", 
       waitUntil: "domcontentloaded",
     });
     await page
-      .getByRole("button", { name: "Deck options", exact: true })
+      .getByRole("button", { name: "My copies · 4 of 4 in deck", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Return committed (4)", exact: true })
+      .getByRole("menuitem", { name: "Take all 4 out…" })
       .click();
     let dialog = page.getByRole("dialog", {
-      name: "Return committed (4)",
+      name: "Take all 4 out of the deck",
       exact: true,
     });
-    await dialog
-      .getByLabel("Destination normal inventory location")
-      .selectOption(fixture.destination);
+    await dialog.getByRole("option", { name: /Return destination/ }).click();
     page.once("dialog", async (confirmation) => {
       await confirmation.dismiss();
     });
     await dialog
-      .getByRole("button", { name: "Return all committed cards", exact: true })
+      .getByRole("button", { name: "Take all out of the deck", exact: true })
       .click();
     expect(quantities()).toEqual({ total: 4, inDeck: 4, listed: 4 });
-    await dialog
-      .getByRole("button", { name: "Delete deck", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete deck…" }).click();
     await expect(
       page
         .getByRole("dialog", { name: "Delete deck", exact: true })
@@ -409,31 +418,79 @@ test("builder options and selected returns conserve committed physical copies", 
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await page
-      .getByRole("button", { name: "Selection & printing tools", exact: true })
+      .getByRole("button", { name: "Select cards…", exact: true })
       .click();
     dialog = page.getByRole("dialog", {
-      name: "Selection & printing tools",
+      name: "Select cards",
       exact: true,
     });
     await dialog
-      .getByRole("button", { name: "Select all in current view" })
+      .getByRole("button", { name: "All shown" })
       .click();
     await expect(
-      dialog.getByText(/4 deck-list cards \/ 4 physically committed/),
+      dialog.getByText(/4 on the list · 4 of your copies in the deck/),
     ).toBeVisible();
-    await dialog
-      .getByLabel("Return destination")
-      .selectOption(fixture.destination);
+    await dialog.getByLabel("What to do").selectOption("return");
+    await dialog.getByRole("option", { name: /Return destination/ }).click();
     await dialog
       .getByRole("button", {
-        name: "Return selected committed cards",
+        name: "Take selected copies out",
         exact: true,
       })
       .click();
     await expect.poll(quantities).toEqual({ total: 4, inDeck: 0, listed: 4 });
     await expect(
-      page.getByText("0 physically committed", { exact: false }).first(),
+      page.getByText("0 of your copies in the deck", { exact: false }).first(),
     ).toBeVisible();
+  } finally {
+    database(`const owner=await p.player.findFirst({where:{name:${quote(tag)}}});if(owner){
+      await p.inventoryAuditLog.deleteMany({where:{changedByUser:{username:${quote(tag)}}}});
+      await p.inventoryItem.deleteMany({where:{currentOwnerId:owner.id}});
+      await p.inventoryLocation.deleteMany({where:{ownerPlayerId:owner.id}});
+      await p.user.deleteMany({where:{playerId:owner.id}});await p.player.delete({where:{id:owner.id}});}return true;`);
+  }
+});
+
+test("the card drawer puts a copy in the deck, takes it out and protects it", async ({ page }) => {
+  test.setTimeout(90_000);
+  const tag = `ui-deck-copies-${randomUUID()}`;
+  const password = randomUUID();
+  try {
+    const fixture = database<{ deck: string; owner: string }>(`
+      const owner=await p.player.create({data:{name:${quote(tag)},displayName:${quote(tag)}}});
+      const user=await p.user.create({data:{username:${quote(tag)},displayName:${quote(tag)},playerId:owner.id,passwordHash:await require('bcryptjs').hash(${quote(password)},10)}});
+      const card=await p.card.findFirstOrThrow({where:{name:'Llanowar Elves'},orderBy:{id:'asc'}});
+      const deck=await p.deck.create({data:{ownerUserId:user.id,name:'My copies',visibility:'PRIVATE',cards:{create:{cardId:card.id,cardName:card.name,quantity:1,section:'MAINBOARD'}}}});
+      const box=await p.inventoryLocation.create({data:{ownerPlayerId:owner.id,name:'Elf box',normalizedName:'elf box'}});
+      await p.inventoryItem.create({data:{cardId:card.id,currentOwnerId:owner.id,originalOpenerId:owner.id,locationId:box.id,quantity:3,sourceType:'MANUAL',condition:'NM'}});
+      return {deck:deck.id,owner:owner.id};
+    `);
+    const stock = () => database<{ total: number; inDeck: number; listed: number }>(`
+      const where={currentOwnerId:${quote(fixture.owner)}};
+      return {total:(await p.inventoryItem.aggregate({where,_sum:{quantity:true}}))._sum.quantity||0,
+        inDeck:(await p.inventoryItem.aggregate({where:{...where,location:{deckId:${quote(fixture.deck)}}},_sum:{quantity:true}}))._sum.quantity||0,
+        listed:(await p.deckCard.aggregate({where:{deckId:${quote(fixture.deck)}},_sum:{quantity:true}}))._sum.quantity||0};
+    `);
+    await page.goto("/login");
+    await page.getByLabel(/username or email/i).fill(tag);
+    await page.getByLabel(/^password$/i).fill(password);
+    await page.getByRole("button", { name: /^log in$/i }).click();
+    await page.waitForURL(/dashboard/);
+    await page.goto(`/decks/${fixture.deck}?deckView=compact`);
+    await page.getByRole("button", { name: "Open details for Llanowar Elves" }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Llanowar Elves" });
+    await drawer.getByRole("tab", { name: "My copies" }).click();
+    await drawer.getByRole("button", { name: /^Put 1 in deck from Elf box/ }).click();
+    await expect(drawer.getByText("In this deck: 1 of 1")).toBeVisible();
+    expect(stock()).toEqual({ total: 3, inDeck: 1, listed: 1 });
+    await drawer.getByRole("button", { name: "Remove from deck", exact: true }).click();
+    await expect(drawer.getByRole("alert").filter({ hasText: "Take them out first" })).toBeVisible();
+    expect(stock()).toEqual({ total: 3, inDeck: 1, listed: 1 });
+    await drawer.getByRole("button", { name: "Take out…", exact: true }).click();
+    await drawer.getByRole("option", { name: /Elf box/ }).click();
+    await drawer.getByRole("button", { name: "Take out of deck", exact: true }).click();
+    await expect(drawer.getByText("In this deck: 0 of 1")).toBeVisible();
+    expect(stock()).toEqual({ total: 3, inDeck: 0, listed: 1 });
   } finally {
     database(`const owner=await p.player.findFirst({where:{name:${quote(tag)}}});if(owner){
       await p.inventoryAuditLog.deleteMany({where:{changedByUser:{username:${quote(tag)}}}});

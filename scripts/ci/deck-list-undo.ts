@@ -31,7 +31,7 @@ async function leagueUndo() {
     rounds: { create: { id: prefix, monthNumber: 1, name: "Opening round", startDate: new Date(), endDate: new Date() } },
   } });
   const entry = await db.commanderLeagueDeck.create({ data: {
-    leagueId: league.id, memberId: owner, roundId: prefix, archiveDeckId: deckId, name: prefix,
+    leagueId: league.id, memberId: owner, archiveDeckId: deckId, name: prefix,
   } });
   const leagueToken = (await remove(admin))!;
   assert.ok(leagueToken);
@@ -42,8 +42,8 @@ async function leagueUndo() {
   await assert.rejects(undo(leagueToken, admin), DeckUndoConflict);
   await db.commanderLeagueMember.update({ where: { id: owner }, data: { active: true } });
   const replacement = await db.deck.create({ data: { ownerUserId: owner, name: "Replacement",
-    commanderLeagueDeck: { create: { leagueId: league.id, memberId: owner, roundId: prefix, name: "Replacement" } } } });
-  await assert.rejects(undo(leagueToken, admin), DeckUndoConflict);
+    commanderLeagueDeck: { create: { leagueId: league.id, memberId: owner, name: "Replacement" } } } });
+  // A player can keep several drafts, so another one does not block the undo.
   assert.equal(await list(), null);
   assert.ok(await db.deck.findUnique({ where: { id: replacement.id } }));
   await db.deck.delete({ where: { id: replacement.id } });
@@ -58,7 +58,7 @@ async function leagueUndo() {
   assert.ok(await list());
   await db.commanderLeagueGame.delete({ where: { id: game.id } });
   await db.commanderLeagueDeck.delete({ where: { id: entry.id } });
-  console.log("League undo preserved IDs and the monthly slot, rechecked both memberships and protected recorded matches.");
+  console.log("League undo preserved IDs beside another draft, rechecked both memberships and protected recorded matches.");
 }
 
 async function physicalUndo() {

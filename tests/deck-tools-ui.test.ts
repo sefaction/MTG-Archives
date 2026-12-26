@@ -16,7 +16,7 @@ const builderPage = readFileSync("app/decks/[deckId]/page.tsx", "utf8");
 const navigation = readFileSync("components/DeckToolsNav.tsx", "utf8");
 const chart = readFileSync("components/ManaCurveAnalysis.tsx", "utf8");
 const sampleHands = readFileSync("components/SampleHands.tsx", "utf8");
-const playtest = readFileSync("components/PlaytestSandbox.tsx", "utf8");
+const playtest = readFileSync("components/PlaytestSandbox.tsx", "utf8") + readFileSync("components/PlaytestZones.tsx", "utf8");
 const playtestReducer = readFileSync("lib/playtest.ts", "utf8");
 
 test("deck snapshot applies existing visibility policy and selects presentation-safe data", () => {
@@ -71,8 +71,8 @@ test("playtest route is visibility-safe, client-only, and reducer driven", () =>
   assert.doesNotMatch(playtestPage, /prisma\./);
   assert.doesNotMatch(playtest, /fetch\(|action=|\/api\//);
   assert.match(playtest, /useReducer/);
-  assert.match(playtest, /draggable/);
-  assert.match(playtest, /onDragStart/);
+  assert.match(playtest, /usePlaytestGestures/);
+  assert.match(playtest, /data-playtest-zone/);
   assert.match(playtest, /Card actions for/);
   assert.match(playtest, /Search library/);
   assert.match(playtest, /Next turn/);

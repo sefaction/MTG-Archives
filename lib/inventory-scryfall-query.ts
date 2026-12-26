@@ -444,7 +444,8 @@ function compareText(values: string[], operator: string, wanted: string) {
 }
 
 function compareNumber(actual: unknown, operator: string, rawWanted: string) {
-  const left = Number(actual);
+  // A card without a price or power has no number. It is not zero.
+  const left = actual === null || actual === "" ? NaN : Number(actual);
   const range = rawWanted.match(/^(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)$/);
   if (range)
     return (
@@ -899,6 +900,46 @@ export function compileLocalScryfallQuery(
   }
   compiledCache.set(query, result);
   return result;
+}
+
+/** Fields that are the same on every printing of a card. */
+const CARD_FIELDS = new Set(["name", "oracle", "fulloracle", "type", "mana", "mv", "color", "identity", "commander", "power",
+  "toughness", "loyalty", "defense", "keyword", "produces", "devotion", "format", "legal", "banned", "restricted"]);
+
+/** Conditions every match must meet, as plain columns. They may let through cards the full check then rejects. */
+function columnTerm(node: Extract<QueryNode, { kind: "term" }>): Prisma.CardWhereInput | undefined {
+  const { field, operator, value } = node;
+  if (field === "mv" && /^\d+(\.\d+)?$/.test(value)) {
+    const comparison = ({ ":": "equals", "=": "equals", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte" } as Record<string, string>)[operator];
+    return comparison ? { OR: [{ manaValue: { [comparison]: Number(value) } }, { manaValue: null }] } : undefined;
+  }
+  if (field === "set" && (operator === ":" || operator === "="))
+    return { setCode: { equals: value.replace(/[\\_%]/g, "\\$&"), mode: "insensitive" } };
+  if (field === "identity" || field === "commander") {
+    const masks = Array.from({ length: 32 }, (_, mask) => mask).filter((mask) =>
+      compareColors([..."WUBRG"].filter((_, index) => mask & (1 << index)), field === "commander" ? "<=" : operator, value));
+    return { inventoryIdentityMask: { in: [-1, ...masks] } };
+  }
+  return undefined;
+}
+
+function necessaryFilter(node: QueryNode): Prisma.CardWhereInput | undefined {
+  if (node.kind === "term") return indexedTerm(node) ?? columnTerm(node);
+  if (node.kind === "not") return planSearch(node).filter;
+  const filters = node.children.map(necessaryFilter);
+  if (node.kind === "or") return filters.every((filter) => filter !== undefined) ? { OR: filters } : undefined;
+  const known = filters.filter((filter) => filter !== undefined);
+  return known.length ? { AND: known } : undefined;
+}
+
+/** For searching the whole catalog, where reading every card would be slow. */
+export function compileCatalogQuery(query: string) {
+  const compiled = compileLocalScryfallQuery(query);
+  if (!compiled.ok) return compiled;
+  const node = parseQuery(query.trim());
+  const sameOnEveryPrinting = (entry: QueryNode): boolean => entry.kind === "term" ? CARD_FIELDS.has(entry.field)
+    : entry.kind === "not" ? sameOnEveryPrinting(entry.child) : entry.children.every(sameOnEveryPrinting);
+  return { ...compiled, narrow: necessaryFilter(node) ?? {}, sameOnEveryPrinting: sameOnEveryPrinting(node) };
 }
 
 export function localScryfallQueryError(rawQuery?: string | null) {

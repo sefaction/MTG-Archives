@@ -18,7 +18,6 @@ export async function GET(
     !Number.isInteger(month) ||
     month < 1 ||
     month > 12 ||
-    query.length < 2 ||
     !season.members.some((m) => m.user.playerId === owner)
   )
     return Response.json({ items: [] });

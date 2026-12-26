@@ -184,7 +184,7 @@ async function main() {
     const committed = rows.find(entry => entry.cardId === alternate.id)!;
     await assert.rejects(context.run(f.user, () => actions.updateDeckCard(form({
       deckId: deck.id, deckCardId: committed.id, quantity: "1", section: committed.section,
-    }))), /return copies to inventory/i);
+    }))), /of your copies are in this deck/);
     assert.equal((await db.deckCard.findUniqueOrThrow({ where: { id: committed.id } })).quantity, 2);
     assert.equal((await stock(alternate.id)).inDecks, 2);
     assert.equal((await stock(alternate.id)).total, 4);

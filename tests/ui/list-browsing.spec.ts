@@ -71,7 +71,8 @@ for (const width of [1366, 390, 320]) {
     try {
       const f = seed(tag, password);
       await login(page, tag, password);
-      await page.goto(`/decks/${f.deck}`);
+      await page.goto(`/decks/${f.deck}?deckView=compact`);
+      await page.getByRole("button", { name: "Sort & filter", exact: true }).click();
       const filters = page.getByRole("form", { name: "Filter deck cards" });
       const search = filters.getByRole("searchbox", {
         name: "Search deck cards",
@@ -115,7 +116,7 @@ for (const width of [1366, 390, 320]) {
         .selectOption("Artifact");
       await expect(filters).toContainText("2 matching copies");
       await expect(
-        page.getByText("4 cards · 3 missing · 1 physically committed", {
+        page.getByText("4 cards · 3 missing · 1 of your copies in the deck", {
           exact: true,
         }),
       ).toBeVisible();

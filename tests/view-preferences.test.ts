@@ -21,5 +21,5 @@ test("legacy browser sizes and column sets are decoded independently", () => {
 
 test("deck defaults map to the equivalent existing presentation", () => {
   assert.deepEqual([defaultDeckView(null), defaultDeckView("compact"), defaultDeckView("table"), defaultDeckView("binder")],
-    ["compact", "compact", "text", "grid"]);
+    ["stacks", "compact", "text", "grid"]);
 });

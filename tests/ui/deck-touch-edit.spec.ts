@@ -44,8 +44,9 @@ test("phone touch adds a deck card at 390px and 320px without changing Inventory
         await page.waitForURL(/\/dashboard/);
         await page.goto(`${baseURL}/decks/${deckId}`);
         expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-        await page.getByRole("button", { name: "Add card", exact: true }).tap();
-        const dialog = page.getByRole("dialog", { name: "Add card", exact: true });
+        await page.getByRole("button", { name: "Edit list", exact: true }).tap();
+        await page.getByRole("menuitem", { name: "Add exact printing…" }).tap();
+        const dialog = page.getByRole("dialog", { name: "Add exact printing", exact: true });
         await expect(dialog).toBeVisible();
         const bounds = await dialog.boundingBox();
         expect(bounds).not.toBeNull();

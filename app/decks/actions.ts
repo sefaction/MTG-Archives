@@ -1,6 +1,11 @@
 "use server";
 import { bulkReservations } from "@/lib/bulk-cleanup-service";
 import { selectedDeckStock } from "@/lib/deck-committed-printings";
+import { readDeckHistory, undoDeckStep, type DeckHistoryEntry } from "@/lib/deck-history";
+import { copyDeck } from "@/lib/deck-copy";
+import { editDeckRow } from "@/lib/deck-quick-edit";
+import { applyDeckText, planDeckText } from "@/lib/deck-text-edit";
+import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
 
 import { captureDeckList, DeckUndoConflict, restoreDeckList } from "@/lib/deck-list-undo";
 import { DeckStorageConflict, prepareDeckStorage } from "@/lib/deck-storage-undo";
@@ -41,6 +46,8 @@ import {
   DEFAULT_DECK_CARD_SECTION,
   canManageDeck,
   normalizePositiveQuantity,
+  canViewDeck,
+  leagueDeckRevealSelect,
 } from "@/lib/decks";
 import { parseDeckBracket } from "@/lib/deck-brackets";
 import {
@@ -61,6 +68,7 @@ import {
   requireLeaguePrinting,
 } from "@/lib/commander-league-inventory";
 
+import { isBasicLandCard } from "@/lib/card-types";
 import { getDeckRowCommittedQuantity, planCommittedDeckPrintings, readDeckPrintingState, syncCommittedDeckPrintings } from "@/lib/deck-committed-printings";
 import { isHeldLocationKind } from "@/lib/location-kinds";
 
@@ -313,6 +321,27 @@ export async function createDeck(fd: FormData) {
   redirect(`/decks/${deck.id}`);
 }
 
+/** Anyone signed in who can see a deck can start their own from it. */
+export async function copyDeckToLibrary(fd: FormData) {
+  const user = await requireLogin();
+  const scope = await getAccessScope(user);
+  const deckId = formString(fd, "deckId");
+  const copy = await prisma.$transaction(async (tx) => {
+    await lockDeckOwners(tx, [user.id]);
+    const deck = await tx.deck.findUnique({
+      where: { id: deckId },
+      include: {
+        ownerUser: { select: { deckDefaultVisibility: true, isActive: true } },
+        commanderLeagueDeck: { select: leagueDeckRevealSelect },
+      },
+    });
+    if (!deck || !canViewDeck(user, deck, scope?.mode === "admin")) throw new Error("Deck not found.");
+    return copyDeck(tx, deckId, user.id);
+  }, { timeout: 30_000 });
+  revalidatePath("/decks");
+  redirect(`/decks/${copy.id}`);
+}
+
 export async function updateDeck(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const { adminMode, user, deck } = await requireManagedDeck(deckId);
@@ -382,7 +411,7 @@ export async function deleteDeck(fd: FormData) {
       : 0;
     if (committedQuantity > 0 && !destinationLocationId) {
       throw new Error(
-        `This deck has ${committedQuantity} committed physical cards. Choose a destination location before deleting it.`,
+        `${committedQuantity} of your copies are in this deck. Choose where they should go before deleting it.`,
       );
     }
     if (committedQuantity > 0 && strongConfirmation !== "DELETE") {
@@ -524,7 +553,9 @@ export async function addDeckCard(fd: FormData) {
 
   const { user, deck } = await requireManagedDeck(deckId);
   if (deck.commanderLeagueDeck) {
-    await requireLeaguePrinting(deck.commanderLeagueDeck.leagueId, card.id);
+    // Players bring their own basic lands to a season, so those need no League copy.
+    if (!(deck.commanderLeagueDeck.league.seasonLocationTypeId && isBasicLandCard(card)))
+      await requireLeaguePrinting(deck.commanderLeagueDeck.leagueId, card.id);
   }
   if (deck.commanderLeagueDeck && (commitImmediately || addInventoryCopy)) {
     rejectLeagueInventoryCommitment(deck);
@@ -664,6 +695,33 @@ export async function addDeckCard(fd: FormData) {
   revalidatePath("/locations");
 }
 
+/** One-tap add from the player's League cards. Returns the problem instead of leaving the page. */
+export async function addLeagueDeckCard(input: { deckId: string; cardId: string; quantity: number; commander?: boolean }): Promise<{ error?: string }> {
+  const { deck } = await requireManagedDeck(String(input.deckId));
+  if (!deck.commanderLeagueDeck?.league.seasonLocationTypeId) return { error: "Open a League season deck first." };
+  return addToDeckList({ ...input, section: input.commander === true ? DeckSection.COMMANDER : DeckSection.MAINBOARD });
+}
+
+/** Quick add: the deck list only. The deck, League and trade checks are the ones in addDeckCard. */
+export async function quickAddDeckCard(input: { deckId: string; cardId: string; quantity: number; section: DeckSection }): Promise<{ error?: string }> {
+  if (!Object.values(DeckSection).includes(input.section)) return { error: "Choose a deck section." };
+  return addToDeckList(input);
+}
+
+async function addToDeckList(input: { deckId: string; cardId: string; quantity: number; section: DeckSection }): Promise<{ error?: string }> {
+  const form = new FormData();
+  form.set("deckId", String(input.deckId));
+  form.set("cardId", String(input.cardId));
+  form.set("quantity", String(input.quantity));
+  form.set("section", input.section);
+  try {
+    await addDeckCard(form);
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The card could not be added. Refresh and try again." };
+  }
+  return {};
+}
+
 export async function setDeckProxyCount(fd: FormData) {
   const user = await requireLogin();
   const change = proxyChange.parse({kind: "set_deck_proxy", deckId: formString(fd, "deckId"),
@@ -719,7 +777,7 @@ export async function updateDeckCard(fd: FormData) {
           });
         } else if (maybeboardCommittedMode !== "keep") {
           throw new Error(
-            "Return committed copies to inventory or explicitly keep them committed before moving this card to Maybeboard.",
+            "Your copies of this card are in the deck. Take them out, or choose to keep them in the deck, before moving it to Maybeboard.",
           );
         }
       }
@@ -728,13 +786,13 @@ export async function updateDeckCard(fd: FormData) {
       const marked = await tx.deckProxyCount.findUnique({where: {
         ownerUserId_deckCardId: {ownerUserId: deck.ownerUserId, deckCardId},
       }});
-      if (marked) throw new Error("Clear proxy markings in Inventory before reducing or moving this row.");
+      if (marked) throw new Error("This card has proxies marked. Clear them in the card's My copies tab first.");
     }
     if (ownerPlayerId && quantity < deckCard.quantity) {
       const stock = await selectedDeckStock(tx, deckId, ownerPlayerId, [deckCard.id]);
       const committed = [...stock.quantities.values()].reduce((total, copies) => total + copies, 0);
       if (quantity < committed) {
-        throw new Error(`This row has ${committed} committed copies. Return copies to inventory before lowering the listed quantity.`);
+        throw new Error(`${committed} of your copies are in this deck. Take some out before lowering the quantity.`);
       }
     }
     const duplicate = deckCard.cardId
@@ -773,6 +831,75 @@ export async function updateDeckCard(fd: FormData) {
   revalidatePath(`/decks/${deckId}`);
 }
 
+/** Plus, minus, move and remove from the card itself. Errors come back as text so the page can show them. */
+export async function quickEditDeckCard(input: { deckId: string; rowId: string; change: DeckRowChange }): Promise<{ error?: string }> {
+  const { change } = input;
+  if (!(change.kind === "remove" || (change.kind === "count" && (change.by === 1 || change.by === -1)) ||
+      (change.kind === "tags" && Array.isArray(change.tags) && change.tags.every((tag) => typeof tag === "string")) ||
+      (change.kind === "section" && Object.values(DeckSection).includes(change.section)))) return { error: "Choose a change." };
+  const deckId = String(input.deckId);
+  try {
+    const { deck } = await requireManagedDeck(deckId);
+    await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      await editDeckRow(tx, { deckId, rowId: String(input.rowId), ownerUserId: deck.ownerUserId, ownerPlayerId: deck.ownerUser.playerId, change });
+    });
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The change could not be saved. Refresh and try again." };
+  }
+  revalidatePath(`/decks/${deckId}`);
+  return {};
+}
+
+/** Put the list back to before its newest change. */
+export async function undoDeckEdit(input: { deckId: string; confirmed?: boolean }): Promise<{ error?: string; confirm?: number; done?: string }> {
+  const deckId = String(input.deckId);
+  try {
+    const { deck } = await requireManagedDeck(deckId);
+    const result = await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      return undoDeckStep(tx, { deckId, ownerPlayerId: deck.ownerUser.playerId, confirmed: input.confirmed === true });
+    }, { timeout: 30_000 });
+    if (result.done) revalidatePath(`/decks/${deckId}`);
+    return result;
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The change could not be undone. Refresh and try again." };
+  }
+}
+
+/** Only people who can edit a deck see its history, since it also shows cards that were taken out. */
+export async function getDeckHistory(deckId: string): Promise<{ entries: DeckHistoryEntry[]; error?: string }> {
+  try {
+    await requireManagedDeck(String(deckId));
+    return { entries: await readDeckHistory(prisma, String(deckId)) };
+  } catch (error) {
+    return { entries: [], error: error instanceof Error && !("code" in error) ? error.message : "The history could not be loaded." };
+  }
+}
+
+/** Save the whole list from the text editor, or nothing at all. */
+export async function saveDeckText(input: { deckId: string; text: string; revision: string }): Promise<{ problems?: string[] }> {
+  const deckId = String(input.deckId), text = String(input.text);
+  if (text.length > 100_000) return { problems: ["This text is too long."] };
+  try {
+    const { deck } = await requireManagedDeck(deckId);
+    const league = deck.commanderLeagueDeck?.league;
+    const ownerPlayerId = deck.ownerUser.playerId;
+    const rows = await prisma.deckCard.findMany({ where: { deckId }, include: { card: { select: { setCode: true, collectorNumber: true } } } });
+    const { targets, problems } = await planDeckText(prisma, { deckId, text, rows, ownerPlayerId,
+      league: league ? { id: league.id, season: Boolean(league.seasonLocationTypeId) } : null });
+    if (problems.length) return { problems };
+    await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      await applyDeckText(tx, { deckId, ownerUserId: deck.ownerUserId, ownerPlayerId, revision: String(input.revision), targets });
+    }, { timeout: 30_000 });
+  } catch (error) {
+    return { problems: [error instanceof Error && !("code" in error) ? error.message : "The text could not be saved. Refresh and try again."] };
+  }
+  revalidatePath(`/decks/${deckId}`);
+  return {};
+}
+
 export async function removeDeckCard(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const deckCardId = formString(fd, "deckCardId");
@@ -790,7 +917,7 @@ export async function removeDeckCard(fd: FormData) {
       if (quantities.size) {
         if (!destinationLocationId) {
           throw new Error(
-            "This card has committed copies in the deck. Return them to inventory before removing it.",
+            "Your copies of this card are in the deck. Take them out before removing it.",
           );
         }
         await returnCommittedInventoryFromDeckTx(tx, {
@@ -1206,7 +1333,7 @@ export async function commitDeckImport(fd: FormData): Promise<{ error: string } 
       });
       if (committed.committedQuantity > 0) {
         throw new Error(
-          "Return committed physical cards to inventory before replacing this deck list.",
+          "Take your copies out of the deck before replacing this list.",
         );
       }
     }

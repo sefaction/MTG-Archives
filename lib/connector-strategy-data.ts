@@ -1,3 +1,4 @@
+import { currentGameMonth } from "./league-opening-record";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -90,7 +91,12 @@ export async function readStrategyDeck(
       } },
     },
   });
-  const league = deck?.commanderLeagueDeck;
+  const linked = deck?.commanderLeagueDeck;
+  // A draft has no month yet, so check it against the game that is still to be played.
+  const league = linked && { ...linked, round: linked.round ?? await tx.commanderLeagueRound.findUniqueOrThrow({
+    where: { leagueId_monthNumber: { leagueId: linked.leagueId, monthNumber: await currentGameMonth(tx, linked.leagueId) } },
+    select: { id: true, leagueId: true, monthNumber: true },
+  }) };
   if (!deck || (league && (!league.member.active || league.member.userId !== user.id ||
     league.member.leagueId !== league.leagueId || league.round.leagueId !== league.leagueId)))
     throw new MemberInputError("Deck unavailable.");

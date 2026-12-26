@@ -7,7 +7,9 @@ import {
   expandPlaytestDeck,
   playtestHistoryReducer,
   playtestReducer,
+  playsToGraveyard,
   shufflePlaytestCards,
+  startPlaytest,
 } from "../lib/playtest";
 import type {
   DeckSnapshotCardPrinting,
@@ -221,7 +223,7 @@ test("battlefield state, life, turn, counters, faces, and commander tax are manu
 
 test("restart and immutable history support undo and redo for every action", () => {
   const entries = deck();
-  let history = createPlaytestHistory(entries, "history");
+  let history = { ...createPlaytestHistory(entries, "history"), present: createPlaytestState(entries, "history") };
   const originalOrder = history.present.zones.library.map(
     (card) => card.instanceId,
   );
@@ -248,4 +250,80 @@ test("restart and immutable history support undo and redo for every action", () 
   assert.equal(history.present.seed, "fresh");
   history = playtestHistoryReducer(history, { type: "UNDO" });
   assert.equal(history.present.zones.hand.length, 2);
+});
+
+const sixty = (commander: boolean) => [
+  entry("spells", { quantity: 30 }),
+  entry("lands", { quantity: 30, card: printing({ typeLine: "Basic Land — Forest" }) }),
+  ...(commander ? [entry("boss", { section: DeckSection.COMMANDER, isCommander: true })] : []),
+];
+const ids = (state: ReturnType<typeof startPlaytest>) =>
+  Object.values(state.zones).flat().map((card) => card.instanceId).sort();
+
+test("a game opens with seven cards, and a Commander game's first mulligan is free", () => {
+  const start = startPlaytest(sixty(true), "open");
+  assert.equal(start.zones.hand.length, 7);
+  assert.equal(start.zones.library.length, 53);
+  assert.equal(start.life, 40);
+  const free = playtestReducer(start, { type: "MULLIGAN" });
+  assert.equal(free.zones.hand.length, 7);
+  assert.notDeepEqual(free.zones.hand, start.zones.hand);
+  assert.deepEqual(free, playtestReducer(startPlaytest(sixty(true), "open"), { type: "MULLIGAN" }));
+  assert.equal(playtestReducer(free, { type: "KEEP_HAND" }).opening, undefined);
+
+  const second = playtestReducer(free, { type: "MULLIGAN" });
+  assert.equal(playtestReducer(second, { type: "KEEP_HAND" }), second);
+  const returned = second.zones.hand[2]!.instanceId;
+  const kept = playtestReducer(second, { type: "KEEP_HAND", bottom: [returned] });
+  assert.equal(kept.zones.hand.length, 6);
+  assert.equal(kept.zones.library.at(-1)!.instanceId, returned);
+  assert.deepEqual(ids(kept), ids(start));
+  assert.equal(playtestReducer(kept, { type: "MULLIGAN" }), kept);
+});
+
+test("other formats start at 20 life and pay for the first mulligan, down to no cards", () => {
+  let state = startPlaytest(sixty(false), "sixty");
+  assert.equal(state.life, 20);
+  for (let count = 1; count <= 7; count += 1) {
+    state = playtestReducer(state, { type: "MULLIGAN" });
+    assert.equal(playtestReducer(state, { type: "KEEP_HAND" }), state);
+  }
+  assert.equal(playtestReducer(state, { type: "MULLIGAN" }), state);
+  const kept = playtestReducer(state, { type: "KEEP_HAND", bottom: state.zones.hand.map((card) => card.instanceId) });
+  assert.equal(kept.zones.hand.length, 0);
+  assert.equal(startPlaytest([], "empty").opening, undefined);
+});
+
+test("playing a card puts it where it belongs and raises commander tax", () => {
+  let state = playtestReducer(startPlaytest(sixty(true), "play"), { type: "KEEP_HAND" });
+  const card = state.zones.hand[0]!;
+  state = playtestReducer(state, { type: "PLAY_CARD", cardId: card.instanceId });
+  assert.equal(state.zones.battlefield[0]!.instanceId, card.instanceId);
+  state = playtestReducer(state, { type: "PLAY_CARD", cardId: "boss:1" });
+  assert.equal(state.zones.battlefield.length, 2);
+  assert.equal(state.commanderTax["boss:1"], 2);
+  assert.equal(playtestReducer(state, { type: "PLAY_CARD", cardId: "boss:1" }), state);
+
+  const typed = (typeLine: string, faces: string[] = []) => playsToGraveyard({
+    ...card, entry: entry("x", { card: printing({ typeLine, cardFaces: faces.map((line) => ({ name: line, manaCost: null, typeLine: line, imageUris: {} })) }) }),
+  });
+  assert.equal(typed("Instant"), true);
+  assert.equal(typed("Creature — Elf"), false);
+  // An Adventure card is a creature first. A double-faced spell follows the side that is up.
+  assert.equal(typed("Creature — Giant // Instant — Adventure", ["Creature — Giant", "Instant — Adventure"]), false);
+  assert.equal(typed("Sorcery // Land", ["Sorcery", "Land"]), true);
+});
+
+test("next turn untaps and draws, and untap all leaves the turn alone", () => {
+  let state = playtestReducer(startPlaytest(sixty(true), "turns"), { type: "KEEP_HAND" });
+  assert.equal(playtestReducer(state, { type: "UNTAP_ALL" }), state);
+  const cardId = state.zones.hand[0]!.instanceId;
+  state = playtestReducer(playtestReducer(state, { type: "PLAY_CARD", cardId }), { type: "SET_TAPPED", cardId });
+  const untapped = playtestReducer(state, { type: "UNTAP_ALL" });
+  assert.equal(untapped.turn, 1);
+  assert.equal(untapped.zones.battlefield[0]!.tapped, false);
+  const next = playtestReducer(state, { type: "UNTAP_ALL_AND_ADVANCE", draw: true });
+  assert.equal(next.turn, 2);
+  assert.equal(next.zones.battlefield[0]!.tapped, false);
+  assert.equal(next.zones.hand.length, state.zones.hand.length + 1);
 });

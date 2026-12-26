@@ -5,6 +5,7 @@ import {
   DefaultCollectionVisibility,
   Visibility,
 } from "@prisma/client";
+import { deckTokens, type DeckToken } from "./deck-tokens";
 import { publicDeckWhere } from "./decks";
 import { prisma } from "./prisma";
 import { resolveDeckVisibility } from "./visibility";
@@ -18,14 +19,22 @@ export type DeckSnapshotImageUris = {
   border_crop?: string;
 };
 
-export type DeckSnapshotFace = {
+/** Printed numbers. Text, because some are * or X. */
+type DeckSnapshotStats = {
+  power?: string | null;
+  toughness?: string | null;
+  loyalty?: string | null;
+  defense?: string | null;
+};
+
+export type DeckSnapshotFace = DeckSnapshotStats & {
   name: string;
   manaCost: string | null;
   typeLine: string;
   imageUris: DeckSnapshotImageUris;
 };
 
-export type DeckSnapshotCardPrinting = {
+export type DeckSnapshotCardPrinting = DeckSnapshotStats & {
   id: string;
   scryfallId: string | null;
   name: string;
@@ -64,7 +73,12 @@ export type DeckSnapshot = {
   effectiveVisibility: DefaultCollectionVisibility;
   ownerDisplayName: string;
   cards: DeckSnapshotEntry[];
+  tokens: DeckToken[];
 };
+
+function withoutParts<T extends { allParts: unknown }>({ allParts: _allParts, ...card }: T) {
+  return card;
+}
 
 function stringArray(value: unknown) {
   return Array.isArray(value)
@@ -82,6 +96,11 @@ function imageUris(value: unknown): DeckSnapshotImageUris {
         (entry): entry is [string, string] => typeof entry[1] === "string",
       ),
   );
+}
+
+function stats(face: Record<string, unknown>): DeckSnapshotStats {
+  return Object.fromEntries(["power", "toughness", "loyalty", "defense"]
+    .filter((key) => typeof face[key] === "string").map((key) => [key, face[key]]));
 }
 
 function cardFaces(value: unknown): DeckSnapshotFace[] {
@@ -102,6 +121,7 @@ function cardFaces(value: unknown): DeckSnapshotFace[] {
           ? String(face.typeLine ?? face.type_line)
           : "",
       imageUris: imageUris(face.imageUris ?? face.image_uris),
+      ...stats(face),
     }));
 }
 
@@ -154,6 +174,10 @@ export async function loadVisibleDeckSnapshot(
               manaCost: true,
               manaValue: true,
               typeLine: true,
+              power: true,
+              toughness: true,
+              loyalty: true,
+              defense: true,
               colors: true,
               colorIdentity: true,
               producedMana: true,
@@ -163,6 +187,7 @@ export async function loadVisibleDeckSnapshot(
               cardFaces: true,
               setCode: true,
               collectorNumber: true,
+              allParts: true,
             },
           },
         },
@@ -185,6 +210,7 @@ export async function loadVisibleDeckSnapshot(
       deck.visibility,
     ),
     ownerDisplayName: deck.ownerUser.displayName,
+    tokens: deckTokens(deck.cards.filter((entry) => entry.section !== "MAYBEBOARD" || entry.isCommander)),
     cards: deck.cards.map((entry) => ({
       id: entry.id,
       cardId: entry.cardId,
@@ -194,7 +220,7 @@ export async function loadVisibleDeckSnapshot(
       isCommander: entry.isCommander,
       card: entry.card
         ? {
-            ...entry.card,
+            ...withoutParts(entry.card),
             colors: stringArray(entry.card.colors),
             colorIdentity: stringArray(entry.card.colorIdentity),
             producedMana:
@@ -207,4 +233,14 @@ export async function loadVisibleDeckSnapshot(
         : null,
     })),
   };
+}
+
+/** Adds the sizes the public catalog has for a deck's tokens. */
+export async function withTokenStats(tokens: DeckToken[]): Promise<DeckToken[]> {
+  const ids = tokens.flatMap((token) => token.scryfallId ?? []);
+  const known = ids.length ? await prisma.card.findMany({
+    where: { scryfallId: { in: ids } },
+    select: { scryfallId: true, power: true, toughness: true, loyalty: true },
+  }) : [];
+  return tokens.map((token) => ({ ...token, ...known.find((card) => card.scryfallId === token.scryfallId) }));
 }

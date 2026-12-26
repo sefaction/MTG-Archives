@@ -25,6 +25,28 @@ Brian asked for League tasks to follow the normal Archive screens.
   played in is finished. `canViewDeck` and `publicDeckWhere` in `lib/decks.ts` hold the rule.
   An organizer needs Archive Admin mode to open or edit another player's hidden deck.
 
+## Decks and months
+
+A League deck is a draft with no month. A player can keep several drafts and start a new one from any
+of their earlier decks. Submitting a draft for a drawn pod gives it that month and freezes it; each
+player has one deck per month. The organizer can submit a player's only draft without seeing its name.
+With several drafts, the player chooses, or the organizer turns on Admin mode. In a league without
+season storage, recording a game does the same to the decks played.
+
+## Practice month (December 25, 2026)
+
+Two months were played with eight players on a throwaway local database. What changed:
+
+- **Building.** A season deck shows its player's own League cards with filters and one-tap Add,
+  plus buttons for basic lands. Players supply basics, so they never count as outside the pool.
+  A new deck can start from the player's last League deck.
+- **Submitting.** A deck is submitted from its own page once the pods are drawn, or from Pods.
+- **Results.** The organizer picks finishing places only. One player alone in 1st wins; several
+  in 1st draw. An absent player gets no place to fill in and takes 4th.
+- **Month settings.** Packs, prize packs and the trade limit can be copied to every later month
+  without a game. The set is still chosen month by month, and a trade limit never goes down.
+- **Trade desk.** Both players' League cards are listed before anything is typed.
+
 Collector pricing and Card Hunt are not needed for the League (Brian, December 25, 2026).
 
 | Task | Home |

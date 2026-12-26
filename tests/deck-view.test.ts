@@ -140,7 +140,7 @@ test("deck view section, mana, and owned grouping work", () => {
   );
   assert.deepEqual(
     buildDeckGroups(rows, "mana", "name").map((group) => group.label),
-    ["0", "1", "6+"],
+    ["0", "6+", "Sideboard"],
   );
   assert.equal(manaValueBucket(rows[1]), "6+");
   assert.equal(ownershipStatus(rows[1]), "Owned exact");

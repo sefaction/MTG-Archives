@@ -1,6 +1,8 @@
 "use client";
 
-import { CardDrawer, CardLink } from "./CardLink";
+import { CardLink } from "./CardLink";
+import { DeckCardDrawer, type DeckDrawerTab } from "./DeckCardDrawer";
+import { commitmentBadge, commitmentStatus } from "./DeckMyCopies";
 import { useViewPreference } from "./AccountViewPreferences";
 import { useWorkflowDefaults } from "./WorkflowDefaults";
 import { defaultDeckView } from "@/lib/view-preferences";
@@ -8,33 +10,39 @@ import { defaultDeckView } from "@/lib/view-preferences";
 import { confirmAction } from "./feedback/confirmAction";
 import { formatMoney } from "@/lib/format-money";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { DeckActionPanels, type DeckLinks, type DeckPanels } from "./DeckActionPanels";
+import { DeckQuickAdd } from "./DeckQuickAdd";
+import { DeckGroupHeading, DeckStacks } from "./DeckStacks";
+import { DeckTagDialog } from "./DeckTagDialog";
+import { DeckHistoryDialog } from "./DeckHistoryDialog";
+import { cleanCardTags } from "@/lib/card-tags";
+import { deckListRevision } from "@/lib/deck-text";
+import { DeckTextEditor } from "./DeckTextEditor";
+import { DeckEditToast } from "./DeckEditToast";
+import { DeckCardMenu, DeckRowStepper } from "./DeckCardMenu";
+import { deckShortcut, isPendingRow, withDeckChange, type DeckRowChange, type QuickAddition } from "@/lib/deck-quick-add-rows";
 import { DeckWorkspaceDialog } from "./DeckWorkspaceDialog";
 import { DeckStorageDestination } from "./DeckStorageDestination";
 import type { StorageLocation } from "@/lib/storage-sections";
 import { useBrowseQuery, setBrowseParam } from "./useBrowseQuery";
-import { useFormDiscardGuard } from "./useFormDiscardGuard";
 import {
   deckCardTypes,
   filterDeckCards,
   readDeckCardFilters,
 } from "@/lib/deck-card-browse";
-import { DeckSection, FoilStatus } from "@prisma/client";
+import { DeckSection, type FoilStatus } from "@prisma/client";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SetSymbol } from "@/components/mtg/CardSymbols";
 import { ManaCost } from "@/components/mtg/ManaCost";
 import {
   bulkCommitDeckCardsToDeck,
-  addRealCopyToDeck,
-  movePhysicalDeckCopy,
-  removeDeckCard,
-  updateDeckCard,
-  setDeckProxyCount,
+  quickAddDeckCard,
+  quickEditDeckCard,
+  undoDeckEdit,
 } from "@/app/decks/actions";
-import { deckSectionLabel, deckTotalQuantity } from "@/lib/decks";
+import { deckSectionLabel, deckTotalQuantity, isDeckTotalSection } from "@/lib/decks";
 import { deckCommitSourceLabel } from "@/lib/deck-commit-source";
-import type { DeckCardSearchResult } from "@/lib/deck-search";
-import { DeckPrintingChooser } from "@/components/DeckPrintingChooser";
 import type { DeckOptimizationPreview } from "@/lib/deck-optimization";
 import {
   getInventoryCardImagePair,
@@ -55,9 +63,7 @@ import {
   filterFieldClass,
   filterInputClass,
   filterPrimaryButtonClass,
-  filterSelectedClass,
   filterSelectClass,
-  filterTextareaClass,
 } from "@/components/filterStyles";
 
 export type DeckReturnLocation = StorageLocation;
@@ -107,6 +113,7 @@ export type DeckEditorRow = {
   locationSummary: string;
   committedQuantity: number;
   proxyQuantity?: number;
+  tags?: string[];
   createdAt: string;
   card: {
     id: string;
@@ -126,23 +133,29 @@ export type DeckEditorRow = {
     manaValue: number | null;
     colorIdentity: unknown;
     colors: unknown;
+    artist?: string | null;
   } | null;
 };
 
 const viewModes: Array<{ value: DeckViewMode; label: string }> = [
+  { value: "stacks", label: "Card stacks" },
   { value: "compact", label: "Compact text" },
   { value: "text", label: "Detailed table" },
-  { value: "grid", label: "Visual grid" },
-  { value: "spoiler", label: "Visual spoiler" },
+  { value: "grid", label: "Card pictures" },
 ];
+
+const cardSizes = ["small", "medium", "large"] as const;
 
 const groupModes: Array<{ value: DeckGroupMode; label: string }> = [
   { value: "type", label: "Type" },
   { value: "section", label: "Section" },
+  { value: "tag", label: "Tag" },
+  { value: "subtype", label: "Subtype" },
   { value: "mana", label: "Mana value" },
   { value: "color", label: "Color" },
   { value: "rarity", label: "Rarity" },
   { value: "set", label: "Set" },
+  { value: "artist", label: "Artist" },
   { value: "owned", label: "Owned status" },
 ];
 
@@ -259,80 +272,6 @@ function DeckCardImageOpener({ row, onOpen, children }: { row: DeckEditorRow; on
     aria-label={`Open details for ${row.cardName}`}>{children}</button>;
 }
 
-function ownedBadge(row: DeckEditorRow, showLocations: boolean) {
-  const status = ownershipStatus(row);
-  const color =
-    status === "Owned exact"
-      ? "border-emerald-700 bg-emerald-950/40 text-emerald-100"
-      : status === "Basic land"
-        ? "border-zinc-700 bg-zinc-900/70 text-zinc-100"
-        : status === "Owned other printing"
-          ? "border-sky-700 bg-sky-950/40 text-sky-100"
-          : status === "Partial"
-            ? "border-amber-700 bg-amber-950/40 text-amber-100"
-            : "border-red-800 bg-red-950/30 text-red-100";
-  return (
-    <span
-      className={`inline-flex flex-wrap gap-1 rounded border px-2 py-0.5 text-xs ${color}`}
-    >
-      <span>{status}</span>
-      {row.isBasicLand ? (
-        <span>· not wishlisted</span>
-      ) : (
-        <span>
-          Exact {row.exactOwned}/{row.quantity}
-        </span>
-      )}
-      {row.isBasicLand && row.committedToThisDeck ? (
-        <span>· {row.committedToThisDeck} committed</span>
-      ) : null}
-      {!row.isBasicLand && row.otherOwned ? (
-        <span>· Other {row.otherOwned}</span>
-      ) : null}
-      {!row.isBasicLand && row.missing ? (
-        <span>· Missing {row.missing}</span>
-      ) : null}
-      {showLocations && row.locationSummary ? (
-        <span>· {row.locationSummary}</span>
-      ) : null}
-    </span>
-  );
-}
-
-function commitmentBadge(row: DeckEditorRow) {
-  const committed = row.committedToThisDeck;
-  const status = row.isBasicLand
-    ? "Basic land covered"
-    : row.commitmentMissing <= 0 || committed >= row.quantity
-      ? "Committed"
-      : committed > 0
-        ? "Partially committed"
-        : row.available > 0
-          ? "Ready to commit"
-          : "Missing";
-  const color =
-    status === "Committed"
-      ? "border-emerald-700 bg-emerald-950/40 text-emerald-100"
-      : status === "Partially committed"
-        ? "border-amber-700 bg-amber-950/40 text-amber-100"
-        : status === "Ready to commit"
-          ? "border-sky-700 bg-sky-950/40 text-sky-100"
-          : status === "Basic land covered"
-            ? "border-emerald-700 bg-emerald-950/40 text-emerald-100"
-            : "border-red-800 bg-red-950/30 text-red-100";
-
-  return (
-    <span
-      className={cn(
-        "inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium",
-        color,
-      )}
-    >
-      {status}
-    </span>
-  );
-}
-
 function isFullyCommitted(row: DeckEditorRow) {
   return (
     Boolean(row.isBasicLand) ||
@@ -382,7 +321,8 @@ function listCommitmentBadge(row: DeckEditorRow) {
 
 function listStatusBadges(row: DeckEditorRow, showCommitment = true) {
   if (!showCommitment) return ownedStatusBadge(row);
-  return isFullyCommitted(row) ? (
+  // One "Missing" is enough when there is no copy anywhere.
+  return isFullyCommitted(row) || (ownershipStatus(row) === "Missing" && commitmentStatus(row) === "Missing") ? (
     commitmentBadge(row)
   ) : (
     <>
@@ -392,85 +332,16 @@ function listStatusBadges(row: DeckEditorRow, showCommitment = true) {
   );
 }
 
-function InventoryBreakdown({
-  row,
-  showPrivateInventory,
-}: {
-  row: DeckEditorRow;
-  showPrivateInventory: boolean;
-}) {
-  return (
-    <section className="space-y-3 rounded border border-zinc-800 p-3">
-      <div>
-        <h3 className="font-semibold text-zinc-100">Inventory status</h3>
-        <p className="text-sm text-zinc-400">
-          Detailed ownership and location information for this deck row.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {ownedBadge(row, false)}
-        {commitmentBadge(row)}
-      </div>
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div className="rounded border border-zinc-800 bg-zinc-900/40 p-2">
-          <dt className="text-xs uppercase tracking-wide text-zinc-500">
-            Exact owned
-          </dt>
-          <dd className="text-zinc-100">{row.exactOwned}</dd>
-        </div>
-        <div className="rounded border border-zinc-800 bg-zinc-900/40 p-2">
-          <dt className="text-xs uppercase tracking-wide text-zinc-500">
-            Other printings
-          </dt>
-          <dd className="text-zinc-100">{row.otherOwned}</dd>
-        </div>
-        <div className="rounded border border-zinc-800 bg-zinc-900/40 p-2">
-          <dt className="text-xs uppercase tracking-wide text-zinc-500">
-            Available to commit
-          </dt>
-          <dd className="text-zinc-100">{row.available}</dd>
-        </div>
-        <div className="rounded border border-zinc-800 bg-zinc-900/40 p-2">
-          <dt className="text-xs uppercase tracking-wide text-zinc-500">
-            Physically in deck
-          </dt>
-          <dd className="text-zinc-100">{row.committedToThisDeck}</dd>
-        </div>
-        {row.committedToOtherDecks > 0 ? (
-          <div className="rounded border border-zinc-800 bg-zinc-900/40 p-2">
-            <dt className="text-xs uppercase tracking-wide text-zinc-500">
-              In other decks
-            </dt>
-            <dd className="text-zinc-100">{row.committedToOtherDecks}</dd>
-          </div>
-        ) : null}
-        {row.missing > 0 ? (
-          <div className="rounded border border-zinc-800 bg-zinc-900/40 p-2">
-            <dt className="text-xs uppercase tracking-wide text-zinc-500">
-              Missing
-            </dt>
-            <dd className="text-zinc-100">{row.missing}</dd>
-          </div>
-        ) : null}
-      </dl>
-      {showPrivateInventory && row.locationSummary ? (
-        <div className="rounded border border-zinc-800 bg-zinc-900/40 p-2">
-          <h4 className="text-xs uppercase tracking-wide text-zinc-500">
-            Location summary
-          </h4>
-          <p className="mt-1 text-sm text-zinc-300">{row.locationSummary}</p>
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
 export function DeckListEditor({
   deckId,
-  rows,
+  rows: savedRows,
+  cardLimits,
+  poolPicker,
   sections,
   canEdit,
-  actionControls,
+  deckName,
+  panels,
+  links,
   defaultGroupMode = "type",
   showPrivateInventory = false,
   showOwnership = showPrivateInventory,
@@ -481,7 +352,13 @@ export function DeckListEditor({
   rows: DeckEditorRow[];
   sections: DeckSection[];
   canEdit: boolean;
-  actionControls?: ReactNode;
+  /** A League player's own cards to pick from. */
+  /** Which cards fit this deck, such as "Commander legal, green". Empty when any card does. */
+  cardLimits: string;
+  poolPicker?: ReactNode;
+  deckName: string;
+  panels: DeckPanels | null;
+  links: DeckLinks;
   defaultGroupMode?: DeckGroupMode;
   showPrivateInventory?: boolean;
   showOwnership?: boolean;
@@ -489,12 +366,95 @@ export function DeckListEditor({
   cardSearchEndpoint?: string;
 }) {
   const [selectionOpen, setSelectionOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [textOpen, setTextOpen] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const touching = useRef(false);
+  const [dragLabel, setDragLabel] = useState("");
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleGroup = (label: string) => setCollapsed((current) => {
+    const next = new Set(current);
+    if (!next.delete(label)) next.add(label);
+    return next;
+  });
+  const [rows, showChange] = useOptimistic(savedRows, withDeckChange);
+  const [, startAdding] = useTransition();
+  const [quickAdd, setQuickAdd] = useState<{ message: string; error: string; undo?: boolean }>({ message: "", error: "" });
+  function addQuickly(addition: QuickAddition) {
+    const label = `${addition.quantity} ${addition.option.name}`;
+    setQuickAdd({ message: `Adding ${label}…`, error: "" });
+    startAdding(async () => {
+      showChange({ add: addition });
+      let error = "";
+      try {
+        error = (await quickAddDeckCard({ deckId, cardId: addition.option.cardId, quantity: addition.quantity, section: addition.section })).error ?? "";
+      } catch {
+        error = "It may not have been added. Refresh to check.";
+      }
+      setQuickAdd((current) => error
+        ? { message: "", error: `${label}: ${error}` }
+        : { ...current, undo: true, message: `Added ${label} to ${deckSectionLabel(addition.section)}.` });
+    });
+  }
+  const justRemoved = useRef(false);
+  const keyRow = useRef("");
+  function editRow(rowId: string, change: DeckRowChange) {
+    const row = rows.find((item) => item.id === rowId);
+    if (!row || !canEdit) return;
+    const removes = change.kind === "remove" || (change.kind === "count" && row.quantity + change.by < 1);
+    if (removes) {
+      justRemoved.current = true;
+      window.setTimeout(() => { justRemoved.current = false; }, 400);
+      setMenu(null);
+    }
+    const done = removes ? `Removed ${row.quantity} ${row.cardName}.`
+      : change.kind === "section" ? `Moved ${row.quantity} ${row.cardName} to ${deckSectionLabel(change.section)}.`
+      : change.kind === "count" ? `${row.quantity + change.by} ${row.cardName} in ${deckSectionLabel(row.section)}.`
+      : change.kind === "tags" ? `${row.cardName}: ${change.tags.join(", ") || "no tags"}.` : "";
+    setQuickAdd({ message: "Saving…", error: "" });
+    startAdding(async () => {
+      showChange({ edit: { rowId, change } });
+      let error = "";
+      try {
+        error = (await quickEditDeckCard({ deckId, rowId, change })).error ?? "";
+      } catch {
+        error = "The change may not have been saved. Refresh to check.";
+      }
+      // A failed step keeps its message while later steps save.
+      setQuickAdd((current) => error ? { message: "", error: `${row.cardName}: ${error}` } : { ...current, message: done, undo: true });
+    });
+  }
+  async function undoLast(confirmed = false) {
+    setQuickAdd({ message: "Undoing…", error: "" });
+    startAdding(async () => {
+      const result = await undoDeckEdit({ deckId, confirmed }).catch(() => ({ error: "The undo may not have been saved. Refresh to check.", confirm: undefined, done: undefined }));
+      if (result.confirm) {
+        setQuickAdd({ message: "", error: "" });
+        if (confirmAction(`The last change touched ${result.confirm} cards. Undo all of it?`)) void undoLast(true);
+      } else setQuickAdd({ message: result.done ?? "", error: result.error ?? "" });
+    });
+  }
+  const [tagging, setTagging] = useState<string | null>(null);
+  const [lastTags, setLastTags] = useState<string[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const knownTags = [...new Set(rows.flatMap((row) => row.tags ?? []))];
+  const tagRow = tagging && rows.find((row) => row.id === tagging);
+  /** For the card's own buttons and keys. The next card slides under the pointer after a
+   * removal, so one press too many must not change it. */
+  function stepRow(rowId: string, change: DeckRowChange) {
+    if (!justRemoved.current) editRow(rowId, change);
+  }
   const { params: browseParams, change: changeBrowse } = useBrowseQuery();
   const { cardView } = useWorkflowDefaults();
   const fallbackView = defaultDeckView(cardView);
   const [savedView, saveView] = useViewPreference("deckView");
   const explicitView = viewModes.find(mode => mode.value === browseParams.get("deckView"))?.value;
-  const viewMode = explicitView ?? savedView ?? fallbackView;
+  // Old links and saved choices may still ask for the larger picture view this one replaced.
+  const wanted = explicitView ?? (browseParams.get("deckView") === "spoiler" ? "spoiler" : savedView ?? fallbackView);
+  const viewMode = wanted === "spoiler" ? "grid" : wanted;
+  const [savedCardSize, saveCardSize] = useViewPreference("deckCardSize");
+  const cardSize = savedCardSize ?? (wanted === "spoiler" ? "medium" : "small");
   const groupMode = (groupModes.find(
     (mode) => mode.value === browseParams.get("deckGroup"),
   )?.value || defaultGroupMode) as DeckGroupMode;
@@ -534,6 +494,7 @@ export function DeckListEditor({
       filters.status !== "all",
   );
   function setCardFilter(key: string, value: string) {
+    setFilterOpen(true);
     changeBrowse((params) =>
       setBrowseParam(params, key, value, key === "cardStatus" ? "all" : ""),
     );
@@ -546,11 +507,23 @@ export function DeckListEditor({
   }
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const router = useRouter();
-  const [moving, setMoving] = useState<string | null>(null);
+  const [moving, setMovingRow] = useState<string | null>(null);
+  // A card still being saved has no saved entry to open, move or select yet.
+  const setMoving = (id: string | null) => { if (!id || !isPendingRow(id)) setMovingRow(id); };
   const moveRow = rows.find(row => row.id === moving);
   const [moveNotice, setMoveNotice] = useState("");
   const [bulkCommitOpen, setBulkCommitOpen] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpandedRow] = useState<string | null>(null);
+  const [drawerTab, setDrawerTab] = useState<DeckDrawerTab>("card");
+  const [menu, setMenu] = useState<{ rowId: string; x: number; y: number } | null>(null);
+  const openMenu = (rowId: string, x: number, y: number) => setMenu({ rowId, x, y });
+  const cardArea = useRef<HTMLDivElement>(null);
+  const press = useRef<{ timer?: number; x: number; y: number; opened: boolean }>({ x: 0, y: 0, opened: false });
+  const setExpanded = (id: string | null, tab: DeckDrawerTab = "card") => {
+    if (id && isPendingRow(id)) return;
+    setDrawerTab(tab);
+    setExpandedRow(id);
+  };
   const [preview, setPreview] = useState<DeckOptimizationPreview | null>(null);
   const [included, setIncluded] = useState<Set<string>>(new Set());
   const [moveSection, setMoveSection] = useState<DeckSection>(
@@ -606,7 +579,9 @@ export function DeckListEditor({
     (total, row) => total + row.committedQuantity,
     0,
   );
-  const totalQuantity = deckTotalQuantity(rows);
+  const counted = rows.filter((row) => isDeckTotalSection(row.section));
+  const countedQuantity = deckTotalQuantity(rows);
+  const inDeckQuantity = counted.reduce((total, row) => total + row.committedQuantity, 0);
   const exactOwnedQuantity = rows.reduce(
     (total, row) => total + Math.min(row.quantity, row.exactOwned),
     0,
@@ -651,18 +626,157 @@ export function DeckListEditor({
         warning:
           option.matchType === "exact"
             ? ""
-            : "Only the committed copies will use this printing.",
+            : "Different printing from the list.",
       };
     })
     .filter((move): move is NonNullable<typeof move> => Boolean(move));
 
+  // The card under the pointer, or the focused one. The preview shows which card a key will change.
+  const onShortcut = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    onShortcut.current = (event) => {
+      const typing = (event.target as HTMLElement).closest("input:not([type=checkbox]), select, textarea, [contenteditable=true]");
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && !typing &&
+        !event.repeat && !document.querySelector("dialog[open]")) {
+        event.preventDefault();
+        void undoLast();
+        return;
+      }
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]")) return;
+      const target = event.target as HTMLElement;
+      const inMenu = Boolean(target.closest("[role=menu]"));
+      if (target.closest("input, select, textarea, [contenteditable=true]")) return;
+      const shortcut = deckShortcut(event.key);
+      if (!shortcut) return;
+      if (shortcut === "add") {
+        event.preventDefault();
+        setMenu(null);
+        document.querySelector<HTMLInputElement>("form[aria-label='Quick add'] input")?.focus();
+        return;
+      }
+      const inArea = (element: Element | null | undefined) =>
+        element && cardArea.current?.contains(element) ? element.closest<HTMLElement>("[data-deck-row]") : null;
+      const hovered = inArea(cardArea.current?.querySelector("[data-deck-row]:hover"));
+      const focused = inArea(document.activeElement);
+      const element = [hovered, focused].find((item) => item?.dataset.deckRow === previewRowId) ?? hovered ?? focused;
+      const rowId = inMenu ? menu?.rowId : element?.dataset.deckRow;
+      if (!rowId) return;
+      event.preventDefault();
+      // Holding a key repeats on the same card only.
+      if (event.repeat && keyRow.current !== rowId) return;
+      keyRow.current = rowId;
+      if (shortcut === "menu") {
+        const box = element?.getBoundingClientRect();
+        if (box && !inMenu) openMenu(rowId, box.left + 16, box.top + 28);
+      } else if (shortcut === "more" || shortcut === "fewer") {
+        stepRow(rowId, { kind: "count", by: shortcut === "more" ? 1 : -1 });
+      } else if (event.repeat) {
+        return;
+      } else if (shortcut === "tags") {
+        setMenu(null);
+        const row = rows.find((item) => item.id === rowId);
+        if (event.shiftKey && lastTags.length && row) editRow(rowId, { kind: "tags", tags: cleanCardTags([...(row.tags ?? []), ...lastTags]) });
+        else setTagging(rowId);
+      } else if (shortcut === "remove") {
+        stepRow(rowId, { kind: "remove" });
+      } else if (sections.includes(shortcut)) {
+        setMenu(null);
+        if (rows.find((row) => row.id === rowId)?.section !== shortcut) editRow(rowId, { kind: "section", section: shortcut });
+      }
+    };
+  });
+  useEffect(() => {
+    if (!canEdit) return;
+    const listen = (event: KeyboardEvent) => onShortcut.current(event);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [canEdit]);
+  /** What dropping the dragged card here would change. Groups such as color or price take no drops. */
+  function dropChange(target: EventTarget): DeckRowChange | null {
+    const row = rows.find((item) => item.id === dragging);
+    const label = (target as HTMLElement).closest<HTMLElement>("[data-deck-group]")?.dataset.deckGroup;
+    if (!row || !label || label === dragLabel) return null;
+    if (groupMode === "tag" && row.section === DeckSection.MAINBOARD && !["Commander", "Sideboard", "Maybeboard"].includes(label)) {
+      const kept = (row.tags ?? []).filter((tag) => tag !== dragLabel);
+      return { kind: "tags", tags: label === "Untagged" ? kept : cleanCardTags([...kept, label]) };
+    }
+    if (groupMode !== "type" && groupMode !== "section") return null;
+    const section = groups.find((group) => group.label === label)?.rows[0]?.section;
+    return section && section !== row.section ? { kind: "section", section } : null;
+  }
+  const cancelPress = () => window.clearTimeout(press.current.timer);
+  // Right-click, the keyboard's menu key, or a long press on a touch screen, in every view.
+  const cardGestures = canEdit ? {
+    onContextMenu: (event: React.MouseEvent) => {
+      const element = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]");
+      if (!element) return;
+      event.preventDefault();
+      cancelPress();
+      if (press.current.opened) return;
+      const box = element.getBoundingClientRect();
+      const fromKeyboard = !event.clientX && !event.clientY;
+      openMenu(element.dataset.deckRow!, fromKeyboard ? box.left + 16 : event.clientX, fromKeyboard ? box.top + 28 : event.clientY);
+    },
+    onPointerDown: (event: React.PointerEvent) => {
+      touching.current = event.pointerType === "touch";
+      cancelPress();
+      press.current.opened = false;
+      const rowId = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]")?.dataset.deckRow;
+      if (event.pointerType !== "touch" || !rowId) return;
+      const { clientX: x, clientY: y } = event;
+      press.current = { x, y, opened: false, timer: window.setTimeout(() => { press.current.opened = true; openMenu(rowId, x, y); }, 450) };
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      if (Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10) cancelPress();
+    },
+    onDragStart: (event: React.DragEvent) => {
+      // On a touch screen a long press opens the menu, so it must not start a drag.
+      if (touching.current) { event.preventDefault(); return; }
+      const element = (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]");
+      if (!element) return;
+      event.dataTransfer.setData("text/plain", rows.find((row) => row.id === element.dataset.deckRow)?.cardName ?? "");
+      event.dataTransfer.effectAllowed = "move";
+      setDragging(element.dataset.deckRow!);
+      setDragLabel(element.closest<HTMLElement>("[data-deck-group]")?.dataset.deckGroup ?? "");
+    },
+    onDragEnd: () => setDragging(null),
+    onDragOver: (event: React.DragEvent) => { if (dropChange(event.target)) event.preventDefault(); },
+    onDrop: (event: React.DragEvent) => {
+      const change = dropChange(event.target);
+      if (!change || !dragging) return;
+      event.preventDefault();
+      editRow(dragging, change);
+      setDragging(null);
+    },
+    onPointerUp: cancelPress,
+    onPointerCancel: cancelPress,
+    // Lifting the finger after a long press must not also open the card.
+    onClickCapture: (event: React.MouseEvent) => {
+      // Shift+click edits tags. Ctrl+Shift+click changes the printing.
+      const rowId = event.shiftKey && !(event.target as HTMLElement).closest("input") && (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]")?.dataset.deckRow;
+      if (rowId) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.ctrlKey || event.metaKey) setExpanded(rowId, "printing");
+        else setTagging(rowId);
+        return;
+      }
+      if (!press.current.opened) return;
+      press.current.opened = false;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  } : {};
+  const menuRow = menu && rows.find((row) => row.id === menu.rowId);
+
   function selectIds(ids: string[]) {
-    setSelected(new Set(ids));
+    setSelected(new Set(ids.filter((id) => !isPendingRow(id))));
     setPreview(null);
     setMessage("");
   }
 
   function toggleSelected(rowId: string, checked: boolean) {
+    if (isPendingRow(rowId)) return;
     setSelected((current) => {
       const next = new Set(current);
       if (checked) next.add(rowId);
@@ -671,8 +785,9 @@ export function DeckListEditor({
     });
   }
 
-  async function loadPreview(mode: "owned" | "cheapest", rowIds: string[]) {
+  async function loadPreview(mode: "owned" | "cheapest", ids: string[]) {
     if (!canEdit) return;
+    const rowIds = ids.filter((id) => !isPendingRow(id));
     if (!rowIds.length) {
       setMessage("Select at least one deck row first.");
       return;
@@ -697,13 +812,21 @@ export function DeckListEditor({
         ),
       );
       setMessage(
-        `${json.summary.analyzedRows} rows analyzed · ${json.summary.changeRows} changes available · ${json.summary.noChangeRows} unchanged/no suitable change.`,
+        `${json.summary.analyzedRows} cards checked · ${json.summary.changeRows} changes available · ${json.summary.noChangeRows} unchanged/no suitable change.`,
       );
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Preview failed.");
+      const failure = error instanceof Error ? error.message : "Preview failed.";
+      setMessage(failure);
+      if (!selectionOpen) setQuickAdd({ message: "", error: failure });
     } finally {
       setPending("");
     }
+  }
+
+  // The preview is drawn above the cards, so the drawer has to make way for it.
+  function previewFromDrawer(mode: "owned" | "cheapest", rowId: string) {
+    setExpanded(null);
+    void loadPreview(mode, [rowId]);
   }
 
   async function applyPreview() {
@@ -784,7 +907,7 @@ export function DeckListEditor({
     if (!rowIds.length || !canEdit) return;
     if (
       !confirmAction(
-        `Remove ${rowIds.length} deck entries (${selectedQuantity} total cards) from this deck?${selectedCommittedQuantity ? " Committed copies will return to the selected storage destination." : ""}`,
+        `Remove ${rowIds.length} deck entries (${selectedQuantity} total cards) from this deck?${selectedCommittedQuantity ? " Your copies in the deck will go to the storage you chose." : ""}`,
       )
     )
       return;
@@ -825,11 +948,11 @@ export function DeckListEditor({
     if (!rowIds.length || !canEdit) return;
     if (!returnDestinationId) {
       setMessage(
-        "Choose a destination location for returned committed inventory.",
+        "Choose where the copies should go.",
       );
       return;
     }
-    setPending("Returning selected committed cards…");
+    setPending("Taking copies out…");
     setMessage("");
     try {
       const res = await fetch(`/api/decks/${deckId}/return-committed`, {
@@ -850,7 +973,7 @@ export function DeckListEditor({
         destinationLocationName: string;
       };
       setMessage(
-        `Returned ${result.movedCards} committed cards from ${result.movedEntries} inventory entries. Skipped ${result.skippedRows} selected rows with no committed copies.`,
+        `Took out ${result.movedCards} copies. ${result.skippedRows} selected cards had none in the deck.`,
       );
       setSelected(new Set());
       window.location.reload();
@@ -861,18 +984,273 @@ export function DeckListEditor({
     }
   }
   return (
-    <section className="space-y-4" id="deck-workspace">
-      {canEdit && showPrivateInventory && (bulkCommitOpen
-        ? <BulkCommitPreview deckId={deckId} moves={bulkCommitMoves} cancel={() => setBulkCommitOpen(false)} />
-        : bulkCommitMoves.length > 0 && <button type="button" className={filterButtonClass}
-            onClick={() => setBulkCommitOpen(true)}>Preview available copies for this deck</button>)}
+    <section className="space-y-3" id="deck-workspace">
       {moveNotice && <p role="status" className="app-panel p-3">{moveNotice}</p>}
+      {canEdit && <DeckQuickAdd deckId={deckId} limits={cardLimits} sections={sections} onAdd={addQuickly} />}
+      {poolPicker}
+      {outsidePoolRows.length ? (
+        <details className="rounded border border-amber-700 bg-amber-950/20 p-3 text-sm text-amber-200">
+          <summary className="cursor-pointer font-semibold">Outside League pool ({outsidePoolRows.length})</summary>
+          <p>
+            These cards are saved in the decklist, but no printing is currently
+            in a linked League inventory location:
+          </p>
+          <ul className="mt-1 list-inside list-disc">
+            {outsidePoolRows.slice(0, 3).map((row) => (
+              <li key={row.id}>
+                {row.quantity}{" "}
+                <button type="button" className="card-link" aria-haspopup="dialog"
+                  onClick={() => setExpanded(row.id)}>{row.cardName}</button>
+              </li>
+            ))}
+          </ul>
+          {outsidePoolRows.length > 3 ? (
+            <button
+              type="button"
+              className={cn(filterButtonClass, "mt-2")}
+              onClick={() =>
+                changeBrowse((params) => {
+                  for (const key of ["cardQ", "cardSection", "cardType"])
+                    params.delete(key);
+                  params.set("cardStatus", "pool-outside");
+                })
+              }
+            >
+              Show all {outsidePoolRows.length} outside-pool entries
+            </button>
+          ) : null}
+        </details>
+      ) : null}
+      <div className="app-panel p-2">
+        <div className="flex items-center gap-2 max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[&>*]:shrink-0 sm:flex-wrap">
+          <label className={filterFieldClass}>
+            View
+            <select
+              value={viewMode}
+              onChange={(event) =>
+                setViewMode(event.target.value as DeckViewMode)
+              }
+              className={cn(filterSelectClass, "ml-2")}
+            >
+              <option value="">Use default ({viewModes.find(mode => mode.value === fallbackView)?.label})</option>
+              {viewModes.map((mode) => (
+                <option key={mode.value} value={mode.value}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {viewMode === "grid" && <label className={filterFieldClass}>
+            Size
+            <input type="range" min={0} max={2} step={1} value={cardSizes.indexOf(cardSize)} aria-valuetext={cardSize}
+              className="ml-2 w-24 align-middle" onChange={(event) => saveCardSize(cardSizes[Number(event.target.value)]!)} />
+          </label>}
+          <button type="button" className="deck-workspace-button" aria-expanded={filterOpen || filtersActive}
+            disabled={filtersActive} onClick={() => setFilterOpen((open) => !open)}>
+            Sort &amp; filter
+          </button>
+          {canEdit ? (
+            <>
+              <button
+                type="button"
+                id="bulk-edit"
+                className="deck-workspace-button"
+                onClick={() => setSelectionOpen(true)}
+              >
+                {selectedRows.length ? `${selectedRows.length} selected…` : "Select cards…"}
+              </button>
+              {selectionOpen ? (
+                <DeckWorkspaceDialog workspace
+                  title="Select cards"
+                  onClose={() => setSelectionOpen(false)}
+                >
+                  <div className="grid gap-2 text-sm">
+                    <p className="app-muted">
+                      Cards stay selected when you change the filters.
+                      {viewMode === "stacks" && " To tick single cards, change View to Compact text."}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className={cn(filterButtonClass, "px-2 py-1")}
+                        onClick={() =>
+                          selectIds(currentGroupRows.map((row) => row.id))
+                        }
+                      >
+                        All shown
+                      </button>
+                      <button
+                        type="button"
+                        className={cn(filterButtonClass, "px-2 py-1")}
+                        onClick={() => selectIds(missingIds)}
+                      >
+                        Missing
+                      </button>
+                      <button
+                        type="button"
+                        className={cn(filterButtonClass, "px-2 py-1")}
+                        onClick={() => selectIds(unownedExactIds)}
+                      >
+                        Not owned in this printing
+                      </button>
+                      <button
+                        type="button"
+                        className={cn(filterButtonClass, "px-2 py-1")}
+                        onClick={() => selectIds([])}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className={cn(
+                          filterPrimaryButtonClass,
+                          "border-emerald-700 px-2 py-1 text-emerald-100 hover:bg-emerald-950/40",
+                        )}
+                        disabled={Boolean(pending)}
+                        onClick={() => loadPreview("owned", otherOwnedIds)}
+                      >
+                        Switch missing to printings I own…
+                      </button>
+                      <button
+                        type="button"
+                        className={cn(
+                          filterButtonClass,
+                          "px-2 py-1 text-cyan-100",
+                        )}
+                        disabled={Boolean(pending)}
+                        onClick={() => loadPreview("cheapest", missingIds)}
+                      >
+                        Switch missing to the cheapest…
+                      </button>
+                    </div>
+                    {selectedRows.length ? (
+                      <div className="grid gap-2 rounded-md border border-cyan-900 bg-cyan-950/20 p-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong>{selectedRows.length} {selectedRows.length === 1 ? "card" : "cards"} selected</strong>
+                          <span className="text-stone-300">
+                            {selectedQuantity} on the list ·{" "}
+                            {selectedCommittedQuantity} of your copies in the deck
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className={cn(
+                              filterPrimaryButtonClass,
+                              "border-emerald-700 px-2 py-1 text-emerald-100 hover:bg-emerald-950/40",
+                            )}
+                            disabled={Boolean(pending)}
+                            onClick={() => loadPreview("owned", [...selected])}
+                          >
+                            Switch to printings I own…
+                          </button>
+                          <button
+                            type="button"
+                            className={cn(
+                              filterButtonClass,
+                              "px-2 py-1 text-cyan-100",
+                            )}
+                            disabled={Boolean(pending)}
+                            onClick={() =>
+                              loadPreview("cheapest", [...selected])
+                            }
+                          >
+                            Switch to the cheapest printings…
+                          </button>
+                        </div>
+                        <div className="space-y-3">
+                          <label className={filterFieldClass}>What to do
+                            <select value={bulkTask} onChange={event => setBulkTask(event.target.value)} className={cn(filterSelectClass, "block w-full")}>
+                              <option value="move">Change deck section</option>
+                              {showPrivateInventory && <option value="return">Take my copies out of the deck</option>}
+                              <option value="remove">Remove deck entries</option>
+                            </select>
+                          </label>
+                          {bulkTask === "move" && <label className={filterFieldClass}>Destination deck section
+                            <select aria-label="Move selected to section" value={moveSection}
+                              onChange={event => setMoveSection(event.target.value as DeckSection)} className={cn(filterSelectClass,"block w-full")}>
+                              {sections.map(section => <option key={section} value={section}>{deckSectionLabel(section)}</option>)}
+                            </select></label>}
+                          {bulkTask === "move" && moveSection === DeckSection.MAYBEBOARD && selectedCommittedQuantity > 0 &&
+                            <label className={filterFieldClass}>Your copies
+                              <select value={bulkHandling} onChange={event => setBulkHandling(event.target.value)} className={cn(filterSelectClass,"block w-full")}>
+                                <option value="keep">Keep in deck</option><option value="return">Take out of the deck</option>
+                              </select></label>}
+                          {selectedCommittedQuantity > 0 && (bulkTask !== "move" || (moveSection === DeckSection.MAYBEBOARD && bulkHandling === "return")) &&
+                            <DeckStorageDestination locations={returnLocations} locationId={returnDestinationId} sectionName={returnSection}
+                              onLocationChange={setReturnDestinationId} onSectionChange={setReturnSection} incomingQuantity={selectedCommittedQuantity} />}
+                          <button type="button" className={filterPrimaryButtonClass} disabled={Boolean(pending) ||
+                            (bulkTask === "return" && !selectedCommittedQuantity) ||
+                            (selectedCommittedQuantity > 0 && !returnDestinationId && (bulkTask !== "move" || (moveSection === DeckSection.MAYBEBOARD && bulkHandling === "return")))}
+                            onClick={bulkTask === "move" ? bulkMove : bulkTask === "return" ? returnSelectedCommitted : bulkRemove}>
+                            {bulkTask === "move" ? "Move selected" : bulkTask === "return" ? "Take selected copies out" : "Remove selected"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                    <p className="text-sm text-stone-400" aria-live="polite">
+                      {pending ||
+                        message ||
+                        "Choose cards to move, remove or change printing."}
+                    </p>
+                  </div>
+                </DeckWorkspaceDialog>
+              ) : null}
+            </>
+          ) : null}
+          <DeckActionPanels deckId={deckId} deckName={deckName} panels={panels} links={links}
+            copiesLabel={`My copies · ${inDeckQuantity} of ${countedQuantity} in deck`}
+            putInCount={bulkCommitMoves.reduce((total, move) => total + move.quantity, 0)}
+            onPutIn={() => setBulkCommitOpen(true)}
+            onShowMissing={() => changeBrowse((params) => {
+              for (const key of ["cardQ", "cardSection", "cardType"]) params.delete(key);
+              params.set("cardStatus", "missing");
+            })}
+            onEditText={() => setTextOpen(true)} onHistory={() => setHistoryOpen(true)} onShortcuts={() => setHelpOpen((open) => !open)} />
+        </div>
+      </div>
+
+      {(filterOpen || filtersActive) && (
       <form
         aria-label="Filter deck cards"
         className="app-panel flex flex-wrap items-end gap-3 p-3"
         onSubmit={(event) => event.preventDefault()}
       >
-        <label className="min-w-0 flex-1 text-sm">
+        <label className={filterFieldClass}>
+          Group by
+          <select
+            value={groupMode}
+            onChange={(event) =>
+              setGroupMode(event.target.value as DeckGroupMode)
+            }
+            className={cn(filterSelectClass, "mt-1 block")}
+          >
+            {groupModes.map((mode) => (
+              <option key={mode.value} value={mode.value}>
+                {mode.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={filterFieldClass}>
+          Sort by
+          <select
+            value={sortMode}
+            onChange={(event) =>
+              setSortMode(event.target.value as DeckSortMode)
+            }
+            className={cn(filterSelectClass, "mt-1 block")}
+          >
+            {sortModes.map((mode) => (
+              <option key={mode.value} value={mode.value}>
+                {mode.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="w-full min-w-0 text-sm sm:w-auto sm:flex-1">
           Search deck cards
           <input
             type="search"
@@ -933,7 +1311,7 @@ export function DeckListEditor({
                   <option value="missing">Missing copies</option>
                   <option value="exact">Enough exact copies</option>
                   <option value="other">Other printings owned</option>
-                  <option value="committed">Committed copies</option>
+                  <option value="committed">My copy is in the deck</option>
                 </>
               ) : null}
               {canFilterPool ? (
@@ -964,258 +1342,10 @@ export function DeckListEditor({
             : ""}
         </p>
       </form>
-      {outsidePoolRows.length ? (
-        <div
-          className="rounded border border-amber-700 bg-amber-950/20 p-3 text-sm text-amber-200"
-          role="status"
-        >
-          <p className="font-semibold">Outside League pool</p>
-          <p>
-            These cards are saved in the decklist, but no printing is currently
-            in a linked League inventory location:
-          </p>
-          <ul className="mt-1 list-inside list-disc">
-            {outsidePoolRows.slice(0, 3).map((row) => (
-              <li key={row.id}>
-                {row.quantity}{" "}
-                <button type="button" className="card-link" aria-haspopup="dialog"
-                  onClick={() => setExpanded(row.id)}>{row.cardName}</button>
-              </li>
-            ))}
-          </ul>
-          {outsidePoolRows.length > 3 ? (
-            <button
-              type="button"
-              className={cn(filterButtonClass, "mt-2")}
-              onClick={() =>
-                changeBrowse((params) => {
-                  for (const key of ["cardQ", "cardSection", "cardType"])
-                    params.delete(key);
-                  params.set("cardStatus", "pool-outside");
-                })
-              }
-            >
-              Show all {outsidePoolRows.length} outside-pool entries
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="app-panel p-2">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="pb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
-            Builder
-          </div>
-          {actionControls}
-          {canEdit ? (
-            <>
-              <button
-                type="button"
-                id="bulk-edit"
-                className="deck-workspace-button"
-                onClick={() => setSelectionOpen(true)}
-              >
-                Selection
-                {selectedRows.length
-                  ? ` (${selectedRows.length})`
-                  : " & printing tools"}
-              </button>
-              {selectionOpen ? (
-                <DeckWorkspaceDialog workspace
-                  title="Selection & printing tools"
-                  onClose={() => setSelectionOpen(false)}
-                >
-                  <div className="grid gap-2 text-sm">
-                    <p className="app-muted">
-                      Selections stay selected when filters change. Current-view
-                      selection uses matching entries; missing/ownership
-                      shortcuts use the entire deck.
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className={cn(filterButtonClass, "px-2 py-1")}
-                        onClick={() =>
-                          selectIds(currentGroupRows.map((row) => row.id))
-                        }
-                      >
-                        Select all in current view
-                      </button>
-                      <button
-                        type="button"
-                        className={cn(filterButtonClass, "px-2 py-1")}
-                        onClick={() => selectIds(missingIds)}
-                      >
-                        Select all missing
-                      </button>
-                      <button
-                        type="button"
-                        className={cn(filterButtonClass, "px-2 py-1")}
-                        onClick={() => selectIds(unownedExactIds)}
-                      >
-                        Select all unowned exact printings
-                      </button>
-                      <button
-                        type="button"
-                        className={cn(filterButtonClass, "px-2 py-1")}
-                        onClick={() => selectIds([])}
-                      >
-                        Clear selection
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className={cn(
-                          filterPrimaryButtonClass,
-                          "border-emerald-700 px-2 py-1 text-emerald-100 hover:bg-emerald-950/40",
-                        )}
-                        disabled={Boolean(pending)}
-                        onClick={() => loadPreview("owned", otherOwnedIds)}
-                      >
-                        Preview missing to owned
-                      </button>
-                      <button
-                        type="button"
-                        className={cn(
-                          filterButtonClass,
-                          "px-2 py-1 text-cyan-100",
-                        )}
-                        disabled={Boolean(pending)}
-                        onClick={() => loadPreview("cheapest", missingIds)}
-                      >
-                        Preview missing to cheapest
-                      </button>
-                    </div>
-                    {selectedRows.length ? (
-                      <div className="grid gap-2 rounded-md border border-cyan-900 bg-cyan-950/20 p-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <strong>{selectedRows.length} rows selected</strong>
-                          <span className="text-stone-300">
-                            {selectedQuantity} deck-list cards /{" "}
-                            {selectedCommittedQuantity} physically committed
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            className={cn(
-                              filterPrimaryButtonClass,
-                              "border-emerald-700 px-2 py-1 text-emerald-100 hover:bg-emerald-950/40",
-                            )}
-                            disabled={Boolean(pending)}
-                            onClick={() => loadPreview("owned", [...selected])}
-                          >
-                            Switch selected to owned printings
-                          </button>
-                          <button
-                            type="button"
-                            className={cn(
-                              filterButtonClass,
-                              "px-2 py-1 text-cyan-100",
-                            )}
-                            disabled={Boolean(pending)}
-                            onClick={() =>
-                              loadPreview("cheapest", [...selected])
-                            }
-                          >
-                            Switch selected to cheapest printings
-                          </button>
-                        </div>
-                        <div className="space-y-3">
-                          <label className={filterFieldClass}>Selected card action
-                            <select value={bulkTask} onChange={event => setBulkTask(event.target.value)} className={cn(filterSelectClass, "block w-full")}>
-                              <option value="move">Change deck section</option>
-                              {showPrivateInventory && <option value="return">Return physical copies to storage</option>}
-                              <option value="remove">Remove deck entries</option>
-                            </select>
-                          </label>
-                          {bulkTask === "move" && <label className={filterFieldClass}>Destination deck section
-                            <select aria-label="Move selected to section" value={moveSection}
-                              onChange={event => setMoveSection(event.target.value as DeckSection)} className={cn(filterSelectClass,"block w-full")}>
-                              {sections.map(section => <option key={section} value={section}>{deckSectionLabel(section)}</option>)}
-                            </select></label>}
-                          {bulkTask === "move" && moveSection === DeckSection.MAYBEBOARD && selectedCommittedQuantity > 0 &&
-                            <label className={filterFieldClass}>Physical copies
-                              <select value={bulkHandling} onChange={event => setBulkHandling(event.target.value)} className={cn(filterSelectClass,"block w-full")}>
-                                <option value="keep">Keep in deck</option><option value="return">Return to storage</option>
-                              </select></label>}
-                          {selectedCommittedQuantity > 0 && (bulkTask !== "move" || (moveSection === DeckSection.MAYBEBOARD && bulkHandling === "return")) &&
-                            <DeckStorageDestination locations={returnLocations} locationId={returnDestinationId} sectionName={returnSection}
-                              onLocationChange={setReturnDestinationId} onSectionChange={setReturnSection} incomingQuantity={selectedCommittedQuantity} />}
-                          <button type="button" className={filterPrimaryButtonClass} disabled={Boolean(pending) ||
-                            (bulkTask === "return" && !selectedCommittedQuantity) ||
-                            (selectedCommittedQuantity > 0 && !returnDestinationId && (bulkTask !== "move" || (moveSection === DeckSection.MAYBEBOARD && bulkHandling === "return")))}
-                            onClick={bulkTask === "move" ? bulkMove : bulkTask === "return" ? returnSelectedCommitted : bulkRemove}>
-                            {bulkTask === "move" ? "Move selected" : bulkTask === "return" ? "Return selected committed cards" : "Remove selected"}
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
-                    <p className="text-sm text-stone-400" aria-live="polite">
-                      {pending ||
-                        message ||
-                        "Select cards to move, remove, or preview printing optimization without changing inventory."}
-                    </p>
-                  </div>
-                </DeckWorkspaceDialog>
-              ) : null}
-            </>
-          ) : null}
-          <label className={filterFieldClass}>
-            View
-            <select
-              value={viewMode}
-              onChange={(event) =>
-                setViewMode(event.target.value as DeckViewMode)
-              }
-              className={cn(filterSelectClass, "ml-2")}
-            >
-              <option value="">Use default ({viewModes.find(mode => mode.value === fallbackView)?.label})</option>
-              {viewModes.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={filterFieldClass}>
-            Group by
-            <select
-              value={groupMode}
-              onChange={(event) =>
-                setGroupMode(event.target.value as DeckGroupMode)
-              }
-              className={cn(filterSelectClass, "ml-2")}
-            >
-              {groupModes.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={filterFieldClass}>
-            Sort by
-            <select
-              value={sortMode}
-              onChange={(event) =>
-                setSortMode(event.target.value as DeckSortMode)
-              }
-              className={cn(filterSelectClass, "ml-2")}
-            >
-              {sortModes.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="pb-2 text-sm text-stone-400">
-            {totalQuantity} cards ·{" "}
-            {rows.length} rows
-          </div>
-        </div>
-      </div>
+      )}
+      {canEdit && showPrivateInventory && bulkCommitOpen && (
+        <BulkCommitPreview deckId={deckId} moves={bulkCommitMoves} cancel={() => setBulkCommitOpen(false)} />
+      )}
 
       {!canEdit ? (
         <p className="app-panel p-3 text-sm text-stone-400">
@@ -1235,14 +1365,29 @@ export function DeckListEditor({
         />
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+      {canEdit && helpOpen && (
+        <p id="deck-shortcuts" className="app-panel p-3 text-sm">
+          Right-click a card for its menu, or point at it and press: <kbd>+</kbd> one more · <kbd>−</kbd> one fewer ·{" "}
+          <kbd>Del</kbd> remove · <kbd>.</kbd> menu · <kbd>C</kbd> commander · <kbd>D</kbd> mainboard · <kbd>S</kbd> sideboard ·{" "}
+          <kbd>M</kbd> maybeboard · <kbd>T</kbd> tags. <kbd>Shift</kbd>+<kbd>T</kbd> repeats the last tags, <kbd>Shift</kbd>+click also opens tags,
+          and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last change. <kbd>/</kbd> jumps to Add a card, and <kbd>Esc</kbd> leaves it.
+        </p>
+      )}
+      {canEdit && rows.length > 0 && (
+        <p className="hidden px-1 text-xs text-[var(--app-muted)] [@media(hover:none)]:block">Press and hold a card for quick edits.</p>
+      )}
+      <div ref={cardArea} {...cardGestures}
+        className={cn("grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]", canEdit && "[&_[data-deck-row]]:select-none [&_[data-deck-row]]:[-webkit-touch-callout:none]")}>
         <DeckPreviewRail
           row={previewRow}
           onOpen={setExpanded}
           showLocations={showPrivateInventory}
           showOwnership={showOwnership}
         />
-        {viewMode === "compact" ? (
+        {viewMode === "stacks" ? (
+          <DeckStacks groups={groups} collapsed={collapsed} onCollapse={toggleGroup} showOwnership={showOwnership} onOpen={setExpanded} onPreview={setPreviewRowId}
+            onEdit={canEdit ? stepRow : undefined} onMenu={openMenu} />
+        ) : viewMode === "compact" ? (
           <CompactDeckView
             deckId={deckId}
             groups={groups}
@@ -1251,6 +1396,10 @@ export function DeckListEditor({
             selected={selected}
             expanded={expanded}
             setExpanded={setExpanded}
+            onEdit={stepRow}
+            onMenu={openMenu}
+            collapsed={collapsed}
+            onCollapse={toggleGroup}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1269,6 +1418,10 @@ export function DeckListEditor({
             selected={selected}
             expanded={expanded}
             setExpanded={setExpanded}
+            onEdit={stepRow}
+            onMenu={openMenu}
+            collapsed={collapsed}
+            onCollapse={toggleGroup}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
@@ -1287,12 +1440,16 @@ export function DeckListEditor({
             selected={selected}
             expanded={expanded}
             setExpanded={setExpanded}
+            onEdit={stepRow}
+            onMenu={openMenu}
+            collapsed={collapsed}
+            onCollapse={toggleGroup}
             onMove={setMoving}
             setPreviewRowId={setPreviewRowId}
             toggleSelected={toggleSelected}
             previewOwned={(rowId) => loadPreview("owned", [rowId])}
             previewCheapest={(rowId) => loadPreview("cheapest", [rowId])}
-            mode={viewMode}
+            size={cardSize}
             showOwnership={showOwnership}
             showPrivateInventory={showPrivateInventory}
             returnLocations={returnLocations}
@@ -1300,24 +1457,58 @@ export function DeckListEditor({
         )}
       </div>
 
+      {canEdit && <DeckEditToast message={quickAdd.message} error={quickAdd.error}
+        onUndo={quickAdd.undo ? () => void undoLast() : undefined} />}
+      {canEdit && menu && menuRow && <DeckCardMenu key={`${menu.rowId}:${menu.x}:${menu.y}`} row={menuRow} x={menu.x} y={menu.y} sections={sections}
+        onEdit={editRow} onOpen={() => setExpanded(menuRow.id)}
+        onTags={() => setTagging(menuRow.id)}
+        onMove={isPendingRow(menuRow.id) || (menuRow.quantity < 2 && !menuRow.committedQuantity) ? undefined : () => setMoving(menuRow.id)}
+        onCopies={isPendingRow(menuRow.id) || !showPrivateInventory ? undefined : () => setExpanded(menuRow.id, "copies")}
+        onPrinting={isPendingRow(menuRow.id) ? undefined : () => setExpanded(menuRow.id, "printing")} onClose={() => setMenu(null)} />}
+      {canEdit && textOpen && <DeckTextEditor deckId={deckId} rows={savedRows} onClose={() => setTextOpen(false)}
+        onSaved={() => { setTextOpen(false); setQuickAdd({ message: "Saved the deck list.", error: "", undo: true }); }} />}
+      {canEdit && historyOpen && <DeckHistoryDialog deckId={deckId} version={deckListRevision(savedRows) + JSON.stringify(savedRows.map((row) => row.tags))}
+        onUndo={() => void undoLast()} onClose={() => setHistoryOpen(false)} />}
+      {canEdit && tagRow && <DeckTagDialog key={tagRow.id} row={tagRow} known={knownTags} onClose={() => setTagging(null)}
+        onSave={(tags) => { setTagging(null); setLastTags(tags); editRow(tagRow.id, { kind: "tags", tags }); }} />}
+      {canEdit && dragging && (
+        <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center gap-2 px-4">
+          {[...sections.filter((section) => section !== rows.find((row) => row.id === dragging)?.section), "REMOVE" as const].map((target) => (
+            <div key={target} onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                editRow(dragging, target === "REMOVE" ? { kind: "remove" } : { kind: "section", section: target });
+                setDragging(null);
+              }}
+              className="flex min-h-16 min-w-28 items-center justify-center rounded-lg border-2 border-dashed border-[var(--app-accent)] bg-[var(--app-surface)] px-4 text-sm font-semibold shadow-xl">
+              {target === "REMOVE" ? "Remove" : deckSectionLabel(target)}
+            </div>
+          ))}
+        </div>
+      )}
       {canEdit && moveRow && <DeckMoveWorkspace key={moveRow.id} deckId={deckId} row={moveRow}
         sections={sections} locations={returnLocations} physical={showPrivateInventory}
         onClose={() => setMoving(null)} onSaved={notice => {
           setMoving(null); setMoveNotice(notice); router.refresh();
         }} />}
-      <DeckEntryDrawer
-        onMove={id => { setExpanded(null); setMoving(id); }}
+      {selectedDrawerRow && <DeckCardDrawer
+        key={`${expanded}:${drawerTab}`}
+        startTab={drawerTab}
         deckId={deckId}
         row={selectedDrawerRow}
         sections={sections}
         canEdit={canEdit}
-        showPrivateInventory={showPrivateInventory}
+        showCopies={showPrivateInventory}
         returnLocations={returnLocations}
         cardSearchEndpoint={cardSearchEndpoint}
+        notice={quickAdd}
+        onUndo={() => void undoLast()}
+        onEdit={editRow}
+        onTags={() => setTagging(selectedDrawerRow.id)}
         onClose={() => setExpanded(null)}
-        previewOwned={(rowId) => loadPreview("owned", [rowId])}
-        previewCheapest={(rowId) => loadPreview("cheapest", [rowId])}
-      />
+        previewOwned={(rowId) => previewFromDrawer("owned", rowId)}
+        previewCheapest={(rowId) => previewFromDrawer("cheapest", rowId)}
+      />}
 
       {rows.length > 0 && filteredRows.length === 0 ? (
         <p className="app-panel p-4">
@@ -1342,12 +1533,16 @@ export function DeckListEditor({
 
 type DeckViewProps = {
   deckId: string;
-  groups: Array<{ label: string; rows: DeckEditorRow[]; quantity: number }>;
+  groups: Array<{ label: string; rows: DeckEditorRow[]; quantity: number; price: number }>;
+  collapsed: Set<string>;
+  onCollapse: (label: string) => void;
+  onMenu: (rowId: string, x: number, y: number) => void;
   sections: DeckSection[];
   canEdit: boolean;
   selected: Set<string>;
   expanded: string | null;
   setExpanded: (id: string | null) => void;
+  onEdit: (rowId: string, change: DeckRowChange) => void;
   onMove: (id: string) => void;
   setPreviewRowId: (id: string) => void;
   toggleSelected: (rowId: string, checked: boolean) => void;
@@ -1409,7 +1604,7 @@ function DeckPreviewRail({
           <PreviewDetail label="Price" value={priceLabel(row.card?.prices)} />
           {showLocations ? (
             <PreviewDetail
-              label="Committed"
+              label="In deck"
               value={`${row.committedToThisDeck}/${row.quantity}`}
             />
           ) : null}
@@ -1424,6 +1619,7 @@ function DeckPreviewRail({
         <div className="flex flex-wrap gap-1">
           {showOwnership && listStatusBadges(row, showLocations)}
         </div>
+        {!!row.tags?.length && <p className="text-xs">Tags: {row.tags.join(", ")}</p>}
         {row.notes ? (
           <p className="rounded border border-[#2a332d] bg-[#0d1210] p-2 text-xs text-stone-400">
             {row.notes}
@@ -1445,134 +1641,53 @@ function PreviewDetail({ label, value }: { label: string; value: string }) {
 
 function CompactDeckView(props: DeckViewProps) {
   return (
-    <div className="columns-1 gap-3 [column-fill:_balance] md:columns-2 xl:columns-3 2xl:columns-4">
+    <div className="columns-1 gap-6 sm:columns-2 2xl:columns-3">
       {props.groups.map((group) => (
-        <section
-          key={group.label}
-          className="mb-3 inline-block w-full break-inside-avoid rounded-md border border-[#2a332d] bg-[#101614]"
-        >
-          <CompactGroupHeader
-            label={group.label}
-            rows={group.rows}
-            quantity={group.quantity}
-          />
-          <div className="divide-y divide-[#222a25]">
-            {group.rows.map((row) => (
-              <CompactDeckRow key={row.id} row={row} {...props} />
-            ))}
-          </div>
+        <section key={group.label} data-deck-group={group.label} className="mb-4 break-inside-avoid">
+          <DeckGroupHeading group={group} collapsed={props.collapsed.has(group.label)} onCollapse={props.onCollapse} />
+          {!props.collapsed.has(group.label) && <ul className="border-t border-[var(--app-border)]">
+            {group.rows.map((row) => <CompactDeckRow key={row.id} row={row} {...props} />)}
+          </ul>}
         </section>
       ))}
     </div>
   );
 }
 
-function CompactDeckRow({
-  row,
-  ...props
-}: { row: DeckEditorRow } & DeckViewProps) {
-  const expanded = props.expanded === row.id;
-  const fullyCommitted = props.showPrivateInventory && isFullyCommitted(row);
-  const ownedStatus = row.isBasicLand
-    ? "Basic land covered"
-    : fullyCommitted
-      ? "Committed"
-      : ownershipStatus(row);
-  const ownedTone = fullyCommitted
-    ? "bg-emerald-500"
-    : ownedStatus === "Owned exact" || ownedStatus === "Basic land"
-      ? "bg-emerald-500"
-      : ownedStatus === "Owned other printing"
-        ? "bg-cyan-400"
-        : ownedStatus === "Partial"
-          ? "bg-amber-400"
-          : "bg-red-500";
+/** One line for each card: count, name, cost and price. The buttons appear when you point at it. */
+function CompactDeckRow({ row, ...props }: { row: DeckEditorRow } & DeckViewProps) {
+  const status = props.showOwnership ? ownershipStatus(row) : "";
+  const dot = status === "Missing" ? "bg-red-500" : status === "Partial" ? "bg-amber-400" : "";
   return (
-    <div
-      className={cn(
-        "grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-1 px-2 py-1 text-xs hover:bg-emerald-950/20",
-        expanded && "bg-cyan-950/20",
-      )}
+    <li
+      data-deck-row={row.id}
+      draggable={props.canEdit}
       onMouseEnter={() => props.setPreviewRowId(row.id)}
+      className={cn("group/card relative flex min-h-7 items-center gap-2 px-1 text-sm hover:bg-[var(--app-surface-2)]",
+        props.expanded === row.id && "bg-[var(--app-surface-2)]")}
     >
-      {props.canEdit ? (
+      {props.canEdit && (
         <input
           aria-label={`Select ${row.cardName}`}
           type="checkbox"
           checked={props.selected.has(row.id)}
-          onChange={(event) =>
-            props.toggleSelected(row.id, event.target.checked)
-          }
+          onChange={(event) => props.toggleSelected(row.id, event.target.checked)}
+          className={cn("h-3.5 w-3.5 shrink-0", !props.selected.size && "opacity-40 group-hover/card:opacity-100 focus:opacity-100")}
         />
-      ) : (
-        <span className="h-3 w-3" />
       )}
-      <span className="w-5 text-right font-semibold text-stone-100">
-        {row.quantity}
-      </span>
-      <button
-        type="button"
-        className="min-w-0 truncate text-left font-medium text-cyan-100 hover:text-amber-100 hover:underline"
-        onClick={() => props.setExpanded(row.id)}
-        onFocus={() => props.setPreviewRowId(row.id)}
-        title={row.cardName}
-      >
+      <span className="w-5 shrink-0 text-right tabular-nums">{row.quantity}</span>
+      <button type="button" className="min-w-0 truncate text-left hover:underline" title={row.cardName}
+        aria-label={`Open details for ${row.cardName}`}
+        onClick={() => props.setExpanded(row.id)} onFocus={() => props.setPreviewRowId(row.id)}>
         {row.cardName}
         {!!row.proxyQuantity && <span className="ml-2 text-xs text-amber-200">Proxy ×{row.proxyQuantity}</span>}
       </button>
-      <div className="flex items-center gap-1">
-        {props.showOwnership && <span
-          className={cn("h-2 w-2 rounded-full", ownedTone)}
-          title={ownedStatus}
-        />}
-        {props.showPrivateInventory && !fullyCommitted ? (
-          <span
-            className={cn(
-              "h-2 w-2 rounded-full",
-              row.committedToThisDeck > 0 ? "bg-amber-300" : "bg-red-500",
-            )}
-            title={
-              row.committedToThisDeck > 0
-                ? "Partially committed"
-                : "Not fully committed"
-            }
-          />
-        ) : null}
-        {props.canEdit && <button type="button" aria-label={`Move ${row.cardName} from ${deckSectionLabel(row.section)}`}
-          className={filterButtonClass} onClick={() => props.onMove(row.id)}>Move</button>}
-        <button
-          type="button"
-          className="rounded px-1 text-[11px] text-stone-400 hover:bg-[#1b241f] hover:text-cyan-100"
-          onClick={() => props.setExpanded(row.id)}
-          aria-label={`Open details for ${row.cardName}`}
-        >
-          ...
-        </button>
-      </div>
-      <div className="col-start-3 flex min-w-0 items-center gap-1 text-[11px] text-stone-500">
-        <span>{deckSectionLabel(row.section)}</span>
-        <ManaCost value={row.card?.manaCost ?? null} />
-      </div>
-    </div>
-  );
-}
-
-function CompactGroupHeader({
-  label,
-  rows,
-  quantity,
-}: {
-  label: string;
-  rows: DeckEditorRow[];
-  quantity: number;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2 border-b border-[#2a332d] bg-[#121915] px-2 py-1">
-      <h2 className="truncate text-sm font-semibold text-stone-100">{label}</h2>
-      <span className="whitespace-nowrap text-xs text-stone-400">
-        {quantity} / {rows.length}
-      </span>
-    </div>
+      {dot && <span role="img" aria-label={`${row.missing} missing`} title={`${row.missing} missing`} className={cn("h-2 w-2 shrink-0 rounded-full", dot)} />}
+      <span className="ml-auto shrink-0 [&_.mtg-symbol-group]:flex-nowrap">{row.card?.manaCost && <ManaCost value={row.card.manaCost} />}</span>
+      <span className="w-14 shrink-0 text-right text-xs tabular-nums text-[var(--app-muted)]">{row.card ? priceLabel(row.card.prices) : ""}</span>
+      {props.canEdit && <DeckRowStepper row={row} onEdit={props.onEdit} onMenu={props.onMenu}
+        className="absolute right-0 top-0 hidden group-focus-within/card:flex group-hover/card:flex" />}
+    </li>
   );
 }
 
@@ -1580,7 +1695,7 @@ function TextDeckView(props: DeckViewProps) {
   return (
     <div className="space-y-3">
       {props.groups.map((group) => (
-        <section key={group.label} className="app-panel overflow-hidden">
+        <section key={group.label} data-deck-group={group.label} className="app-panel overflow-hidden">
           <GroupHeader
             label={group.label}
             rows={group.rows}
@@ -1600,7 +1715,7 @@ function TextDeckView(props: DeckViewProps) {
                   <th className="px-2 py-1.5">Section</th>
                   {props.showOwnership && <th className="px-2 py-1.5">Owned</th>}
                   {props.showPrivateInventory ? (
-                    <th className="px-2 py-1.5">Commit</th>
+                    <th className="px-2 py-1.5">In deck</th>
                   ) : null}
                   <th className="px-2 py-1.5">Price</th>
                   <th className="px-2 py-1.5">
@@ -1632,6 +1747,8 @@ function TextDeckRow({
         "border-t border-[#252d28] align-middle hover:bg-emerald-950/20",
         expanded && "bg-cyan-950/20",
       )}
+      data-deck-row={row.id}
+      draggable={props.canEdit}
       onMouseEnter={() => props.setPreviewRowId(row.id)}
     >
       {props.canEdit ? (
@@ -1647,7 +1764,7 @@ function TextDeckRow({
         </td>
       ) : null}
       <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold text-stone-100">
-        {row.quantity}
+        {props.canEdit ? <DeckRowStepper row={row} onEdit={props.onEdit} className="inline-flex" /> : row.quantity}
       </td>
       <td className="min-w-[220px] px-2 py-1.5">
         <button
@@ -1697,12 +1814,12 @@ function TextDeckRow({
   );
 }
 
-function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
-  const tileClass = props.mode === "spoiler" ? "w-56" : "w-40";
+function VisualDeckView(props: DeckViewProps & { size: (typeof cardSizes)[number] }) {
+  const tileClass = { small: "w-40", medium: "w-56", large: "w-72" }[props.size];
   return (
     <div className="space-y-4">
       {props.groups.map((group) => (
-        <section key={group.label} className="app-panel p-3">
+        <section key={group.label} data-deck-group={group.label} className="app-panel p-3">
           <GroupHeader
             label={group.label}
             rows={group.rows}
@@ -1719,6 +1836,8 @@ function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
                     "app-card p-2",
                     expanded && "ring-1 ring-cyan-600",
                   )}
+                  data-deck-row={row.id}
+                  draggable={props.canEdit}
                   onMouseEnter={() => props.setPreviewRowId(row.id)}
                 >
                   {props.canEdit ? (
@@ -1749,7 +1868,8 @@ function VisualDeckView(props: DeckViewProps & { mode: "grid" | "spoiler" }) {
                   <div className="mt-2 flex flex-wrap gap-1">
                     {props.showOwnership && listStatusBadges(row, props.showPrivateInventory)}
                   </div>
-                  <div className="mt-2">
+                  <div className="mt-2 space-y-2">
+                    {props.canEdit && <DeckRowStepper row={row} onEdit={props.onEdit} className="inline-flex" />}
                     <CardActions
           move={props.canEdit ? () => props.onMove(row.id) : undefined}
           name={`${row.cardName} from ${deckSectionLabel(row.section)}`}
@@ -1813,319 +1933,10 @@ function CardActions({
   );
 }
 
-function DeckEntryDrawer({
-  deckId,
-  row,
-  sections,
-  canEdit,
-  showPrivateInventory,
-  returnLocations,
-  cardSearchEndpoint,
-  onMove,
-  onClose,
-  previewOwned,
-  previewCheapest,
-}: {
-  deckId: string;
-  row: DeckEditorRow | null;
-  sections: DeckSection[];
-  canEdit: boolean;
-  showPrivateInventory: boolean;
-  returnLocations: DeckReturnLocation[];
-  cardSearchEndpoint: string;
-  onMove: (id: string) => void;
-  onClose: () => void;
-  previewOwned: (rowId: string) => void;
-  previewCheapest: (rowId: string) => void;
-}) {
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "inventory" | "commit"
-  >("overview");
-  const editVersion = JSON.stringify([
-    row?.id,
-    row?.quantity,
-    row?.section,
-    row?.notes,
-    row?.card?.id,
-    row?.committedQuantity,
-    row?.commitOptions,
-    row?.returnOptions,
-    activeTab,
-  ]);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const { canDiscard, afterReset } = useFormDiscardGuard(
-    drawerRef,
-    editVersion,
-  );
-  function closeDrawer() {
-    if (canDiscard()) onClose();
-  }
-  if (!row) return null;
-  const tabs = [
-    { id: "overview", label: "Overview" },
-    ...(showPrivateInventory
-      ? [{ id: "inventory" as const, label: "Inventory" }]
-      : []),
-    ...(canEdit
-      ? [
-          {
-            id: "commit" as const,
-            label: "Edit",
-          },
-        ]
-      : []),
-  ] as const;
-
-  return (
-    <CardDrawer target={{ name: row.cardName, cardId: row.card?.id }} onClose={closeDrawer}
-      personal={showPrivateInventory && !row.leaguePoolStatus}
-      below={<div ref={drawerRef} onResetCapture={afterReset} className="deck-task-dialog">
-        <div className="border-b border-zinc-800 pb-3">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-zinc-500">
-              Deck entry details
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zinc-400">
-              <span>
-                {row.quantity} in {deckSectionLabel(row.section)}
-              </span>
-              <ManaCost value={row.card?.manaCost ?? null} />
-              {showPrivateInventory ? commitmentBadge(row) : null}
-            </div>
-            <p className="hidden text-sm text-zinc-400">
-              {row.quantity} × {deckSectionLabel(row.section)} ·{" "}
-              {row.card?.typeLine ?? row.matchType}
-            </p>
-          </div>
-        </div>
-        <div className="border-b border-zinc-800 pt-3">
-          <div
-            className="flex flex-wrap gap-2"
-            role="tablist"
-            aria-label="Deck row details"
-          >
-            {canEdit && <button type="button" className={filterPrimaryButtonClass}
-              onClick={() => { if (canDiscard()) onMove(row.id); }}>Move cards</button>}
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                className={cn(
-                  "rounded-t border border-b-0 border-zinc-800 px-3 py-2 text-sm text-zinc-300",
-                  activeTab === tab.id
-                    ? "bg-zinc-900 text-sky-100"
-                    : "bg-zinc-950 hover:bg-zinc-900",
-                )}
-                onClick={() => {
-                  if (tab.id !== activeTab && canDiscard())
-                    setActiveTab(tab.id);
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="space-y-3 pt-4">
-          <RowEditor
-            deckId={deckId}
-            row={row}
-            sections={sections}
-            canEdit={canEdit}
-            showPrivateInventory={showPrivateInventory}
-            returnLocations={returnLocations}
-            cardSearchEndpoint={cardSearchEndpoint}
-            activeTab={activeTab}
-            previewOwned={previewOwned}
-            previewCheapest={previewCheapest}
-          />
-        </div>
-      </div>} />
-  );
-}
-
-function RowEditor({
-  deckId,
-  row,
-  sections,
-  canEdit,
-  showPrivateInventory,
-  returnLocations,
-  cardSearchEndpoint,
-  activeTab,
-  previewOwned,
-  previewCheapest,
-}: {
-  deckId: string;
-  row: DeckEditorRow;
-  sections: DeckSection[];
-  canEdit: boolean;
-  showPrivateInventory: boolean;
-  returnLocations: DeckReturnLocation[];
-  cardSearchEndpoint: string;
-  activeTab: "overview" | "inventory" | "commit";
-  previewOwned: (rowId: string) => void;
-  previewCheapest: (rowId: string) => void;
-}) {
-  return (
-    <div className="min-w-0 space-y-4">
-      {activeTab === "overview" && <div>
-        <DeckCardImageFlipper key={row.id} row={row} className="max-w-36" />
-      </div>}
-      <div className="space-y-3">
-        {activeTab === "overview" ? (
-          <div className="space-y-3">
-            <h3 className="text-lg font-semibold text-sky-100">
-              {row.cardName}
-            </h3>
-            <p className="text-sm text-zinc-300">
-              {row.card?.typeLine ?? "No selected printing"}
-            </p>
-            <p className="text-sm text-zinc-400">
-              {row.card
-                ? `${row.card.setCode.toUpperCase()} #${row.card.collectorNumber} · ${row.card.rarity} · ${priceLabel(row.card.prices)}`
-                : "Generic card row"}
-            </p>
-            {showPrivateInventory ? (
-              <>
-                <div className="mt-2">{commitmentBadge(row)}</div>
-
-              </>
-            ) : null}
-          </div>
-        ) : null}
-        {activeTab === "inventory" ? (
-          <div className="space-y-3">
-            {row.proxyQuantity !== undefined && showPrivateInventory && canEdit && (
-              <form action={setDeckProxyCount} className="space-y-2 rounded border border-zinc-700 p-3 text-sm">
-                <input type="hidden" name="deckId" value={deckId} />
-                <input type="hidden" name="deckCardId" value={row.id} />
-                <input type="hidden" name="previous" value={row.proxyQuantity} />
-                <input type="hidden" name="realNeeded" value={row.commitmentMissing} />
-                <p>{row.quantity} planned · {row.committedQuantity} physical · {row.proxyQuantity} proxies · {row.commitmentMissing - row.proxyQuantity} empty</p>
-                <label className="flex flex-wrap items-center gap-2">
-                  Private proxy count
-                  <input type="number" name="quantity" required min={0} max={row.commitmentMissing}
-                    defaultValue={row.proxyQuantity} key={row.proxyQuantity} className="w-20 rounded border border-zinc-700 bg-zinc-900 px-2 py-1" />
-                  <button className={filterPrimaryButtonClass}>Save proxies</button>
-                </label>
-                <p className="text-xs text-zinc-400">You still need {row.commitmentMissing} real copies. Pulling a real card replaces a proxy first.</p>
-              </form>
-            )}
-            <InventoryBreakdown
-              row={row}
-              showPrivateInventory={showPrivateInventory}
-            />
-            {canEdit ? (
-              <div className="flex flex-wrap gap-2 rounded border border-zinc-800 bg-zinc-900/40 p-2 text-sm">
-                <button
-                  type="button"
-                  className={cn(
-                    filterPrimaryButtonClass,
-                    "px-2 py-1 border-emerald-700 text-emerald-100 hover:bg-emerald-950/40",
-                  )}
-                  onClick={() => previewOwned(row.id)}
-                >
-                  Use owned printing
-                </button>
-                <button
-                  type="button"
-                  className="rounded border border-sky-700 px-2 py-1 text-sky-100"
-                  onClick={() => previewCheapest(row.id)}
-                >
-                  Use cheapest printing
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        {canEdit ? (
-          <div className="space-y-3">
-            {activeTab === "overview" ? (
-              <form
-                action={updateDeckCard}
-                className="grid gap-3 rounded border border-zinc-800 p-3 md:grid-cols-3"
-              >
-                <input type="hidden" name="deckId" value={deckId} />
-                <input type="hidden" name="deckCardId" value={row.id} />
-                <label className={filterFieldClass}>
-                  Quantity
-                  <input
-                    name="quantity"
-                    type="number"
-                    min={Math.max(1, row.committedQuantity)}
-                    defaultValue={row.quantity}
-                    className={cn(filterInputClass, "mt-1 w-full")}
-                  />
-                  {row.committedQuantity > 0 && <span className="text-xs">Return committed copies before lowering the quantity below {row.committedQuantity}.</span>}
-                </label>
-                <input type="hidden" name="section" value={row.section} />
-                <label className={cn(filterFieldClass, "md:col-span-3")}>
-                  Notes
-                  <textarea
-                    name="notes"
-                    defaultValue={row.notes ?? ""}
-                    className={cn(filterTextareaClass, "mt-1 w-full")}
-                    rows={3}
-                  />
-                </label>
-                <SubmitButton
-                  pendingLabel="Saving…"
-                  className={cn(filterPrimaryButtonClass, "md:col-span-2")}
-                >
-                  Save changes
-                </SubmitButton>
-              </form>
-            ) : null}
-            {activeTab === "commit" ? (
-              <div className="space-y-3 rounded border border-zinc-800 p-3">
-                <PrintingPicker
-                  deckId={deckId}
-                  row={row}
-                  cardSearchEndpoint={cardSearchEndpoint}
-                />
-                {showPrivateInventory ? (
-                  <>
-                    <AddRealCopyToDeck deckId={deckId} row={row} />
-
-                  </>
-                ) : null}
-                <form action={removeDeckCard}>
-                  <input type="hidden" name="deckId" value={deckId} />
-                  <input type="hidden" name="deckCardId" value={row.id} />
-                  {row.committedQuantity > 0 ? (
-                    <div className="mb-2">
-                      <DeckStorageDestination locations={returnLocations} />
-                    </div>
-                  ) : null}
-                  <SubmitButton
-                    pendingLabel="Removing…"
-                    className="rounded border border-red-800 px-3 py-2 text-red-200"
-                    confirmMessage={
-                      row.committedQuantity > 0
-                        ? `Return committed copies of ${row.cardName} to the selected location, then remove this deck-list row? Inventory will not be deleted.`
-                        : `Remove ${row.cardName} from this deck list? Inventory will not be modified.`
-                    }
-                  >
-                    Remove
-                  </SubmitButton>
-                </form>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function DeckMoveWorkspace({ deckId, row, sections, locations, physical, onClose, onSaved }: {
   deckId: string; row: DeckEditorRow; sections: DeckSection[]; locations: DeckReturnLocation[];
   physical: boolean; onClose: () => void; onSaved: (notice: string) => void;
 }) {
-  const [task, setTask] = useState<"section" | "pull" | "return">("section");
   const [section, setSection] = useState(sections.find(value => value !== row.section) ?? row.section);
   const [handling, setHandling] = useState("keep");
   const [pending, setPending] = useState(false);
@@ -2137,43 +1948,25 @@ function DeckMoveWorkspace({ deckId, row, sections, locations, physical, onClose
     setError("");
     try {
       const count = Number(fd.get("quantity"));
-      let notice: string;
-      if (task === "section") {
-        const response = await fetch(`/api/decks/${deckId}/bulk-move`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rowIds: [row.id], section, quantity: count,
-            expectedSection: row.section, expectedQuantity: row.quantity,
-            maybeboardCommittedMode: handling, destinationLocationId: fd.get("destinationLocationId"),
-            destinationLocationSection: fd.get("destinationLocationSection") }),
-        });
-        if (!response.ok) throw new Error((await response.json()).error ?? "The deck section could not be changed.");
-        notice = `Moved ${count} × ${row.cardName} to ${deckSectionLabel(section)}.`;
-      } else {
-        const result = await movePhysicalDeckCopy(task, fd);
-        if (result.error) throw new Error(result.error);
-        const destination = task === "pull" ? "this deck" :
-          [locations.find(location => location.id === fd.get("destinationLocationId"))?.name, fd.get("destinationLocationSection")].filter(Boolean).join(" / ");
-        notice = `Moved ${count} × ${row.cardName} to ${destination}.`;
-      }
-      onSaved(notice);
+      const response = await fetch(`/api/decks/${deckId}/bulk-move`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rowIds: [row.id], section, quantity: count,
+          expectedSection: row.section, expectedQuantity: row.quantity,
+          maybeboardCommittedMode: handling, destinationLocationId: fd.get("destinationLocationId"),
+          destinationLocationSection: fd.get("destinationLocationSection") }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error ?? "The deck section could not be changed.");
+      onSaved(`Moved ${count} × ${row.cardName} to ${deckSectionLabel(section)}.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The move could not be saved.");
     } finally { setPending(false); }
   }
-  return <DeckWorkspaceDialog workspace title={`Move ${row.cardName}`} onClose={onClose} dismissible={!pending}>
-    <p className="mb-4 text-sm">{deckSectionLabel(row.section)} · {row.quantity} listed{physical && ` · ${row.committedQuantity} physically in deck`}</p>
+  return <DeckWorkspaceDialog workspace title={`Move ${row.cardName} to another section`} onClose={onClose} dismissible={!pending}>
+    <p className="mb-4 text-sm">{deckSectionLabel(row.section)} · {row.quantity} listed{physical && ` · ${row.committedQuantity} of your copies in the deck`}</p>
     <fieldset disabled={pending} className="min-w-0 space-y-5">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Move type">
-        {(["section", ...(physical ? ["pull", "return"] as const : [])] as const).map(value =>
-          <button key={value} type="button" aria-pressed={value === task}
-            className={cn(filterButtonClass, value === task && filterSelectedClass)}
-            onClick={() => { setTask(value); setError(""); }}>
-            {value === "section" ? "Change deck section" : value === "pull" ? "Pull from storage" : "Return to storage"}
-          </button>)}
-      </div>
-      {task === "section" && <form action={submit} className="space-y-4">
+      <form action={submit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
-          <label className={filterFieldClass}>Destination deck section
+          <label className={filterFieldClass}>Section
             <select className={cn(filterSelectClass,"block w-full")} value={section}
               onChange={event => setSection(event.target.value as DeckSection)}>
               {sections.filter(value => value !== row.section).map(value =>
@@ -2185,396 +1978,18 @@ function DeckMoveWorkspace({ deckId, row, sections, locations, physical, onClose
               onChange={event => setQuantity(event.target.value)} className={cn(filterInputClass,"block w-full")} />
           </label>
         </div>
-        {mayReturn && <label className={filterFieldClass}>Physical copies
+        {mayReturn && <label className={filterFieldClass}>Your copies
           <select className={cn(filterSelectClass,"block w-full")} value={handling} onChange={event => setHandling(event.target.value)}>
-            <option value="keep">Keep in deck</option><option value="return">Return to storage</option>
+            <option value="keep">Keep in deck</option><option value="return">Take out of the deck</option>
           </select>
         </label>}
         {mayReturn && handling === "return" && <DeckStorageDestination locations={locations}
           incomingQuantity={Math.min(Number(quantity),row.committedQuantity)} />}
         <SubmitButton className={filterPrimaryButtonClass} pendingLabel="Moving…">Move to {deckSectionLabel(section)}</SubmitButton>
-      </form>}
-      {task === "pull" && <CommitInventoryToDeck deckId={deckId} row={row} onSubmit={submit} />}
-      {task === "return" && (row.returnOptions.length
-        ? <ReturnCommittedCopies deckId={deckId} row={row} returnLocations={locations} onSubmit={submit} />
-        : <p>No physical copies of this entry are in the deck.</p>)}
+      </form>
     </fieldset>
     {error && <p role="alert" className="mt-3">{error}</p>}
   </DeckWorkspaceDialog>;
-}
-
-function sortedCommitOptions(row: DeckEditorRow) {
-  return [...row.commitOptions]
-    .filter((option) => option.quantity > 0)
-    .sort((a, b) => {
-      if (a.matchType !== b.matchType) {
-        return a.matchType === "exact" ? -1 : 1;
-      }
-      return (
-        a.locationName.localeCompare(b.locationName) ||
-        a.setCode.localeCompare(b.setCode) ||
-        a.collectorNumber.localeCompare(b.collectorNumber)
-      );
-    });
-}
-
-function CommitInventoryToDeck({
-  onSubmit,
-  deckId,
-  row,
-}: {
-  onSubmit: (fd: FormData) => Promise<void>;
-  deckId: string;
-  row: DeckEditorRow;
-}) {
-  const options = useMemo(() => sortedCommitOptions(row), [row]);
-  const [selectedInventoryItemId, setSelectedInventoryItemId] = useState(
-    options[0]?.inventoryItemId ?? "",
-  );
-  const selectedOption =
-    options.find(
-      (option) => option.inventoryItemId === selectedInventoryItemId,
-    ) ?? options[0];
-  const remainingNeeded = Math.max(
-    0,
-    row.commitmentMissing ?? row.quantity - row.committedQuantity,
-  );
-  const fullyCommitted =
-    row.committedQuantity >= row.quantity || remainingNeeded <= 0;
-  const quantityMax = selectedOption
-    ? Math.max(1, Math.min(selectedOption.quantity, remainingNeeded))
-    : 1;
-
-  return (
-    <section className="space-y-2 rounded border border-emerald-900 bg-emerald-950/10 p-2">
-      <h4 className="font-semibold text-emerald-100">
-        Commit inventory to deck
-      </h4>
-      <p className="text-xs text-zinc-300">
-        Move available inventory copies into this deck&apos;s system location
-        for this specific deck-list row.
-      </p>
-      {fullyCommitted ? (
-        <p className="rounded border border-emerald-800 bg-emerald-950/40 p-2 text-sm text-emerald-100">
-          This deck row is fully committed.
-        </p>
-      ) : options.length ? (
-        <form
-          action={onSubmit}
-          className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
-        >
-          <input type="hidden" name="deckId" value={deckId} />
-          <input type="hidden" name="deckCardId" value={row.id} />
-          <input type="hidden" name="sourceRevision" value={selectedOption?.revision ?? ""} />
-          <label className={cn(filterFieldClass, "min-w-0 sm:col-span-2")}>
-            Source inventory
-            <select
-              name="inventoryItemId"
-              value={selectedOption?.inventoryItemId ?? ""}
-              onChange={(event) =>
-                setSelectedInventoryItemId(event.target.value)
-              }
-              className={cn(filterSelectClass, "mt-1 w-full min-w-0")}
-            >
-              {options.map((option) => (
-                <option
-                  key={option.inventoryItemId}
-                  value={option.inventoryItemId}
-                >
-                  {deckCommitSourceLabel(option)} — {option.cardName} —{" "}
-                  {option.setCode.toUpperCase()} #{option.collectorNumber} —{" "}
-                  {option.quantity} available
-                  {option.matchType === "other" ? " — other printing" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={filterFieldClass}>
-            Quantity
-            <input
-              key={selectedOption?.inventoryItemId ?? "quantity"}
-              name="quantity"
-              type="number"
-              min={1}
-              max={quantityMax}
-              defaultValue={quantityMax}
-              className={cn(filterInputClass, "mt-1 w-full")}
-            />
-          </label>
-          <SubmitButton
-            pendingLabel="Committing…"
-            className={cn(
-              filterPrimaryButtonClass,
-              "self-end border-emerald-700 text-emerald-100 hover:bg-emerald-950/40",
-            )}
-          >
-            Commit to deck
-          </SubmitButton>
-          {selectedOption ? (
-            <p
-              className="break-words text-xs text-zinc-300 sm:col-span-2"
-              aria-live="polite"
-            >
-              Selected source: {deckCommitSourceLabel(selectedOption)} —{" "}
-              {selectedOption.cardName} — {selectedOption.setCode.toUpperCase()}{" "}
-              #{selectedOption.collectorNumber} — {selectedOption.quantity}{" "}
-              available
-              {selectedOption.matchType === "other" ? " — other printing" : ""}
-            </p>
-          ) : null}
-          <p className="text-xs text-zinc-400 sm:col-span-2">
-            {selectedOption
-              ? `${remainingNeeded} still needed for this row; selected source has ${selectedOption.quantity} available.`
-              : `${remainingNeeded} still needed for this row.`}
-          </p>
-        </form>
-      ) : (
-        <p className="rounded border border-zinc-800 p-2 text-sm text-zinc-400">
-          No available inventory copies to commit for this row.
-        </p>
-      )}
-    </section>
-  );
-}
-
-function AddRealCopyToDeck({
-  deckId,
-  row,
-}: {
-  deckId: string;
-  row: DeckEditorRow;
-}) {
-  const [selected, setSelected] = useState<DeckCardSearchResult | null>(null);
-  const defaultCardId = selected?.cardId ?? row.card?.id ?? "";
-  const remainingNeeded = Math.max(0, row.commitmentMissing);
-  const defaultQuantity = Math.max(1, Math.min(remainingNeeded || 1, 1));
-  const selectedLabel = selected
-    ? `${selected.name} — ${selected.setCode.toUpperCase()} #${selected.collectorNumber}`
-    : row.card
-      ? `${row.card.name} — ${row.card.setCode.toUpperCase()} #${row.card.collectorNumber}`
-      : "Find and select a printing";
-
-  return (
-    <section className="space-y-2 rounded border border-sky-900 bg-sky-950/10 p-2">
-      <h4 className="font-semibold text-sky-100">Add real copy</h4>
-      <p className="text-xs text-zinc-300">
-        Add a physical copy of this card and commit it directly to this deck.
-      </p>
-      <DeckPrintingChooser
-        cardName={row.cardName}
-        selectedCardId={selected?.cardId}
-        onSelect={setSelected}
-      />
-      <form action={addRealCopyToDeck} className="grid gap-2 md:grid-cols-4">
-        <input type="hidden" name="deckId" value={deckId} />
-        <input type="hidden" name="deckCardId" value={row.id} />
-        <input type="hidden" name="cardId" value={defaultCardId} />
-        <p className="text-xs text-zinc-300 md:col-span-4">
-          Printing: <span className="text-sky-100">{selectedLabel}</span>
-        </p>
-        <label className={filterFieldClass}>
-          Quantity
-          <input
-            name="quantity"
-            type="number"
-            min={1}
-            max={Math.max(1, remainingNeeded)}
-            defaultValue={defaultQuantity}
-            className={cn(filterInputClass, "mt-1 w-full")}
-          />
-        </label>
-        <label className={filterFieldClass}>
-          Finish
-          <select
-            name="foilStatus"
-            defaultValue={FoilStatus.NONFOIL}
-            className={cn(filterSelectClass, "mt-1 w-full")}
-          >
-            <option value={FoilStatus.NONFOIL}>Nonfoil</option>
-            <option value={FoilStatus.FOIL}>Foil</option>
-            <option value={FoilStatus.ETCHED}>Etched</option>
-          </select>
-        </label>
-        <label className={filterFieldClass}>
-          Condition
-          <input
-            name="condition"
-            defaultValue="NM"
-            className={cn(filterInputClass, "mt-1 w-full")}
-          />
-        </label>
-        <label className={filterFieldClass}>
-          Language
-          <input
-            name="language"
-            defaultValue="EN"
-            className={cn(filterInputClass, "mt-1 w-full")}
-          />
-        </label>
-        {remainingNeeded <= 0 ? (
-          <p className="rounded border border-emerald-800 bg-emerald-950/30 p-2 text-sm text-emerald-100 md:col-span-4">
-            This deck row is already fully committed.
-          </p>
-        ) : null}
-        <SubmitButton
-          pendingLabel="Adding and committing…"
-          disabled={!defaultCardId || remainingNeeded <= 0}
-          className={cn(
-            filterPrimaryButtonClass,
-            "md:col-span-4 border-sky-700 text-sky-100 hover:bg-sky-950/40",
-          )}
-        >
-          Add and commit real copy
-        </SubmitButton>
-      </form>
-    </section>
-  );
-}
-
-function ReturnCommittedCopies({
-  onSubmit,
-  deckId,
-  row,
-  returnLocations,
-}: {
-  onSubmit: (fd: FormData) => Promise<void>;
-  deckId: string;
-  row: DeckEditorRow;
-  returnLocations: DeckReturnLocation[];
-}) {
-  const options = useMemo(
-    () => [...row.returnOptions].filter((option) => option.quantity > 0),
-    [row.returnOptions],
-  );
-  const [selectedInventoryItemId, setSelectedInventoryItemId] = useState(
-    options[0]?.inventoryItemId ?? "",
-  );
-  const selectedOption =
-    options.find(
-      (option) => option.inventoryItemId === selectedInventoryItemId,
-    ) ?? options[0];
-  const quantityMax = selectedOption ? Math.max(1, selectedOption.quantity) : 1;
-
-  if (!options.length) {
-    return null;
-  }
-
-  return (
-    <section className="space-y-2 rounded border border-amber-900 bg-amber-950/10 p-2">
-      <h4 className="font-semibold text-amber-100">Return committed copies</h4>
-      <p className="text-xs text-zinc-300">
-        Return physical inventory from this deck&apos;s system location. The
-        deck-list row stays intact.
-      </p>
-      <form
-        action={onSubmit}
-        className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
-      >
-        <input type="hidden" name="deckId" value={deckId} />
-        <input type="hidden" name="deckCardId" value={row.id} />
-          <input type="hidden" name="sourceRevision" value={selectedOption?.revision ?? ""} />
-        <label className={cn(filterFieldClass, "sm:col-span-2")}>
-          Committed source
-          <select
-            name="inventoryItemId"
-            value={selectedOption?.inventoryItemId ?? ""}
-            onChange={(event) => setSelectedInventoryItemId(event.target.value)}
-            className={cn(filterSelectClass, "mt-1 w-full")}
-          >
-            {options.map((option) => (
-              <option
-                key={option.inventoryItemId}
-                value={option.inventoryItemId}
-              >
-                {option.locationName} — {option.cardName} —{" "}
-                {option.setCode.toUpperCase()} #{option.collectorNumber} —{" "}
-                {option.foilStatus} · {option.quantity} committed
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="sm:col-span-2"><DeckStorageDestination locations={returnLocations} /></div>
-        <label className={filterFieldClass}>
-          Quantity
-          <input
-            key={selectedOption?.inventoryItemId ?? "return-quantity"}
-            name="quantity"
-            type="number"
-            min={1}
-            max={quantityMax}
-            defaultValue={1}
-            className={cn(filterInputClass, "mt-1 w-full")}
-          />
-        </label>
-        <SubmitButton
-          pendingLabel="Returning…"
-          className={cn(
-            filterPrimaryButtonClass,
-            "self-end border-amber-700 text-amber-100 hover:bg-amber-950/40",
-          )}
-        >
-          Return to inventory
-        </SubmitButton>
-      </form>
-    </section>
-  );
-}
-
-function PrintingPicker({
-  deckId,
-  row,
-  cardSearchEndpoint,
-}: {
-  deckId: string;
-  row: DeckEditorRow;
-  cardSearchEndpoint: string;
-}) {
-  const [selected, setSelected] = useState<DeckCardSearchResult | null>(null);
-  const [changeStatus, setChangeStatus] = useState("");
-
-  async function changePrinting() {
-    if (!selected) return;
-    setChangeStatus("Changing printing…");
-    const res = await fetch(
-      `/api/decks/${deckId}/cards/${row.id}/change-printing`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cardId: selected.cardId }),
-      },
-    );
-    if (!res.ok) {
-      setChangeStatus((await res.json()).error ?? "Change printing failed.");
-      return;
-    }
-    window.location.reload();
-  }
-
-  return (
-    <div className="space-y-2">
-      <h4 className="font-semibold">Change printing</h4>
-      <DeckPrintingChooser
-        cardName={row.cardName}
-        selectedCardId={selected?.cardId}
-        onSelect={setSelected}
-        showOwnership
-        cardSearchEndpoint={cardSearchEndpoint}
-      />
-      {changeStatus ? (
-        <p className="text-xs text-zinc-400" aria-live="polite">
-          {changeStatus}
-        </p>
-      ) : null}
-      <button
-        type="button"
-        disabled={!selected}
-        className="rounded border border-sky-700 px-3 py-2 text-sky-100 disabled:opacity-60"
-        onClick={changePrinting}
-      >
-        Change to selected printing
-      </button>
-    </div>
-  );
 }
 
 function OptimizationPreview({
@@ -2593,10 +2008,10 @@ function OptimizationPreview({
   pending: boolean;
 }) {
   return (
-    <section className="space-y-3 rounded border border-sky-900 bg-sky-950/20 p-4">
+    <section ref={(node) => node?.scrollIntoView({ block: "nearest" })} className="space-y-3 rounded border border-sky-900 bg-sky-950/20 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold">
-          Inline printing-change preview
+          Printing changes to review
         </h2>
         <p className="text-sm text-zinc-300">
           {preview.summary.changeRows} changes available ·{" "}
@@ -2755,10 +2170,10 @@ function BulkCommitPreview({
   cancel: () => void;
 }) {
   return (
-    <section className="rounded border border-emerald-800 bg-emerald-950/10 p-3 text-sm">
+    <section ref={(node) => node?.scrollIntoView({ block: "nearest" })} className="rounded border border-emerald-800 bg-emerald-950/10 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold text-emerald-100">
-          Preview available copies for this deck
+          Put my copies in the deck
         </h3>
         <button
           type="button"
@@ -2769,8 +2184,7 @@ function BulkCommitPreview({
         </button>
       </div>
       <p className="mt-1 text-zinc-400">
-        Review proposed moves before applying. This preview only pulls from
-        available inventory, never from other deck locations.
+        Check where each copy comes from. Copies in your other decks are left alone.
       </p>
       <div className="mt-3 overflow-x-auto">
         <table className="min-w-full text-left text-xs">
@@ -2778,13 +2192,13 @@ function BulkCommitPreview({
             <tr>
               <th className="p-2">Deck card</th>
               <th className="p-2">Needed</th>
-              <th className="p-2">Already committed</th>
-              <th className="p-2">Available exact</th>
-              <th className="p-2">Available other</th>
-              <th className="p-2">Proposed source</th>
-              <th className="p-2">Proposed quantity</th>
-              <th className="p-2">Remaining missing</th>
-              <th className="p-2">Warnings</th>
+              <th className="p-2">Already in deck</th>
+              <th className="p-2">Free, same printing</th>
+              <th className="p-2">Free, other printing</th>
+              <th className="p-2">Comes from</th>
+              <th className="p-2">Put in</th>
+              <th className="p-2">Still missing</th>
+              <th className="p-2">Note</th>
             </tr>
           </thead>
           <tbody>
@@ -2822,13 +2236,13 @@ function BulkCommitPreview({
           )}
         />
         <SubmitButton
-          pendingLabel="Committing…"
+          pendingLabel="Moving…"
           className={cn(
             filterPrimaryButtonClass,
             "border-emerald-700 text-emerald-100 hover:bg-emerald-950/40",
           )}
         >
-          Apply commit preview
+          Put these in the deck
         </SubmitButton>
         <span className="text-zinc-400">
           {moves.reduce((total, move) => total + move.quantity, 0)} cards will

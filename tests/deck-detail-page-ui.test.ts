@@ -26,11 +26,11 @@ const deckActionsSource = readFileSync("app/decks/actions.ts", "utf8");
 const scryfallSource = readFileSync("lib/scryfall.ts", "utf8");
 
 test("deck detail page uses compact action panels instead of always-expanded page forms", () => {
-  assert.match(pageSource, /<DeckActionPanels/);
+  assert.match(editorSource, /<DeckActionPanels/);
   assert.match(pageSource, /Deck builder/);
   assert.match(pageSource, /DeckHealthCard/);
   assert.match(pageSource, /Owned coverage/);
-  assert.match(pageSource, /Effective commitment/);
+  assert.match(pageSource, /Your copies in the deck/);
   assert.match(pageSource, /Estimated value/);
   assert.doesNotMatch(
     pageSource,
@@ -39,12 +39,12 @@ test("deck detail page uses compact action panels instead of always-expanded pag
   assert.doesNotMatch(pageSource, /<a href="#safe-delete"/);
   assert.match(
     panelSource,
-    /useState<DeckActionPanelId \| null>\([\s\S]*?null,[\s\S]*?\)/,
+    /useState<DeckActionPanelId \| null>\(null\)/,
   );
   assert.match(panelSource, /<DeckWorkspaceDialog/);
-  assert.match(panelSource, /aria-label="Deck action panels"/);
+  assert.match(panelSource, /aria-label="Deck menus"/);
 
-  assert.match(pageSource, /actionControls=\{/);
+  assert.match(pageSource, /panels=\{canEdit \? \{/);
 });
 
 test("deck detail page uses commander art and hover preview rail", () => {
@@ -69,7 +69,7 @@ test("deck detail page uses commander art and hover preview rail", () => {
     /onMouseEnter=\{\(\) => props\.setPreviewRowId\(row\.id\)\}/,
   );
   assert.match(editorSource, /Available/);
-  assert.match(editorSource, /Committed/);
+  assert.match(editorSource, /label="In deck"/);
   assert.match(editorSource, /Locations/);
 });
 
@@ -94,32 +94,29 @@ test("deck cards reuse multi-face image flipping without per-card mana value lab
 
 test("deck action toolbar exposes compact entry points for page-level workflows", () => {
   for (const label of [
-    "Add card",
-    "Paste decklist",
-    "Return committed",
+    "Add exact printing",
+    "Paste a list",
+    "Take all",
     "Deck settings",
     "Delete deck",
   ]) {
     assert.match(panelSource, new RegExp(label));
   }
-  assert.match(pageSource, /addCard=\{/);
-  assert.match(pageSource, /pasteDecklist=\{/);
+  assert.match(pageSource, /addCard: \(/);
   assert.match(
     pageSource,
-    /pasteDecklistHref=\{`\/decks\/\$\{deck\.id\}\/import`\}/,
+    /pasteDecklistHref: `\/decks\/\$\{deck\.id\}\/import`/,
   );
-  assert.match(panelSource, /href: pasteDecklistHref/);
-  assert.match(pageSource, /returnCommitted=\{/);
-  assert.match(pageSource, /settings=\{/);
-  assert.match(pageSource, /deleteDeck=\{/);
-  assert.match(panelSource, /activePanel === "add-card"[\s\S]*?\? addCard/);
-  assert.match(panelSource, /activePanel === "paste-decklist"/);
-  assert.match(panelSource, /activePanel === "settings"/);
+  assert.match(panelSource, /href=\{panels\.pasteDecklistHref\}/);
+  assert.match(pageSource, /returnCommitted: \(/);
+  assert.match(pageSource, /settings: \(/);
+  assert.match(pageSource, /deleteDeck: \(/);
+  assert.match(panelSource, /"add-card": \["Add exact printing", panels\.addCard\]/);
+  assert.match(panelSource, /settings: \["Deck settings", panels\.settings\]/);
 });
 
 test("collapsed deck action panels preserve existing form submissions", () => {
   assert.match(pageSource, /<DeckCardPicker/);
-  assert.match(pageSource, /Open deck import page/);
   assert.match(pageSource, /\/decks\/\$\{deck\.id\}\/import/);
   assert.match(importPageSource, /<DeckImportPanel[\s\S]*deckId=\{deck\.id\}/);
   assert.match(importPageSource, /canManageDeck/);
