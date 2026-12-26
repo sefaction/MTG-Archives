@@ -40,6 +40,9 @@ const cardSchema = z
     namedCounters: counters(12, 40),
     powerModifier: integer,
     toughnessModifier: integer,
+    basePt: z.object({ power: integer, toughness: integer }).strict().optional(),
+    abilities: z.array(z.string().min(1).max(40)).max(12).optional(),
+    turn: z.object({ power: integer, toughness: integer, abilities: z.array(z.string().min(1).max(40)).max(12) }).strict().optional(),
     group: z.string().max(60),
     position: z
       .object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) })
@@ -202,7 +205,7 @@ export function restorePlaytest(
       const entry = entryId
         ? entryMap.get(entryId)
         : tokenName
-          ? tokenEntry(card.instanceId, tokenName, known && { scryfallId: known.scryfallId, type: known.type })
+          ? tokenEntry(card.instanceId, tokenName, known)
           : null;
       if (!entry || (entryId !== null && tokenName !== null))
         throw new Error("Unknown temporary card source.");

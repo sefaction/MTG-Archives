@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   PLAYTEST_ZONES,
-  type PlaytestCard,
   type PlaytestGameState,
   type PlaytestHistoryAction,
   type PlaytestOpponent,
@@ -234,7 +233,7 @@ export function PlaytestAdvancedControls({
         </label>
         <p className="max-w-md text-xs text-[var(--app-muted)]">
           Select cards for bulk moves. Free layout: drag, use a focused
-          card&apos;s arrow keys, or Edit details → position. The tabletop
+          card&apos;s arrow keys, or Counters and stats → position. The tabletop
           scrolls on small screens.
         </p>
         </div>
@@ -332,7 +331,7 @@ export function PlaytestAdvancedControls({
               Create token
             </button>
             <p className="text-xs text-[var(--app-muted)]">
-              Tokens and copies are temporary. Remove them through Edit details;
+              Tokens and copies are temporary. Remove them from their card menu;
               no inventory is created. Maximum 1,000 runtime cards.
             </p>
             <div className="flex flex-wrap items-end gap-2">
@@ -512,167 +511,5 @@ export function PlaytestAdvancedControls({
         </div>
       </details>
     </section>
-  );
-}
-
-export function PlaytestCardEditor({
-  card,
-  dispatch,
-  close,
-}: {
-  card: PlaytestCard | undefined;
-  dispatch: Dispatch;
-  close: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [counter, setCounter] = useState("+1/+1");
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  useEffect(() => {
-    if (!card) close();
-  }, [card, close]);
-  if (!card) return null;
-  return (
-    <dialog
-      ref={dialog}
-      onClose={close}
-      className="app-panel m-auto max-h-[90dvh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto p-4 text-[var(--app-text)] backdrop:bg-black/70"
-      aria-label={`Edit ${card.entry.cardName}`}
-    >
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <h2 className="min-w-0 break-words font-semibold">
-          {card.entry.cardName} · {card.origin}
-        </h2>
-        <button type="button" className={button} onClick={close}>
-          Close
-        </button>
-      </div>
-      <div className="space-y-3">
-        <label className="block text-xs">
-          Group label
-          <input
-            className={input}
-            maxLength={60}
-            value={card.group}
-            onChange={(event) =>
-              dispatch({
-                type: "GROUP_CARD",
-                cardId: card.instanceId,
-                group: event.target.value,
-              })
-            }
-          />
-        </label>
-        <fieldset className="space-y-2">
-          <legend className="text-xs">Free battlefield position</legend>
-          {(["x", "y"] as const).map((axis) => (
-            <label key={axis} className="block text-xs">
-              {axis.toUpperCase()} position
-              <input
-                className="block w-full"
-                type="range"
-                min={0}
-                max={100}
-                value={card.position?.[axis] ?? 0}
-                onChange={(event) =>
-                  dispatch({
-                    type: "POSITION_CARD",
-                    cardId: card.instanceId,
-                    x: card.position?.x ?? 0,
-                    y: card.position?.y ?? 0,
-                    [axis]: Number(event.target.value),
-                  })
-                }
-              />
-            </label>
-          ))}
-        </fieldset>
-        <div className="space-y-2">
-          <label className="block text-xs">
-            Named counter
-            <input
-              className={input}
-              value={counter}
-              maxLength={40}
-              onChange={(event) => setCounter(event.target.value)}
-            />
-          </label>
-          <div className="flex gap-2">
-            {[-1, 1].map((delta) => (
-              <button
-                key={delta}
-                type="button"
-                className={button}
-                disabled={!counter.trim()}
-                onClick={() =>
-                  dispatch({
-                    type: "NAMED_COUNTER",
-                    cardId: card.instanceId,
-                    name: counter,
-                    delta,
-                  })
-                }
-              >
-                {delta < 0 ? "Remove" : "Add"} named counter
-              </button>
-            ))}
-          </div>
-          {Object.entries(card.namedCounters).map(([name, value]) => (
-            <p className="break-words text-xs" key={name}>
-              {name}: {value}
-            </p>
-          ))}
-        </div>
-        <div className="space-y-2">
-          <p className="text-xs">
-            P/T modifier: {card.powerModifier}/{card.toughnessModifier} (manual;
-            counters do not automatically affect it)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {(["power", "toughness"] as const).flatMap((stat) =>
-              [-1, 1].map((delta) => (
-                <button
-                  type="button"
-                  key={`${stat}${delta}`}
-                  className={button}
-                  onClick={() =>
-                    dispatch({
-                      type: "MODIFY_PT",
-                      cardId: card.instanceId,
-                      power: stat === "power" ? delta : 0,
-                      toughness: stat === "toughness" ? delta : 0,
-                    })
-                  }
-                >
-                  {stat} {delta > 0 ? "+1" : "−1"}
-                </button>
-              )),
-            )}
-          </div>
-        </div>
-        <button
-          type="button"
-          className={button}
-          onClick={() =>
-            dispatch({ type: "COPY_CARD", cardId: card.instanceId })
-          }
-        >
-          Create temporary copy
-        </button>
-        {card.origin !== "deck" && (
-          <button
-            type="button"
-            className={cn(button, "ml-2")}
-            onClick={() => {
-              dispatch({ type: "REMOVE_TEMPORARY", cardId: card.instanceId });
-              close();
-            }}
-          >
-            Remove temporary card
-          </button>
-        )}
-      </div>
-    </dialog>
   );
 }

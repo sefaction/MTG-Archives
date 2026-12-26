@@ -125,13 +125,14 @@ test("temporary cards, annotations, positions and player panels compose through 
   assert.equal(copy.entry.cardName, "Commander");
   history = playtestHistoryReducer(history, {
     type: "NAMED_COUNTER",
-    cardId: token.instanceId,
+    cardIds: [token.instanceId],
     name: "loyalty",
     delta: 3,
   });
   history = playtestHistoryReducer(history, {
-    type: "MODIFY_PT",
-    cardId: token.instanceId,
+    type: "EFFECT",
+    lasts: "stay",
+    cardIds: [token.instanceId],
     power: 2,
     toughness: -1,
   });

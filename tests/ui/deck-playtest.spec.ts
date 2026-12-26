@@ -201,3 +201,26 @@ test("the full table takes dragged cards where they are dropped", async ({ page 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Full table" })).toBeVisible();
 });
+
+test("creatures take counters and an effect that ends with the turn", async ({ page }) => {
+  await openPopulatedPlaytest(page);
+  await page.getByRole("button", { name: "Tokens", exact: true }).click();
+  await page.getByLabel("Another token").fill("1/1 Soldier");
+  await page.getByRole("button", { name: "Add token" }).click();
+  await page.keyboard.press("Escape");
+  const soldier = page.getByRole("region", { name: "Battlefield" }).locator("article").first();
+  await expect(soldier.getByRole("button", { name: /is 1\/1/ })).toBeVisible();
+  await soldier.hover();
+  await soldier.getByRole("button", { name: "Add one +1/+1 to 1/1 Soldier" }).click();
+  await expect(soldier.getByRole("button", { name: /is 2\/2/ })).toBeVisible();
+  await page.getByRole("button", { name: "All creatures…" }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "+3/+3" }).click();
+  await panel.getByRole("button", { name: "Trample" }).click();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(soldier.getByRole("button", { name: /is 5\/5/ })).toBeVisible();
+  await expect(soldier.getByText("Trample")).toBeVisible();
+  await page.getByRole("button", { name: "Next turn" }).first().click();
+  await expect(soldier.getByRole("button", { name: /is 2\/2/ })).toBeVisible();
+  await expect(soldier.getByText("Trample")).toHaveCount(0);
+});

@@ -19,14 +19,22 @@ export type DeckSnapshotImageUris = {
   border_crop?: string;
 };
 
-export type DeckSnapshotFace = {
+/** Printed numbers. Text, because some are * or X. */
+type DeckSnapshotStats = {
+  power?: string | null;
+  toughness?: string | null;
+  loyalty?: string | null;
+  defense?: string | null;
+};
+
+export type DeckSnapshotFace = DeckSnapshotStats & {
   name: string;
   manaCost: string | null;
   typeLine: string;
   imageUris: DeckSnapshotImageUris;
 };
 
-export type DeckSnapshotCardPrinting = {
+export type DeckSnapshotCardPrinting = DeckSnapshotStats & {
   id: string;
   scryfallId: string | null;
   name: string;
@@ -90,6 +98,11 @@ function imageUris(value: unknown): DeckSnapshotImageUris {
   );
 }
 
+function stats(face: Record<string, unknown>): DeckSnapshotStats {
+  return Object.fromEntries(["power", "toughness", "loyalty", "defense"]
+    .filter((key) => typeof face[key] === "string").map((key) => [key, face[key]]));
+}
+
 function cardFaces(value: unknown): DeckSnapshotFace[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -108,6 +121,7 @@ function cardFaces(value: unknown): DeckSnapshotFace[] {
           ? String(face.typeLine ?? face.type_line)
           : "",
       imageUris: imageUris(face.imageUris ?? face.image_uris),
+      ...stats(face),
     }));
 }
 
@@ -160,6 +174,10 @@ export async function loadVisibleDeckSnapshot(
               manaCost: true,
               manaValue: true,
               typeLine: true,
+              power: true,
+              toughness: true,
+              loyalty: true,
+              defense: true,
               colors: true,
               colorIdentity: true,
               producedMana: true,
@@ -215,4 +233,14 @@ export async function loadVisibleDeckSnapshot(
         : null,
     })),
   };
+}
+
+/** Adds the sizes the public catalog has for a deck's tokens. */
+export async function withTokenStats(tokens: DeckToken[]): Promise<DeckToken[]> {
+  const ids = tokens.flatMap((token) => token.scryfallId ?? []);
+  const known = ids.length ? await prisma.card.findMany({
+    where: { scryfallId: { in: ids } },
+    select: { scryfallId: true, power: true, toughness: true, loyalty: true },
+  }) : [];
+  return tokens.map((token) => ({ ...token, ...known.find((card) => card.scryfallId === token.scryfallId) }));
 }

@@ -10,6 +10,7 @@ import {
 import type { DeckSnapshotEntry } from "@/lib/deck-snapshot";
 import type { DeckToken } from "@/lib/deck-tokens";
 import { spotAt } from "@/lib/playtest-layout";
+import { mainCounter } from "@/lib/playtest-stats";
 import {
   PLAYTEST_ZONES,
   cardsToBottom,
@@ -31,10 +32,8 @@ import { CommanderTax, LibrarySearch, PlaytestCardPicture, TableContext, ZonePan
 import { usePlaytestGestures, type PlaytestDrop } from "./usePlaytestGestures";
 import { PlaytestOpeningHand } from "./PlaytestOpeningHand";
 import { cardImage, displayedName, imagePair, zoneLabels } from "./playtestCard";
-import {
-  PlaytestAdvancedControls,
-  PlaytestCardEditor,
-} from "./PlaytestAdvancedControls";
+import { PlaytestAdvancedControls } from "./PlaytestAdvancedControls";
+import { PlaytestStatsPanel, type StatsScope } from "./PlaytestStats";
 import {
   cn,
   filterButtonClass,
@@ -95,7 +94,7 @@ export function PlaytestSandbox({
   const [message, setMessage] = useState("");
   const [seedInput, setSeedInput] = useState(initialSeed);
   const [selected, setSelected] = useState(new Set<string>());
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id?: string; scope: StatsScope } | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [drawEachTurn, setDrawEachTurn] = useState(true);
@@ -200,10 +199,13 @@ export function PlaytestSandbox({
         : playsToGraveyard(card) ? `Played ${name}. It went to the graveyard.` : `Played ${name}.`);
     }
     if (action.kind === "tap") { if (zone === "battlefield") dispatch({ type: "SET_TAPPED", cardId: id }); }
-    else if (action.kind === "counter") { if (zone === "battlefield") dispatch({ type: "ADJUST_COUNTER", cardId: id, delta: action.delta }); }
+    else if (action.kind === "counter") {
+      const counter = mainCounter(card);
+      if (zone === "battlefield") dispatch(counter ? { type: "NAMED_COUNTER", cardIds: [id], name: counter, delta: action.delta } : { type: "ADJUST_COUNTER", cardId: id, delta: action.delta });
+    }
     else if (action.kind === "flip") { if (imagePair(card).back) dispatch({ type: "FLIP_CARD", cardId: id, zone }); }
     else if (action.kind === "view") setViewing(id);
-    else if (action.kind === "edit") setEditing(id);
+    else if (action.kind === "edit") setEditing({ id, scope: selected.size > 1 && selected.has(id) ? "selected" : "card" });
     else if (action.kind === "select") toggle(id);
     else if (action.kind === "copy") dispatch({ type: "COPY_CARD", cardId: id });
     else if (action.kind === "remove") dispatch({ type: "REMOVE_TEMPORARY", cardId: id });
@@ -284,6 +286,7 @@ export function PlaytestSandbox({
       else if (key === "n") nextTurn();
       else if (key === "u") dispatch({ type: "UNTAP_ALL" });
       else if (key === "s") dispatch({ type: "SHUFFLE_LIBRARY" });
+      else if (key === "a") { if (state.zones.battlefield.length) setEditing({ scope: "creatures" }); }
       else return;
       event.preventDefault();
     };
@@ -434,6 +437,9 @@ export function PlaytestSandbox({
               <button type="button" disabled={Boolean(state.opening)} onClick={() => setTokensOpen(true)} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
                 Tokens
               </button>
+              <button type="button" disabled={!state.zones.battlefield.length} onClick={() => setEditing({ scope: "creatures" })} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
+                All creatures…
+              </button>
               {full && <button type="button" disabled={!state.zones.battlefield.some((card) => card.position)} onClick={() => dispatch({ type: "LINE_UP" })} className={cn(filterButtonClass, "px-2.5 py-1.5 text-xs")}>
                 Line up cards
               </button>}
@@ -504,19 +510,20 @@ export function PlaytestSandbox({
           </div>
           {helpOpen && (
             <div className="mt-2 space-y-1 border-t border-[var(--app-border)] pt-2 text-sm">
-              <p><kbd>D</kbd> draw · <kbd>N</kbd> next turn · <kbd>U</kbd> untap all · <kbd>S</kbd> shuffle · <kbd>Z</kbd> undo · <kbd>Y</kbd> redo</p>
+              <p><kbd>D</kbd> draw · <kbd>N</kbd> next turn · <kbd>U</kbd> untap all · <kbd>S</kbd> shuffle · <kbd>A</kbd> change all creatures · <kbd>Z</kbd> undo · <kbd>Y</kbd> redo</p>
               <p>Point at a card, then: <kbd>P</kbd> play or tap · <kbd>B</kbd> battlefield · <kbd>H</kbd> hand · <kbd>G</kbd> graveyard · <kbd>E</kbd> exile ·
-                <kbd>C</kbd> command zone · <kbd>L</kbd> top of library · <kbd>+</kbd> <kbd>−</kbd> counters · <kbd>F</kbd> turn over · <kbd>V</kbd> view larger</p>
+                <kbd>C</kbd> command zone · <kbd>L</kbd> top of library · <kbd>+</kbd> <kbd>−</kbd> loyalty or counters · <kbd>X</kbd> counters, power and abilities · <kbd>F</kbd> turn over · <kbd>V</kbd> view larger</p>
               <p>Click a card in your hand to play it, and a card on the battlefield to tap it. Drag any card to move it. Right-click or long-press it for its menu.</p>
             </div>
           )}
         </section>
 
         {editing ? (
-          <PlaytestCardEditor
-            card={Object.values(state.zones)
-              .flat()
-              .find((card) => card.instanceId === editing)}
+          <PlaytestStatsPanel
+            card={editing.id ? find(editing.id)?.card : undefined}
+            startScope={editing.scope}
+            selected={state.zones.battlefield.filter((card) => selected.has(card.instanceId))}
+            battlefield={state.zones.battlefield}
             dispatch={dispatch}
             close={() => setEditing(null)}
           />

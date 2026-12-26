@@ -74,17 +74,17 @@ test("advanced manual playtest persists safely and never writes authoritative ca
     });
     await expect(battlefield.locator("article")).toHaveCount(1);
     await battlefield.locator("article").click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Edit details…" }).click();
+    await page.getByRole("menuitem", { name: /Counters, power, abilities/ }).click();
     const editor = page.getByRole("dialog");
+    await editor.getByText("Group label and position").click();
     await editor.getByLabel("Group label").fill("Mana sources");
-    await editor
-      .getByRole("button", { name: "Add named counter", exact: true })
-      .click();
+    await editor.getByRole("button", { name: "Add +1/+1", exact: true }).click();
     await editor.getByRole("button", { name: "power +1", exact: true }).click();
     await editor.getByLabel("X position").focus();
     await page.keyboard.press("ArrowRight");
-    await editor.getByRole("button", { name: "Create temporary copy" }).click();
     await editor.getByRole("button", { name: "Close", exact: true }).click();
+    await battlefield.locator("article").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Make a copy" }).click();
     await expect(battlefield.locator("article")).toHaveCount(2);
     await expect(
       battlefield.getByText("Mana sources", { exact: true }),
@@ -185,7 +185,7 @@ test("advanced manual playtest persists safely and never writes authoritative ca
       .locator("article")
       .first()
       .click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Edit details…" }).click();
+    await page.getByRole("menuitem", { name: /Counters, power, abilities/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     expect(
       await page.evaluate(

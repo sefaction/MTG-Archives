@@ -1,4 +1,13 @@
-## Current - Playtester table (Claude), December 26, 2026
+## Current - Playtester counters and creature sizes (Claude), December 26, 2026
+
+Branch `feature/playtest-counters`, stacked on `feature/playtest-table` (PR #1479). From Brian's feedback after
+trying the table: starting loyalty, quick counters, power and toughness changes, and effects on all creatures until
+end of turn. No database change. Not merged or deployed.
+
+Also asked for, not started: one visual view instead of two near-identical ones, tabs in the deck card drawer, and
+simpler deck and playtest menus, above all for physical copies. Waiting for Brian to choose a layout.
+
+## Previous - Playtester table (Claude), December 26, 2026
 
 Branch `feature/playtest-table`, stacked on `feature/playtest-basics` (PR #1477). Step 8 of #1470, asked for by
 Brian: a full-screen table, dragging, and deck tokens with art. No database change. Not merged or deployed.

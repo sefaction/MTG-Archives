@@ -1,4 +1,8 @@
-export type DeckToken = { name: string; type: string; scryfallId: string | null; makers: string[] };
+export type DeckToken = {
+  name: string; type: string; scryfallId: string | null; makers: string[];
+  /** Known only when the catalog holds the token itself. */
+  power?: string | null; toughness?: string | null; loyalty?: string | null;
+};
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 

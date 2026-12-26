@@ -11,14 +11,18 @@ Issues #167 / #162 and #222. Device-local tabletop only; no rules engine, networ
 - Lands sit in their own row in the grid layout.
 - **Full table** fills the screen: a free battlefield, one row for the hand, and a pile for each other zone. A pile shows its top card; its name opens all of it. Cards stay where they are dropped, and **Line up cards** tidies them. Close table or Escape leaves.
 - On the full table a finger drags a card at once (upwards from the hand, which scrolls sideways). On the ordinary page it holds the card first, so swiping still scrolls. Holding still opens the menu. A mouse drag near the top or bottom of the page scrolls it.
+- Planeswalkers enter with their loyalty, battles with their defense and sagas with one lore counter. The − and + on a card's counter, or the − and + keys, change it. On a creature those keys change +1/+1 counters.
+- **Counters, power, abilities** in the card menu (X) works on one card, the selected cards or all your creatures. **All creatures** (A) opens it for every creature. Power, toughness and abilities can last until end of turn, which Next turn ends, or while the card is on the battlefield. An exact size replaces the printed one.
+- A card shows its current power and toughness once they differ from the printed ones, in green or red. This counts +1/+1 and −1/−1 counters. A size such as * keeps its symbol, with what was added beside it.
+- A card that leaves the battlefield loses its counters and changes, and turns back to its front face.
 - **Tokens** lists the tokens the deck's cards make, with art. Any other token can be added by name.
 
 ## Controls
 
 - Library search matches the complete library before limiting the displayed, alphabetized results to 50. Narrow the query to find other matches.
 - Select cards with the checkbox that appears on hover, or Select in the card menu, then move the selection or shuffle it into the library. One bulk operation is one undo step.
-- Battlefield layout can be a wrapping grid, sorted group labels, or a scrollable free-position tabletop. Drag in free layout, use arrow keys on a focused card, or adjust X/Y sliders in Edit details. Card size is adjustable. Layout and size are view preferences for this visit; positions/group labels are game state.
-- Edit details adds named counters, independent manual P/T modifiers, group labels and temporary copies. Tokens have art when the deck makes them, or a custom label. Token/copy badges distinguish them from deck cards; only temporary cards can be removed outright. Neither counters nor damage apply automatic rules.
+- Battlefield layout can be a wrapping grid, sorted group labels, or a scrollable free-position tabletop. Drag in free layout, use arrow keys on a focused card, or adjust X/Y sliders in Counters, power, abilities. Card size is adjustable. Layout and size are view preferences for this visit; positions/group labels are game state.
+- Any counter or ability can be typed in. The same panel holds a card's group label and position. Tokens have art when the deck makes them, or a custom label. Token/copy badges distinguish them from deck cards; only temporary cards can be removed outright. Apart from sizes and starting counters, nothing is automatic: no damage, deaths, triggers or lore counters after the first.
 - Scry, surveil and reveal-top inspect a fixed set of up to 50 cards; rearrange top/bottom, or put surveilled cards in the graveyard. Moving one does not reveal a replacement. Displayed order follows the actual library, top first. Close the tool when finished. Coin/dice results are seeded, reproducible and undoable, not cryptographic randomness.
 - Add up to seven named player panels with life and per-commander damage. A Me panel can track damage received. Damage does not also subtract life or declare a loss. The main life counter remains separate.
 
@@ -27,6 +31,7 @@ Issues #167 / #162 and #222. Device-local tabletop only; no rules engine, networ
 - Browser key scopes saves to viewer and deck, including a separate anonymous identity. No remote writes occur. Device storage and downloaded files may expose private deck names to someone with access to the device; clear them on shared machines.
 - Version 1 files are limited to 1 MB, 1,000 total runtime cards, bounded strings/numbers/counters/player panels, and strict object shapes. History is bounded to 100 actions and is not exported.
 - Positions are shares of the board, so a game fits another screen size. A token stores which of the deck's own tokens it is, in an optional field; art is shown only if the deck still makes that token. Images load from Scryfall by card id.
+- Set sizes, abilities and this turn's effects are optional fields, so older version 1 files still load. A card already on the battlefield in one is not given starting counters.
 - Files contain deck-entry references and runtime annotations, not arbitrary card metadata or image URLs. Restore reconstructs cards from the currently authorized snapshot, validates unique instances, and requires every original deck card exactly once. Temporary IDs and commander tax sources are validated too.
 - A deck signature covers entry identity, name, printing, quantity, section and commander designation. A changed/different deck produces a visible refusal, leaves the old save untouched and pauses autosave. No silent partial restore. Clear or explicitly resume saving to replace a stale save.
 - An untouched game is not saved, so looking at the playtester while building a deck never leaves a stale save. While saving is paused, a notice above the board says why and offers to resume. An opening hand still being decided is saved in an optional field, so older version 1 files still load.

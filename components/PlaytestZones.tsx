@@ -6,6 +6,7 @@ import type { PlaytestCard, PlaytestGameState, PlaytestHistoryAction, PlaytestZo
 import { searchPlaytestLibrary } from "@/lib/playtest";
 import { boardSpots, cardHeight, isLand, type Spot } from "@/lib/playtest-layout";
 import type { PlaytestCardCommand } from "./PlaytestCardMenu";
+import { PlaytestCardMarks } from "./PlaytestStats";
 import { cardImage, displayedName, zoneLabels } from "./playtestCard";
 import { cn, filterButtonClass, filterInputClass } from "./filterStyles";
 
@@ -119,12 +120,8 @@ export function PlaytestCardView({
         )}
       >
         <PlaytestCardPicture key={cardImage(card) ?? ""} card={card} />
-        {card.counters > 0 ? (
-          <span aria-label={`${card.counters} counters`} className="absolute inset-x-0 top-1/2 mx-auto w-fit rounded-full border border-cyan-300 bg-cyan-950 px-2 py-0.5 text-sm font-bold text-cyan-50">
-            {card.counters}
-          </span>
-        ) : null}
       </button>
+      <PlaytestCardMarks card={card} onBattlefield={zone === "battlefield"} dispatch={dispatch} onEdit={() => table.command(card.instanceId, { kind: "edit" })} />
       <input
         type="checkbox"
         aria-label={`Select ${name}`}
@@ -149,18 +146,6 @@ export function PlaytestCardView({
       {card.group ? (
         <p className="truncate text-xs text-cyan-200">{card.group}</p>
       ) : null}
-      {card.powerModifier || card.toughnessModifier ? (
-        <p className="text-xs">
-          {card.powerModifier >= 0 ? "+" : ""}
-          {card.powerModifier}/{card.toughnessModifier >= 0 ? "+" : ""}
-          {card.toughnessModifier}
-        </p>
-      ) : null}
-      {Object.entries(card.namedCounters).map(([counter, value]) => (
-        <p key={counter} className="truncate text-xs text-amber-200">
-          {counter}: {value}
-        </p>
-      ))}
     </article>
   );
 }

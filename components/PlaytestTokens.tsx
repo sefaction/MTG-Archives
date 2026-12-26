@@ -30,7 +30,7 @@ export function PlaytestTokens({ tokens, total, dispatch, onClose }: {
           return (
             <li key={key} className="w-[min(8.5rem,28vw)]">
               <button type="button" disabled={full} aria-label={`Add ${token.name}`} title={`${token.type} · from ${token.makers.join(", ")}`} className="relative block w-full rounded-md"
-                onClick={() => make(key, { type: "CREATE_TOKEN", name: token.name, token: { scryfallId: token.scryfallId, type: token.type } })}>
+                onClick={() => make(key, { type: "CREATE_TOKEN", name: token.name, token })}>
                 <TokenPicture token={token} />
                 {made[key] ? <span role="status" className="absolute right-1 top-1 rounded-full bg-black/85 px-2 py-1 text-xs font-bold text-white">+{made[key]}</span> : null}
               </button>

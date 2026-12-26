@@ -1,6 +1,7 @@
 import { DeckSection } from "@prisma/client";
 import type { DeckSnapshotEntry } from "./deck-snapshot";
 import { tokenImage } from "./deck-tokens";
+import { withStartingCounters } from "./playtest-stats";
 import { createSeededRandom } from "./sample-hands";
 
 export const PLAYTEST_ZONES = [
@@ -36,12 +37,17 @@ export type PlaytestCard = {
   namedCounters: Record<string, number>;
   powerModifier: number;
   toughnessModifier: number;
+  /** Power and toughness set by hand, in place of the printed ones. */
+  basePt?: { power: number; toughness: number };
+  abilities?: string[];
+  /** What wears off when the turn ends. */
+  turn?: { power: number; toughness: number; abilities: string[] };
   group: string;
   position: PlaytestPosition | null;
 };
 
 export type PlaytestPosition = { x: number; y: number };
-export type PlaytestTokenArt = { scryfallId: string | null; type: string };
+export type PlaytestTokenArt = { scryfallId: string | null; type: string; power?: string | null; toughness?: string | null; loyalty?: string | null };
 
 export type PlaytestGameState = {
   seed: string;
@@ -108,8 +114,12 @@ export type PlaytestAction =
   | { type: "LINE_UP" }
   | { type: "POSITION_CARD"; cardId: string; x: number; y: number }
   | { type: "GROUP_CARD"; cardId: string; group: string }
-  | { type: "NAMED_COUNTER"; cardId: string; name: string; delta: number }
-  | { type: "MODIFY_PT"; cardId: string; power: number; toughness: number }
+  | { type: "NAMED_COUNTER"; cardIds: string[]; name: string; delta: number }
+  /** Adds power, toughness or abilities, for this turn or until the card leaves the battlefield. */
+  | { type: "EFFECT"; cardIds: string[]; lasts: "turn" | "stay"; power?: number; toughness?: number; ability?: string }
+  | { type: "REMOVE_ABILITY"; cardIds: string[]; ability: string }
+  | { type: "SET_BASE_PT"; cardIds: string[]; power: number; toughness: number }
+  | { type: "END_TURN_EFFECTS" }
   | { type: "CREATE_TOKEN"; name: string; token?: PlaytestTokenArt }
   | { type: "COPY_CARD"; cardId: string }
   | { type: "REMOVE_TEMPORARY"; cardId: string }
@@ -279,6 +289,14 @@ function withZones(
   return { ...state, zones: { ...state.zones, ...zones } };
 }
 
+/** A card that leaves the battlefield keeps nothing it had there. */
+function leaveBattlefield({ basePt: _basePt, abilities: _abilities, turn: _turn, ...card }: PlaytestCard): PlaytestCard {
+  return { ...card, tapped: false, position: null, faceIndex: 0, counters: 0, namedCounters: {}, powerModifier: 0, toughnessModifier: 0 };
+}
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const bounded = (value: number) => Math.max(-9999, Math.min(9999, Math.trunc(value)));
+
 function moveCard(
   state: PlaytestGameState,
   cardId: string,
@@ -302,7 +320,7 @@ function moveCard(
         position === "bottom" ? [...remaining, card] : [card, ...remaining],
     });
   }
-  const moved = to === "battlefield" ? card : { ...card, tapped: false, position: null };
+  const moved = to === "battlefield" ? withStartingCounters(card) : from === "battlefield" ? leaveBattlefield(card) : { ...card, tapped: false, position: null };
   const destination =
     position === "bottom"
       ? [...state.zones[to], moved]
@@ -349,6 +367,23 @@ function updateCard(
   return state;
 }
 
+/** Changes several cards in one step. Returns the same state when nothing changed. */
+function updateCards(state: PlaytestGameState, ids: string[], update: (card: PlaytestCard) => PlaytestCard) {
+  const wanted = new Set(ids);
+  let next = state;
+  for (const zone of PLAYTEST_ZONES) {
+    const cards = state.zones[zone].map((card) => (wanted.has(card.instanceId) ? update(card) : card));
+    if (cards.some((card, index) => card !== state.zones[zone][index])) next = withZones(next, { [zone]: cards });
+  }
+  return next;
+}
+
+/** A permanent that turns into a planeswalker gets its loyalty. */
+function turnOver(card: PlaytestCard, zone: PlaytestZone): PlaytestCard {
+  const turned: PlaytestCard = { ...card, faceIndex: card.faceIndex === 0 ? 1 : 0 };
+  return zone === "battlefield" ? withStartingCounters(turned) : turned;
+}
+
 /** Puts cards at one place on the free table, stepping each one aside so all can be seen. */
 function placeCards(state: PlaytestGameState, ids: string[], at: PlaytestPosition) {
   return ids.reduce((next, cardId, index) => next.zones.battlefield.some((card) => card.instanceId === cardId)
@@ -362,7 +397,7 @@ export function tokenEntry(id: string, name: string, token?: PlaytestTokenArt): 
     id, cardId: null, cardName: name, section: DeckSection.MAINBOARD, quantity: 1, isCommander: false,
     card: token ? {
       id, scryfallId: token.scryfallId, name, manaCost: null, manaValue: null, typeLine: token.type, colors: [], colorIdentity: [],
-      producedMana: null, layout: "token", imageUri: image, imageUris: image ? { normal: image } : {}, cardFaces: [], setCode: "", collectorNumber: "",
+      producedMana: null, layout: "token", power: token.power, toughness: token.toughness, loyalty: token.loyalty, imageUri: image, imageUris: image ? { normal: image } : {}, cardFaces: [], setCode: "", collectorNumber: "",
     } : null,
   };
 }
@@ -396,7 +431,7 @@ export function playtestReducer(
       if (!from) return state;
       const card = state.zones[from].find((item) => item.instanceId === action.cardId)!;
       const to = playsToGraveyard(card) ? "graveyard" : "battlefield";
-      const placed = action.at ? { ...card, position: action.at } : card;
+      const placed = withStartingCounters(action.at ? { ...card, position: action.at } : card);
       const played = withZones(state, {
         [from]: state.zones[from].filter((item) => item !== card),
         [to]: to === "battlefield" ? [...state.zones.battlefield, placed] : [card, ...state.zones.graveyard],
@@ -436,20 +471,18 @@ export function playtestReducer(
         group: action.group.slice(0, 60),
       }));
     case "NAMED_COUNTER": {
-      const name = action.name.trim().slice(0, 40);
+      const typed = action.name.trim().slice(0, 40);
       if (
-        !name ||
-        Object.hasOwn(Object.prototype, name) ||
-        name === "prototype" ||
+        !typed ||
+        Object.hasOwn(Object.prototype, typed) ||
+        typed === "prototype" ||
         !Number.isFinite(action.delta)
       )
         return state;
-      return updateCard(state, action.cardId, (card) => {
-        if (
-          !(name in card.namedCounters) &&
-          Object.keys(card.namedCounters).length >= 12
-        )
-          return card;
+      return updateCards(state, action.cardIds, (card) => {
+        const known = Object.keys(card.namedCounters);
+        const name = known.find((item) => same(item, typed)) ?? typed;
+        if (!known.includes(name) && (known.length >= 12 || action.delta < 0)) return card;
         const namedCounters = {
           ...card.namedCounters,
           [name]: Math.max(
@@ -464,20 +497,32 @@ export function playtestReducer(
         return { ...card, namedCounters };
       });
     }
-    case "MODIFY_PT":
-      if (!Number.isFinite(action.power) || !Number.isFinite(action.toughness))
-        return state;
-      return updateCard(state, action.cardId, (card) => ({
+    case "EFFECT": {
+      const power = action.power ?? 0, toughness = action.toughness ?? 0, ability = action.ability?.trim().slice(0, 40) ?? "";
+      if (!Number.isFinite(power) || !Number.isFinite(toughness) || (!power && !toughness && !ability)) return state;
+      const add = (abilities: string[] = []) =>
+        ability && abilities.length < 12 && !abilities.some((item) => same(item, ability)) ? [...abilities, ability] : abilities;
+      return updateCards(state, action.cardIds, (card) => action.lasts === "turn"
+        ? { ...card, turn: { power: bounded((card.turn?.power ?? 0) + power), toughness: bounded((card.turn?.toughness ?? 0) + toughness), abilities: add(card.turn?.abilities) } }
+        : { ...card, powerModifier: bounded(card.powerModifier + power), toughnessModifier: bounded(card.toughnessModifier + toughness), abilities: add(card.abilities) });
+    }
+    case "REMOVE_ABILITY": {
+      const keep = (item: string) => !same(item, action.ability);
+      return updateCards(state, action.cardIds, (card) => ({
         ...card,
-        powerModifier: Math.max(
-          -9999,
-          Math.min(9999, card.powerModifier + Math.trunc(action.power)),
-        ),
-        toughnessModifier: Math.max(
-          -9999,
-          Math.min(9999, card.toughnessModifier + Math.trunc(action.toughness)),
-        ),
+        abilities: card.abilities?.filter(keep),
+        turn: card.turn && { ...card.turn, abilities: card.turn.abilities.filter(keep) },
       }));
+    }
+    case "SET_BASE_PT":
+      if (!Number.isFinite(action.power) || !Number.isFinite(action.toughness)) return state;
+      return updateCards(state, action.cardIds, (card) => ({
+        ...card, basePt: { power: bounded(action.power), toughness: bounded(action.toughness) }, powerModifier: 0, toughnessModifier: 0,
+      }));
+    case "END_TURN_EFFECTS":
+      return state.zones.battlefield.some((card) => card.turn)
+        ? withZones(state, { battlefield: state.zones.battlefield.map(({ turn: _turn, ...card }) => card) })
+        : state;
     case "CREATE_TOKEN":
     case "COPY_CARD": {
       const all = Object.values(state.zones).flat();
@@ -493,12 +538,12 @@ export function playtestReducer(
       if (action.type === "CREATE_TOKEN" && !name) return state;
       const id = `temporary:${state.nextId}`;
       const entry = source?.entry ?? tokenEntry(id, name, action.type === "CREATE_TOKEN" ? action.token : undefined);
-      const card = {
+      const card = withStartingCounters({
         ...runtimeCard(entry, 1),
         instanceId: id,
         origin: source ? ("copy" as const) : ("token" as const),
         faceIndex: source?.faceIndex ?? 0,
-      };
+      });
       return {
         ...withZones(state, {
           battlefield: [...state.zones.battlefield, card],
@@ -666,14 +711,15 @@ export function playtestReducer(
         ? withZones(state, { battlefield: state.zones.battlefield.map((card) => ({ ...card, tapped: false })) })
         : state;
     case "UNTAP_ALL_AND_ADVANCE": {
-      const next = { ...playtestReducer(state, { type: "UNTAP_ALL" }), turn: state.turn + 1 };
+      const ended = playtestReducer(state, { type: "END_TURN_EFFECTS" });
+      const next = { ...playtestReducer(ended, { type: "UNTAP_ALL" }), turn: state.turn + 1 };
       return action.draw ? moveLibraryCards(next, 1, "hand") : next;
     }
     case "FLIP_CARD":
       return withZones(state, {
         [action.zone]: state.zones[action.zone].map((card) =>
           card.instanceId === action.cardId
-            ? { ...card, faceIndex: card.faceIndex === 0 ? 1 : 0 }
+            ? turnOver(card, action.zone)
             : card,
         ),
       });
