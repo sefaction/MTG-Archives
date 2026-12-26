@@ -14,12 +14,14 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | Paste and review decklist | Direct Paste decklist link to existing import route | Existing management/locked-deck guards |
 | Export deck list | Builder header download | Text lines use quantity, card name and optional set/collector number, grouped by Commander, Mainboard, Sideboard and Maybeboard; available to anyone allowed to view the deck |
 | Return all commitments, settings, banner editing, safe delete | Deck options dialog | Existing forms and confirmation rules |
-| Plus, minus, move to a section, make commander, remove | On each card: buttons, a right-click, long-press or ⋯ menu, and keys (listed under Shortcuts) | Editable decks only. Refused while it would leave physical copies or proxies without a listed card; the message says what to do. A removed card can be put back from the message |
+| Plus, minus, move to a section, make commander, remove | On each card: buttons, a right-click, long-press or ⋯ menu, and keys (listed under Shortcuts) | Editable decks only. Refused while it would leave physical copies or proxies without a listed card; the message says what to do. The message offers Undo |
 | Overlapping stacks for each group (the default view) | Card list | Shows each title; a dot marks cards that are missing copies. An explicit Compact, Table or Binder account default still applies |
 | All card views, grouping, sorting, row details and printing/commitment editing | Builder toolbar and card list | Public viewers retain browsing only |
 | Select all/current/missing/unowned, optimize subsets | Selection & printing tools dialog | Selection shortcuts available before selecting; mutations only after selection |
 | Selected move/remove/return/printing preview | Same dialog, shown only with selection | Existing server operations and confirmations |
 | Mana curve, colors, card types, price, format rules and tokens | Under the cards, for anyone who can see the deck; the header shows the price and a link to rule problems | Uses the stored card data. Casual and Other have no rules to check |
+| Card tags | Card menu, Shift+click or `T`; Group by Tag; `#Tag` in Edit as text | Anyone who can see the deck sees its tags. A card shows under each of its tags. Dragging between tag groups changes them |
+| History and undo | Toolbar, the result message and Ctrl+Z | Only people who can edit the deck. A database trigger records every change to the list, whichever tool made it. Undo steps back one save at a time and refuses to strand physical copies or proxies. Deleting a deck deletes its history |
 | Edit as text | Toolbar | Editable decks only. Saves only the lines that differ, so other cards keep their notes and printings. If any line cannot be read, nothing is saved |
 | Drag a card to another section or off the deck | Any view, with a mouse | Same limits as the card menu. Touch screens use the card menu |
 | Fold a group; group by subtype or artist | Card list | Folding lasts until the page is left |

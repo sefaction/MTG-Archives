@@ -1,5 +1,6 @@
 import { DeckSection, type Prisma } from "@prisma/client";
 import { selectedDeckStock } from "./deck-committed-printings";
+import { cleanCardTags } from "./card-tags";
 import { deckSectionLabel } from "./decks";
 import { pendingRowKey, type DeckRowChange } from "./deck-quick-add-rows";
 
@@ -14,6 +15,10 @@ export async function editDeckRow(tx: Prisma.TransactionClient, input: {
   const row = await tx.deckCard.findFirst({ where: { deckId, ...(unsaved ?? { id: rowId }) } });
   if (!row) throw new Error("This card is no longer in the deck. Refresh to see the current list.");
   if (change.kind === "section" && change.section === row.section) return;
+  if (change.kind === "tags") {
+    await tx.deckCard.update({ where: { id: row.id }, data: { tags: cleanCardTags(change.tags) } });
+    return;
+  }
   const quantity = change.kind === "count" ? row.quantity + change.by : change.kind === "set" ? change.quantity
     : change.kind === "remove" ? 0 : row.quantity;
   if (change.kind === "section" || quantity < row.quantity) {
@@ -39,6 +44,7 @@ export async function editDeckRow(tx: Prisma.TransactionClient, input: {
   }
   if (same.notes && row.notes && same.notes !== row.notes)
     throw new Error(`This card is already in ${deckSectionLabel(change.section)} with different notes. Clear one of the notes first.`);
-  await tx.deckCard.update({ where: { id: same.id }, data: { quantity: { increment: row.quantity }, notes: same.notes || row.notes, isCommander } });
+  await tx.deckCard.update({ where: { id: same.id }, data: { quantity: { increment: row.quantity }, notes: same.notes || row.notes, isCommander,
+    tags: cleanCardTags([...same.tags, ...row.tags]) } });
   await tx.deckCard.delete({ where: { id: row.id } });
 }

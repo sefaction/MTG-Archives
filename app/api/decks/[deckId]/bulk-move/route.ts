@@ -1,3 +1,4 @@
+import { cleanCardTags } from "@/lib/card-tags";
 import { browserWriteError } from "@/lib/browser-request";
 import { selectedDeckStock } from "@/lib/deck-committed-printings";
 import { lockWritableDeck, DeckTradeWriteError } from "@/lib/deck-write-fence";
@@ -113,13 +114,14 @@ export async function POST(
           await tx.deckCard.update({
             where: { id: duplicate.id },
             data: { quantity: { increment: count }, notes: duplicate.notes || deckCard.notes,
+              tags: cleanCardTags([...duplicate.tags, ...deckCard.tags]),
               isCommander: section === DeckSection.COMMANDER },
           });
           if (!partial) await tx.deckCard.delete({ where: { id: deckCard.id } });
           mergedRows++;
         } else if (partial) {
-          const { cardId, oracleId, scryfallId, cardName, notes } = deckCard;
-          await tx.deckCard.create({ data: { deckId, cardId, oracleId, scryfallId, cardName, notes,
+          const { cardId, oracleId, scryfallId, cardName, notes, tags } = deckCard;
+          await tx.deckCard.create({ data: { deckId, cardId, oracleId, scryfallId, cardName, notes, tags,
             section, quantity: count, isCommander: section === DeckSection.COMMANDER } });
           movedRows++;
         } else {

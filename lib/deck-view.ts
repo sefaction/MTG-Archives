@@ -3,7 +3,7 @@ import { isBasicLandCard } from "./card-types";
 
 export type DeckViewMode = "stacks" | "compact" | "text" | "grid" | "spoiler";
 export type DeckGroupMode =
-  "type" | "section" | "mana" | "color" | "rarity" | "set" | "owned" | "subtype" | "artist";
+  "type" | "section" | "mana" | "color" | "rarity" | "set" | "owned" | "subtype" | "artist" | "tag";
 export type DeckSortMode =
   "name" | "mana" | "type" | "color" | "price" | "owned" | "set" | "added";
 
@@ -17,6 +17,7 @@ export type DeckViewRow = {
   missing: number;
   isBasicLand?: boolean;
   createdAt?: string | Date | null;
+  tags?: string[];
   card: {
     name: string;
     manaCost: string | null;
@@ -127,6 +128,8 @@ export function groupLabel(row: DeckViewRow, mode: DeckGroupMode) {
   switch (mode) {
     case "subtype":
       return subtypeLabel(row);
+    case "tag":
+      return row.tags?.[0] ?? "Untagged";
     case "artist":
       return row.card?.artist || "Unknown artist";
     case "type":
@@ -149,6 +152,7 @@ export function groupLabel(row: DeckViewRow, mode: DeckGroupMode) {
 function groupRank(label: string, mode: DeckGroupMode) {
   if (mode !== "section" && mode !== "owned") {
     if (label === "Commander") return -1;
+    if (mode === "tag" && label === "Untagged") return 999;
     if (label === "Sideboard") return 1000;
     if (label === "Maybeboard") return 1001;
   }
@@ -225,8 +229,10 @@ export function buildDeckGroups<T extends DeckViewRow>(
 ) {
   const buckets = new Map<string, T[]>();
   for (const row of rows) {
-    const label = groupLabel(row, groupMode);
-    buckets.set(label, [...(buckets.get(label) ?? []), row]);
+    // A card with several tags shows under each of them.
+    const labels = groupMode === "tag" && row.section === DeckSection.MAINBOARD && row.tags?.length
+      ? row.tags : [groupLabel(row, groupMode)];
+    for (const label of labels) buckets.set(label, [...(buckets.get(label) ?? []), row]);
   }
   return [...buckets.entries()]
     .map(([label, groupRows]) => ({

@@ -1,6 +1,7 @@
 "use server";
 import { bulkReservations } from "@/lib/bulk-cleanup-service";
 import { selectedDeckStock } from "@/lib/deck-committed-printings";
+import { readDeckHistory, undoDeckStep, type DeckHistoryEntry } from "@/lib/deck-history";
 import { editDeckRow } from "@/lib/deck-quick-edit";
 import { applyDeckText, planDeckText } from "@/lib/deck-text-edit";
 import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
@@ -810,6 +811,7 @@ export async function updateDeckCard(fd: FormData) {
 export async function quickEditDeckCard(input: { deckId: string; rowId: string; change: DeckRowChange }): Promise<{ error?: string }> {
   const { change } = input;
   if (!(change.kind === "remove" || (change.kind === "count" && (change.by === 1 || change.by === -1)) ||
+      (change.kind === "tags" && Array.isArray(change.tags) && change.tags.every((tag) => typeof tag === "string")) ||
       (change.kind === "section" && Object.values(DeckSection).includes(change.section)))) return { error: "Choose a change." };
   const deckId = String(input.deckId);
   try {
@@ -823,6 +825,32 @@ export async function quickEditDeckCard(input: { deckId: string; rowId: string; 
   }
   revalidatePath(`/decks/${deckId}`);
   return {};
+}
+
+/** Put the list back to before its newest change. */
+export async function undoDeckEdit(input: { deckId: string; confirmed?: boolean }): Promise<{ error?: string; confirm?: number; done?: string }> {
+  const deckId = String(input.deckId);
+  try {
+    const { deck } = await requireManagedDeck(deckId);
+    const result = await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      return undoDeckStep(tx, { deckId, ownerPlayerId: deck.ownerUser.playerId, confirmed: input.confirmed === true });
+    }, { timeout: 30_000 });
+    if (result.done) revalidatePath(`/decks/${deckId}`);
+    return result;
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The change could not be undone. Refresh and try again." };
+  }
+}
+
+/** Only people who can edit a deck see its history, since it also shows cards that were taken out. */
+export async function getDeckHistory(deckId: string): Promise<{ entries: DeckHistoryEntry[]; error?: string }> {
+  try {
+    await requireManagedDeck(String(deckId));
+    return { entries: await readDeckHistory(prisma, String(deckId)) };
+  } catch (error) {
+    return { entries: [], error: error instanceof Error && !("code" in error) ? error.message : "The history could not be loaded." };
+  }
 }
 
 /** Save the whole list from the text editor, or nothing at all. */

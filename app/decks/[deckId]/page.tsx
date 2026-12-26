@@ -498,6 +498,7 @@ export default async function DeckDetailPage({
       committedQuantity: committedPrintingPlans.get(deckCard.id)?.committed ?? 0,
       ...(privateProxies ? {proxyQuantity: Math.min(privateProxies.get(deckCard.id) ?? 0,
         Math.max(0, deckCard.quantity - (committedPrintingPlans.get(deckCard.id)?.committed ?? 0)))} : {}),
+      tags: deckCard.tags,
       createdAt: deckCard.createdAt.toISOString(),
       card: deckCard.card
         ? {

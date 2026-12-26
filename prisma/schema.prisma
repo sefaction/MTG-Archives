@@ -716,12 +716,29 @@ model Deck {
   tags                DeckTagAssignment[]
   commanderLeagueDeck CommanderLeagueDeck?
   tradeBundles        TradeDeckBundle[]
+  cardChanges         DeckCardChange[]
 
   @@index([ownerUserId, updatedAt])
   @@index([visibility, updatedAt])
   @@index([format])
   @@index([bracket])
   @@index([folderId])
+}
+
+/// Written by a database trigger on DeckCard, so every tool that edits a deck is covered.
+model DeckCardChange {
+  id     BigInt   @id @default(autoincrement())
+  deckId String
+  deck   Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  batch  String
+  at     DateTime @default(now())
+  rowId  String
+  before Json?
+  after  Json?
+  isUndo Boolean  @default(false)
+  undone Boolean  @default(false)
+
+  @@index([deckId, id])
 }
 
 model DeckListUndo {
@@ -852,6 +869,7 @@ model DeckCard {
   isCommander Boolean     @default(false)
   requestedFinish FoilStatus?
   notes       String?
+  tags        String[]    @default([])
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 

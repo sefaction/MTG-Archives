@@ -11,6 +11,10 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { DeckQuickAdd } from "./DeckQuickAdd";
 import { DeckGroupHeading, DeckStacks } from "./DeckStacks";
+import { DeckTagDialog } from "./DeckTagDialog";
+import { DeckHistoryDialog } from "./DeckHistoryDialog";
+import { cleanCardTags } from "@/lib/card-tags";
+import { deckListRevision } from "@/lib/deck-text";
 import { DeckTextEditor } from "./DeckTextEditor";
 import { DeckEditToast } from "./DeckEditToast";
 import { DeckCardMenu, DeckRowStepper } from "./DeckCardMenu";
@@ -35,6 +39,7 @@ import {
   movePhysicalDeckCopy,
   quickAddDeckCard,
   quickEditDeckCard,
+  undoDeckEdit,
   removeDeckCard,
   updateDeckCard,
   setDeckProxyCount,
@@ -115,6 +120,7 @@ export type DeckEditorRow = {
   locationSummary: string;
   committedQuantity: number;
   proxyQuantity?: number;
+  tags?: string[];
   createdAt: string;
   card: {
     id: string;
@@ -149,6 +155,7 @@ const viewModes: Array<{ value: DeckViewMode; label: string }> = [
 const groupModes: Array<{ value: DeckGroupMode; label: string }> = [
   { value: "type", label: "Type" },
   { value: "section", label: "Section" },
+  { value: "tag", label: "Tag" },
   { value: "subtype", label: "Subtype" },
   { value: "mana", label: "Mana value" },
   { value: "color", label: "Color" },
@@ -509,6 +516,7 @@ export function DeckListEditor({
   const [textOpen, setTextOpen] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const touching = useRef(false);
+  const [dragLabel, setDragLabel] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggleGroup = (label: string) => setCollapsed((current) => {
     const next = new Set(current);
@@ -517,7 +525,7 @@ export function DeckListEditor({
   });
   const [rows, showChange] = useOptimistic(savedRows, withDeckChange);
   const [, startAdding] = useTransition();
-  const [quickAdd, setQuickAdd] = useState<{ message: string; error: string; removed?: QuickAddition }>({ message: "", error: "" });
+  const [quickAdd, setQuickAdd] = useState<{ message: string; error: string; undo?: boolean }>({ message: "", error: "" });
   function addQuickly(addition: QuickAddition) {
     const label = `${addition.quantity} ${addition.option.name}`;
     setQuickAdd({ message: `Adding ${label}…`, error: "" });
@@ -531,7 +539,7 @@ export function DeckListEditor({
       }
       setQuickAdd((current) => error
         ? { message: "", error: `${label}: ${error}` }
-        : { ...current, message: `Added ${label} to ${deckSectionLabel(addition.section)}.` });
+        : { ...current, undo: true, message: `Added ${label} to ${deckSectionLabel(addition.section)}.` });
     });
   }
   const justRemoved = useRef(false);
@@ -540,7 +548,6 @@ export function DeckListEditor({
     const row = rows.find((item) => item.id === rowId);
     if (!row || !canEdit) return;
     const removes = change.kind === "remove" || (change.kind === "count" && row.quantity + change.by < 1);
-    if (removes && row.notes && !confirmAction(`Remove ${row.cardName} and its notes from this deck?`)) return;
     if (removes) {
       justRemoved.current = true;
       window.setTimeout(() => { justRemoved.current = false; }, 400);
@@ -548,10 +555,8 @@ export function DeckListEditor({
     }
     const done = removes ? `Removed ${row.quantity} ${row.cardName}.`
       : change.kind === "section" ? `Moved ${row.quantity} ${row.cardName} to ${deckSectionLabel(change.section)}.`
-      : change.kind === "count" ? `${row.quantity + change.by} ${row.cardName} in ${deckSectionLabel(row.section)}.` : "";
-    const removed = removes && row.card
-      ? { option: { cardId: row.card.id, name: row.cardName, owned: row.availableExact, card: row.card }, quantity: row.quantity, section: row.section }
-      : undefined;
+      : change.kind === "count" ? `${row.quantity + change.by} ${row.cardName} in ${deckSectionLabel(row.section)}.`
+      : change.kind === "tags" ? `${row.cardName}: ${change.tags.join(", ") || "no tags"}.` : "";
     setQuickAdd({ message: "Saving…", error: "" });
     startAdding(async () => {
       showChange({ edit: { rowId, change } });
@@ -562,9 +567,24 @@ export function DeckListEditor({
         error = "The change may not have been saved. Refresh to check.";
       }
       // A failed step keeps its message while later steps save.
-      setQuickAdd((current) => error ? { message: "", error: `${row.cardName}: ${error}` } : { ...current, message: done, removed });
+      setQuickAdd((current) => error ? { message: "", error: `${row.cardName}: ${error}` } : { ...current, message: done, undo: true });
     });
   }
+  async function undoLast(confirmed = false) {
+    setQuickAdd({ message: "Undoing…", error: "" });
+    startAdding(async () => {
+      const result = await undoDeckEdit({ deckId, confirmed }).catch(() => ({ error: "The undo may not have been saved. Refresh to check.", confirm: undefined, done: undefined }));
+      if (result.confirm) {
+        setQuickAdd({ message: "", error: "" });
+        if (confirmAction(`The last change touched ${result.confirm} cards. Undo all of it?`)) void undoLast(true);
+      } else setQuickAdd({ message: result.done ?? "", error: result.error ?? "" });
+    });
+  }
+  const [tagging, setTagging] = useState<string | null>(null);
+  const [lastTags, setLastTags] = useState<string[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const knownTags = [...new Set(rows.flatMap((row) => row.tags ?? []))];
+  const tagRow = tagging && rows.find((row) => row.id === tagging);
   /** For the card's own buttons and keys. The next card slides under the pointer after a
    * removal, so one press too many must not change it. */
   function stepRow(rowId: string, change: DeckRowChange) {
@@ -754,6 +774,13 @@ export function DeckListEditor({
   const onShortcut = useRef<(event: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     onShortcut.current = (event) => {
+      const typing = (event.target as HTMLElement).closest("input:not([type=checkbox]), select, textarea, [contenteditable=true]");
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && !typing &&
+        !event.repeat && !document.querySelector("dialog[open]")) {
+        event.preventDefault();
+        void undoLast();
+        return;
+      }
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]")) return;
       const target = event.target as HTMLElement;
       const inMenu = Boolean(target.closest("[role=menu]"));
@@ -784,6 +811,11 @@ export function DeckListEditor({
         stepRow(rowId, { kind: "count", by: shortcut === "more" ? 1 : -1 });
       } else if (event.repeat) {
         return;
+      } else if (shortcut === "tags") {
+        setMenu(null);
+        const row = rows.find((item) => item.id === rowId);
+        if (event.shiftKey && lastTags.length && row) editRow(rowId, { kind: "tags", tags: cleanCardTags([...(row.tags ?? []), ...lastTags]) });
+        else setTagging(rowId);
       } else if (shortcut === "remove") {
         stepRow(rowId, { kind: "remove" });
       } else if (sections.includes(shortcut)) {
@@ -798,12 +830,18 @@ export function DeckListEditor({
     document.addEventListener("keydown", listen);
     return () => document.removeEventListener("keydown", listen);
   }, [canEdit]);
-  /** The deck section a card dropped here would join. Groups that mix sections take no drops. */
-  function dropSection(target: EventTarget) {
-    if (!dragging || (groupMode !== "type" && groupMode !== "section")) return null;
+  /** What dropping the dragged card here would change. Groups such as color or price take no drops. */
+  function dropChange(target: EventTarget): DeckRowChange | null {
+    const row = rows.find((item) => item.id === dragging);
     const label = (target as HTMLElement).closest<HTMLElement>("[data-deck-group]")?.dataset.deckGroup;
+    if (!row || !label || label === dragLabel) return null;
+    if (groupMode === "tag" && row.section === DeckSection.MAINBOARD && !["Commander", "Sideboard", "Maybeboard"].includes(label)) {
+      const kept = (row.tags ?? []).filter((tag) => tag !== dragLabel);
+      return { kind: "tags", tags: label === "Untagged" ? kept : cleanCardTags([...kept, label]) };
+    }
+    if (groupMode !== "type" && groupMode !== "section") return null;
     const section = groups.find((group) => group.label === label)?.rows[0]?.section;
-    return section && section !== rows.find((row) => row.id === dragging)?.section ? section : null;
+    return section && section !== row.section ? { kind: "section", section } : null;
   }
   const cancelPress = () => window.clearTimeout(press.current.timer);
   // Right-click, the keyboard's menu key, or a long press on a touch screen, in every view.
@@ -838,20 +876,30 @@ export function DeckListEditor({
       event.dataTransfer.setData("text/plain", rows.find((row) => row.id === element.dataset.deckRow)?.cardName ?? "");
       event.dataTransfer.effectAllowed = "move";
       setDragging(element.dataset.deckRow!);
+      setDragLabel(element.closest<HTMLElement>("[data-deck-group]")?.dataset.deckGroup ?? "");
     },
     onDragEnd: () => setDragging(null),
-    onDragOver: (event: React.DragEvent) => { if (dropSection(event.target)) event.preventDefault(); },
+    onDragOver: (event: React.DragEvent) => { if (dropChange(event.target)) event.preventDefault(); },
     onDrop: (event: React.DragEvent) => {
-      const section = dropSection(event.target);
-      if (!section || !dragging) return;
+      const change = dropChange(event.target);
+      if (!change || !dragging) return;
       event.preventDefault();
-      editRow(dragging, { kind: "section", section });
+      editRow(dragging, change);
       setDragging(null);
     },
     onPointerUp: cancelPress,
     onPointerCancel: cancelPress,
     // Lifting the finger after a long press must not also open the card.
     onClickCapture: (event: React.MouseEvent) => {
+      // Shift+click edits tags. Ctrl+Shift+click changes the printing.
+      const rowId = event.shiftKey && !(event.target as HTMLElement).closest("input") && (event.target as HTMLElement).closest<HTMLElement>("[data-deck-row]")?.dataset.deckRow;
+      if (rowId) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.ctrlKey || event.metaKey) setExpanded(rowId, "commit");
+        else setTagging(rowId);
+        return;
+      }
       if (!press.current.opened) return;
       press.current.opened = false;
       event.preventDefault();
@@ -1288,6 +1336,7 @@ export function DeckListEditor({
             <button type="button" className="deck-workspace-button" onClick={() => setBulkCommitOpen(true)}>Preview available copies for this deck</button>
           )}
           {canEdit && <button type="button" className="deck-workspace-button" onClick={() => setTextOpen(true)}>Edit as text</button>}
+          {canEdit && <button type="button" className="deck-workspace-button" onClick={() => setHistoryOpen(true)}>History</button>}
           {canEdit && <button type="button" className="deck-workspace-button [@media(hover:none)]:hidden" aria-expanded={helpOpen}
             aria-controls="deck-shortcuts" onClick={() => setHelpOpen((open) => !open)}>Shortcuts</button>}
           <div className="text-sm text-stone-400">
@@ -1454,7 +1503,8 @@ export function DeckListEditor({
         <p id="deck-shortcuts" className="app-panel p-3 text-sm">
           Right-click a card for its menu, or point at it and press: <kbd>+</kbd> one more · <kbd>−</kbd> one fewer ·{" "}
           <kbd>Del</kbd> remove · <kbd>.</kbd> menu · <kbd>C</kbd> commander · <kbd>D</kbd> mainboard · <kbd>S</kbd> sideboard ·{" "}
-          <kbd>M</kbd> maybeboard. <kbd>/</kbd> jumps to Add a card, and <kbd>Esc</kbd> leaves it.
+          <kbd>M</kbd> maybeboard · <kbd>T</kbd> tags. <kbd>Shift</kbd>+<kbd>T</kbd> repeats the last tags, <kbd>Shift</kbd>+click also opens tags,
+          and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last change. <kbd>/</kbd> jumps to Add a card, and <kbd>Esc</kbd> leaves it.
         </p>
       )}
       {canEdit && rows.length > 0 && (
@@ -1542,13 +1592,18 @@ export function DeckListEditor({
       </div>
 
       {canEdit && <DeckEditToast message={quickAdd.message} error={quickAdd.error}
-        onPutBack={quickAdd.removed && (() => addQuickly(quickAdd.removed!))} />}
+        onUndo={quickAdd.undo ? () => void undoLast() : undefined} />}
       {canEdit && menu && menuRow && <DeckCardMenu key={`${menu.rowId}:${menu.x}:${menu.y}`} row={menuRow} x={menu.x} y={menu.y} sections={sections}
         onEdit={editRow} onOpen={() => setExpanded(menuRow.id)}
+        onTags={() => setTagging(menuRow.id)}
         onMove={isPendingRow(menuRow.id) ? undefined : () => setMoving(menuRow.id)}
         onPrinting={isPendingRow(menuRow.id) ? undefined : () => setExpanded(menuRow.id, "commit")} onClose={() => setMenu(null)} />}
       {canEdit && textOpen && <DeckTextEditor deckId={deckId} rows={savedRows} onClose={() => setTextOpen(false)}
-        onSaved={() => { setTextOpen(false); setQuickAdd({ message: "Saved the deck list.", error: "" }); }} />}
+        onSaved={() => { setTextOpen(false); setQuickAdd({ message: "Saved the deck list.", error: "", undo: true }); }} />}
+      {canEdit && historyOpen && <DeckHistoryDialog deckId={deckId} version={deckListRevision(savedRows) + JSON.stringify(savedRows.map((row) => row.tags))}
+        onUndo={() => void undoLast()} onClose={() => setHistoryOpen(false)} />}
+      {canEdit && tagRow && <DeckTagDialog key={tagRow.id} row={tagRow} known={knownTags} onClose={() => setTagging(null)}
+        onSave={(tags) => { setTagging(null); setLastTags(tags); editRow(tagRow.id, { kind: "tags", tags }); }} />}
       {canEdit && dragging && (
         <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center gap-2 px-4">
           {[...sections.filter((section) => section !== rows.find((row) => row.id === dragging)?.section), "REMOVE" as const].map((target) => (
@@ -1694,6 +1749,7 @@ function DeckPreviewRail({
         <div className="flex flex-wrap gap-1">
           {showOwnership && listStatusBadges(row, showLocations)}
         </div>
+        {!!row.tags?.length && <p className="text-xs">Tags: {row.tags.join(", ")}</p>}
         {row.notes ? (
           <p className="rounded border border-[#2a332d] bg-[#0d1210] p-2 text-xs text-stone-400">
             {row.notes}

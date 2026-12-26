@@ -22,6 +22,7 @@ export function DeckTextEditor({ deckId, rows, onClose, onSaved }: {
       <p className="mb-2 text-sm text-[var(--app-muted)]">
         One card on each line, such as <code>1 Sol Ring</code> or <code>1 Sol Ring (CMM) 396</code>. Cards go under the heading
         above them: Commander, Mainboard, Sideboard or Maybeboard. A deleted line removes that card.
+        Tags follow the card: <code>1 Sol Ring #Ramp #Artifact</code>.
       </p>
       <textarea aria-label="Deck list" value={text} onChange={(event) => setText(event.target.value)} disabled={saving} spellCheck={false}
         rows={20} className={cn(filterTextareaClass, "w-full font-mono text-sm")} />

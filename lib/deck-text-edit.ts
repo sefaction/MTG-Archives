@@ -1,5 +1,6 @@
 import { DeckSection, type Card, type Prisma, type PrismaClient } from "@prisma/client";
 import { matchesCardOrFaceName, normalizeCardName } from "./card-face-name";
+import { cleanCardTags, splitTags } from "./card-tags";
 import { isBasicLandCard } from "./card-types";
 import { requireLeaguePrinting } from "./commander-league-inventory";
 import { addDeckPrinting } from "./deck-add-printing";
@@ -11,7 +12,7 @@ import { deckListRevision } from "./deck-text";
 const MAX_NEW = 60;
 type TextRow = Prisma.DeckCardGetPayload<{ include: { card: { select: { setCode: true; collectorNumber: true } } } }>;
 type NewCard = Pick<Card, "id" | "name" | "scryfallId" | "oracleId">;
-type Target = { section: DeckSection; ident: string; quantity: number; card: NewCard | null };
+type Target = { section: DeckSection; ident: string; quantity: number; card: NewCard | null; tags: string[] };
 const ident = (row: { cardId: string | null; cardName: string }) => row.cardId ?? `name:${normalizeCardName(row.cardName)}`;
 
 /** Work out what the edited text asks for. Nothing is written; every line that cannot be read is reported. */
@@ -22,7 +23,9 @@ export async function planDeckText(db: PrismaClient, input: {
   const problems: string[] = [];
   const targets = new Map<string, Target>();
   let added = 0;
-  for (const line of parseDecklistText(input.text).lines) {
+  const tagsByLine: string[][] = [];
+  const text = input.text.split(/\r?\n/).map((raw) => { const split = splitTags(raw); tagsByLine.push(split.tags); return split.line; }).join("\n");
+  for (const line of parseDecklistText(text).lines) {
     const name = line.parsedName?.trim() ?? "";
     const quantity = line.quantity ?? 1;
     const where = `Line ${line.lineNumber} (${line.rawLine.trim().slice(0, 80)})`;
@@ -58,7 +61,8 @@ export async function planDeckText(db: PrismaClient, input: {
     }
     const key = `${section}|${target.ident}`;
     const listed = targets.get(key);
-    targets.set(key, { section, ...target, card: target.card ?? listed?.card ?? null, quantity: quantity + (listed?.quantity ?? 0) });
+    targets.set(key, { section, ...target, card: target.card ?? listed?.card ?? null,
+      tags: cleanCardTags([...(listed?.tags ?? []), ...tagsByLine[line.lineNumber - 1]]), quantity: quantity + (listed?.quantity ?? 0) });
   }
   return { targets, problems };
 }
@@ -102,5 +106,9 @@ export async function applyDeckText(tx: Prisma.TransactionClient, input: {
       await edit(row.id, drop === row.quantity ? { kind: "remove" } : { kind: "set", quantity: row.quantity - drop });
       extra -= drop;
     }
+  }
+  for (const row of await read()) {
+    const tags = targets.get(keyOf(row))?.tags ?? [];
+    if (tags.join("#") !== row.tags.join("#")) await edit(row.id, { kind: "tags", tags });
   }
 }

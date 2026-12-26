@@ -1,4 +1,10 @@
-## Current - Deck builder stats, text editing and dragging (Claude), December 26, 2026
+## Current - Deck builder card tags, history and undo (Claude), December 26, 2026
+
+Branch `feature/deck-tags-history`, stacked on `feature/deck-builder-parity`. Steps 5 and 9 of #1470.
+One automatic migration, which only adds a column, a table and a trigger. Not merged or deployed.
+Docker-only browser tests not run. Next: Brian compares it with Moxfield, then the playtester.
+
+## Previous - Deck builder stats, text editing and dragging (Claude), December 26, 2026
 
 Branch `feature/deck-builder-parity`, stacked on `feature/deck-quick-edits` (PR #1473). Brian asked for a
 near replica of Moxfield's deck builder before anything else in #1470. This is steps 6 and 7 and part of 9.

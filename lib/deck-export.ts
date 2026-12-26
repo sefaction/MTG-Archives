@@ -11,6 +11,8 @@ type ExportCard = {
   quantity: number;
   cardName: string;
   requestedFinish?: FoilStatus | null;
+  /** Written only when given: other sites do not read them. */
+  tags?: string[];
   card: { setCode: string; collectorNumber: string } | null;
 };
 
@@ -33,7 +35,7 @@ export function formatDecklistText(cards: ExportCard[]) {
           /^[A-Za-z0-9-]+$/.test(number)
           ? ` (${set.toUpperCase()}) ${number}` : "";
         const finish = card.requestedFinish === "FOIL" ? " *F*" : card.requestedFinish === "ETCHED" ? " *E*" : "";
-        return `${card.quantity} ${name}${printing}${finish}`;
+        return `${card.quantity} ${name}${printing}${finish}${(card.tags ?? []).map((tag) => ` #${tag}`).join("")}`;
       });
     return lines.length ? [`${deckSectionLabel(section)}\n${lines.join("\n")}`] : [];
   });

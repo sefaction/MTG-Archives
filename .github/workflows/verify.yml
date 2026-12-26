@@ -565,6 +565,8 @@ jobs:
         run: npx tsx scripts/ci/deck-quick-edit.ts
       - name: Deck text edits change only what differs
         run: npx tsx scripts/ci/deck-text-edit.ts
+      - name: Deck tags, history and undo
+        run: npx tsx scripts/ci/deck-history.ts
       - name: Wishlist details survive quick-add and partial edits
         run: npx tsx scripts/ci/manual-wishlist-details.ts
       - name: Undo expiration and connector credential retention
