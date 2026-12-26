@@ -25,14 +25,14 @@ export const QUICK_ADD_PRINTING_LIMIT = 400;
  * searchName column; names that start with the query come first, then shorter
  * names, so "sol r" offers Sol Ring before longer matches.
  */
-export async function searchQuickAddNames(db: Db, query: string): Promise<QuickAddName[]> {
+export async function searchQuickAddNames(db: Db, query: string, only: Prisma.Sql = Prisma.empty): Promise<QuickAddName[]> {
   const folded = foldCardName(query);
   if (folded.length < 2) return [];
   const escaped = cardNameContains(query).searchName.contains;
   const rows = await db.$queryRaw<{ name: string; printings: number }[]>(Prisma.sql`
     SELECT name, count(*)::int AS printings
     FROM "Card"
-    WHERE "searchName" LIKE ${"%" + escaped + "%"} AND digital IS NOT TRUE
+    WHERE "searchName" LIKE ${"%" + escaped + "%"} AND digital IS NOT TRUE ${only}
     GROUP BY name
     ORDER BY min(CASE WHEN "searchName" LIKE ${escaped + "%"} THEN 0 ELSE 1 END), length(name), name
     LIMIT ${QUICK_ADD_NAME_LIMIT}

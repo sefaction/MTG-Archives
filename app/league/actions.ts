@@ -353,7 +353,7 @@ export async function createLeagueDeck(formData: FormData) {
   const source = copyDeckId ? await prisma.commanderLeagueDeck.findFirst({
     where: { id: copyDeckId, leagueId, memberId: targetMember.id },
     select: { archiveDeck: { select: { cards: { select: {
-      cardId: true, scryfallId: true, oracleId: true, cardName: true, section: true, quantity: true, isCommander: true, notes: true,
+      cardId: true, scryfallId: true, oracleId: true, cardName: true, section: true, quantity: true, isCommander: true, notes: true, tags: true,
     } } } } },
   }) : null;
   if (copyDeckId && !source) fail(`/league/${leagueId}/decks`, "Choose one of this player's League decks to copy.");

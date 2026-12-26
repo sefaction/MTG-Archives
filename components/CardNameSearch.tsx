@@ -59,15 +59,17 @@ type InputProps<T> = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onSe
   value: string; onValue: (value: string) => void; options: CardNameOption<T>[];
   onPick: (item: T, via: "keyboard" | "pointer") => void;
   ref?: Ref<HTMLInputElement>;
+  /** Leave the list open after a choice, to choose several. */
+  keepOpen?: boolean;
 };
 
-export function CardNameSearch<T>({ value, onValue, options, onPick, ...props }: InputProps<T>) {
+export function CardNameSearch<T>({ value, onValue, options, onPick, keepOpen, ...props }: InputProps<T>) {
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const active = Math.min(index, options.length - 1);
   const expanded = open && options.length > 0;
-  function pick(item: T, via: "keyboard" | "pointer") { setOpen(false); onPick(item, via); }
+  function pick(item: T, via: "keyboard" | "pointer") { if (!keepOpen) setOpen(false); onPick(item, via); }
   return <span className="relative block min-w-0">
     <input {...props} value={value} autoComplete="off" role="combobox" aria-autocomplete="list"
       aria-expanded={expanded} aria-controls={expanded ? listId : undefined}

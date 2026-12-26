@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { getDeckManagementPolicy } from "@/lib/deck-management-policy";
-import { searchDeckQuickAdd } from "@/lib/deck-quick-add";
+import { deckCardLimits } from "@/lib/deck-card-limits";
+import { searchDeckCards } from "@/lib/deck-quick-add";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -19,16 +20,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const deck = await prisma.deck.findUniqueOrThrow({
     where: { id: deckId },
     select: {
+      format: true,
+      cards: { where: { section: "COMMANDER" }, select: { card: { select: { colorIdentity: true } } } },
       ownerUser: { select: { playerId: true } },
       commanderLeagueDeck: { select: { leagueId: true, league: { select: { seasonLocationTypeId: true } } } },
     },
   });
   const league = deck.commanderLeagueDeck;
-  const options = await searchDeckQuickAdd(prisma, {
+  const search = request.nextUrl.searchParams;
+  const limits = deckCardLimits({ format: deck.format, league: Boolean(league) }, deck.cards);
+  const result = await searchDeckCards(prisma, {
     deckId,
-    query: (request.nextUrl.searchParams.get("q") ?? "").slice(0, 200),
+    query: (search.get("q") ?? "").slice(0, 200),
     ownerPlayerId: deck.ownerUser.playerId,
     league: league && { id: league.leagueId, season: Boolean(league.league.seasonLocationTypeId) },
+    // The commander sets the colors, so choosing one is not held to them.
+    limits: search.get("fits") === "1" ? { ...limits, colors: search.get("section") === "COMMANDER" ? null : limits.colors } : null,
   });
-  return Response.json({ options }, { headers });
+  return Response.json(result, { headers });
 }

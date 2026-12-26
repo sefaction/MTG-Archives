@@ -3,13 +3,16 @@
 import { DeckSection } from "@prisma/client";
 import { useRef, useState } from "react";
 import { deckSectionLabel } from "@/lib/decks";
+import type { DeckCardSearch } from "@/lib/deck-quick-add";
 import { parseQuickAdd, type QuickAddition, type QuickAddOption } from "@/lib/deck-quick-add-rows";
 import { CardNameSearch, cardSearchUrl, useCardSearch } from "./CardNameSearch";
 import { cn, filterInputClass, filterPrimaryButtonClass, filterSelectClass } from "./filterStyles";
 
 /** Type a card name, press Enter, repeat. */
-export function DeckQuickAdd({ deckId, sections, onAdd }: {
+export function DeckQuickAdd({ deckId, limits, sections, onAdd }: {
   deckId: string;
+  /** Which cards fit the deck, or empty when any card does. */
+  limits: string;
   sections: DeckSection[];
   onAdd: (addition: QuickAddition) => void;
 }) {
@@ -20,8 +23,12 @@ export function DeckQuickAdd({ deckId, sections, onAdd }: {
   const [unclear, setUnclear] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const { quantity, name } = parseQuickAdd(text);
-  const url = name.length >= 2 ? cardSearchUrl("deckQuickAdd", name, new URLSearchParams({ deckId })) : null;
-  const search = useCardSearch<{ options: QuickAddOption[] }>(url);
+  const [fits, setFits] = useState(true);
+  // "t:" is a filter still being typed.
+  const url = name.length >= 2 && !/[:=<>]$/.test(name)
+    ? cardSearchUrl("deckQuickAdd", name, new URLSearchParams({ deckId, section, ...(limits && fits ? { fits: "1" } : {}) })) : null;
+  const search = useCardSearch<DeckCardSearch>(url);
+  const filtered = Boolean(search.data?.filtered);
   const options = search.data?.options ?? [];
 
   function change(value: string) {
@@ -30,7 +37,8 @@ export function DeckQuickAdd({ deckId, sections, onAdd }: {
     setText(value);
   }
   function add(option: QuickAddOption) {
-    change("");
+    // A filter stays, to add several of its cards.
+    if (!filtered) change("");
     onAdd({ option, quantity, section });
     input.current?.focus();
   }
@@ -68,12 +76,13 @@ export function DeckQuickAdd({ deckId, sections, onAdd }: {
             options={options.map((option) => ({
               key: option.cardId,
               label: option.name,
-              description: [option.card.typeLine, option.owned ? `${option.owned} owned` : ""].filter(Boolean).join(" · "),
+              description: [option.outside ? "Does not fit this deck" : "", option.card.typeLine, option.owned ? `${option.owned} owned` : ""].filter(Boolean).join(" · "),
               item: option,
             }))}
             onPick={add}
+            keepOpen={filtered}
             maxLength={200}
-            placeholder="Type a name and press Enter. 4 Forest adds four."
+            placeholder="Type a name, or filters such as t:elf cmc<=3"
             className={cn(filterInputClass, "mt-1 w-full")}
           />
         </label>
@@ -85,9 +94,27 @@ export function DeckQuickAdd({ deckId, sections, onAdd }: {
         </label>
         <button type="submit" className={filterPrimaryButtonClass} disabled={name.length < 2}>Add</button>
       </div></div>
+      <div className="mt-2 flex flex-wrap items-start gap-x-6 gap-y-1 text-sm">
+        {limits && <label className="flex min-h-6 items-center gap-2">
+          <input type="checkbox" checked={fits} onChange={(event) => setFits(event.target.checked)} />
+          Only cards that fit this deck <span className="text-[var(--app-muted)]">({limits})</span>
+        </label>}
+        <details>
+          <summary className="min-h-6 cursor-pointer">Search tips</summary>
+          <ul className="mt-1 space-y-1 text-[var(--app-muted)]">
+            <li><code>4 Forest</code> adds four copies.</li>
+            <li><code>t:elf cmc&lt;=3</code> finds Elves with mana value 3 or less.</li>
+            <li><code>o:&quot;draw a card&quot; id:bg</code> finds rules text on cards that fit in black and green.</li>
+            <li><code>c:g</code> color · <code>r:rare</code> rarity · <code>s:cmm</code> set · <code>pow&gt;=4</code> power · <code>kw:flying</code> keyword · <code>usd&lt;1</code> price</li>
+            <li>Put <code>-</code> in front of a filter to leave those cards out. Put <code>or</code> between two filters to match either one.</li>
+          </ul>
+        </details>
+      </div>
       {search.error ? <p role="alert" className="mt-2 text-sm text-red-300">{search.error}</p> : null}
       <p role="status" className="mt-1 text-sm text-[var(--app-muted)] empty:hidden">
-        {unclear || (search.data && !options.length ? `No card called “${name}” can be added here. Try Add exact printing.` : "")}
+        {unclear || search.data?.error || (search.data?.hidden ? "Matching cards do not fit this deck. Untick “Only cards that fit this deck” to see them."
+          : search.data?.more ? `Showing the first ${options.length} cards. Add a filter to narrow them down.`
+          : search.data && !options.length ? (filtered ? "No cards match these filters." : `No card called “${name}” can be added here. Try Add exact printing.`) : "")}
       </p>
     </form>
   );

@@ -118,6 +118,9 @@ export function queryMetadataForFields(
     eur: { columns: ["prices"], raw: [] },
     tix: { columns: ["prices"], raw: [] },
   };
+  // These can be compared with each other, as in pow>tou.
+  for (const field of ["power", "toughness", "loyalty", "defense"])
+    simple[field] = { columns: ["power", "toughness", "loyalty", "defense", "manaValue"], raw: [] };
   simple.fulloracle = simple.oracle;
   simple.devotion = simple.mana;
   const columns = new Set<QueryMetadataProjection["columns"][number]>(["id"]);

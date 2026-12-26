@@ -73,6 +73,8 @@ import {
   type DeckReturnLocation,
 } from "@/components/DeckListEditor";
 import { DeckBannerEditor } from "@/components/DeckBannerEditor";
+import { copyDeckToLibrary } from "@/app/decks/actions";
+import { deckCardLimits, deckLimitsLabel } from "@/lib/deck-card-limits";
 import { DeckOverview } from "@/components/DeckOverview";
 import { deckOverview } from "@/lib/deck-overview";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
@@ -586,6 +588,10 @@ export default async function DeckDetailPage({
               >
                 Export deck list
               </a>
+              {user && <form action={copyDeckToLibrary}>
+                <input type="hidden" name="deckId" value={deck.id} />
+                <SubmitButton className="deck-workspace-button" pendingLabel="Copying…">Copy deck</SubmitButton>
+              </form>}
               <span className="text-xs text-[var(--app-muted)]">
                 Deck builder{!canEdit ? " · Read only" : ""}
               </span>
@@ -770,6 +776,7 @@ export default async function DeckDetailPage({
       )}
       <DeckListEditor
         deckId={deck.id}
+        cardLimits={deckLimitsLabel(deckCardLimits({ format: deck.format, league: Boolean(leagueDeck) }, commanders))}
         poolPicker={myLeagueCards && leagueDeck && (
         <LeagueDeckCards startOpen={!deck.cards.length} deckId={deck.id} {...myLeagueCards}
           title={ownLeagueDeck ? "My League cards" : `${leagueDeck.member.user.displayName}’s League cards`}

@@ -487,6 +487,7 @@ function InventoryBreakdown({
 export function DeckListEditor({
   deckId,
   rows: savedRows,
+  cardLimits,
   poolPicker,
   sections,
   canEdit,
@@ -502,6 +503,8 @@ export function DeckListEditor({
   sections: DeckSection[];
   canEdit: boolean;
   /** A League player's own cards to pick from. */
+  /** Which cards fit this deck, such as "Commander legal, green". Empty when any card does. */
+  cardLimits: string;
   poolPicker?: ReactNode;
   actionControls?: ReactNode;
   defaultGroupMode?: DeckGroupMode;
@@ -1117,7 +1120,7 @@ export function DeckListEditor({
   return (
     <section className="space-y-3" id="deck-workspace">
       {moveNotice && <p role="status" className="app-panel p-3">{moveNotice}</p>}
-      {canEdit && <DeckQuickAdd deckId={deckId} sections={sections} onAdd={addQuickly} />}
+      {canEdit && <DeckQuickAdd deckId={deckId} limits={cardLimits} sections={sections} onAdd={addQuickly} />}
       {poolPicker}
       {outsidePoolRows.length ? (
         <details className="rounded border border-amber-700 bg-amber-950/20 p-3 text-sm text-amber-200">

@@ -6,6 +6,8 @@ export type QuickAddOption = {
   name: string;
   /** Copies of this printing that are not in a deck or an outgoing trade. */
   owned: number;
+  /** Does not fit the deck's colors or format. Offered because it was typed in full. */
+  outside?: boolean;
   card: NonNullable<DeckEditorRow["card"]>;
 };
 export type QuickAddition = { option: QuickAddOption; quantity: number; section: DeckSection };

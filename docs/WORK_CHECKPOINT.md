@@ -1,4 +1,10 @@
-## Current - Deck builder card tags, history and undo (Claude), December 26, 2026
+## Current - Deck builder search filters, deck limits and copying (Claude), December 26, 2026
+
+Branch `feature/deck-card-filters`, stacked on `feature/deck-tags-history` (PR #1475). Brian asked to close
+these gaps with Moxfield (#1470). No database change. Also fixes number filters, here and in Inventory, that
+counted a missing price or power as zero. Not merged or deployed. Docker-only browser tests not run.
+
+## Previous - Deck builder card tags, history and undo (Claude), December 26, 2026
 
 Branch `feature/deck-tags-history`, stacked on `feature/deck-builder-parity`. Steps 5 and 9 of #1470.
 One automatic migration, which only adds a column, a table and a trigger. Not merged or deployed.

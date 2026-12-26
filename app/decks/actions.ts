@@ -2,6 +2,7 @@
 import { bulkReservations } from "@/lib/bulk-cleanup-service";
 import { selectedDeckStock } from "@/lib/deck-committed-printings";
 import { readDeckHistory, undoDeckStep, type DeckHistoryEntry } from "@/lib/deck-history";
+import { copyDeck } from "@/lib/deck-copy";
 import { editDeckRow } from "@/lib/deck-quick-edit";
 import { applyDeckText, planDeckText } from "@/lib/deck-text-edit";
 import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
@@ -45,6 +46,8 @@ import {
   DEFAULT_DECK_CARD_SECTION,
   canManageDeck,
   normalizePositiveQuantity,
+  canViewDeck,
+  leagueDeckRevealSelect,
 } from "@/lib/decks";
 import { parseDeckBracket } from "@/lib/deck-brackets";
 import {
@@ -316,6 +319,27 @@ export async function createDeck(fd: FormData) {
   });
   revalidatePath("/decks");
   redirect(`/decks/${deck.id}`);
+}
+
+/** Anyone signed in who can see a deck can start their own from it. */
+export async function copyDeckToLibrary(fd: FormData) {
+  const user = await requireLogin();
+  const scope = await getAccessScope(user);
+  const deckId = formString(fd, "deckId");
+  const copy = await prisma.$transaction(async (tx) => {
+    await lockDeckOwners(tx, [user.id]);
+    const deck = await tx.deck.findUnique({
+      where: { id: deckId },
+      include: {
+        ownerUser: { select: { deckDefaultVisibility: true, isActive: true } },
+        commanderLeagueDeck: { select: leagueDeckRevealSelect },
+      },
+    });
+    if (!deck || !canViewDeck(user, deck, scope?.mode === "admin")) throw new Error("Deck not found.");
+    return copyDeck(tx, deckId, user.id);
+  }, { timeout: 30_000 });
+  revalidatePath("/decks");
+  redirect(`/decks/${copy.id}`);
 }
 
 export async function updateDeck(fd: FormData) {
