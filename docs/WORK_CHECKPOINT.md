@@ -5,7 +5,7 @@ Brian chose all three parts of the layout drawn on December 26, as separate unme
 
 1. `feature/deck-card-drawer` (PR #1481): drawer tabs, one My copies tab, one picture view, plain words for physical copies.
 2. `feature/deck-toolbar` (PR #1482): My copies, Edit list and Deck menus.
-3. `feature/playtest-menus`: playtester Library, Battlefield and Game menus.
+3. `feature/playtest-menus` (PR #1483): playtester Library, Battlefield and Game menus.
 
 No database change. Not merged or deployed.
 

@@ -326,7 +326,10 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       ),
     ).toBe(0);
     await page.context().clearCookies();
-    expect((await page.goto(`/decks/${fixture.deck}`))?.status()).toBe(404);
+    // The loading screen has already answered 200, so check what the page holds.
+    const hidden = await (await page.goto(`/decks/${fixture.deck}`))!.text();
+    expect(hidden).not.toMatch(/Workspace fixture|Saved deck description|Forest/);
+    await expect(page.getByText(/could not be found/)).toBeVisible();
     expect((await page.request.get(`/api/decks/${fixture.deck}/export`)).status()).toBe(404);
     await page.goto(`/decks/${fixture.publicDeck}`);
     await page.getByRole("button", { name: "Deck", exact: true }).click();
@@ -335,7 +338,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     const publicExport = await page.request.get(`/api/decks/${fixture.publicDeck}/export`);
     expect(publicExport.status()).toBe(200);
     expect(await publicExport.text()).toMatch(/^Mainboard\n1 Forest/);
-    await expect(page.getByText(/Read-only deck view/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Read-only deck view/)).toBeVisible();
     await expect(add).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Select cards…", exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: "Analysis", exact: true }).click();
