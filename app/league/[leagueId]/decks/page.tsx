@@ -18,6 +18,7 @@ import { LeagueNav } from "@/components/league/LeagueNav";
 import { isAdminModeEnabled, requireLogin } from "@/lib/auth";
 import { DeckDeletionNotice } from "@/components/DeckDeletionNotice";
 import { prisma } from "@/lib/prisma";
+import { NewDeckSource } from "@/components/league/NewDeckSource";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { cn, filterInputClass, filterPrimaryButtonClass } from "@/components/filterStyles";
 import { createLeagueDeck } from "../../actions";
@@ -66,7 +67,7 @@ export default async function LeagueDecksPage({
               round: true,
               ...leagueDeckRevealSelect,
             },
-            orderBy: [{ round: { monthNumber: "asc" } }, { id: "asc" }],
+            orderBy: [{ round: { monthNumber: "asc" } }, { createdAt: "asc" }, { id: "asc" }],
           },
         },
         orderBy: [{ user: { displayName: "asc" } }, { id: "asc" }],
@@ -121,7 +122,7 @@ export default async function LeagueDecksPage({
         ownerLabel: member.user.displayName,
         leagueEntry: {
           roundId: deck.roundId,
-          month: deck.round.name,
+          month: deck.round?.name ?? "Not submitted",
           memberId: member.id,
           frozen: deck.submissions.length > 0,
         },
@@ -129,13 +130,11 @@ export default async function LeagueDecksPage({
     }),
   );
 
-  const requestedRound = league.rounds.find((round) => round.id === query.round);
-  const copyable = Boolean(league.seasonLocationTypeId) &&
-    (canAssignPlayers ? league.members : [myMembership]).some((member) => member.decks.length > 0);
+  const creating = query.new === "1";
   const newDeck = (
         <details
           className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
-          open={Boolean(query.error || requestedRound) || !decks.length}
+          open={Boolean(query.error || creating) || !decks.length}
         >
           <summary className="cursor-pointer font-semibold text-sky-100">
             New deck
@@ -145,46 +144,21 @@ export default async function LeagueDecksPage({
             className="mt-4 grid gap-3 md:grid-cols-2"
           >
             <input type="hidden" name="leagueId" value={league.id} />
-            {canAssignPlayers ? <label className="block text-sm">
-              <span className="app-muted mb-1 block">Player</span>
-              <select
-                name="memberId"
-                defaultValue={
-                  league.members.some((m) => m.id === query.player)
-                    ? query.player
-                    : myMembership.id
-                }
-                className={cn(filterInputClass, "w-full")}
-              >
-                {league.members.map(
-                  (member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.user.displayName}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label> : <input type="hidden" name="memberId" value={myMembership.id} />}
-            <label className="block text-sm">
-              <span className="app-muted mb-1 block">Month</span>
-              <select
-                name="roundId"
-                defaultValue={query.round}
-                required
-                className={cn(filterInputClass, "w-full")}
-              >
-                {league.rounds.map((round) => (
-                  <option key={round.id} value={round.id}>
-                    {round.name} {league.year}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <NewDeckSource
+              canCopy={Boolean(league.seasonLocationTypeId)}
+              initialPlayer={canAssignPlayers && league.members.some((m) => m.id === query.player) ? query.player! : myMembership.id}
+              players={(canAssignPlayers ? league.members : [myMembership]).map((member) => ({
+                id: member.id,
+                name: member.user.displayName,
+                decks: [...member.decks]
+                  .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+                  .map((deck) => ({ id: deck.id, name: deck.archiveDeck.name })),
+              }))}
+            />
             <label className="block text-sm">
               <span className="app-muted mb-1 block">Deck name</span>
               <input
                 name="name"
-                defaultValue={requestedRound ? `${requestedRound.name} deck` : undefined}
                 required
                 maxLength={120}
                 className={cn(filterInputClass, "w-full")}
@@ -199,12 +173,6 @@ export default async function LeagueDecksPage({
                 className={cn(filterInputClass, "w-full")}
               />
             </label>
-            {copyable && (
-              <label className="flex items-start gap-2 text-sm md:col-span-2">
-                <input type="checkbox" name="copyLast" defaultChecked className="mt-1" />
-                <span>Start with the cards from {canAssignPlayers ? "the player’s" : "my"} last League deck, if there is one</span>
-              </label>
-            )}
             <SubmitButton pendingLabel="Creating…" className={filterPrimaryButtonClass}>
               Create league deck
               </SubmitButton>
@@ -226,7 +194,7 @@ export default async function LeagueDecksPage({
         <h1 className="break-words text-3xl font-bold">League decks</h1>
         <p className="app-muted mt-2 max-w-3xl">
           {league.seasonLocationTypeId
-            ? "Build with your own League cards and basic lands. Submit your deck from its page once the pods are drawn."
+            ? "Build with your own League cards and basic lands. A deck gets its month when you submit it for a game."
             : "Build with printings from linked public locations. Recording a game freezes its decklists."}
         </p>
         <p className="mt-2 text-sm">
@@ -241,7 +209,7 @@ export default async function LeagueDecksPage({
         </p>
       ) : null}
 
-      {requestedRound && newDeck}
+      {creating && newDeck}
       <DeckWorkspace
         decks={decks}
         folders={[]}
@@ -261,7 +229,7 @@ export default async function LeagueDecksPage({
           })),
         }}
       >
-        {!requestedRound && newDeck}
+        {!creating && newDeck}
       </DeckWorkspace>
     </main>
   );

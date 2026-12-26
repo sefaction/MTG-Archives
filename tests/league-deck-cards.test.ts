@@ -44,6 +44,6 @@ test("finishing places decide wins and draws", () => {
 });
 
 test("submitting an unfinished deck says so", () => {
-  assert.doesNotMatch(submitDeckQuestion("your", 100), /normally/);
-  assert.match(submitDeckQuestion("your", 2), /2 cards\? A Commander deck normally has 100/);
+  assert.doesNotMatch(submitDeckQuestion("Elves", 100, "January"), /normally/);
+  assert.match(submitDeckQuestion("Elves", 2, "January"), /Submit Elves for January\? It has 2 cards\. A Commander deck normally has 100/);
 });

@@ -210,7 +210,6 @@ test("League season, linked printings, member decks and recorded matches retain 
         await expect(
           form.locator('select[name="memberId"]'),
         ).toHaveCount(0);
-      await form.locator('select[name="roundId"]').selectOption(round.id);
       await form
         .getByLabel("Deck name", { exact: true })
         .fill(`${f.users[index].displayName} January`);

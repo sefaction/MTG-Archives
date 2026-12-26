@@ -72,7 +72,8 @@ export type DeckWorkspaceDeck = {
   cardSummary: string;
   cardCount: number;
   leagueEntry?: {
-    roundId: string;
+    /** Null until the deck is submitted for a game. */
+    roundId: string | null;
     month: string;
     memberId: string;
     frozen: boolean;
@@ -428,7 +429,10 @@ export function DeckWorkspace({
   }, [decks]);
 
   function filterByDeckGroup(deck: DeckWorkspaceDeck) {
-    if (deck.leagueEntry) setter("round")(deck.leagueEntry.roundId);
+    if (deck.leagueEntry) {
+      if (deck.leagueEntry.roundId) setter("round")(deck.leagueEntry.roundId);
+      else setter("status")("editable");
+    }
     else setFolderFilter(deck.folderId ?? UNCATEGORIZED);
   }
 

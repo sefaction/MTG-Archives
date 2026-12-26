@@ -997,8 +997,9 @@ model CommanderLeagueDeck {
   league        CommanderLeague                 @relation(fields: [leagueId], references: [id], onDelete: Cascade)
   memberId      String
   member        CommanderLeagueMember           @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  roundId       String
-  round         CommanderLeagueRound            @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  /// Set when the deck is submitted for a game. A draft has no month.
+  roundId       String?
+  round         CommanderLeagueRound?           @relation(fields: [roundId], references: [id], onDelete: Restrict)
   archiveDeckId String                          @unique
   archiveDeck   Deck                            @relation(fields: [archiveDeckId], references: [id], onDelete: Cascade)
   name          String

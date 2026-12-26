@@ -1,4 +1,12 @@
-## Current - League practice month (Claude), December 25, 2026
+## Current - League decks get their month on submission (Claude), December 26, 2026
+
+Branch `feature/league-deck-month`, stacked on `feature/league-practice-month` (PR #1468). Brian asked
+for League decks to have no month until they are submitted for a game. Fixes #1469. One automatic
+migration; going back to an older image afterwards needs the database backup too. Not merged or
+deployed. Brian also asked for a deck builder and playtester close to Moxfield: #1470 holds the
+comparison and a proposed order, waiting for his decision.
+
+## Previous - League practice month (Claude), December 25, 2026
 
 Branch `feature/league-practice-month` from main 34e45212. Brian asked for a full eight-player
 month on a test copy, with the rough spots listed and fixed. January and February were played

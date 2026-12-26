@@ -1,0 +1,11 @@
+import { PrismaClient } from "@prisma/client"; import bcrypt from "bcryptjs";
+const p=new PrismaClient(); const N=["avery","blake","casey","devon","emery","finley","gray","harper"];
+(async()=>{ const passwordHash=await bcrypt.hash("practice-only-1",10);
+ const t=await p.locationType.create({data:{name:"League 2027",normalizedName:"league 2027"}});
+ for(const [i,n] of N.entries()){ await p.player.create({data:{id:n,name:n,displayName:n[0].toUpperCase()+n.slice(1)}}); await p.user.create({data:{id:n,playerId:n,username:n,passwordHash,displayName:n[0].toUpperCase()+n.slice(1),role:i?"PLAYER":"ADMIN"}}); }
+ await p.commanderLeague.create({data:{id:"lg",name:"Commander League 2027",slug:"lg",year:2027,createdByUserId:"avery",seasonLocationTypeId:t.id,members:{create:N.map((n,i)=>({id:"m-"+n,userId:n,role:i?"PLAYER":"ADMIN"}))},
+  rounds:{create:Array.from({length:12},(_,i)=>({id:"r"+(i+1),monthNumber:i+1,name:new Date(Date.UTC(2027,i,15)).toLocaleString("en-US",{month:"long",timeZone:"UTC"}),startDate:new Date(Date.UTC(2027,i,1)),endDate:new Date(Date.UTC(2027,i+1,1)-1),setCode:"FDN",tradeLimit:1,packsPerPlayer:6}))}}});
+ for(const [i,x] of ([["Elf","Creature — Elf"],["Big Dragon","Legendary Creature — Dragon"],["Sol Ring","Artifact"],["Forest","Basic Land — Forest"]] as const).entries()) await p.card.create({data:{id:"c"+i,name:x[0],typeLine:x[1],setCode:"tst",collectorNumber:String(i),rarity:"common",colorIdentity:i===1?["R"]:i===0?["G"]:[]}});
+ for(const n of N){ const l=await p.inventoryLocation.create({data:{ownerPlayerId:n,name:"League 2027",normalizedName:"league 2027",type:"League 2027"}}); for(const c of ["c0","c1","c2"]) await p.inventoryItem.create({data:{currentOwnerId:n,cardId:c,locationId:l.id,quantity:1,condition:"NM"}});
+  if(n!=="casey"){ const d=await p.deck.create({data:{ownerUserId:n,name:n+" secret deck",format:"COMMANDER",visibility:"PUBLIC",cards:{create:[{cardId:"c1",cardName:"Big Dragon",section:"COMMANDER",isCommander:true},{cardId:"c3",cardName:"Forest",quantity:99}]}}}); await p.commanderLeagueDeck.create({data:{leagueId:"lg",memberId:"m-"+n,archiveDeckId:d.id,name:d.name}}); } }
+ console.log("seeded"); })().catch(e=>{console.error(String(e).slice(-600));process.exitCode=1}).finally(()=>p.$disconnect());

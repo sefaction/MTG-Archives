@@ -118,13 +118,13 @@ test("league metadata is isolated while deck contents use the Archive deck domai
   assert.match(leagueNav, /\/decks/);
 });
 
-test("league deck submissions capture player and monthly round at creation", () => {
-  assert.match(schema, /roundId\s+String/);
+test("league decks get their month when they are submitted, not when they are created", () => {
+  assert.match(schema, /model CommanderLeagueDeck \{[^}]*roundId\s+String\?/);
   assert.match(schema, /@@unique\(\[memberId, roundId\]\)/);
   assert.match(deckMonthMigration, /CommanderLeagueDeck_memberId_roundId_key/);
-  assert.match(deckLibrary, /name="memberId"/);
-  assert.match(deckLibrary, /name="roundId"/);
-  assert.match(gameService, /deck\.roundId !== roundId/);
+  assert.match(deckLibrary, /<NewDeckSource/);
+  assert.doesNotMatch(deckLibrary, /name="roundId"/);
+  assert.match(gameService, /deck\.roundId && deck\.roundId !== roundId/);
 });
 
 test("league decks open the exact Archive builder and retain its tools", () => {
