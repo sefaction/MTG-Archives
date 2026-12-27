@@ -89,7 +89,7 @@ export async function OpeningPanel({ view, round, member, members, me, organizer
         <div>
           <h2 className="text-xl font-semibold">Packs for the {monthName(month)} game</h2>
           <p className="text-sm text-[var(--app-muted)]">
-            {round.boxes.length ? `Each player opens ${round.boxes.filter((box) => box.packsPerPlayer).map((box) => `${box.packsPerPlayer} ${productLabel(box.product)}`).join(" + ") || "no"} packs`
+            {round.boxes.length ? `Each player opens ${round.boxes.filter((box) => box.packsPerPlayer).map((box) => `${box.packsPerPlayer} ${productLabel(box.product)}`).join(", ") || "no"} packs`
               : `${round.setCode ? productLabel(round.setCode) : "Set not chosen yet"} · ${round.packsPerPlayer === null ? "pack count not set" : `${round.packsPerPlayer} packs each`}`}
             {organizer && <>{" · "}<a className="underline" href={`/league/${leagueId}/season?tab=setup&month=${month}`}>Change</a></>}
           </p>

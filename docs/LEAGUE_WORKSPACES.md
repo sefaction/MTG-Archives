@@ -44,7 +44,7 @@ Two months were played with eight players on a throwaway local database. What ch
 - **Results.** The organizer picks finishing places only. One player alone in 1st wins; several
   in 1st draw. An absent player gets no place to fill in and takes 4th.
 - **Month settings.** A month lists each product opened, with boxes bought, packs per box and packs per
-  player (December 26, 2026). Prize packs are what is left after every active player's packs, unless a product's
+  player (December 26, 2026). Sets are chosen from the set list and shown as "FRA 2x30, MBC 2x24": boxes by packs per box. Prize packs are what is left after every active player's packs, unless a product's
   leftovers are not set aside. The first product's numbers and the trade limit can be copied to every
   later month without a game. The set is still chosen month by month, and a trade limit never goes down.
   Months saved before this keep their totals until they are saved again.

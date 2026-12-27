@@ -26,6 +26,13 @@ export async function collectorSets(): Promise<CollectorSet[]> {
   return value;
 }
 
+/** Sets sold in packs, newest first, for choosing one. Empty when the set list cannot be read soon. */
+export async function packSetChoices(): Promise<{ code: string; name: string }[]> {
+  const sets = await Promise.race([collectorSets().catch(() => []), new Promise<CollectorSet[]>((resolve) => setTimeout(resolve, 4000, []))]);
+  return sets.filter((set) => !["promo", "memorabilia"].includes(set.set_type))
+    .sort((a, b) => (b.released_at ?? "").localeCompare(a.released_at ?? "")).map(({ code, name }) => ({ code, name }));
+}
+
 // Complete enumeration is a prerequisite, not a confidence heuristic. No local
 // Card rows or partial provider results can become a full-set denominator.
 export async function fetchCollectorCatalog(set: string,

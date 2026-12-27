@@ -10,6 +10,26 @@ export const maxProducts = 6;
 export const productLabel = (product: string | null) =>
   !product ? "Set not chosen" : /^[a-z0-9]{2,5}$/i.test(product) ? product.toUpperCase() : product;
 
+/** "FRA 2x30, MBC 2x24": each set, its boxes and the packs in a box. */
+export const monthBoxesLabel = (boxes: MonthBox[]) =>
+  boxes.map((box) => `${productLabel(box.product)} ${box.boxes}x${box.packsPerBox}`).join(", ");
+
+export type SetChoice = { code: string; name: string };
+/** The sets to offer for what was typed: an exact code first, then codes and names that match. */
+export function matchSets(sets: SetChoice[], typed: string) {
+  const query = typed.trim().toLowerCase();
+  if (!query) return sets.slice(0, 12);
+  const words = query.split(/\s+/);
+  const rank = (set: SetChoice) => set.code === query ? 0 : set.name.toLowerCase().startsWith(query) ? 1 : set.code.startsWith(query) ? 2
+    : words.every((word) => set.name.toLowerCase().includes(word)) ? 3 : 4;
+  return sets.map((set) => ({ set, rank: rank(set) })).filter((row) => row.rank < 4).sort((a, b) => a.rank - b.rank).slice(0, 12).map((row) => row.set);
+}
+/** The set someone typed in full, by code or by name. */
+export const findSet = (sets: SetChoice[], typed: string) => {
+  const query = typed.trim().toLowerCase();
+  return sets.find((set) => set.code === query) ?? sets.find((set) => set.name.toLowerCase() === query);
+};
+
 const packs = (count: number) => `${count} ${count === 1 ? "pack" : "packs"}`;
 
 /** Packs bought, opened and left over for one product. */
@@ -26,7 +46,7 @@ export function boxShortage(box: MonthBox, players: number) {
 /** What the month's round keeps: the sets' names, packs each player opens and packs set aside as prizes. */
 export function monthTotals(boxes: MonthBox[], players: number) {
   return {
-    setCode: boxes.every((box) => box.product) ? boxes.map((box) => productLabel(box.product)).join(" + ") : null,
+    setCode: boxes.every((box) => box.product) ? boxes.map((box) => productLabel(box.product)).join(", ") : null,
     packsPerPlayer: boxes.reduce((sum, box) => sum + box.packsPerPlayer, 0),
     prizePacks: boxes.reduce((sum, box) => sum + (box.leftoverToPrizes ? Math.max(0, boxPacks(box, players).left) : 0), 0),
   };
@@ -39,7 +59,7 @@ export function readMonthBoxes(text: string): MonthBox[] {
   if (rows.length > maxProducts) throw new Error(`A month can have at most ${maxProducts} products.`);
   const boxes = rows.map((row): MonthBox => {
     const product = String(row?.product ?? "").trim();
-    if (!product || product.length > 80) throw new Error("Enter a set code or name for every product.");
+    if (!product || product.length > 80) throw new Error("Choose the set for every product.");
     const count = (value: unknown, min: number, max: number, label: string) => {
       const number = value === "" || value === null || value === undefined ? NaN : Number(value);
       if (!Number.isInteger(number) || number < min || number > max)

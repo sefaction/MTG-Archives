@@ -1,8 +1,13 @@
-## Current - League month products (Claude), December 26, 2026
+## Current - League set codes (Claude), December 27, 2026
+
+`feature/league-set-codes`: month settings choose each set from the Collector's set list, and a month reads as Brian asked:
+"FRA 2x30, MBC 2x24". No database change. Not merged or deployed.
+
+## Previous - League month products (Claude), December 26, 2026
 
 `feature/league-month-boxes`: a League month can open several products, each with its own box size and packs per player,
 and prize packs are worked out. Brian buys one box per pod of four. Adds migration
-`20261228090000_league_month_boxes` (one new table; existing months unchanged). Not merged or deployed.
+`20261228090000_league_month_boxes` (one new table; existing months unchanged). Merged as PR #1490; production updated by Brian on December 27.
 
 ## Previous - Early clicks on Inventory (Claude), December 26, 2026
 
