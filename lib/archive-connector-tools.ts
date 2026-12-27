@@ -397,6 +397,7 @@ export function registerArchiveTools(
           select: {
             id: true, name: true, monthNumber: true, startDate: true, endDate: true,
             setCode: true, packsPerPlayer: true, prizePacks: true, tradeLimit: true,
+            boxes: { orderBy: { position: "asc" }, select: { product: true, boxes: true, packsPerBox: true, packsPerPlayer: true, leftoverToPrizes: true } },
             _count: { select: { games: { where: { leagueId: input.leagueId, status: "COMPLETED" } } } },
           },
         });

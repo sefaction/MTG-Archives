@@ -1,4 +1,5 @@
 import { pointsForResult } from "./commander-league";
+import { boxShortage, monthTotals, readMonthBoxes, type MonthBox } from "./league-boxes";
 import { field, seasonRanks, whole, type SeasonContext } from "./league-season";
 import {
   placementGroups,
@@ -18,30 +19,41 @@ export async function configureMonth(ctx: SeasonContext, form: FormData) {
   const tradeLimit = whole(form, "tradeLimit", 0, 10000);
   if (tradeLimit < (round.tradeLimit ?? 0))
     throw new Error("The month's trade limit can only increase.");
-  const setCode = field(form, "setCode");
-  if (!setCode || setCode.length > 80)
-    throw new Error("Enter the set for this month's packs.");
-  const packsPerPlayer = whole(form, "packsPerPlayer", 0, 1000);
-  const prizePacks = whole(form, "prizePacks", 0, 10000);
-  await ctx.tx.commanderLeagueRound.update({
-    where,
-    data: { setCode, packsPerPlayer, prizePacks, tradeLimit },
-  });
-  const applyLater = field(form, "applyLater") === "on";
-  if (applyLater) {
-    const later = { leagueId: ctx.league.id, monthNumber: { gt: month }, games: { none: {} } };
-    await ctx.tx.commanderLeagueRound.updateMany({ where: later, data: { packsPerPlayer, prizePacks } });
-    // A month's trade limit can only go up.
-    await ctx.tx.commanderLeagueRound.updateMany({
-      where: { ...later, OR: [{ tradeLimit: null }, { tradeLimit: { lt: tradeLimit } }] },
-      data: { tradeLimit },
+  const boxes = readMonthBoxes(field(form, "boxes"));
+  const players = ctx.league.members.length;
+  const short = boxes.map((box) => boxShortage(box, players)).find(Boolean);
+  if (short) throw new Error(short);
+  const totals = monthTotals(boxes, players);
+  await saveMonthBoxes(ctx, round.id, boxes, { ...totals, tradeLimit });
+  let prizesChanged = totals.prizePacks !== round.prizePacks;
+  if (field(form, "applyLater") === "on") {
+    const later = await ctx.tx.commanderLeagueRound.findMany({
+      where: { leagueId: ctx.league.id, monthNumber: { gt: month }, games: { none: {} } },
+      include: { boxes: { orderBy: { position: "asc" } } },
     });
+    // The first product is the month's usual set. Each later month keeps its own set and any extra products.
+    for (const next of later) {
+      const own = next.boxes.length ? next.boxes[0].product : next.setCode;
+      const copied = [{ ...boxes[0], product: own }, ...next.boxes.slice(1)];
+      const nextTotals = monthTotals(copied, players);
+      prizesChanged ||= nextTotals.prizePacks !== next.prizePacks;
+      // A month's trade limit can only go up.
+      await saveMonthBoxes(ctx, next.id, copied, { ...nextTotals, tradeLimit: Math.max(tradeLimit, next.tradeLimit ?? 0) });
+    }
   }
-  if (applyLater || prizePacks !== round.prizePacks)
+  if (prizesChanged)
     await ctx.tx.commanderLeague.update({
       where: { id: ctx.league.id },
       data: { prizeRollWinners: [] },
     });
+}
+
+async function saveMonthBoxes(ctx: SeasonContext, roundId: string, boxes: MonthBox[],
+  totals: { setCode: string | null; packsPerPlayer: number; prizePacks: number; tradeLimit: number }) {
+  await ctx.tx.commanderLeagueBox.deleteMany({ where: { roundId } });
+  await ctx.tx.commanderLeagueRound.update({ where: { id: roundId }, data: { ...totals, boxes: { create: boxes.map((box, position) => ({
+    position, product: box.product, boxes: box.boxes, packsPerBox: box.packsPerBox, packsPerPlayer: box.packsPerPlayer, leftoverToPrizes: box.leftoverToPrizes,
+  })) } } });
 }
 
 export async function seatPods(ctx: SeasonContext, form: FormData) {

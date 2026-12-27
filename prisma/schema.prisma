@@ -938,7 +938,24 @@ model CommanderLeagueMember {
   @@index([leagueId, active])
 }
 
+/// One product opened in a League month. The round keeps the totals.
+model CommanderLeagueBox {
+  id               String               @id @default(cuid())
+  roundId          String
+  round            CommanderLeagueRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  position         Int
+  /// Set code or name. Empty when copied from an earlier month and not chosen yet.
+  product          String?
+  boxes            Int
+  packsPerBox      Int
+  packsPerPlayer   Int
+  leftoverToPrizes Boolean              @default(true)
+
+  @@unique([roundId, position])
+}
+
 model CommanderLeagueRound {
+  boxes CommanderLeagueBox[]
   setCode String?
   packsPerPlayer Int?
   prizePacks Int @default(0)

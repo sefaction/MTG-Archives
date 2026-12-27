@@ -45,12 +45,12 @@ export async function GET(request: NextRequest) {
     take: 100,
   });
   if (set) return Response.json(await find({ setCode: { equals: set, mode: "insensitive" } }));
-  // The month's own set first: those are the packs being opened.
-  const prefer = (params.get("preferSet") ?? "").trim().slice(0, 80);
-  if (!prefer) return Response.json(await find({}));
+  // The month's own sets first: those are the packs being opened. A product name matches no set.
+  const prefer = (params.get("preferSet") ?? "").slice(0, 600).split(",").map((code) => code.trim()).filter(Boolean);
+  if (!prefer.length) return Response.json(await find({}));
   const [first, rest] = await Promise.all([
-    find({ setCode: { equals: prefer, mode: "insensitive" } }),
-    find({ setCode: { not: prefer.toLowerCase() } }),
+    find({ setCode: { in: prefer, mode: "insensitive" } }),
+    find({ setCode: { notIn: prefer, mode: "insensitive" } }),
   ]);
   return Response.json([...first, ...rest].slice(0, 100));
 }

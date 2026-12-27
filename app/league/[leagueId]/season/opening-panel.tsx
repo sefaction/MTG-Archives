@@ -7,6 +7,7 @@ import { cn, filterButtonClass, filterInputClass, filterPrimaryButtonClass } fro
 import { OpeningEntries, SeasonPrintingPicker } from "@/components/league/SeasonPrintingPicker";
 import { acquisitionPhaseLabel } from "@/lib/acquisition-phase-label";
 import { readOpeningDraft } from "@/lib/league-opening-record";
+import { productLabel, type MonthBox } from "@/lib/league-boxes";
 import { prisma } from "@/lib/prisma";
 import { scanPacksForPlayer } from "./actions";
 import { SeasonForm, type SeasonView, monthName } from "./forms";
@@ -15,7 +16,7 @@ type Member = { id: string; userId: string; user: { displayName: string; playerI
 
 export async function OpeningPanel({ view, round, member, members, me, organizer, type, adminMode, siteAdmin }: {
   view: SeasonView;
-  round: { setCode: string | null; packsPerPlayer: number | null };
+  round: { setCode: string | null; packsPerPlayer: number | null; boxes: MonthBox[] };
   member: Member;
   members: Member[];
   me: string;
@@ -88,8 +89,8 @@ export async function OpeningPanel({ view, round, member, members, me, organizer
         <div>
           <h2 className="text-xl font-semibold">Packs for the {monthName(month)} game</h2>
           <p className="text-sm text-[var(--app-muted)]">
-            {round.setCode ? round.setCode.toUpperCase() : "Set not chosen yet"} ·{" "}
-            {round.packsPerPlayer === null ? "pack count not set" : `${round.packsPerPlayer} packs each`}
+            {round.boxes.length ? `Each player opens ${round.boxes.filter((box) => box.packsPerPlayer).map((box) => `${box.packsPerPlayer} ${productLabel(box.product)}`).join(" + ") || "no"} packs`
+              : `${round.setCode ? productLabel(round.setCode) : "Set not chosen yet"} · ${round.packsPerPlayer === null ? "pack count not set" : `${round.packsPerPlayer} packs each`}`}
             {organizer && <>{" · "}<a className="underline" href={`/league/${leagueId}/season?tab=setup&month=${month}`}>Change</a></>}
           </p>
           {month === 1 && <p className="text-sm">Scan Command Tower, Sol Ring and Commander&apos;s Sphere with the first packs. Players bring their own basic lands.</p>}
@@ -192,7 +193,7 @@ export async function OpeningPanel({ view, round, member, members, me, organizer
             <div className="mt-3">
               <SeasonForm view={view} action="addOpening" fields={fields} submit="Add to League inventory"
                 pending="Adding cards…" tone="primary" secondary={{ action: "saveOpening", label: "Save list for later" }}>
-                <OpeningEntries setCode={round.setCode} key={`${member.id}-${month}-${opening?.revision ?? 0}`} leagueId={leagueId}
+                <OpeningEntries setCode={round.boxes.length ? round.boxes.flatMap((box) => box.product ?? []).join(",") : round.setCode} key={`${member.id}-${month}-${opening?.revision ?? 0}`} leagueId={leagueId}
                   initial={draft.entries.map((entry) => ({ ...entry, label: labels.get(entry.cardId) ?? entry.cardId }))} />
               </SeasonForm>
             </div>

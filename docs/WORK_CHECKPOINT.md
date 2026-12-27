@@ -1,7 +1,13 @@
-## Current - Early clicks on Inventory (Claude), December 26, 2026
+## Current - League month products (Claude), December 26, 2026
+
+`feature/league-month-boxes`: a League month can open several products, each with its own box size and packs per player,
+and prize packs are worked out. Brian buys one box per pod of four. Adds migration
+`20261228090000_league_month_boxes` (one new table; existing months unchanged). Not merged or deployed.
+
+## Previous - Early clicks on Inventory (Claude), December 26, 2026
 
 `fix/inventory-early-click`: Select all matching filters and the row checkboxes wait until the page can respond (#1486).
-No database change. Not merged or deployed.
+No database change. Merged as PR #1489; production updated by Brian on December 26.
 
 ## Previous - Deck versions (Claude), December 26, 2026
 
@@ -12,7 +18,7 @@ Brian approved the sketch and asked for two unmerged PRs. Tracker #1470.
 2. `feature/deck-version-compare`, stacked on it: Compare with Main and Make this the Main. No database change.
    Checked by `scripts/verify-deck-version-switch.ts`.
 
-Both merged on December 26, 2026 with Brian's approval (`f88b3e53`, `41f172c9`). Not deployed.
+Both merged on December 26, 2026 with Brian's approval (`f88b3e53`, `41f172c9`). Production updated by Brian on December 26.
 
 ## Previous - Trade desk card search (Claude), December 26, 2026
 
