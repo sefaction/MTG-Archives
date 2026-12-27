@@ -29,6 +29,7 @@ Evidence abbreviations: **I** = InventoryBrowser, InventoryAdvancedSearch and in
 | `/decks/[deckId]` | Decks / builder | Owner mutation versus visibility-safe read; League policy/frozen state | D; deck policy tests, league-lifecycle |
 | `/decks/[deckId]/import` | Deck builder / Add or import | Authorized deck mutation; explicit review and printing/commander choices | D; pasted-decklist |
 | `/decks/[deckId]/analysis` | Deck tools / Analysis | Visibility-safe snapshots; no inventory mutation | ManaCurveAnalysis/ManaProductionAnalysis; deck-analysis |
+| `/decks/[deckId]/compare` | Deck versions / Compare with Main | Owner or admin only; making a version the Main moves real cards only as reviewed | DeckVersionCompare; deck-version-switch, verify-deck-version-switch |
 | `/decks/[deckId]/hands` | Deck tools / Sample hands | Visibility-safe, local simulation | SampleHands; deck-sample-hands |
 | `/decks/[deckId]/playtest` | Deck tools / Playtest | Device-local/non-authoritative; bounded saves and imports | PlaytestSandbox/AdvancedControls; deck-playtest, playtest-advanced |
 | `/wishlist` | Wishlist | Manual versus derived deck needs; owned printing and quantity semantics | wishlist page/actions, WishlistTable; trade-wishlist |

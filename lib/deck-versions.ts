@@ -25,12 +25,15 @@ export function requireMainDeck(deck: { mainDeckId: string | null }) {
 
 type ListRow = { cardName: string; oracleId: string | null; quantity: number; section: DeckSection | string };
 
+/** The same card in any printing. */
+export const deckCardKey = (row: { cardName: string; oracleId: string | null }) => row.oracleId || row.cardName.trim().toLowerCase();
+
 /** Cards added and cut against Main. Another printing of the same card is not a difference. */
 export function deckListDifference(main: ListRow[], version: ListRow[]) {
   const counts = new Map<string, number>();
   for (const [rows, sign] of [[main, -1], [version, 1]] as const) for (const row of rows) {
     if (row.section === DeckSection.MAYBEBOARD) continue;
-    const key = row.oracleId || row.cardName.trim().toLowerCase();
+    const key = deckCardKey(row);
     counts.set(key, (counts.get(key) ?? 0) + sign * row.quantity);
   }
   let added = 0, cut = 0;

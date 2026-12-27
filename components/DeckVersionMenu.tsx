@@ -33,6 +33,10 @@ export function DeckVersionMenu({ deckId, versions, tool, league }: {
         </Link>
       ))}
       <div role="separator" className="my-1 border-t border-[var(--app-border)]" />
+      {!current.isMain && <>
+        <Link role="menuitem" tabIndex={-1} href={`/decks/${deckId}/compare`} onClick={run(() => {})} className={cn(cardActionItemClass, "!text-[var(--app-text)]")}>Compare with Main</Link>
+        <Link role="menuitem" tabIndex={-1} href={`/decks/${deckId}/compare?switch=1`} onClick={run(() => {})} className={cn(cardActionItemClass, "!text-[var(--app-text)]")}>Make this the Main…</Link>
+      </>}
       <CardActionItem onClick={run(() => setDialog("new"))}>New version from this…</CardActionItem>
       {others.length > 0 && <CardActionItem onClick={run(() => setDialog("manage"))}>Rename or delete…</CardActionItem>}
     </>}</ToolbarMenu>

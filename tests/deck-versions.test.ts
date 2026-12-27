@@ -36,6 +36,7 @@ test("every query that lists decks leaves versions out, or is known to need them
   // These look decks up by ids or rows the caller already holds, or work on versions themselves.
   const allowed: Record<string, number> = {
     "lib/deck-versions.ts": 1, // reads the versions
+    "lib/deck-version-switch.ts": 2, // the versions of one deck
     "lib/deck-trade-store.ts": 2, // locks the ids it was given; readTradeDeck refuses versions
     "lib/deck-write-fence.ts": 2, // INHERIT visibility and decks with storage: a version has neither
     "lib/deck-folder-undo.ts": 2, // decks inside a folder: a version has none
