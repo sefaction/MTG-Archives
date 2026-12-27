@@ -62,7 +62,7 @@ Every pull names its source deck/list and exact storage lot, printing, finish,
 condition, language and section. Select pulls, a whole box or all planned pulls,
 then choose an action. Up to 500 pulls fit one confirmation.
 
-**Commit selected to decks** moves saved-deck pulls to their respective decks.
+**Put selected cards in decks** moves saved-deck pulls to their respective decks.
 All selected pulls must come from saved decks. Physical quantities, lot provenance
 are preserved. The deck list follows the committed physical printings: mixed
 printings become separate rows with their own quantities, section and notes.

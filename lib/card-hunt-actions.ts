@@ -427,7 +427,7 @@ async function apply(
     entries: input.selected.length,
     message:
       input.action === "COMMIT"
-        ? `Committed ${quantity} copies to ${destinations.size} ${destinations.size === 1 ? "deck" : "decks"}.`
+        ? `Put ${quantity} ${quantity === 1 ? "copy" : "copies"} in ${destinations.size} ${destinations.size === 1 ? "deck" : "decks"}.`
         : `${input.kind === "TRADE" ? "Traded" : "Gave"} ${quantity} copies to ${[...destinations.values()][0].name}.`,
     destinations: [...destinations.values()],
     handoffIds,

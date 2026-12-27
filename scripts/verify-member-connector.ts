@@ -1,5 +1,6 @@
 import { deckLocationName, ensureDeckLocation } from "../lib/deck-commitments";
 import { seedMemberPriceDigest } from "./ci/member-price-digest-fixture";
+import { moveInventoryStorageBatch } from "../lib/inventory-storage-move";
 import { verifyPhysicalStock } from "./verify-physical-stock";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -115,6 +116,34 @@ export async function verifyMemberConnector(db: PrismaClient) {
       reader = await member(ids[0], "archive:read archive:write");
     const owner = await member(ids[0], "archive:read archive:write", true),
       other = await member(ids[1], "archive:read archive:write", true);
+    // Each member sees only their own sharing choices. Keep the existing
+    // preference fields stable and normalize duplicate saved categories.
+    const preferences = "get_preferences";
+    const original = await reader.call(preferences);
+    const privateSettings = (await other.call(preferences)).sharing;
+    assert.deepEqual(original.sharing, privateSettings);
+    assert.equal(original.displayName, ids[0]);
+    assert.deepEqual(privateSettings.publicWishlistCategories, []);
+    await db.user.update({ where: { id: ids[0] }, data: {
+      inventoryDefaultVisibility: "PUBLIC", publicDisplayName: "Fixture public name",
+      publicInventoryHidePricing: true, publicInventoryHideDecks: true, publicCardRequestsEnabled: true,
+      publicWishlistCategories: ["sets", "manual", "sets"],
+    } });
+    const current = await reader.call(preferences);
+    assert.deepEqual(current, { ...original, sharing: {
+      inventoryDefaultVisibility: "PUBLIC", deckDefaultVisibility: "PRIVATE", publicDisplayName: "Fixture public name",
+      personalizedInventory: { hidePricing: true, hideDeckCopies: true, acceptCardRequests: true },
+      publicWishlistCategories: ["manual", "sets"],
+    } });
+    assert.deepEqual((await other.call(preferences)).sharing, privateSettings);
+    assert(!("passwordHash" in current || "username" in current || "id" in current));
+    await assert.rejects(old.call(preferences), /authorized/);
+    await db.user.update({ where: { id: ids[0] }, data: {
+      inventoryDefaultVisibility: "PRIVATE", publicDisplayName: null,
+      publicInventoryHidePricing: false, publicInventoryHideDecks: false, publicCardRequestsEnabled: false,
+      publicWishlistCategories: [],
+    } });
+    assert.deepEqual(await reader.call(preferences), original);
     await verifyPhysicalStock(db, owner, other, ids, card.id);
     // Discover round IDs without requiring an existing game or guessing another league's IDs.
     const leagueId = tag + "-season";
@@ -543,6 +572,44 @@ export async function verifyMemberConnector(db: PrismaClient) {
     );
     assert.equal((await owner.call("search_inventory")).totalCopies, 4);
     assert.equal((await other.call("search_inventory")).totalCopies, 0);
+    {
+      const inventoryItemId = added.inventoryItemId;
+      const history = "list_stack_history";
+      const input = { inventoryItemId, limit: 1 };
+      const event = randomUUID();
+      const before = { currentOwnerId: ids[1], quantity: 987, notes: "private-old" };
+      const after = { currentOwnerId: ids[0], quantity: 4, foilStatus: "NONFOIL", notes: "private-new" };
+      const record = { inventoryItemId, changedByUserId: ids[0], reason: "private-reason",
+        createdAt: new Date("2099-01-01T00:00:00.000Z") };
+      await db.inventoryAuditLog.createMany({ data: [
+        { ...record, id: event + "3", changeType: "outside", beforeJson: before, afterJson: before },
+        { ...record, id: event + "2", changeType: "correction", beforeJson: { ...after, quantity: 0 }, afterJson: after },
+        { ...record, id: event + "1", changeType: "received", beforeJson: before, afterJson: after },
+        { ...record, id: event + "0", changeType: "unattributed", beforeJson: {}, afterJson: {} },
+      ] });
+      await assert.rejects(old.call(history, input), /authorized/);
+      await assert.rejects(other.call(history, input), /own Inventory/);
+      const newest = await reader.call(history, input);
+      assert.equal(newest.rows.length, 1);
+      assert.equal(newest.rows[0].changeType, "correction");
+      assert.deepEqual(newest.rows[0].before, { quantity: 0, finish: "NONFOIL" });
+      assert.equal(newest.nextAfterId, event + "2");
+      const older = await reader.call(history, { inventoryItemId, afterId: newest.nextAfterId });
+      assert.equal(older.rows[0].changeType, "received");
+      assert.equal(older.rows[0].before, null);
+      assert.deepEqual(older.rows[0].after, { quantity: 4, finish: "NONFOIL" });
+      assert.equal(older.nextAfterId, null);
+      const visible = JSON.stringify([newest, older]);
+      assert(!/private-|outside|unattributed|beforeJson|afterJson|changedByUserId|currentOwnerId/.test(visible));
+      assert(!visible.includes(ids[1]));
+      await assert.rejects(reader.call(history, { ...input, afterId: event + "3" }), /Refresh/);
+      const temp = await member(ids[0], "archive:read");
+      await temp.call(history, input);
+      await revokeConnectorToken(db, temp.token);
+      await assert.rejects(temp.call(history, input), /authorized/);
+      await db.inventoryAuditLog.deleteMany({ where: { inventoryItemId, id: { startsWith: event } } });
+      console.log("PASS: owner-only stack history, tied times, transfer redaction, cursor scope and revocation");
+    }
     const directoryCards = [tag + "-printing", tag + "-set"];
     await db.card.createMany({ data: directoryCards.map((id, i) => ({
       id, name: id, setCode: i ? "aaa" : "tst", setName: i ? null : "Directory fixture",
@@ -1123,6 +1190,80 @@ export async function verifyMemberConnector(db: PrismaClient) {
     const nativeReceipt = await db.bulkCleanupAction.findUniqueOrThrow({ where: { actorUserId_requestId: { actorUserId: ids[0], requestId: discarded.requestId } } });
     assert.deepEqual(nativeReceipt.resultJson, discarded);
     await assert.rejects(previewCleanup(remove), /available/);
+    // Exercise a real site receipt, including one split lot and one whole lot.
+    {
+      const actor = ids[0];
+      const box = (name: string) => db.inventoryLocation.create({
+        data: { ownerPlayerId: actor, name, normalizedName: name },
+      });
+      const origin = await box(tag + "-undo-a"), target = await box(tag + "-undo-b");
+      const lot = (quantity: number) => db.inventoryItem.create({ data: {
+        cardId: card.id, currentOwnerId: actor, quantity, condition: "NM",
+        locationId: origin.id, locationSection: "A",
+      } });
+      const whole = await lot(2), partial = await lot(5);
+      const move = () => moveInventoryStorageBatch(db, {
+        actorUserId: actor, allowedOwnerId: actor, destinationLocationId: target.id,
+        destinationLocationSection: "B", offerUndo: true, itemIds: [whole.id, partial.id],
+        selectedQuantities: { [whole.id]: 2, [partial.id]: 3 },
+      });
+      await move();
+      const read = "get_storage_move_undo";
+      const notice = (await reader.call(read)).undo;
+      assert.equal(notice.movedCards, 5);
+      await assert.rejects(old.call(read), /authorized/);
+      assert.equal((await other.call(read)).undo, null);
+      const input = { change: { kind: "undo_storage_move", receiptId: notice.id } };
+      await assert.rejects(other.call("preview_member_change", input), /no longer available/);
+      await assert.rejects(reader.call("preview_member_change", input), /authorized/);
+      const preview = await owner.call("preview_member_change", input);
+      assert.equal(preview.expiresAt, notice.expiresAt);
+      assert.equal(preview.summary.returns.length, 2);
+      for (const line of preview.summary.returns) {
+        assert.equal(line.fromLocationId, target.id);
+        assert.equal(line.fromSection, "B");
+        assert.equal(line.toLocationId, origin.id);
+        assert.equal(line.toSection, "A");
+        assert.equal(line.cardId, card.id);
+        assert.equal(line.copies, line.restoreLotId === whole.id ? 2 : 3);
+      }
+      const byId = (id: string) => db.inventoryItem.findUniqueOrThrow({ where: { id } });
+      assert.equal((await byId(partial.id)).quantity, 2);
+      const ticket = { confirmationToken: preview.confirmationToken };
+      await assert.rejects(other.call("confirm_member_change", ticket));
+      const temporary = await member(actor, "archive:read archive:write", true);
+      const pendingUndo = await temporary.call("preview_member_change", input);
+      await revokeConnectorToken(db, temporary.token);
+      await assert.rejects(temporary.call(read), /authorized/);
+      await assert.rejects(temporary.call("confirm_member_change", {
+        confirmationToken: pendingUndo.confirmationToken,
+      }), /authorized/);
+      const result = await owner.call("confirm_member_change", ticket);
+      assert.equal(result.replay, false);
+      assert.equal(result.result.restoredCopies, 5);
+      const replay = await owner.call("confirm_member_change", ticket);
+      assert.equal(replay.replay, true);
+      assert.deepEqual(replay.result, result.result);
+      assert.equal((await reader.call(read)).undo, null);
+      assert.equal((await byId(partial.id)).quantity, 5);
+      assert.equal((await byId(whole.id)).locationId, origin.id);
+      assert.equal((await byId(whole.id)).locationSection, "A");
+      assert.equal(await db.inventoryItem.count({ where: { locationId: target.id, quantity: { gt: 0 } } }), 0);
+      await move();
+      const second = (await reader.call(read)).undo;
+      await assert.rejects(owner.call("preview_member_change", input), /no longer available/);
+      const next = await owner.call("preview_member_change", {
+        change: { ...input.change, receiptId: second.id },
+      });
+      await db.inventoryItem.update({ where: { id: whole.id }, data: { notes: "after preview" } });
+      await assert.rejects(owner.call("confirm_member_change", { confirmationToken: next.confirmationToken }), /changed/);
+      assert.equal((await byId(partial.id)).quantity, 2);
+      assert.equal((await byId(whole.id)).locationId, target.id);
+      await db.storageMoveUndo.update({ where: { id: second.id }, data: { expiresAt: new Date(0) } });
+      assert.equal((await reader.call(read)).undo, null);
+      await assert.rejects(owner.call("confirm_member_change", { confirmationToken: next.confirmationToken }), /no longer available/);
+      console.log("PASS: storage undo preview, split and whole lots, replay, isolation, stale and expired notices");
+    }
     const digestDate = "2026-09-21";
     await seedMemberPriceDigest(db, ids[0], digestDate, "Owner movement");
     await seedMemberPriceDigest(db, ids[0], "2026-09-19", "Earlier movement");
@@ -1152,6 +1293,7 @@ export async function verifyMemberConnector(db: PrismaClient) {
     await assert.rejects(reader.call("get_price_digest", digestArgs), /unavailable/);
     await revokeConnectorToken(db, owner.token);
     await assert.rejects(owner.call("search_inventory"), /authorized/);
+    await assert.rejects(owner.call(preferences), /authorized/);
     console.log(
       "Member MCP passed scoped OAuth, discovery, private reads, write opt-in, inventory add and move, wishlist edits, deck commitments, trade proposal, acceptance, physical exchange, gifts, preview freshness, replay and revocation.",
     );

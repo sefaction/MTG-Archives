@@ -1506,7 +1506,7 @@ export default async function TradesPage({
                             incomingLineCount={incomingCards.length}
                             locations={myDestinationLocations}
                             optional
-                          /> : <p className="w-full text-sm text-zinc-400">No loose cards need a destination. Received decks retain their committed copies in their deck locations.</p>}
+                          /> : <p className="w-full text-sm text-zinc-400">No loose cards need a destination. Cards in a deck you receive stay with that deck.</p>}
                           <SubmitButton
                             pendingLabel="Confirming exchange..."
                             className={filterPrimaryButtonClass}

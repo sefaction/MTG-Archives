@@ -27,6 +27,7 @@ import {
   simulateDeckInput, simulateDeck, compareSimulationsInput, compareSimulations, playtestHistoryInput, getPlaytestHistory,
 } from "./connector-simulations";
 import { deckPerformanceInput, getDeckPerformance, matchupStatisticsInput, getMatchupStatistics } from "./connector-results";
+import { latestStorageMove, StorageUndoError } from "./storage-move-undo";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
 import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
 import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
@@ -51,7 +52,7 @@ import { sectionRoom } from "./storage-sections";
 import { usdCopyValue } from "./pricing-workspace";
 import { selectPreferredCardPrice, finishForFoilStatus } from "./price-history";
 import { selectInventoryCardPrice } from "./inventory-price";
-import { readPublicWishlistReferences } from "./public-wishlist";
+import { normalizePublicWishlistCategories, readPublicWishlistReferences } from "./public-wishlist";
 import { addDeckPrinting } from "./deck-add-printing";
 import { buildCardHunt, cardHuntInput } from "./card-hunt-service";
 import {
@@ -90,6 +91,7 @@ import {
 } from "./scan-connector-auth";
 import { connectorChallenge } from "./scan-connector-http";
 import { credentialDigest } from "./scan-connector-policy";
+import { stackHistory } from "./connector-stack-history";
 import { inventoryQuery, inventoryQueryWhere, summarizeInventory, summaryInput } from "./archive-connector-inventory";
 import { publicDeckWhere } from "./decks";
 import { createLocation } from "./inventory-locations";
@@ -220,7 +222,7 @@ export function registerArchiveTools(
           {
             type: "text",
             text:
-              error instanceof MemberInputError || error instanceof FolderUndoError
+              error instanceof MemberInputError || error instanceof FolderUndoError || error instanceof StorageUndoError
                 ? error.message
                 : error instanceof Prisma.PrismaClientKnownRequestError &&
                     error.code === "P2034"
@@ -627,6 +629,14 @@ export function registerArchiveTools(
           ...page(rows, input),
         };
       }),
+  );
+  server.registerTool(
+    "list_stack_history",
+    {
+      ...tool("Read recorded changes to a positive stack you own. Use an inventoryItemId from search_inventory and nextAfterId for older pages. Missing values do not imply zero. No public or admin lookup."),
+      inputSchema: { inventoryItemId: id, ...paging },
+    },
+    input => run(false, (tx, user) => stackHistory(tx, player(user), input)),
   );
   server.registerTool(
     "summarize_inventory",
@@ -1685,13 +1695,17 @@ export function registerArchiveTools(
     "get_preferences",
     {
       ...tool(
-        "Read the linked account's card view, storage search defaults, appearance and price provider.",
+        "Read your workflow defaults, appearance, price provider and public sharing settings. Individual decks and locations can override defaults. Personalized Inventory settings do not change the general public Inventory. Use Settings to change sharing.",
       ),
       inputSchema: {},
     },
     () =>
-      run(false, (tx, user) =>
-        tx.user.findUniqueOrThrow({
+      run(false, async (tx, user) => {
+        const {
+          inventoryDefaultVisibility, deckDefaultVisibility, publicDisplayName,
+          publicInventoryHidePricing, publicInventoryHideDecks, publicCardRequestsEnabled,
+          publicWishlistCategories, ...preferences
+        } = await tx.user.findUniqueOrThrow({
           where: { id: user.id },
           select: {
             displayName: true,
@@ -1701,9 +1715,23 @@ export function registerArchiveTools(
             navigationLayout: true,
             theme: true,
             preferredPriceProvider: true,
+            inventoryDefaultVisibility: true, deckDefaultVisibility: true, publicDisplayName: true,
+            publicInventoryHidePricing: true, publicInventoryHideDecks: true, publicCardRequestsEnabled: true,
+            publicWishlistCategories: true,
           },
-        }),
-      ),
+        });
+        return {
+          ...preferences,
+          sharing: {
+            inventoryDefaultVisibility, deckDefaultVisibility, publicDisplayName,
+            personalizedInventory: {
+              hidePricing: publicInventoryHidePricing, hideDeckCopies: publicInventoryHideDecks,
+              acceptCardRequests: publicCardRequestsEnabled,
+            },
+            publicWishlistCategories: normalizePublicWishlistCategories(publicWishlistCategories),
+          },
+        };
+      }),
   );
 
   server.registerTool(
@@ -2076,6 +2104,13 @@ export function registerArchiveTools(
       ),
   );
   server.registerTool(
+    "get_storage_move_undo",
+    { ...tool("Check your latest five-minute Inventory or Locations move notice. Preview undo_storage_move with the returned id as receiptId to check eligibility and see all returns."), inputSchema: {} },
+    () => run(false, async (tx, user) => ({
+      undo: user.playerId ? await latestStorageMove(tx, user.id, user.playerId) ?? null : null,
+    })),
+  );
+  server.registerTool(
     "get_deck_folder_undo",
     { ...tool("Read your latest eligible Deck Library folder move or deletion and its undo token. Pass the token to a manage_deck_folder undo preview."), inputSchema: {} },
     () => run(false, async (tx, user) => ({ undo: await lastDeckFolderChange(tx, user.id, false) ?? null })),
@@ -2084,7 +2119,7 @@ export function registerArchiveTools(
     "preview_member_change",
     {
       ...tool(
-        "Review precise inventory attribute corrections (update_inventory_bulk), storage names or full layouts (update_location), and physical returns preserving the plan (uncommit_deck_card). Confirm a physical return with the user before recording it. Preview creating, renaming, moving, deleting or restoring your own folders and filing decks with manage_deck_folder. Preview tag and bracket changes for your own decks with organize_decks, review personal physical bulk moves, removals or handoffs with record_bulk_cleanup, or prepare a wishlist request from a member, card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. For physical Bulk Cleanup, show each selected source, quantity and destination and confirm that the user completed the physical action before recording it. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
+        "For undo_storage_move, show every return and verify the cards are physically back before confirming. Review precise inventory attribute corrections (update_inventory_bulk), storage names or full layouts (update_location), and physical returns preserving the plan (uncommit_deck_card). Confirm a physical return with the user before recording it. Preview creating, renaming, moving, deleting or restoring your own folders and filing decks with manage_deck_folder. Preview tag and bracket changes for your own decks with organize_decks, review personal physical bulk moves, removals or handoffs with record_bulk_cleanup, or prepare a wishlist request from a member, card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. For physical Bulk Cleanup, show each selected source, quantity and destination and confirm that the user completed the physical action before recording it. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
       ),
       _meta: { securitySchemes: [{ type: "oauth2", scopes: writeScopes }] },
       inputSchema: { change: memberChange },

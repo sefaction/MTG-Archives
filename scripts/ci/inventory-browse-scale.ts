@@ -61,6 +61,32 @@ export async function verifyBrowseScale() {
         console.log("Inventory", lots * 1.5, "copies", filters.priceMin ? "price range" : "all",
           "first page ms", firstMs, "adjacent page ms", nextMs);
       }
+      // This fixture is entirely nonfoil. Exercise the worst case (no
+      // reduction in row count) with a finish and with a finish + USD range.
+      // Wrapping the identical predicate in AND forces the general SQL path.
+      for (const range of [{}, { priceMin: "5", priceMax: "30" }]) {
+        const filters = parseInventoryFilters({ finish: "nonfoil", ...range });
+        const where = { ...options.where, foilStatus: { in: filters.finishes } };
+        const filtered = { ...options, where, filters };
+        const start = performance.now();
+        const first = await readInventoryGroupPage(db, filtered);
+        const firstMs = Math.round(performance.now() - start);
+        const beforeNext = scans;
+        const next = await readInventoryGroupPage(db, { ...filtered, skip: options.take });
+        assert.equal(scans, beforeNext, "finish-filtered page two must reuse the first read");
+        assert.equal(next.groups.length, options.take);
+        const generalStart = performance.now();
+        const reference = await readInventorySqlPage(db, { ...filtered, where: { AND: [where] } }, () => {});
+        const generalMs = Math.round(performance.now() - generalStart);
+        assert.deepEqual(first, reference);
+        assert.deepEqual(next, await readInventorySqlPage(db, { ...filtered, where: { AND: [where] }, skip: options.take }));
+        console.log("Inventory", lots * 1.5, "copies, nonfoil", filters.priceMin ? "with range" : "only",
+          "first ms", firstMs, "general SQL ms", generalMs);
+      }
+      const foil = parseInventoryFilters({ finish: "foil" });
+      assert.equal((await readInventoryGroupPage(db, {
+        ...options, filters: foil, where: { ...options.where, foilStatus: { in: foil.finishes } },
+      })).totalCopies, 0, "the unfiltered blocks must not leak into a finish selection");
       const timings: number[] = [];
       for (let i = 0; i < 4; i++) {
         const start = performance.now();
