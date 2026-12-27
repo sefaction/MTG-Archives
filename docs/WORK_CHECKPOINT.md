@@ -3,8 +3,9 @@
 Brian approved the sketch and asked for two unmerged PRs. Tracker #1470.
 
 1. `feature/deck-versions`: versions of a deck kept inside it, private, each with its own history. Adds migration
-   `20261227090000_deck_versions` (one empty column and guards; existing decks unchanged).
-2. `feature/deck-version-compare`, stacked on it: Compare with Main and Make this the Main.
+   `20261227090000_deck_versions` (one empty column and guards; existing decks unchanged). PR #1487.
+2. `feature/deck-version-compare`, stacked on it: Compare with Main and Make this the Main. No database change.
+   Checked by `scripts/verify-deck-version-switch.ts`.
 
 Neither is merged or deployed.
 
