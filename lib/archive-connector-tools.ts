@@ -28,7 +28,7 @@ import {
 } from "./connector-simulations";
 import { deckPerformanceInput, getDeckPerformance, matchupStatisticsInput, getMatchupStatistics } from "./connector-results";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
-import { compareVariant, requirePersonalMain } from "./connector-deck-variants";
+import { compareVariant, personalMainWhere } from "./connector-deck-variants";
 import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
 import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
 import { deckLabelContext } from "./connector-deck-labels";
@@ -808,12 +808,16 @@ export function registerArchiveTools(
       inputSchema: { mainDeckId: id, ...paging },
     },
     input => run(false, async (tx, user) => {
-      const main = await requirePersonalMain(tx, user.id, input.mainDeckId);
-      const rows = await tx.deck.findMany({
-        where: { mainDeckId: main.id, ownerUserId: user.id, visibility: "PRIVATE", ...after(input) },
-        select: { id: true, name: true, createdAt: true },
-        ...pageArgs(input),
+      const deck = await tx.deck.findFirst({
+        where: personalMainWhere(user.id, input.mainDeckId),
+        select: { id: true, name: true, versions: {
+          where: { ownerUserId: user.id, visibility: "PRIVATE", ...after(input) },
+          select: { id: true, name: true, createdAt: true },
+          ...pageArgs(input),
+        } },
       });
+      if (!deck) throw new MemberInputError("Choose an ordinary Main deck you own.");
+      const { versions: rows, ...main } = deck;
       return { main, ...page(rows, input) };
     }),
   );

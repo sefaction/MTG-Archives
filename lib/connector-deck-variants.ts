@@ -7,24 +7,23 @@ type Tx = Prisma.TransactionClient;
 
 // Editable child decks are not the historical snapshots used for game logs.
 // Scope both sides to the member before reading the site's inventory plan.
-export async function requirePersonalMain(tx: Tx, ownerUserId: string, mainDeckId: string) {
-  const main = await tx.deck.findFirst({
-    where: { id: mainDeckId, ownerUserId, mainDeckId: null, commanderLeagueDeck: null },
-    select: { id: true, name: true },
-  });
-  if (!main) throw new MemberInputError("Choose an ordinary Main deck you own.");
-  return main;
+export function personalMainWhere(ownerUserId: string, mainDeckId: string) {
+  return { id: mainDeckId, ownerUserId, mainDeckId: null, commanderLeagueDeck: null };
 }
 
 export async function compareVariant(tx: Tx, ownerUserId: string, input: {
   mainDeckId: string; variantId: string; offset: number; limit: number;
 }) {
   const { mainDeckId, variantId, offset, limit } = input;
-  const main = await requirePersonalMain(tx, ownerUserId, mainDeckId);
-  const variant = await tx.deck.findFirst({
-    where: { id: variantId, ownerUserId, mainDeckId, visibility: "PRIVATE" },
-    select: { id: true, name: true },
+  const deck = await tx.deck.findFirst({
+    where: personalMainWhere(ownerUserId, mainDeckId),
+    select: { id: true, name: true, versions: {
+      where: { id: variantId, ownerUserId, visibility: "PRIVATE" },
+      select: { id: true, name: true },
+    } },
   });
+  if (!deck) throw new MemberInputError("Choose an ordinary Main deck you own.");
+  const { versions: [variant], ...main } = deck;
   if (!variant) throw new MemberInputError("Choose an editable version of this Main deck.");
   const plan = await readVersionSwitch(tx, variant.id);
   const reserved = await tx.tradeDeckBundle.findFirst({
