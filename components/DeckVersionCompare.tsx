@@ -26,7 +26,7 @@ export function DeckVersionCompare({ plan, locations, blocked, startSwitch, canW
   const added = count(plan.added), missing = plan.added.reduce((sum, card) => sum + card.missing, 0);
   const signed = (value: number, text: string) => value > 0 ? `+${text}` : value < 0 ? `−${text}` : "No change";
   const price = main.price !== null && version.price !== null ? version.price - main.price : null;
-  const mana = main.average !== null && version.average !== null ? version.average - main.average : null;
+  const mana = main.average !== null && version.average !== null ? Number(version.average.toFixed(2)) - Number(main.average.toFixed(2)) : null;
   const facts: [string, string, string, string][] = [
     ["Cards", String(main.cards), String(version.cards), signed(version.cards - main.cards, String(Math.abs(version.cards - main.cards)))],
     ["Price", formatMoney(main.price), formatMoney(version.price), price === null ? "—" : signed(Math.round(price * 100), formatMoney(Math.abs(price)))],
@@ -139,7 +139,7 @@ function MainSwitch({ plan, locations, onClose }: { plan: VersionSwitch; locatio
           <h3 className="text-base font-semibold">Take out of the deck box ({count(plan.takeOut)})</h3>
           <p className={cn(muted, "mb-2")}>These are not in the new list. Choose one place for all of them, or a place of its own for any card.</p>
           <DeckStorageDestination locations={locations} incomingQuantity={count(plan.takeOut)} required={false} locationId={everything.locationId} sectionName={everything.section}
-            onLocationChange={(locationId) => setEverything({ locationId, section: "" })} onSectionChange={(section) => setEverything((place) => ({ ...place, section }))} />
+            onLocationChange={(locationId) => { setError(""); setEverything({ locationId, section: "" }); }} onSectionChange={(section) => setEverything((place) => ({ ...place, section }))} />
           <ul className="mt-2">{plan.takeOut.map((copy) => <li key={copy.id} className="border-t border-[var(--app-border)] py-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>{copy.quantity > 1 && `${copy.quantity} `}{copy.name} <span className={muted}>{copy.printing}</span></span>
@@ -151,7 +151,7 @@ function MainSwitch({ plan, locations, onClose }: { plan: VersionSwitch; locatio
               </span>
             </div>
             {own[copy.id] && <DeckStorageDestination locations={locations} incomingQuantity={copy.quantity} required={false} locationId={own[copy.id].locationId} sectionName={own[copy.id].section}
-              onLocationChange={(locationId) => setOwn((places) => ({ ...places, [copy.id]: { locationId, section: "" } }))}
+              onLocationChange={(locationId) => { setError(""); setOwn((places) => ({ ...places, [copy.id]: { locationId, section: "" } })); }}
               onSectionChange={(section) => setOwn((places) => ({ ...places, [copy.id]: { ...places[copy.id], section } }))} />}
           </li>)}</ul>
         </section>}

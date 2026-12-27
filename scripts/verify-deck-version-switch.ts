@@ -101,13 +101,36 @@ async function main() {
     assert.equal(plan.alreadyKeptAs, "Main before Dec 26");
     await apply(choose());
     assert.equal(await db.deck.count({ where: { mainDeckId: deck.id } }), versions);
+
+    // A League deck changes only its list, until the deck is submitted for a recorded game.
+    const league = await db.commanderLeague.create({ data: { name: key, slug: key, year: 2027, createdByUserId: owner, members: { create: { userId: owner } },
+      rounds: { create: { monthNumber: 1, name: "January", startDate: new Date("2027-01-01"), endDate: new Date("2027-01-31") } } }, include: { members: true, rounds: true } });
+    const leagueMain = await db.deck.create({ data: { name: "League", ownerUserId: owner, cards: { create: row(kept) } } });
+    const leagueDeck = await db.commanderLeagueDeck.create({ data: { leagueId: league.id, memberId: league.members[0].id, archiveDeckId: leagueMain.id, name: "League" } });
+    const leagueVersion = await run((tx) => createDeckVersion(tx, { sourceDeckId: leagueMain.id, ownerUserId: owner, name: "Try" }));
+    await db.deckCard.create({ data: { deckId: leagueVersion.id, ...row(cut) } });
+    const cardsBefore = await holdings();
+    plan = await read(leagueVersion.id);
+    assert.deepEqual([plan.takeOut, plan.putIn, plan.stays, plan.added.map((item) => item.note)], [[], [], [], ["Not owned"]]);
+    await apply(choose(), leagueVersion.id);
+    assert.deepEqual(await list(leagueMain.id), { "Cut #1": 1, "Kept #1": 1 });
+    assert.deepEqual(await holdings(), cardsBefore);
+    assert.equal((await db.commanderLeagueDeck.findUniqueOrThrow({ where: { id: leagueDeck.id } })).archiveDeckId, leagueMain.id);
+    await db.commanderLeagueGame.create({ data: { leagueId: league.id, roundId: league.rounds[0].id, playedAt: new Date(), createdByUserId: owner, status: "COMPLETED",
+      participants: { create: { memberId: league.members[0].id, result: "WIN", pointsAwarded: 3, deckSubmission: { create: { sourceLeagueDeckId: leagueDeck.id, deckName: "League" } } } } } });
+    await db.deckCard.create({ data: { deckId: leagueVersion.id, ...row(wanted) } });
+    plan = await read(leagueVersion.id);
+    await assert.rejects(apply(choose(), leagueVersion.id), /locked because it was submitted/);
+    assert.deepEqual(await list(leagueMain.id), { "Cut #1": 1, "Kept #1": 1 });
     console.log("Main switch: review, refusals, one winner, card conservation and switching back verified.");
   } finally {
+    await db.commanderLeagueGame.deleteMany({ where: { createdByUserId: owner } });
     await db.wishlistItem.deleteMany({ where: { ownerUserId: owner } });
     await db.inventoryAuditLog.deleteMany({ where: { changedByUserId: owner } });
     await db.inventoryItem.deleteMany({ where: { currentOwnerId: owner } });
     await db.inventoryLocation.deleteMany({ where: { ownerPlayerId: owner } });
     await db.deck.deleteMany({ where: { ownerUserId: owner } });
+    await db.commanderLeague.deleteMany({ where: { createdByUserId: owner } });
     await db.card.deleteMany({ where: { oracleId: { startsWith: `${key}-` } } });
     await db.user.deleteMany({ where: { id: owner } });
     await db.player.deleteMany({ where: { id: owner } });
