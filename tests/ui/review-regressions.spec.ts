@@ -647,7 +647,9 @@ test("grouped price navigation shows current finish totals at both collection si
   await signIn(context, owner);
   const path = "/inventory?displayMode=grouped&sort=priceUsd&finish=nonfoil&pageSize=50";
   const summary = page.locator(".inventory-result-summary");
-  const first = page.getByRole("checkbox", { name: /^Select .*Scale card/ }).first();
+  // Only Exact printings has selection checkboxes. Time the grouped
+  // navigation through window load and a visible card plus current totals.
+  const first = page.locator(".inventory-results").getByRole("button", { name: /^Scale card / }).first();
   let previous = 0;
   try {
     for (const lots of [10_000, 100_000]) {
@@ -665,12 +667,11 @@ test("grouped price navigation shows current finish totals at both collection si
       const expected = (lots / 8).toLocaleString("en-US") + " results · " +
         (copies - 1).toLocaleString("en-US") + " physical copies";
       for (const pass of ["after stock change", "repeat"]) {
-        await page.goto(path, { waitUntil: "commit" });
+        await page.goto(path, { waitUntil: "load", timeout: 60_000 });
         await expect(summary).toHaveText(expected, { timeout: 60_000 });
         await expect(first).toBeVisible();
-        await expect(first).toBeEnabled();
         const ms = await page.evaluate(() => Math.round(performance.now()));
-        console.log("Inventory Chromium", copies, "copies, grouped nonfoil price", pass, "ms to enabled row", ms);
+        console.log("Inventory Chromium", copies, "copies, grouped nonfoil price", pass, "ms through load and visible result", ms);
       }
     }
   } finally {
