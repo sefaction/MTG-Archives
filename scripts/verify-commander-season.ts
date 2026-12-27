@@ -140,14 +140,36 @@ async function main() {
         form({
           month,
           tradeLimit,
-          setCode: "TST",
-          packsPerPlayer: 3,
-          prizePacks: 13,
+          // 37 packs, 24 opened, 13 left for prizes.
+          boxes: JSON.stringify([{ product: "TST", boxes: 1, packsPerBox: 37, packsPerPlayer: 3 }]),
         }),
       ),
     );
   await settings(1, 1);
   await settings(2, 1);
+  // Two products in one month, one box per pod. Only the first leaves prize packs.
+  const readRound = (month: number) => prisma.commanderLeagueRound.findUniqueOrThrow({
+    where: { leagueId_monthNumber: { leagueId: league.id, monthNumber: month } }, include: { boxes: { orderBy: { position: "asc" } } } });
+  const twoProducts = (extra: Record<string, unknown> = {}, all: Record<string, string> = {}) => tx(0, (c) => configureMonth(c, form({
+    month: 3, tradeLimit: 1, ...all, boxes: JSON.stringify([
+      { product: "rfr", boxes: 2, packsPerBox: 30, packsPerPlayer: 5 },
+      { product: "Mystery Booster", boxes: 2, packsPerBox: 24, packsPerPlayer: 6, ...extra },
+    ]) })));
+  const untouched = await readRound(3);
+  await assert.rejects(twoProducts({ packsPerPlayer: 7 }), /Mystery Booster: 8 players need 56 packs, but 2 boxes have 48\. You need 3 boxes\./);
+  await assert.rejects(twoProducts({ product: "RFR" }), /listed once/);
+  assert.deepEqual(await readRound(3), untouched);
+  await twoProducts({}, { applyLater: "on" });
+  const third = await readRound(3);
+  assert.deepEqual([third.setCode, third.packsPerPlayer, third.prizePacks, third.boxes.length], ["RFR + Mystery Booster", 11, 20, 2]);
+  // Later months copy the usual product's numbers, without its set or the one-off product.
+  const fourth = await readRound(4);
+  assert.deepEqual([fourth.setCode, fourth.packsPerPlayer, fourth.prizePacks, fourth.boxes.map((box) => box.product)], [null, 5, 20, [null]]);
+  // Leftovers that are not set aside add no prizes.
+  await twoProducts({ packsPerPlayer: 5, leftoverToPrizes: false });
+  assert.equal((await readRound(3)).prizePacks, 20);
+  await prisma.commanderLeagueBox.deleteMany({ where: { round: { leagueId: league.id, monthNumber: { gt: 2 } } } });
+  await prisma.commanderLeagueRound.updateMany({ where: { leagueId: league.id, monthNumber: { gt: 2 } }, data: { setCode: null, packsPerPlayer: null, prizePacks: 0, tradeLimit: null } });
   const draft = (i: number) =>
     form({
       memberId: member[i].id,
@@ -679,10 +701,8 @@ async function main() {
       c,
       form({
         month: 12,
-        setCode: "FIN",
         tradeLimit: 2,
-        packsPerPlayer: 3,
-        prizePacks: prizeCount - 26,
+        boxes: JSON.stringify([{ product: "FIN", boxes: 1, packsPerBox: 24 + prizeCount - 26, packsPerPlayer: 3 }]),
       }),
     ),
   );

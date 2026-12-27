@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CardLink } from "@/components/CardLink";
+import { productLabel } from "@/lib/league-boxes";
 import { prisma } from "@/lib/prisma";
 import { seasonRanks } from "@/lib/league-season";
 import { topPodChoices, seasonPrizes, podStatusLabel, submitDeckQuestion } from "@/lib/league-season-rules";
@@ -273,7 +274,7 @@ export async function PrizePanel({
         <summary>Monthly prize contributions</summary>
         {rounds.map((r) => (
           <p key={r.name}>
-            {r.name} · {r.setCode ?? "Set pending"} · {r.prizePacks} packs
+            {r.name} · {r.setCode ? productLabel(r.setCode) : "Set pending"} · {r.prizePacks} packs
           </p>
         ))}
       </details>

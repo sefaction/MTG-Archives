@@ -43,8 +43,11 @@ Two months were played with eight players on a throwaway local database. What ch
 - **Submitting.** A deck is submitted from its own page once the pods are drawn, or from Pods.
 - **Results.** The organizer picks finishing places only. One player alone in 1st wins; several
   in 1st draw. An absent player gets no place to fill in and takes 4th.
-- **Month settings.** Packs, prize packs and the trade limit can be copied to every later month
-  without a game. The set is still chosen month by month, and a trade limit never goes down.
+- **Month settings.** A month lists each product opened, with boxes bought, packs per box and packs per
+  player (December 26, 2026). Prize packs are what is left after every active player's packs, unless a product's
+  leftovers are not set aside. The first product's numbers and the trade limit can be copied to every
+  later month without a game. The set is still chosen month by month, and a trade limit never goes down.
+  Months saved before this keep their totals until they are saved again.
 - **Trade desk.** Both players' League cards are listed before anything is typed.
 
 Collector pricing and Card Hunt are not needed for the League (Brian, December 25, 2026).
