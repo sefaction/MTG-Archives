@@ -120,9 +120,9 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     await offeredPicker.getByRole("checkbox").check(); await offeredPicker.getByRole("button", { name: "Add whole deck", exact: true }).click();
     await addDeck(alice, f.decks[1], "offer"); await addDeck(alice, f.decks[3], "request"); await addDeck(alice, f.decks[4], "request");
     async function addLoose(page: Page, index: number, offer: boolean) {
-      const search = page.locator("details").filter({ has: page.locator(":scope > summary h3").filter({ hasText: offer ? "Search Deck partner 0's inventory" : "Search Deck partner 1's inventory" }) });
-      await search.locator(":scope > summary").click(); await search.getByRole("textbox").fill(f.loose[index].cardName);
-      await search.getByRole("button").filter({ hasText: f.loose[index].cardName }).click();
+      const search = page.locator("details").filter({ has: page.locator(":scope > summary h3").filter({ hasText: offer ? "Add cards to give" : "Add cards to receive" }) });
+      await search.locator(":scope > summary").click(); await search.getByRole("combobox").fill(f.loose[index].cardName);
+      await search.getByRole("option").filter({ hasText: f.loose[index].cardName }).click();
       await search.locator(":scope > summary").click();
     }
     for (let i=0;i<4;i++) await addLoose(alice,i,i<2);
@@ -205,7 +205,8 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
       const history=await openTrade(page,counter,true);await expect(history.getByRole('region',{name:`Whole deck: ${f.decks[0].name}`})).toContainText('Complete deck list (56 entries)');
       expect(await history.innerHTML()).not.toMatch(/PRIVATE-LIST-NOTE|PRIVATE-STOCK-NOTE/);
     }
-    const anonymous=await browser.newContext({baseURL});try{expect((await anonymous.request.get(`/decks/${f.decks[0].id}`)).status()).toBe(404);expect((await anonymous.request.get(`/decks/${f.decks[2].id}`)).status()).toBe(200);}finally{await anonymous.close();}
+    const anonymous=await browser.newContext({baseURL});try{// The loading screen has already answered 200, so check what the page holds.
+    const hidden=await (await anonymous.request.get(`/decks/${f.decks[0].id}`)).text();expect(hidden).toContain("could not be found");expect(hidden).not.toContain(f.decks[0].name);expect(hidden).not.toContain(tag+" Card");expect((await anonymous.request.get(`/api/decks/${f.decks[0].id}/export`)).status()).toBe(404);expect((await anonymous.request.get(`/decks/${f.decks[2].id}`)).status()).toBe(200);}finally{await anonymous.close();}
     database(`return p.deck.update({where:{id:${q(f.decks[0].id)}},data:{name:'Renamed after completion'}});`);
     await expect((await openTrade(alice,counter,true)).getByRole('region',{name:`Whole deck: ${f.decks[0].name}`})).toBeVisible();
     for(const requestOnly of [false,true]){
