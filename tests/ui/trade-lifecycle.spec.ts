@@ -469,7 +469,7 @@ test("two people negotiate, confirm and conserve exact inventory; cancel and dec
     await alice.goto("/trades?view=history");
     const completedSummary = alice
       .locator("summary")
-      .getByText("completed", { exact: true });
+      .getByText("Completed", { exact: true });
     await expect(completedSummary).toHaveCount(1);
     await expect(completedSummary).toBeVisible();
     // Exercise gifts through real browser controls in both orientations. The

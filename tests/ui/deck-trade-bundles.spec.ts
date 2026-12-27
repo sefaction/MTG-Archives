@@ -121,8 +121,8 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     await addDeck(alice, f.decks[1], "offer"); await addDeck(alice, f.decks[3], "request"); await addDeck(alice, f.decks[4], "request");
     async function addLoose(page: Page, index: number, offer: boolean) {
       const search = page.locator("details").filter({ has: page.locator(":scope > summary h3").filter({ hasText: offer ? "Add cards to give" : "Add cards to receive" }) });
-      await search.locator(":scope > summary").click(); await search.getByRole("combobox").fill(f.loose[index].cardName);
-      await search.getByRole("option").filter({ hasText: f.loose[index].cardName }).click();
+      await search.locator(":scope > summary").click(); await search.getByRole("searchbox").fill(f.loose[index].cardName);
+      await search.getByRole("button", { name: `Add ${f.loose[index].cardName} to the proposal`, exact: true }).click();
       await search.locator(":scope > summary").click();
     }
     for (let i=0;i<4;i++) await addLoose(alice,i,i<2);

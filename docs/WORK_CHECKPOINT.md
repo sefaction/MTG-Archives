@@ -1,4 +1,9 @@
-## Current - Deck and playtest menus (Claude), December 26, 2026
+## Current - Trade desk card search (Claude), December 26, 2026
+
+`fix/trade-card-search`: the Trade desk and League trades show one list of cards instead of suggestions covering it.
+No database change. Not merged or deployed.
+
+## Previous - Deck and playtest menus (Claude), December 26, 2026
 
 Brian chose all three parts of the layout drawn on December 26, as separate unmerged PRs, stacked on
 `feature/playtest-counters` (PR #1480):

@@ -1,10 +1,10 @@
 "use client";
 
 import { CardLink } from "./CardLink";
-import { CardNameSearch, cardSearchUrl, useCardSearch } from "./CardNameSearch";
+import { cardSearchUrl, useCardSearch } from "./CardNameSearch";
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { TradeValueSummary } from "@/components/TradeValueSummary";
 import { publishTradeDraft } from "@/lib/trade-balance";
@@ -289,6 +289,15 @@ function TradeInventorySearch({
   const { data, loading, error } = useCardSearch<{ items: TradeBuilderItem[] }>(ownerId && (leagueSeason || state.trim().length >= 2)
     ? cardSearchUrl(leagueSeason ? "seasonTrade" : "trade", state, params) : null);
   const items = data?.items ?? [];
+  /** Up and down move between the search box and the cards that can be added. */
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const stops = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-trade-search-stop]:not(:disabled)")];
+    const at = stops.indexOf(event.target as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    stops[Math.max(0, Math.min(stops.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)))].focus();
+  }
   // League pools are small, so a season lists the player's cards before anything is typed.
   return (
     <details className="group overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/40" open={Boolean(leagueSeason) || undefined}>
@@ -305,14 +314,17 @@ function TradeInventorySearch({
               : `${items.length} ${items.length === 1 ? "card" : "cards"}`}
         </span>
       </summary>
-      <div className="border-t border-zinc-800 p-3">
+      <div className="border-t border-zinc-800 p-3" onKeyDown={moveFocus}>
         <label className={filterFieldClass}>
           Search cards
-          <CardNameSearch aria-label="Search cards" value={state} onValue={setState} onPick={onSelect}
-            options={(leagueSeason ? [] : items).filter(item => item.available > 0).map(item => ({
-              key: item.id, item, label: item.cardName,
-              description: [item.setCode.toUpperCase(), "#" + item.collectorNumber, item.foilStatus, item.condition, item.locationName].join(" · "),
-            }))}
+          <input type="search" autoComplete="off" data-trade-search-stop aria-label="Search cards" value={state}
+            onChange={(event) => setState(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              const first = state.trim() ? items.find((item) => item.available > 0) : undefined;
+              if (first) onSelect(first);
+            }}
             className={cn(filterInputClass, "mt-1 w-full")}
             placeholder="Card, set, collector number"
           />
@@ -346,6 +358,7 @@ function TradeInventorySearch({
                 </CardLink>
                 <button
                   type="button"
+                  data-trade-search-stop
                   disabled={unavailable}
                   onClick={() => onSelect(item)}
                   aria-label={`Add ${item.cardName} to the proposal`}
