@@ -115,6 +115,34 @@ export async function verifyMemberConnector(db: PrismaClient) {
       reader = await member(ids[0], "archive:read archive:write");
     const owner = await member(ids[0], "archive:read archive:write", true),
       other = await member(ids[1], "archive:read archive:write", true);
+    // Each member sees only their own sharing choices. Keep the existing
+    // preference fields stable and normalize duplicate saved categories.
+    const preferences = "get_preferences";
+    const original = await reader.call(preferences);
+    const privateSettings = (await other.call(preferences)).sharing;
+    assert.deepEqual(original.sharing, privateSettings);
+    assert.equal(original.displayName, ids[0]);
+    assert.deepEqual(privateSettings.publicWishlistCategories, []);
+    await db.user.update({ where: { id: ids[0] }, data: {
+      inventoryDefaultVisibility: "PUBLIC", publicDisplayName: "Fixture public name",
+      publicInventoryHidePricing: true, publicInventoryHideDecks: true, publicCardRequestsEnabled: true,
+      publicWishlistCategories: ["sets", "manual", "sets"],
+    } });
+    const current = await reader.call(preferences);
+    assert.deepEqual(current, { ...original, sharing: {
+      inventoryDefaultVisibility: "PUBLIC", deckDefaultVisibility: "PRIVATE", publicDisplayName: "Fixture public name",
+      personalizedInventory: { hidePricing: true, hideDeckCopies: true, acceptCardRequests: true },
+      publicWishlistCategories: ["manual", "sets"],
+    } });
+    assert.deepEqual((await other.call(preferences)).sharing, privateSettings);
+    assert(!("passwordHash" in current || "username" in current || "id" in current));
+    await assert.rejects(old.call(preferences), /authorized/);
+    await db.user.update({ where: { id: ids[0] }, data: {
+      inventoryDefaultVisibility: "PRIVATE", publicDisplayName: null,
+      publicInventoryHidePricing: false, publicInventoryHideDecks: false, publicCardRequestsEnabled: false,
+      publicWishlistCategories: [],
+    } });
+    assert.deepEqual(await reader.call(preferences), original);
     await verifyPhysicalStock(db, owner, other, ids, card.id);
     // Discover round IDs without requiring an existing game or guessing another league's IDs.
     const leagueId = tag + "-season";
@@ -1152,6 +1180,7 @@ export async function verifyMemberConnector(db: PrismaClient) {
     await assert.rejects(reader.call("get_price_digest", digestArgs), /unavailable/);
     await revokeConnectorToken(db, owner.token);
     await assert.rejects(owner.call("search_inventory"), /authorized/);
+    await assert.rejects(owner.call(preferences), /authorized/);
     console.log(
       "Member MCP passed scoped OAuth, discovery, private reads, write opt-in, inventory add and move, wishlist edits, deck commitments, trade proposal, acceptance, physical exchange, gifts, preview freshness, replay and revocation.",
     );

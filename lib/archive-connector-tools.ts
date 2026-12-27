@@ -51,7 +51,7 @@ import { sectionRoom } from "./storage-sections";
 import { usdCopyValue } from "./pricing-workspace";
 import { selectPreferredCardPrice, finishForFoilStatus } from "./price-history";
 import { selectInventoryCardPrice } from "./inventory-price";
-import { readPublicWishlistReferences } from "./public-wishlist";
+import { normalizePublicWishlistCategories, readPublicWishlistReferences } from "./public-wishlist";
 import { addDeckPrinting } from "./deck-add-printing";
 import { buildCardHunt, cardHuntInput } from "./card-hunt-service";
 import {
@@ -1685,13 +1685,17 @@ export function registerArchiveTools(
     "get_preferences",
     {
       ...tool(
-        "Read the linked account's card view, storage search defaults, appearance and price provider.",
+        "Read your workflow defaults, appearance, price provider and public sharing settings. Individual decks and locations can override defaults. Personalized Inventory settings do not change the general public Inventory. Use Settings to change sharing.",
       ),
       inputSchema: {},
     },
     () =>
-      run(false, (tx, user) =>
-        tx.user.findUniqueOrThrow({
+      run(false, async (tx, user) => {
+        const {
+          inventoryDefaultVisibility, deckDefaultVisibility, publicDisplayName,
+          publicInventoryHidePricing, publicInventoryHideDecks, publicCardRequestsEnabled,
+          publicWishlistCategories, ...preferences
+        } = await tx.user.findUniqueOrThrow({
           where: { id: user.id },
           select: {
             displayName: true,
@@ -1701,9 +1705,23 @@ export function registerArchiveTools(
             navigationLayout: true,
             theme: true,
             preferredPriceProvider: true,
+            inventoryDefaultVisibility: true, deckDefaultVisibility: true, publicDisplayName: true,
+            publicInventoryHidePricing: true, publicInventoryHideDecks: true, publicCardRequestsEnabled: true,
+            publicWishlistCategories: true,
           },
-        }),
-      ),
+        });
+        return {
+          ...preferences,
+          sharing: {
+            inventoryDefaultVisibility, deckDefaultVisibility, publicDisplayName,
+            personalizedInventory: {
+              hidePricing: publicInventoryHidePricing, hideDeckCopies: publicInventoryHideDecks,
+              acceptCardRequests: publicCardRequestsEnabled,
+            },
+            publicWishlistCategories: normalizePublicWishlistCategories(publicWishlistCategories),
+          },
+        };
+      }),
   );
 
   server.registerTool(
