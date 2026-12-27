@@ -78,8 +78,10 @@ export async function verifyScanToDeck(db: PrismaClient, call: Call, stranger: C
     const { savedVersionId: versionId } = await apply(await change({ type: "save", name: "Before land change" }));
     assert.ok(versionId);
     await apply(await change({ type: "edit", edits: [{ type: "set", rowId: lands.id, quantity: 9 }] }));
+    const { savedVersionId: compareVersionId } = await apply(await change({ type: "save", name: "With extra land" }));
+    assert.ok(compareVersionId && compareVersionId !== versionId);
     const modeled = await call("compare_simulations", {
-      baseline: { deckId, versionId }, variant: { deckId },
+      baseline: { deckId, versionId }, variant: { deckId, versionId: compareVersionId },
       scenario: { seed: "scan-to-deck", trials: 32, turns: 2, milestone: { kind: "mana", cost: "{U}" } },
     });
     assert.equal(modeled.comparison.landDelta, 1);
@@ -89,13 +91,34 @@ export async function verifyScanToDeck(db: PrismaClient, call: Call, stranger: C
     assert.equal((await db.deckCard.findUniqueOrThrow({ where: { id: lands.id } })).quantity, 8);
     const performance = () => call("get_deck_performance", { deckId, versionId });
     assert.equal((await performance()).overall.games, 0);
-    await apply({ kind: "record_game_result", deckId, versionId,
+    const opponents = [{ commander: "Fixture commander" }];
+    await apply({ kind: "record_game_result", deckId, versionId, opponents,
       game: { type: "CASUAL", playedOn: "2026-12-01", playerCount: 4, outcome: "WIN" }, turns: 9 });
     const recorded = await performance();
     assert.equal(recorded.overall.games, 1);
     assert.equal(recorded.overall.wins, 1);
     assert.equal(recorded.coverage.simulatedGamesIncluded, 0);
     await assert.rejects(stranger("get_deck_performance", { deckId, versionId }));
+
+    // Compare the same saved lists and opponent label as separate observed
+    // groups. The seeded trials must never fill a gap in recorded results.
+    const matchup = { deckId, versionId, compareVersionId, commander: "Fixture commander" };
+    const compare = () => call("get_matchup_statistics", matchup);
+    const missing = await compare();
+    assert.equal(missing.comparison.after.games, 0);
+    assert.equal(missing.comparison.winRateDifference, null);
+    await apply({ kind: "record_game_result", deckId, versionId: compareVersionId, opponents,
+      game: { type: "CASUAL", playedOn: "2026-12-02", playerCount: 4, outcome: "LOSS" }, turns: 10 });
+    const compared = await compare();
+    assert.equal(compared.overall.games, 2);
+    assert.equal(compared.comparison.before.wins, 1);
+    assert.equal(compared.comparison.after.losses, 1);
+    assert.equal(compared.coverage.simulatedGamesIncluded, 0);
+    const group = compared.groups.rows.find((row: { key: string | null }) => row.key === "fixture commander");
+    assert.equal(group.comparison.before.games, 1);
+    assert.equal(group.comparison.after.games, 1);
+    assert.equal((await performance()).overall.games, 1);
+    await assert.rejects(stranger("get_matchup_statistics", matchup));
 
     // Both previews can see the same free copy. Only one can be fulfilled.
     const commit = (deckCardId: string) => ({
@@ -120,7 +143,7 @@ export async function verifyScanToDeck(db: PrismaClient, call: Call, stranger: C
       currentOwnerId: owner, cardId: { in: [printingId, alternateId] },
     }, _sum: { quantity: true } });
     assert.equal(stock._sum.quantity, 2);
-    console.log("PASS: reviewed scan to competing proxies, protected edit, restore, simulation, private game and physical pick");
+    console.log("PASS: reviewed scan to competing proxies, protected edit, restore, simulation, private matchup comparison and physical pick");
   } finally {
     // Only the fresh scan fixture owns these two players and their decks.
     await db.trade.deleteMany({ where: { proposerPlayerId: owner, receiverPlayerId: other } });
