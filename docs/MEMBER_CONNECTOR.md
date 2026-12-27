@@ -101,6 +101,12 @@ Ask to add or remove tags, assign or clear a bracket, or organize several decks 
 
 After you physically pull excess copies, ChatGPT can record a move to a bulk box or section, a removal, or a gift or immediate trade with another member or a named external recipient. Enable personal Bulk Cleanup and authorize archive changes. Review the printing, source section, quantity and destination for each selection before confirming. The archive checks your current excess-copy plan, including its pull strategy, holds and exclusions. If the selection changes, request a fresh preview. Applied actions and recorded rejections appear in Card Hunt under Recent cleanup history.
 
+## Checking public sharing settings
+
+Ask “What am I sharing, and can visitors request cards?” With archive read access, `get_preferences` returns your own `sharing` settings alongside your existing preferences. Inventory and deck visibility are defaults. Check individual locations and decks for overrides before saying a particular card or list is public.
+
+The personalized Inventory link has separate switches for hiding prices, hiding deck copies and accepting guest requests. These switches do not control the general public Inventory. An empty public Wishlist category list means you have selected no categories to share. A selected category can still have no eligible cards. Change sharing on the Settings page.
+
 ## Personal price alerts
 
 Ask ChatGPT to read or change your daily price digest settings, including the provider, finish, currency, price type and movement thresholds. For example, ask to use a 15% threshold for foil cards and keep the minimum prior price at USD 2. The percentage rule also needs the percent or either threshold mode. Changes apply to pending imports. Turning alerts on after a pause begins a new subscription window. You can review the same settings on the Price alerts page.
