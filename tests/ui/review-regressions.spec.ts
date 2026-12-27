@@ -237,6 +237,20 @@ test("admin move destination picker distinguishes identically named boxes by own
   }
 });
 
+test("Inventory selection waits until the page can respond", async ({ context, page }) => {
+  await signIn(context, admin);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\.js(\?|$)/, async (route) => { await held; await route.continue(); });
+  await page.goto("/inventory", { waitUntil: "commit" });
+  const selectAll = page.getByRole("button", { name: "Select all matching filters" });
+  await expect(selectAll).toBeDisabled({ timeout: 60_000 });
+  await expect(page.getByRole("checkbox", { name: /^Select .*Fixture Lotus/ }).first()).toBeDisabled();
+  release();
+  await selectAll.click();
+  await expect(page.getByRole("button", { name: /Move cards/ })).toBeVisible();
+});
+
 test("notification hydrates to each viewer's local calendar day for the same instant", async ({ browser }) => {
   for (const [timezoneId, date] of [["America/Chicago", "9/20/2026"], ["Asia/Tokyo", "9/21/2026"]]) {
     const context = await browser.newContext({ baseURL: base, locale: "en-US", timezoneId });
