@@ -637,3 +637,44 @@ test("accepted trades get a pull list in storage order with saved progress", asy
   await expect(page.getByText("2 of 4 copies pulled")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
 });
+
+// Use the same lot/printing distribution as inventory-browse-scale. The
+// database and origin are restricted by beforeAll. Only this account grows.
+test("grouped price navigation shows current finish totals at both collection sizes", async ({ context, page }) => {
+  test.setTimeout(180_000);
+  const owner = await account("Price-scale", "PLAYER");
+  const id = owner.playerId!;
+  await signIn(context, owner);
+  const path = "/inventory?displayMode=grouped&sort=priceUsd&finish=nonfoil&pageSize=50";
+  const summary = page.locator(".inventory-result-summary");
+  const first = page.getByRole("checkbox", { name: /^Select .*Scale card/ }).first();
+  let previous = 0;
+  try {
+    for (const lots of [10_000, 100_000]) {
+      await db.$executeRaw`INSERT INTO "Card" (id, name, "setCode", "collectorNumber", rarity, "typeLine", prices)
+        SELECT ${id} || n, 'Scale card ' || ((n+1)/2), 'tst', n::text, 'common', 'Artifact',
+          jsonb_build_object('usd', (1+n%101)::text)
+        FROM generate_series(${previous/4+1}::int, ${lots/4}::int) n`;
+      await db.$executeRaw`INSERT INTO "InventoryItem" (id, "cardId", "currentOwnerId", quantity, condition, "updatedAt")
+        SELECT ${id} || n, ${id} || ((n-1)/4+1), ${id}, 1+n%2, 'NM', now()
+        FROM generate_series(${previous+1}::int, ${lots}::int) n`;
+      // One single-copy foil lot must stay outside the filter on every read.
+      if (!previous) await db.inventoryItem.update({ where: { id: id + 2 }, data: { foilStatus: "FOIL" } });
+      previous = lots;
+      const copies = lots * 1.5;
+      const expected = (lots / 8).toLocaleString("en-US") + " results · " +
+        (copies - 1).toLocaleString("en-US") + " physical copies";
+      for (const pass of ["after stock change", "repeat"]) {
+        await page.goto(path, { waitUntil: "commit" });
+        await expect(summary).toHaveText(expected, { timeout: 60_000 });
+        await expect(first).toBeVisible();
+        await expect(first).toBeEnabled();
+        const ms = await page.evaluate(() => Math.round(performance.now()));
+        console.log("Inventory Chromium", copies, "copies, grouped nonfoil price", pass, "ms to enabled row", ms);
+      }
+    }
+  } finally {
+    await db.inventoryItem.deleteMany({ where: { currentOwnerId: id } });
+    await db.card.deleteMany({ where: { id: { startsWith: id } } });
+  }
+});
