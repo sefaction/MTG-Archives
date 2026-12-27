@@ -17,7 +17,7 @@ assert.deepEqual(roots.map(({ root }) => root), [
 const secrets = "/fixture/backups/.system-secrets";
 const key = join(secrets, "notification-webhook.key");
 const target = 1000;
-const plan = [];
+const entries = new Map();
 let foundKey = false;
 
 function validate(path, stat, root) {
@@ -39,7 +39,7 @@ async function collect(path, root = false) {
   if (stat.isDirectory()) {
     for await (const entry of await opendir(path)) await collect(join(path, entry.name));
   }
-  if (stat.uid !== target) plan.push({ path, stat });
+  entries.set(path, stat);
 }
 for (const { root } of roots) {
   assert.equal(await realpath(root), root);
@@ -47,17 +47,41 @@ for (const { root } of roots) {
 }
 assert(foundKey, "missing original key");
 
+// The small ownership record belongs only to this fixture. Always walk the
+// five mounted roots first. Never open a path supplied by the record.
+const operation = process.env.FIXTURE_OPERATION ?? "upgrade";
+const identity = stat => [stat.dev, stat.ino, stat.mode];
+if (operation === "snapshot") {
+  console.log(JSON.stringify([...entries].map(([path, stat]) =>
+    [path, { file: identity(stat), owner: stat.uid }])));
+  process.exit(0);
+}
+assert(["upgrade", "restore"].includes(operation));
+const originals = operation === "restore" ? new Map(JSON.parse(process.env.FIXTURE_ORIGINALS)) : null;
+if (originals) {
+  assert(originals.has(key));
+  for (const [path, original] of originals) {
+    const current = entries.get(path);
+    assert(current, "missing original file");
+    assert([0, target].includes(original.owner));
+    assert.deepEqual(identity(current), original.file, "original object changed");
+  }
+}
+
 let changed = 0;
-for (const { path, stat } of plan) {
+for (const [path, stat] of entries) {
+  if (originals && !originals.has(path)) continue;
+  const owner = originals ? originals.get(path).owner : target;
+  if (stat.uid === owner) continue;
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const current = await handle.stat();
     validate(path, current, false);
     assert.deepEqual([current.dev, current.ino, current.mode, current.uid, current.gid],
       [stat.dev, stat.ino, stat.mode, stat.uid, stat.gid]);
-    await handle.chown(target, target);
+    await handle.chown(owner, owner);
     const after = await handle.stat();
-    assert.deepEqual([after.uid, after.gid, after.mode], [target, target, stat.mode]);
+    assert.deepEqual([after.uid, after.gid, after.mode], [owner, owner, stat.mode]);
   } finally {
     await handle.close();
   }

@@ -58,10 +58,16 @@ resumes with the original volumes, then verifies that the node account can
 write in each mount. The key must retain its inode, mode and contents after
 the ordinary key initialization step. A repeat run must change nothing.
 
+The fixture also retains a small ownership record in memory. Before restoring
+owners, it rejects a replacement at an original path. It then restores the
+original root and node ownership, leaves new node-created files alone and
+checks key reuse and a second upgrade. This only tests an unchanged set of
+original objects on quiet disposable volumes.
+
 This test assumes quiet Linux volumes containing only root and node files.
 The test helper is supplied through standard input and is absent from the
 runner image. It is not an installed upgrade command. Host identity mapping,
-ACL preservation, rollback and concurrent service startup still need separate
+ACL preservation, installed rollback and concurrent service startup still need separate
 qualification before changing the default runtime user.
 
 ## Verification boundaries

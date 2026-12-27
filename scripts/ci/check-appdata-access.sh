@@ -24,6 +24,8 @@ done
 docker run "${options[@]}" --user root "$image" sh -ec '
   umask 077
   echo "existing" > "$UPLOADS_DATA_PATH/fixture"
+  touch "$IMPORTS_DATA_PATH/already-node"
+  chown 1000:1000 "$IMPORTS_DATA_PATH/already-node"
   npm run webhook:key:ensure
 '
 check=(docker run "${options[@]}" --user node "$image" node scripts/check-appdata-access.mjs)
@@ -35,7 +37,8 @@ fi
 # test container with the five newly created named volumes.
 upgrade() {
   docker run -i "${options[@]}" --user root -e MTG_DISPOSABLE_APPDATA=1 \
-    -e "STOP_AFTER_FIRST=${1:-0}" "$image" node --input-type=module < tests/fixtures/appdata-upgrade.mjs
+    -e "STOP_AFTER_FIRST=${1:-0}" -e "FIXTURE_OPERATION=${2:-upgrade}" \
+    -e "FIXTURE_ORIGINALS=${3:-}" "$image" node --input-type=module < tests/fixtures/appdata-upgrade.mjs
 }
 fixture_root() { docker run "${options[@]}" --user root "$image" sh -ec "$1"; }
 key_identity() {
@@ -44,6 +47,8 @@ key_identity() {
     sha256sum "$key"'
 }
 before=$(key_identity)
+originals=$(upgrade 0 snapshot)
+restore_owners() { upgrade 0 restore "$originals"; }
 # A problem on a later mount must prevent even the first upload being touched.
 fixture_root 'ln "$UPLOADS_DATA_PATH/fixture" "$UPLOADS_DATA_PATH/shared"'
 if upgrade; then echo "Shared file accepted" >&2; exit 1; fi
@@ -76,4 +81,22 @@ docker run "${options[@]}" --user node "$image" sh -ec '
 # Compare only in memory. Never print the generated fixture key or its digest.
 test "$before" = "$(key_identity)"
 test "$(upgrade)" = 0
-echo "PASS: interrupted appdata conversion resumed, key reused, node writes verified, rerun changed nothing"
+# A replacement at the old path must block the entire rollback. Keep the
+# original inode nearby so the test can recover without guessing its identity.
+fixture_root 'mv "$UPLOADS_DATA_PATH/fixture" "$UPLOADS_DATA_PATH/saved"
+  cp -p "$UPLOADS_DATA_PATH/saved" "$UPLOADS_DATA_PATH/fixture"'
+if restore_owners; then echo "Replacement accepted" >&2; exit 1; fi
+fixture_root 'test "$(stat -c %u "$BACKUP_DIR/.system-secrets/notification-webhook.key")" = 1000
+  mv -f "$UPLOADS_DATA_PATH/saved" "$UPLOADS_DATA_PATH/fixture"'
+test "$(restore_owners)" -eq "$((changed + 1))"
+test "$(restore_owners)" = 0
+fixture_root 'test "$(stat -c %u "$UPLOADS_DATA_PATH/fixture")" = 0
+  test "$(stat -c %u "$BACKUP_DIR/.system-secrets/notification-webhook.key")" = 0
+  test "$(stat -c %u "$IMPORTS_DATA_PATH/already-node")" = 1000
+  for dir in /fixture/*; do test "$(stat -c %u "$dir/probe")" = 1000; done
+  npm run webhook:key:ensure'
+test "$before" = "$(key_identity)"
+test "$(upgrade)" -eq "$((changed + 1))"
+"${check[@]}"
+test "$before" = "$(key_identity)"
+echo "PASS: interrupted conversion resumed, rollback preserved mixed owners, new files and key, repeat upgrade verified"
