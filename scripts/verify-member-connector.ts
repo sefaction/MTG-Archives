@@ -572,6 +572,44 @@ export async function verifyMemberConnector(db: PrismaClient) {
     );
     assert.equal((await owner.call("search_inventory")).totalCopies, 4);
     assert.equal((await other.call("search_inventory")).totalCopies, 0);
+    {
+      const inventoryItemId = added.inventoryItemId;
+      const history = "list_stack_history";
+      const input = { inventoryItemId, limit: 1 };
+      const event = randomUUID();
+      const before = { currentOwnerId: ids[1], quantity: 987, notes: "private-old" };
+      const after = { currentOwnerId: ids[0], quantity: 4, foilStatus: "NONFOIL", notes: "private-new" };
+      const record = { inventoryItemId, changedByUserId: ids[0], reason: "private-reason",
+        createdAt: new Date("2099-01-01T00:00:00.000Z") };
+      await db.inventoryAuditLog.createMany({ data: [
+        { ...record, id: event + "3", changeType: "outside", beforeJson: before, afterJson: before },
+        { ...record, id: event + "2", changeType: "correction", beforeJson: { ...after, quantity: 0 }, afterJson: after },
+        { ...record, id: event + "1", changeType: "received", beforeJson: before, afterJson: after },
+        { ...record, id: event + "0", changeType: "unattributed", beforeJson: {}, afterJson: {} },
+      ] });
+      await assert.rejects(old.call(history, input), /authorized/);
+      await assert.rejects(other.call(history, input), /own Inventory/);
+      const newest = await reader.call(history, input);
+      assert.equal(newest.rows.length, 1);
+      assert.equal(newest.rows[0].changeType, "correction");
+      assert.deepEqual(newest.rows[0].before, { quantity: 0, finish: "NONFOIL" });
+      assert.equal(newest.nextAfterId, event + "2");
+      const older = await reader.call(history, { inventoryItemId, afterId: newest.nextAfterId });
+      assert.equal(older.rows[0].changeType, "received");
+      assert.equal(older.rows[0].before, null);
+      assert.deepEqual(older.rows[0].after, { quantity: 4, finish: "NONFOIL" });
+      assert.equal(older.nextAfterId, null);
+      const visible = JSON.stringify([newest, older]);
+      assert(!/private-|outside|unattributed|beforeJson|afterJson|changedByUserId|currentOwnerId/.test(visible));
+      assert(!visible.includes(ids[1]));
+      await assert.rejects(reader.call(history, { ...input, afterId: event + "3" }), /Refresh/);
+      const temp = await member(ids[0], "archive:read");
+      await temp.call(history, input);
+      await revokeConnectorToken(db, temp.token);
+      await assert.rejects(temp.call(history, input), /authorized/);
+      await db.inventoryAuditLog.deleteMany({ where: { inventoryItemId, id: { startsWith: event } } });
+      console.log("PASS: owner-only stack history, tied times, transfer redaction, cursor scope and revocation");
+    }
     const directoryCards = [tag + "-printing", tag + "-set"];
     await db.card.createMany({ data: directoryCards.map((id, i) => ({
       id, name: id, setCode: i ? "aaa" : "tst", setName: i ? null : "Directory fixture",

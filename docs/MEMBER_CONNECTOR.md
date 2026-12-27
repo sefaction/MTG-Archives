@@ -43,6 +43,12 @@ Ask "Who has cards I still need?" or "Which of my cards do other members want?" 
 
 Cards in decks and reserved copies are excluded. Deck needs reflect the remaining shortage after the requester uses available copies. This lookup makes no offer or reservation.
 
+## Checking the history of a stack
+
+Ask “When did the quantity or finish of this stack change?” Use `search_inventory` to select a positive stack in your own collection. Pass its ID as `inventoryItemId` to `list_stack_history`. Use `nextAfterId` as `afterId` to go farther back.
+
+This view follows one stack. The website's Audit Trail can include related stacks of the same printing. Changes without a recorded owner on either side are omitted. A missing value is unknown. Previous owners’ values, notes, reasons and account names stay out of the response. Public visibility alone grants no history access.
+
 ## Personal Bulk Cleanup
 
 Ask which excess copies you can pull from the fewest sections or which high-numbered boxes to empty first. ChatGPT can page through the same cleanup plan as the site, exclude locations or sections, and read excess scans from your own batch in physical order. A write-enabled connection can change how many copies to keep and whether deck copies count. After pulling the cards, use the recording workflow below.

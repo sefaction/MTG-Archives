@@ -91,6 +91,7 @@ import {
 } from "./scan-connector-auth";
 import { connectorChallenge } from "./scan-connector-http";
 import { credentialDigest } from "./scan-connector-policy";
+import { stackHistory } from "./connector-stack-history";
 import { inventoryQuery, inventoryQueryWhere, summarizeInventory, summaryInput } from "./archive-connector-inventory";
 import { publicDeckWhere } from "./decks";
 import { createLocation } from "./inventory-locations";
@@ -628,6 +629,14 @@ export function registerArchiveTools(
           ...page(rows, input),
         };
       }),
+  );
+  server.registerTool(
+    "list_stack_history",
+    {
+      ...tool("Read recorded changes to a positive stack you own. Use an inventoryItemId from search_inventory and nextAfterId for older pages. Missing values do not imply zero. No public or admin lookup."),
+      inputSchema: { inventoryItemId: id, ...paging },
+    },
+    input => run(false, (tx, user) => stackHistory(tx, player(user), input)),
   );
   server.registerTool(
     "summarize_inventory",
