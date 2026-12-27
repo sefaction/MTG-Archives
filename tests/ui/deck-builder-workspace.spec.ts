@@ -59,8 +59,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await page.goto(`/decks/${fixture.deck}?deckView=compact`);
     const [decklistDownload] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Deck", exact: true }).click()
-        .then(() => page.getByRole("menuitem", { name: "Export list" }).click()),
+      page.getByRole("link", { name: "Export list", exact: true }).click(),
     ]);
     expect(decklistDownload.suggestedFilename()).toBe("Workspace-fixture-decklist.txt");
     expect(readFileSync(await decklistDownload.path(), "utf8")).toMatch(
@@ -95,7 +94,6 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await add.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menu", { name: "Edit list" })).toBeVisible();
-    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     let dialog = page.getByRole("dialog", { name: "Add exact printing", exact: true });
@@ -159,13 +157,13 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await expect(selection).toBeFocused();
 
     await page
-      .getByRole("button", { name: "Deck", exact: true })
+      .getByRole("button", { name: "Manage deck", exact: true })
       .click();
     await page.getByRole("menuitem", { name: "Settings…" }).click();
     dialog = page.getByRole("dialog", { name: "Deck settings", exact: true });
     await expect(dialog.locator('input[name="name"]')).toBeVisible();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await page.getByRole("button", { name: "Manage deck", exact: true }).click();
     await page.getByRole("menuitem", { name: "Delete deck…" }).click();
     const deleteForm = page
       .getByRole("dialog", { name: "Delete deck", exact: true })
@@ -185,8 +183,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       ),
     ).toBe(1);
     await page.keyboard.press("Escape");
-    await add.click();
-    await page.getByRole("menuitem", { name: "Paste a list…" }).click();
+    await page.getByRole("link", { name: "Paste decklist", exact: true }).click();
     await expect(
       page.getByLabel("Decklist text", { exact: true }),
     ).toBeVisible();
@@ -217,6 +214,12 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       await noOverflow(page);
+      for (const name of ["Paste decklist", "Export list"]) {
+        const box = await page.getByRole("link", { name, exact: true }).boundingBox();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        expect(box!.y).toBeLessThan((await page.getByRole("form", { name: "Quick add" }).boundingBox())!.y);
+      }
       await openAdd();
       await noOverflow(page);
       await page.screenshot({
@@ -294,7 +297,7 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
       )).toBe(102);
       await zoomPage.keyboard.press("Escape");
       await expect(zoomAdd).toBeFocused();
-      for (const [name, item] of [["Select cards…", ""], ["Deck", "Settings…"]]) {
+      for (const [name, item] of [["Select cards…", ""], ["Manage deck", "Settings…"]]) {
         const opener = zoomPage.getByRole("button", { name, exact: true });
         await opener.click();
         if (item) await zoomPage.getByRole("menuitem", { name: item }).click();
@@ -332,9 +335,9 @@ test("builder keeps cards visible, tasks keyboard accessible and views permissio
     await expect(page.getByText(/could not be found/)).toBeVisible();
     expect((await page.request.get(`/api/decks/${fixture.deck}/export`)).status()).toBe(404);
     await page.goto(`/decks/${fixture.publicDeck}`);
-    await page.getByRole("button", { name: "Deck", exact: true }).click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Export list"]);
-    await page.keyboard.press("Escape");
+    await expect(page.getByRole("link", { name: "Export list", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Paste decklist" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Manage deck", exact: true })).toHaveCount(0);
     const publicExport = await page.request.get(`/api/decks/${fixture.publicDeck}/export`);
     expect(publicExport.status()).toBe(200);
     expect(await publicExport.text()).toMatch(/^Mainboard\n1 Forest/);
@@ -409,7 +412,7 @@ test("builder options and selected returns conserve committed physical copies", 
       .click();
     expect(quantities()).toEqual({ total: 4, inDeck: 4, listed: 4 });
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Deck", exact: true }).click();
+    await page.getByRole("button", { name: "Manage deck", exact: true }).click();
     await page.getByRole("menuitem", { name: "Delete deck…" }).click();
     await expect(
       page

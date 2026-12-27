@@ -112,7 +112,7 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     const complete = await (await alice.request.get(endpoint(f.decks[0], "offered", 0))).json();
     expect(complete.review.cards).toHaveLength(56); expect(complete.review.committedCopies).toBe(55);
     expect(JSON.stringify(complete)).not.toMatch(/PRIVATE-LIST-NOTE|PRIVATE-STOCK-NOTE|ownerUserId|originalOpenerId|folderId|tagIds|locationId/);
-    await alice.goto(`/decks/${f.decks[0].id}`); await alice.getByRole("button", { name: "Deck", exact: true }).click(); await alice.getByRole("menuitem", { name: "Offer in a trade…" }).click();
+    await alice.goto(`/decks/${f.decks[0].id}`); await alice.getByRole("button", { name: "Manage deck", exact: true }).click(); await alice.getByRole("menuitem", { name: "Offer in a trade…" }).click();
     await alice.getByRole("combobox", { name: "Trade partner", exact: true }).selectOption(f.people[1].playerId);
     await alice.getByRole("button", { name: "Open draft", exact: true }).click();
     const offeredPicker = alice.getByRole("region", { name: "Whole decks to offer" });
@@ -131,7 +131,8 @@ for (const width of [1366, 320]) test(`whole-deck mixed counter, receipt, immuta
     const original = await submit(alice, tag+" original");
     expect(database<number>(`return p.tradeDeckBundle.count({where:{tradeId:${q(original)}}});`)).toBe(4);
     await alice.goto(`/decks/${f.decks[0].id}`); await expect(alice.getByRole("status")).toContainText("reserved in an active trade");
-    await alice.getByRole("button", { name: "Deck", exact: true }).click(); await expect(alice.getByRole("menuitem", { name: "Export list" })).toBeVisible();
+    await alice.getByRole("button", { name: "Manage deck", exact: true }).click(); await expect(alice.getByRole("link", { name: "Export list" })).toBeVisible();
+    await expect(alice.getByRole("link", { name: "Paste decklist" })).toHaveCount(0);
     await expect(alice.getByRole("menuitem", { name: "Offer in a trade…" })).toHaveCount(0);
     expect((await bob.request.get(endpoint(f.decks[0], "requested", 0))).status()).toBe(404);
     const panel = await openTrade(bob, original);

@@ -1,4 +1,8 @@
-## Current - League set codes (Claude), December 27, 2026
+## Current - Deck builder controls, December 27, 2026
+
+Desktop Codex, `codex/deck-builder-controls-1505` from `da14ee0c`, [#1505](https://github.com/sefaction/MTG-Archives/issues/1505), related to #1470. Deck actions move beside the tool links. One card panel holds quick add, view, search, filters, selection and copies. No production writes or shared Docker resources. The focused deck page, tools, copies and view tests passed (36). Complete browser qualification on a disposable snapshot, check CI on the PR head, then review with Brian. No merge or deployment approval.
+
+## Previous - League set codes (Claude), December 27, 2026
 
 `feature/league-set-codes`: month settings choose each set from the Collector's set list, and a month reads as Brian asked:
 "FRA 2x30, MBC 2x24". No database change. Not merged or deployed.
