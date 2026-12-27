@@ -15,7 +15,7 @@ export async function DeckVersionHeading({ deck, canManage, league, tool }: {
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       {title}
       <DeckVersionMenu key={deck.id} deckId={deck.id} versions={versions} tool={tool} league={league} />
-      <p className="text-xs text-[var(--app-muted)]">{deck.mainDeck ? "A version. It never moves real cards"
+      <p className="text-xs text-[var(--app-muted)]">{deck.mainDeck ? (league ? "A version. Only Main is submitted" : "A version. It never moves real cards")
         : league ? "This is the list you submit" : "This list holds your real cards"}</p>
     </div>
   );

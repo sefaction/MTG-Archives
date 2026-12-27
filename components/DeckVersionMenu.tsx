@@ -23,7 +23,7 @@ export function DeckVersionMenu({ deckId, versions, tool, league }: {
       {versions.map((version) => (
         <Link key={version.id} role="menuitem" tabIndex={-1} href={deckToolHref(version.id, tool)} onClick={run(() => {})}
           aria-current={version.id === deckId ? "true" : undefined}
-          className={cn(cardActionItemClass, "!gap-3 py-1.5", version.id === deckId && "bg-[var(--app-accent-soft)]")}>
+          className={cn(cardActionItemClass, "!gap-3 py-1.5 !text-[var(--app-text)]", version.id === deckId && "bg-[var(--app-accent-soft)]")}>
           <span className="min-w-0">
             <span className="block break-words font-medium">{version.name}</span>
             <span className="block text-xs text-[var(--app-muted)]">{version.detail}</span>
