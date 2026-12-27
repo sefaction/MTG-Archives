@@ -1415,16 +1415,7 @@ export function DeckListEditor({
       />}
 
       {rows.length > 0 && filteredRows.length === 0 ? (
-        <p className="app-panel p-4">
-          No deck entries match these filters.{" "}
-          <button
-            type="button"
-            onClick={clearCardFilters}
-            className={filterButtonClass}
-          >
-            Clear card filters
-          </button>
-        </p>
+        <p className="app-muted px-2 py-3">No deck entries match these filters.</p>
       ) : null}
       {rows.length === 0 ? (
         <p className="rounded border border-zinc-800 p-4 text-zinc-400">

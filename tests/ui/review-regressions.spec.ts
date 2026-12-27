@@ -105,10 +105,46 @@ test("Admin Backups flags unreadable webhooks without exposing destinations", as
   await expect(page.getByText(/cannot be decrypted/)).toHaveCount(0);
 });
 
+test("builder keeps deck actions visible and a collapsed card filter clearable", async ({ context, page }) => {
+  await signIn(context, member);
+  for (const width of [1366, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/decks/" + memberDeck);
+    const tools = page.locator(".deck-builder-tools");
+    const paste = tools.getByRole("link", { name: "Paste decklist", exact: true });
+    const download = tools.getByRole("link", { name: "Export list", exact: true });
+    await expect(paste).toHaveAttribute("href", `/decks/${memberDeck}/import`);
+    await expect(download).toHaveAttribute("href", `/api/decks/${memberDeck}/export`);
+    await expect(tools.getByRole("button", { name: "Edit list", exact: true })).toBeVisible();
+    await expect(tools.getByRole("button", { name: "Manage deck", exact: true })).toBeVisible();
+    const quickAdd = page.getByRole("form", { name: "Quick add" });
+    await expect(quickAdd).toBeVisible();
+    for (const action of [paste, download]) {
+      const box = (await action.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual((await quickAdd.boundingBox())!.y);
+    }
+    const toolbar = page.getByRole("form", { name: "Filter deck cards" });
+    const toggle = toolbar.getByRole("button", { name: /^Filters/ });
+    await expect(toolbar.getByRole("searchbox", { name: "Search deck cards" })).toBeVisible();
+    await toggle.click();
+    await toolbar.getByRole("combobox", { name: "Filter card type" }).selectOption("Artifact");
+    await expect(toggle).toContainText("Filters (1)");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(/cardType=Artifact/);
+    await toolbar.getByRole("button", { name: "Clear card filters" }).click();
+    await expect(page).not.toHaveURL(/cardType=/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  }
+});
+
 test("unlinked member deletes their empty deck", async ({ context, page }) => {
   await signIn(context, unlinked);
   await page.goto("/decks/" + emptyDeck);
-  await page.getByRole("button", { name: "Deck", exact: true }).click();
+  await page.getByRole("button", { name: "Manage deck", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete deck…" }).click();
   page.once("dialog", dialog => dialog.accept());
   await page.locator("#safe-delete").getByRole("button", { name: "Delete deck", exact: true }).click();
