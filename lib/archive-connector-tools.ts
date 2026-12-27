@@ -27,6 +27,7 @@ import {
   simulateDeckInput, simulateDeck, compareSimulationsInput, compareSimulations, playtestHistoryInput, getPlaytestHistory,
 } from "./connector-simulations";
 import { deckPerformanceInput, getDeckPerformance, matchupStatisticsInput, getMatchupStatistics } from "./connector-results";
+import { latestStorageMove, StorageUndoError } from "./storage-move-undo";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
 import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
 import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
@@ -220,7 +221,7 @@ export function registerArchiveTools(
           {
             type: "text",
             text:
-              error instanceof MemberInputError || error instanceof FolderUndoError
+              error instanceof MemberInputError || error instanceof FolderUndoError || error instanceof StorageUndoError
                 ? error.message
                 : error instanceof Prisma.PrismaClientKnownRequestError &&
                     error.code === "P2034"
@@ -2094,6 +2095,13 @@ export function registerArchiveTools(
       ),
   );
   server.registerTool(
+    "get_storage_move_undo",
+    { ...tool("Check your latest five-minute Inventory or Locations move notice. Preview undo_storage_move with the returned id as receiptId to check eligibility and see all returns."), inputSchema: {} },
+    () => run(false, async (tx, user) => ({
+      undo: user.playerId ? await latestStorageMove(tx, user.id, user.playerId) ?? null : null,
+    })),
+  );
+  server.registerTool(
     "get_deck_folder_undo",
     { ...tool("Read your latest eligible Deck Library folder move or deletion and its undo token. Pass the token to a manage_deck_folder undo preview."), inputSchema: {} },
     () => run(false, async (tx, user) => ({ undo: await lastDeckFolderChange(tx, user.id, false) ?? null })),
@@ -2102,7 +2110,7 @@ export function registerArchiveTools(
     "preview_member_change",
     {
       ...tool(
-        "Review precise inventory attribute corrections (update_inventory_bulk), storage names or full layouts (update_location), and physical returns preserving the plan (uncommit_deck_card). Confirm a physical return with the user before recording it. Preview creating, renaming, moving, deleting or restoring your own folders and filing decks with manage_deck_folder. Preview tag and bracket changes for your own decks with organize_decks, review personal physical bulk moves, removals or handoffs with record_bulk_cleanup, or prepare a wishlist request from a member, card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. For physical Bulk Cleanup, show each selected source, quantity and destination and confirm that the user completed the physical action before recording it. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
+        "For undo_storage_move, show every return and verify the cards are physically back before confirming. Review precise inventory attribute corrections (update_inventory_bulk), storage names or full layouts (update_location), and physical returns preserving the plan (uncommit_deck_card). Confirm a physical return with the user before recording it. Preview creating, renaming, moving, deleting or restoring your own folders and filing decks with manage_deck_folder. Preview tag and bracket changes for your own decks with organize_decks, review personal physical bulk moves, removals or handoffs with record_bulk_cleanup, or prepare a wishlist request from a member, card trade proposal, counteroffer, trade response, physical exchange, handoff, inventory deletion or deck commitment. For physical Bulk Cleanup, show each selected source, quantity and destination and confirm that the user completed the physical action before recording it. Show the exact summary to the user and ask them to confirm in this chat. Preview does not change the archive.",
       ),
       _meta: { securitySchemes: [{ type: "oauth2", scopes: writeScopes }] },
       inputSchema: { change: memberChange },

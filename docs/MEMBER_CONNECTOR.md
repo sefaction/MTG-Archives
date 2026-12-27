@@ -57,6 +57,12 @@ Ask to deal a hand from your deck or a published deck. Reuse its seed on the Sam
 
 For questions like "What are the odds of opening at least two lands?", ChatGPT can calculate the probability without replacement before mulligans, using up to seven cards. You can also pick specific deck rows. A spell with a land face counts as land-capable. Unknown card types produce lower and upper bounds. Chat simulations support up to 50,000 playable copies, 25 mulligans and 500 additional draws per request. The odds calculation works directly from quantities.
 
+## Putting cards back after a storage move
+
+Ask “What did I just move, and where do I put it back?” The site retains the latest eligible Inventory or Locations move for five minutes. `get_storage_move_undo` reads your own move notice. A connection with archive changes enabled can preview `undo_storage_move` using that notice's `id` as `receiptId`. The preview lists each printing, quantity, current section and original section. An unassigned lot has no original location.
+
+Check every return, put the cards back and confirm in a separate message before the deadline. A preview does not extend the deadline. If a lot, location or reservation changed, check Inventory before doing anything further. A retry of the same completed confirmation returns its receipt within the confirmation window. For more than 50 stacks use the complete move on Inventory or Locations.
+
 ## Confirming changes
 
 For trade actions, partner wishlist activity, gifts, deck commitments and inventory deletion, ChatGPT shows the affected members, cards and quantities. Confirm in the following chat message. A preview expires after ten minutes. A change to the reviewed facts requires a new preview. Retrying a successful confirmation during that window returns its receipt. Claiming a physical exchange requires the member to say that the cards changed hands.

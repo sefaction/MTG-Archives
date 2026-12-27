@@ -74,7 +74,7 @@ export async function latestStorageMove(
 const conflict =
   "Inventory, storage or reservations changed after the move. The move could not be undone.";
 
-async function restore(
+async function validateStorageMove(
   tx: Tx,
   actorId: string,
   ownerId: string | null,
@@ -134,6 +134,23 @@ async function restore(
     )) AS invalid`;
   if (invalid.invalid) throw new StorageUndoError(conflict);
 
+  return lines;
+}
+
+// Use the same inventory, ownership, location and reservation checks as the
+// site. The preview transaction releases its locks before the user decides.
+export async function checkPersonalMove(tx: Tx, actorId: string, playerId: string, id: string) {
+  await validateStorageMove(tx, actorId, playerId, id);
+}
+
+// Caller must supply the serializable transaction that records the receipt.
+export async function restoreStorageMoveInTransaction(
+  tx: Tx,
+  actorId: string,
+  ownerId: string | null,
+  id: string,
+) {
+  const lines = await validateStorageMove(tx, actorId, ownerId, id);
   // Keep split IDs for history. Return their copies to the original lot, including its original section.
   const changed = await tx.$executeRaw`WITH targets AS MATERIALIZED (
     SELECT "sourceId" AS id, "originalQuantity" AS quantity, "originalLocation" AS loc, "originalSection" AS section
@@ -165,7 +182,7 @@ export async function undoStorageMove(
   id: string,
 ) {
   try {
-    await prisma.$transaction((tx) => restore(tx, actorId, ownerId, id), {
+    await prisma.$transaction((tx) => restoreStorageMoveInTransaction(tx, actorId, ownerId, id), {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       timeout: 30_000,
       maxWait: 10_000,
