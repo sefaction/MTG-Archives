@@ -1124,33 +1124,6 @@ export async function verifyMemberConnector(db: PrismaClient) {
     const nativeReceipt = await db.bulkCleanupAction.findUniqueOrThrow({ where: { actorUserId_requestId: { actorUserId: ids[0], requestId: discarded.requestId } } });
     assert.deepEqual(nativeReceipt.resultJson, discarded);
     await assert.rejects(previewCleanup(remove), /available/);
-    const digestDate = "2026-09-21";
-    await seedMemberPriceDigest(db, ids[0], digestDate, "Owner movement");
-    await seedMemberPriceDigest(db, ids[0], "2026-09-19", "Earlier movement");
-    await seedMemberPriceDigest(db, ids[1], digestDate, "Other movement");
-    const recentDigests = await reader.call("list_price_digests", { limit: 1 });
-    assert.equal(recentDigests.rows[0].observedDate, digestDate);
-    const olderDigests = await reader.call("list_price_digests", { beforeDate: recentDigests.nextBeforeDate });
-    assert.deepEqual(olderDigests.rows.map((digest: { observedDate: string }) => digest.observedDate), ["2026-09-19"]);
-    assert.equal(olderDigests.nextBeforeDate, null);
-    const digestArgs = { observedDate: digestDate, limit: 1 };
-    const digest = await reader.call("get_price_digest", digestArgs);
-    assert.equal(digest.totalMovers, 3);
-    assert.equal(digest.storedMovers, 2);
-    assert.equal(digest.storedRetractions, 1);
-    assert.equal(digest.isCatchup, true);
-    assert.equal(digest.rows[0].collectionImpact, 6);
-    assert.equal(digest.rows[0].cardName, "Owner movement");
-    const rest = await reader.call("get_price_digest", { ...digestArgs, offset: digest.nextOffset });
-    assert.equal(rest.rows[0].cardName, "Owner movement second");
-    assert.equal(rest.nextOffset, null);
-    const corrected = await reader.call("get_price_digest", { ...digestArgs, section: "retractions" });
-    assert.equal(corrected.rows[0].previouslyAlertedPrice, 20);
-    assert.equal((await other.call("get_price_digest", digestArgs)).rows[0].cardName, "Other movement");
-    await assert.rejects(other.call("get_price_digest", { observedDate: "2026-09-19" }), /unavailable/);
-    await assert.rejects(old.call("list_price_digests"), /authorized/);
-    await db.notification.updateMany({ where: { recipientUserId: ids[0], sourceType: "pricing_digest", sourceId: digestDate }, data: { metadataJson: { observedDate: "2000-11-01" } } });
-    await assert.rejects(reader.call("get_price_digest", digestArgs), /unavailable/);
     // Exercise a real site receipt, including one split lot and one whole lot.
     {
       const actor = ids[0];
@@ -1192,6 +1165,13 @@ export async function verifyMemberConnector(db: PrismaClient) {
       assert.equal((await byId(partial.id)).quantity, 2);
       const ticket = { confirmationToken: preview.confirmationToken };
       await assert.rejects(other.call("confirm_member_change", ticket));
+      const temporary = await member(actor, "archive:read archive:write", true);
+      const pendingUndo = await temporary.call("preview_member_change", input);
+      await revokeConnectorToken(db, temporary.token);
+      await assert.rejects(temporary.call(read), /authorized/);
+      await assert.rejects(temporary.call("confirm_member_change", {
+        confirmationToken: pendingUndo.confirmationToken,
+      }), /authorized/);
       const result = await owner.call("confirm_member_change", ticket);
       assert.equal(result.replay, false);
       assert.equal(result.result.restoredCopies, 5);
@@ -1218,8 +1198,34 @@ export async function verifyMemberConnector(db: PrismaClient) {
       await assert.rejects(owner.call("confirm_member_change", { confirmationToken: next.confirmationToken }), /no longer available/);
       console.log("PASS: storage undo preview, split and whole lots, replay, isolation, stale and expired notices");
     }
+    const digestDate = "2026-09-21";
+    await seedMemberPriceDigest(db, ids[0], digestDate, "Owner movement");
+    await seedMemberPriceDigest(db, ids[0], "2026-09-19", "Earlier movement");
+    await seedMemberPriceDigest(db, ids[1], digestDate, "Other movement");
+    const recentDigests = await reader.call("list_price_digests", { limit: 1 });
+    assert.equal(recentDigests.rows[0].observedDate, digestDate);
+    const olderDigests = await reader.call("list_price_digests", { beforeDate: recentDigests.nextBeforeDate });
+    assert.deepEqual(olderDigests.rows.map((digest: { observedDate: string }) => digest.observedDate), ["2026-09-19"]);
+    assert.equal(olderDigests.nextBeforeDate, null);
+    const digestArgs = { observedDate: digestDate, limit: 1 };
+    const digest = await reader.call("get_price_digest", digestArgs);
+    assert.equal(digest.totalMovers, 3);
+    assert.equal(digest.storedMovers, 2);
+    assert.equal(digest.storedRetractions, 1);
+    assert.equal(digest.isCatchup, true);
+    assert.equal(digest.rows[0].collectionImpact, 6);
+    assert.equal(digest.rows[0].cardName, "Owner movement");
+    const rest = await reader.call("get_price_digest", { ...digestArgs, offset: digest.nextOffset });
+    assert.equal(rest.rows[0].cardName, "Owner movement second");
+    assert.equal(rest.nextOffset, null);
+    const corrected = await reader.call("get_price_digest", { ...digestArgs, section: "retractions" });
+    assert.equal(corrected.rows[0].previouslyAlertedPrice, 20);
+    assert.equal((await other.call("get_price_digest", digestArgs)).rows[0].cardName, "Other movement");
+    await assert.rejects(other.call("get_price_digest", { observedDate: "2026-09-19" }), /unavailable/);
+    await assert.rejects(old.call("list_price_digests"), /authorized/);
+    await db.notification.updateMany({ where: { recipientUserId: ids[0], sourceType: "pricing_digest", sourceId: digestDate }, data: { metadataJson: { observedDate: "2000-11-01" } } });
+    await assert.rejects(reader.call("get_price_digest", digestArgs), /unavailable/);
     await revokeConnectorToken(db, owner.token);
-    await assert.rejects(owner.call("get_storage_move_undo"), /authorized/);
     await assert.rejects(owner.call("search_inventory"), /authorized/);
     console.log(
       "Member MCP passed scoped OAuth, discovery, private reads, write opt-in, inventory add and move, wishlist edits, deck commitments, trade proposal, acceptance, physical exchange, gifts, preview freshness, replay and revocation.",
