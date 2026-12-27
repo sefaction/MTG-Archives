@@ -122,8 +122,9 @@ for (const width of [1280, 390]) {
         await expect(card).toBeVisible();
         await expect(card).toBeDisabled();
       } finally {
+        // Unrouting here can also resume paused requests. Let each handler
+        // continue once and keep the resolved gate for this test's page.
         release();
-        await page.unroute(chunks);
       }
       await expect(card).toBeEnabled();
       await card.click();
