@@ -51,6 +51,12 @@ Ask which excess copies you can pull from the fewest sections or which high-numb
 
 Ask which owned printings contributed the largest changes to a daily price digest, how many copies were counted, or which earlier alerts were corrected. ChatGPT can find your dated digests and page through their stored movements and retractions. Each record reports the provider, finish, currency and time of capture. If a digest retained only its largest movements, the remaining individual movements cannot be reconstructed from that digest. Catch-up digests use the quantities owned when the worker generated them.
 
+## Comparing an editable version with Main
+
+Ask “What changes if I switch to my ramp version, and which real cards would I move?” Use `list_decks` to find your Main deck, then `list_deck_variants` to find its private editable lists. Pass `mainDeckId` and `variantId` to `compare_deck_variant`. Follow `nextOffset` to review the full comparison. List changes and physical moves can describe the same copies. Count them separately.
+
+Only the owner of an ordinary deck can read these comparisons. Publishing Main does not share its versions. Inventory and trade reservations can change. Review the current plan on the site before choosing **Make Main**. For game history and simulations use saved snapshot IDs from `read_deck_plan` instead.
+
 ## Sample hands and opening odds
 
 Ask to deal a hand from your deck or a published deck. Reuse its seed on the Sample Hands page to see the same draw. ChatGPT can simulate a London mulligan, let you choose the exact copies to put on the bottom, and draw after you keep. The simulation includes the mainboard, with commanders in the command zone and sideboards and maybeboards excluded.

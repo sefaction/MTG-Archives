@@ -4,6 +4,7 @@ import { verifyPhysicalStock } from "./verify-physical-stock";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { createDeckVersion } from "../lib/deck-versions";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createScanConnectorServer } from "../lib/scan-connector-tools";
@@ -932,6 +933,50 @@ export async function verifyMemberConnector(db: PrismaClient) {
     assert.equal((await other.call("list_decks", { folderId: child.id })).rows.length, 0);
     await assert.rejects(other.call("list_decks", { scope: "public", folderId: child.id }));
     await db.deck.update({ where: { id: deck.id }, data: { visibility: "PUBLIC" } });
+    {
+      const directory = "list_deck_variants", compare = "compare_deck_variant";
+      const main = await db.deck.create({ data: {
+        ownerUserId: ids[0], name: "Public Main", visibility: "PUBLIC",
+        cards: { create: { cardId: card.id, cardName: card.name, quantity: 1 } },
+      } });
+      const mainDeckId = main.id;
+      const create = (name: string) => db.$transaction(tx => createDeckVersion(tx, {
+        sourceDeckId: mainDeckId, ownerUserId: ids[0], name,
+      }));
+      const ramp = await create("Private ramp"), backup = await create("Private backup");
+      const input = { mainDeckId, variantId: ramp.id };
+      await assert.rejects(old.call(directory, { mainDeckId }), /authorized/);
+      await assert.rejects(other.call(directory, { mainDeckId }), /Main deck/);
+      await assert.rejects(other.call(compare, input), /Main deck/);
+      await assert.rejects(reader.call(compare, { ...input, mainDeckId: deck.id }), /editable version/);
+      await assert.rejects(reader.call(directory, { mainDeckId: ramp.id }), /Main deck/);
+      const first = await reader.call(directory, { mainDeckId, limit: 1 });
+      const secondPage = await reader.call(directory, { mainDeckId, afterId: first.nextAfterId });
+      assert.deepEqual([first.rows[0].id, secondPage.rows[0].id].sort(), [ramp.id, backup.id].sort());
+      assert.equal(secondPage.nextAfterId, null);
+      assert.equal((await reader.call(compare, input)).sameList, true);
+      await db.deckCard.updateMany({ where: { deckId: ramp.id }, data: { quantity: 2 } });
+      await db.deckCard.create({ data: { deckId: ramp.id, cardName: land.name,
+        cardId: land.id, oracleId: land.oracleId, quantity: 1 } });
+      const before = await db.inventoryItem.aggregate({ where: { currentOwnerId: ids[0] }, _sum: { quantity: true } });
+      const changes = await reader.call(compare, { ...input, limit: 1 });
+      assert.equal(changes.sameList, false);
+      assert.equal(changes.mainReservedForTrade, false);
+      assert.equal(changes.nextOffset, 1);
+      const more = await reader.call(compare, { ...input, offset: changes.nextOffset });
+      const additions = [...changes.rows, ...more.rows].filter(line => line.kind === "add");
+      assert.deepEqual(additions.map(line => line.cardId).sort(), [card.id, land.id].sort());
+      assert(additions.every(line => line.quantity === 1));
+      assert.equal((await reader.call(compare, { ...input, variantId: backup.id })).sameList, true);
+      assert.deepEqual(await db.inventoryItem.aggregate({ where: { currentOwnerId: ids[0] }, _sum: { quantity: true } }), before);
+      assert.equal((await db.deckCard.findFirstOrThrow({ where: { deckId: main.id } })).quantity, 1);
+      const temporary = await member(ids[0], "archive:read");
+      await temporary.call(compare, input);
+      await revokeConnectorToken(db, temporary.token);
+      await assert.rejects(temporary.call(compare, input), /authorized/);
+      await db.deck.delete({ where: { id: mainDeckId } });
+      console.log("PASS: private editable versions, published Main, exact comparison, paging and revocation");
+    }
     const shared = await other.call("list_decks", { scope: "public", bracket: 2, tag: "Playgroup", name: "Fixture deck" });
     assert.ok(shared.rows.some((row: { id: string; tags: string[] }) => row.id === deck.id && row.tags.includes("Playgroup") && !("folderId" in row)));
     await db.deck.update({ where: { id: deck.id }, data: { visibility: "PRIVATE" } });
