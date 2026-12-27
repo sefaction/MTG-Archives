@@ -1,4 +1,6 @@
 import { correctStock, returnStock, describeCorrection, describeReturn, applyCorrection, applyReturn } from "./connector-physical-stock";
+import { describeMoveUndo } from "./connector-storage-undo";
+import { restoreStorageMoveInTransaction } from "./storage-move-undo";
 import { editStorage, describeStorage, applyStorage } from "./connector-edit-storage";
 import { bulkCleanupChange, confirmBulkCleanup, describeBulkCleanup } from "./connector-bulk-cleanup";
 import { applyLibraryChange, describeLibraryChange, libraryChange } from "./connector-deck-folders";
@@ -61,6 +63,7 @@ const lines = z
   );
 export const memberChange = z.discriminatedUnion("kind", [
   correctStock, returnStock, editStorage,
+  z.object({ kind: z.literal("undo_storage_move"), receiptId: id }).strict(),
   deckLabelsChange, bulkCleanupChange,
   libraryChange,
   deckPlanChange, preferencesChange, proxyChange,
@@ -297,6 +300,7 @@ async function describe(tx: Tx, actor: Actor, change: Change, confirming = false
     return { action: change.kind, decks: await describeDeckLabels(tx, actor.id, change.decks, confirming) };
   if (!actor.playerId)
     throw new MemberInputError("A linked player is required.");
+  if (change.kind === "undo_storage_move") return describeMoveUndo(tx, actor.id, actor.playerId, change.receiptId);
   if (change.kind === "update_inventory_bulk") return describeCorrection(tx, actor.playerId, change, confirming);
   if (change.kind === "update_location") return describeStorage(tx, actor.playerId, change);
   if (change.kind === "uncommit_deck_card") return describeReturn(tx, actor.id, actor.playerId, change);
@@ -594,7 +598,9 @@ export async function previewChange(
   if (body.length > 64000) throw new MemberInputError("This preview is too large. Split the selection into smaller groups.");
   return {
     summary,
-    expiresAt: new Date(expiresAt).toISOString(),
+    // A lost reply can still be replayed within the normal token lifetime.
+    // The site receipt's shorter deadline governs any new reversal.
+    expiresAt: summary.action === "undo_storage_move" ? summary.undoUntil : new Date(expiresAt).toISOString(),
     confirmationToken: body + "." + sign(grant, body).toString("base64url"),
   };
 }
@@ -651,6 +657,10 @@ async function applyReviewedChange(
     );
   let result;
   switch (change.kind) {
+    case "undo_storage_move":
+      if (summary.action !== change.kind || !actor.playerId) throw new MemberInputError("Refresh this storage move.");
+      await restoreStorageMoveInTransaction(tx, actor.id, actor.playerId, change.receiptId);
+      return { action: change.kind, receiptId: change.receiptId, restoredCopies: summary.copies };
     case "update_inventory_bulk":
       if (summary.action !== change.kind) throw new MemberInputError("Refresh this selection.");
       return applyCorrection(tx, actor.id, summary);

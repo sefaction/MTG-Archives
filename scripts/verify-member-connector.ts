@@ -1,5 +1,6 @@
 import { deckLocationName, ensureDeckLocation } from "../lib/deck-commitments";
 import { seedMemberPriceDigest } from "./ci/member-price-digest-fixture";
+import { moveInventoryStorageBatch } from "../lib/inventory-storage-move";
 import { verifyPhysicalStock } from "./verify-physical-stock";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -1150,7 +1151,75 @@ export async function verifyMemberConnector(db: PrismaClient) {
     await assert.rejects(old.call("list_price_digests"), /authorized/);
     await db.notification.updateMany({ where: { recipientUserId: ids[0], sourceType: "pricing_digest", sourceId: digestDate }, data: { metadataJson: { observedDate: "2000-11-01" } } });
     await assert.rejects(reader.call("get_price_digest", digestArgs), /unavailable/);
+    // Exercise a real site receipt, including one split lot and one whole lot.
+    {
+      const actor = ids[0];
+      const box = (name: string) => db.inventoryLocation.create({
+        data: { ownerPlayerId: actor, name, normalizedName: name },
+      });
+      const origin = await box(tag + "-undo-a"), target = await box(tag + "-undo-b");
+      const lot = (quantity: number) => db.inventoryItem.create({ data: {
+        cardId: card.id, currentOwnerId: actor, quantity, condition: "NM",
+        locationId: origin.id, locationSection: "A",
+      } });
+      const whole = await lot(2), partial = await lot(5);
+      const move = () => moveInventoryStorageBatch(db, {
+        actorUserId: actor, allowedOwnerId: actor, destinationLocationId: target.id,
+        destinationLocationSection: "B", offerUndo: true, itemIds: [whole.id, partial.id],
+        selectedQuantities: { [whole.id]: 2, [partial.id]: 3 },
+      });
+      await move();
+      const read = "get_storage_move_undo";
+      const notice = (await reader.call(read)).undo;
+      assert.equal(notice.movedCards, 5);
+      await assert.rejects(old.call(read), /authorized/);
+      assert.equal((await other.call(read)).undo, null);
+      const input = { change: { kind: "undo_storage_move", receiptId: notice.id } };
+      await assert.rejects(other.call("preview_member_change", input), /no longer available/);
+      await assert.rejects(reader.call("preview_member_change", input), /authorized/);
+      const preview = await owner.call("preview_member_change", input);
+      assert.equal(preview.expiresAt, notice.expiresAt);
+      assert.equal(preview.summary.returns.length, 2);
+      for (const line of preview.summary.returns) {
+        assert.equal(line.fromLocationId, target.id);
+        assert.equal(line.fromSection, "B");
+        assert.equal(line.toLocationId, origin.id);
+        assert.equal(line.toSection, "A");
+        assert.equal(line.cardId, card.id);
+        assert.equal(line.copies, line.restoreLotId === whole.id ? 2 : 3);
+      }
+      const byId = (id: string) => db.inventoryItem.findUniqueOrThrow({ where: { id } });
+      assert.equal((await byId(partial.id)).quantity, 2);
+      const ticket = { confirmationToken: preview.confirmationToken };
+      await assert.rejects(other.call("confirm_member_change", ticket));
+      const result = await owner.call("confirm_member_change", ticket);
+      assert.equal(result.replay, false);
+      assert.equal(result.result.restoredCopies, 5);
+      const replay = await owner.call("confirm_member_change", ticket);
+      assert.equal(replay.replay, true);
+      assert.deepEqual(replay.result, result.result);
+      assert.equal((await reader.call(read)).undo, null);
+      assert.equal((await byId(partial.id)).quantity, 5);
+      assert.equal((await byId(whole.id)).locationId, origin.id);
+      assert.equal((await byId(whole.id)).locationSection, "A");
+      assert.equal(await db.inventoryItem.count({ where: { locationId: target.id, quantity: { gt: 0 } } }), 0);
+      await move();
+      const second = (await reader.call(read)).undo;
+      await assert.rejects(owner.call("preview_member_change", input), /no longer available/);
+      const next = await owner.call("preview_member_change", {
+        change: { ...input.change, receiptId: second.id },
+      });
+      await db.inventoryItem.update({ where: { id: whole.id }, data: { notes: "after preview" } });
+      await assert.rejects(owner.call("confirm_member_change", { confirmationToken: next.confirmationToken }), /changed/);
+      assert.equal((await byId(partial.id)).quantity, 2);
+      assert.equal((await byId(whole.id)).locationId, target.id);
+      await db.storageMoveUndo.update({ where: { id: second.id }, data: { expiresAt: new Date(0) } });
+      assert.equal((await reader.call(read)).undo, null);
+      await assert.rejects(owner.call("confirm_member_change", { confirmationToken: next.confirmationToken }), /no longer available/);
+      console.log("PASS: storage undo preview, split and whole lots, replay, isolation, stale and expired notices");
+    }
     await revokeConnectorToken(db, owner.token);
+    await assert.rejects(owner.call("get_storage_move_undo"), /authorized/);
     await assert.rejects(owner.call("search_inventory"), /authorized/);
     console.log(
       "Member MCP passed scoped OAuth, discovery, private reads, write opt-in, inventory add and move, wishlist edits, deck commitments, trade proposal, acceptance, physical exchange, gifts, preview freshness, replay and revocation.",
