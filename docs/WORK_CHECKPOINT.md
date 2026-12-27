@@ -1,4 +1,9 @@
-## Current - Deck versions (Claude), December 26, 2026
+## Current - Early clicks on Inventory (Claude), December 26, 2026
+
+`fix/inventory-early-click`: Select all matching filters and the row checkboxes wait until the page can respond (#1486).
+No database change. Not merged or deployed.
+
+## Previous - Deck versions (Claude), December 26, 2026
 
 Brian approved the sketch and asked for two unmerged PRs. Tracker #1470.
 
@@ -7,7 +12,7 @@ Brian approved the sketch and asked for two unmerged PRs. Tracker #1470.
 2. `feature/deck-version-compare`, stacked on it: Compare with Main and Make this the Main. No database change.
    Checked by `scripts/verify-deck-version-switch.ts`.
 
-Neither is merged or deployed.
+Both merged on December 26, 2026 with Brian's approval (`f88b3e53`, `41f172c9`). Not deployed.
 
 ## Previous - Trade desk card search (Claude), December 26, 2026
 

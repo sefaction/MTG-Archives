@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { saveListPageSize } from "@/app/list-preferences/actions";
@@ -1757,6 +1758,8 @@ export function InventoryCardDetails({ row, onClose, subtitle, actions, context,
 // synchronization effect cannot schedule another render on every render.
 const EMPTY_STORAGE_LOCATIONS: StorageLocation[] = [];
 
+const subscribeNothing = () => () => {};
+
 export function InventoryBrowser({
   rows,
   storageLocations = EMPTY_STORAGE_LOCATIONS,
@@ -1956,6 +1959,8 @@ export function InventoryBrowser({
   );
   const [selectedRowQuantities, setSelectedRowQuantities] = useState<Record<string, number>>({});
   const [allMatchingSelected, setAllMatchingSelected] = useState(false);
+  // Until the page can respond, a click on a selection control would be lost.
+  const ready = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const [movingBulk, setMovingBulk] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveError, setMoveError] = useState("");
@@ -2496,6 +2501,7 @@ export function InventoryBrowser({
                     type="checkbox"
                     aria-label={`Select ${inventoryRowControlName(row.original)}`}
                     checked={isRowSelected(row.original)}
+                    disabled={!ready}
                     onClick={(event) => {
                       event.stopPropagation();
                       selectRow(row.original, event, true);
@@ -2751,6 +2757,7 @@ export function InventoryBrowser({
       isRowSelected,
       selectedRowQuantities,
       allMatchingSelected,
+      ready,
       selectRow,
       deletingBulk,
       submitBulkDelete,
@@ -3006,6 +3013,7 @@ export function InventoryBrowser({
             <button
               type="button"
               className={cn(filterButtonClass, "px-2 py-1")}
+              disabled={!ready}
               onClick={() => {
                 selectionAnchor.current = null;
                 setSelectedItemIds(new Set());
@@ -3563,6 +3571,7 @@ export function InventoryBrowser({
                     aria-label={`Select ${inventoryRowControlName(row)}`}
                     className="absolute left-2 top-2 z-10 h-5 w-5"
                     checked={isRowSelected(row)}
+                    disabled={!ready}
                     onClick={(event) => {
                       event.stopPropagation();
                       selectRow(row, event, true);
