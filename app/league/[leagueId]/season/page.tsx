@@ -9,7 +9,8 @@ import { LeagueMonthPicker } from "@/components/league/LeagueMonthPicker";
 import { currentGameMonth } from "@/lib/league-opening-record";
 import { cn, filterInputClass } from "@/components/filterStyles";
 import { MonthBoxFields } from "@/components/league/MonthBoxFields";
-import { productLabel } from "@/lib/league-boxes";
+import { packSetChoices } from "@/lib/collector-catalog";
+import { monthBoxesLabel, productLabel } from "@/lib/league-boxes";
 import { SeasonForm } from "./forms";
 import { OpeningPanel } from "./opening-panel";
 import { TradingPanel, type LeagueTradeParams } from "./trading-panel";
@@ -95,6 +96,7 @@ export default async function SeasonPage({
     ...(tab === "trades" ? { view: tradeView } : {}),
   }).flatMap(([key, value]) => (value ? [[key, value]] : []))).toString();
   const fields = cn(filterInputClass, "block w-full");
+  const sets = tab === "setup" && organizer ? await packSetChoices() : [];
   return (
     <main className="task-workspace mx-auto max-w-6xl space-y-5 p-4 sm:p-8">
       <LeagueNav
@@ -136,13 +138,12 @@ export default async function SeasonPage({
         <section className="app-panel overflow-x-auto p-4">
           <h2 className="text-xl font-semibold">All months</h2>
           <table className="mt-2 w-full text-left text-sm">
-            <thead><tr>{["Month", "Products", "Boxes", "Packs each", "Prize packs", "Trades per pair"].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+            <thead><tr>{["Month", "Sets and boxes", "Packs each", "Prize packs", "Trades per pair"].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
             <tbody>
               {league.rounds.map((r) => (
                 <tr key={r.id} className={r.id === round.id ? "bg-[var(--app-accent-soft)]" : undefined}>
                   <td className="p-2"><a className="underline" href={`/league/${leagueId}/season?tab=setup&month=${r.monthNumber}`}>{r.name}</a></td>
-                  <td className="p-2">{r.boxes.length ? r.boxes.map((box) => productLabel(box.product)).join(" + ") : r.setCode ? productLabel(r.setCode) : "Not set"}</td>
-                  <td className="p-2">{r.boxes.length ? r.boxes.map((box) => `${box.boxes} of ${box.packsPerBox}`).join(" + ") : "Not set"}</td>
+                  <td className="p-2">{r.boxes.length ? monthBoxesLabel(r.boxes) : r.setCode ? productLabel(r.setCode) : "Not set"}</td>
                   <td className="p-2">{r.packsPerPlayer ?? "Not set"}</td>
                   <td className="p-2">{r.prizePacks}</td>
                   <td className="p-2">{r.tradeLimit ?? "Not set"}</td>
@@ -150,6 +151,7 @@ export default async function SeasonPage({
               ))}
             </tbody>
           </table>
+          <p className="mt-2 text-sm text-[var(--app-muted)]">2x30 means 2 boxes with 30 packs in each.</p>
         </section>
       )}
       {tab === "setup" && (
@@ -162,7 +164,7 @@ export default async function SeasonPage({
               submit="Save month settings"
               tone="primary"
             >
-              <MonthBoxFields key={round.id} boxes={round.boxes} players={league.members.length} before={round} />
+              <MonthBoxFields key={round.id} boxes={round.boxes} players={league.members.length} before={round} sets={sets} />
               <div className="grid gap-3 sm:grid-cols-2">
                 <label>
                   Trades allowed between each pair (can only go up)
@@ -185,7 +187,7 @@ export default async function SeasonPage({
             </SeasonForm>
           ) : (
             <p>
-              {round.setCode ? productLabel(round.setCode) : "Set pending"} · {round.packsPerPlayer ?? "—"}{" "}
+              {round.boxes.length ? monthBoxesLabel(round.boxes) : round.setCode ? productLabel(round.setCode) : "Set pending"} · {round.packsPerPlayer ?? "—"}{" "}
               packs per player · {round.prizePacks} prize packs ·{" "}
               {round.tradeLimit ?? "—"} trades per pair
             </p>

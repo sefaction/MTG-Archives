@@ -161,7 +161,7 @@ async function main() {
   assert.deepEqual(await readRound(3), untouched);
   await twoProducts({}, { applyLater: "on" });
   const third = await readRound(3);
-  assert.deepEqual([third.setCode, third.packsPerPlayer, third.prizePacks, third.boxes.length], ["RFR + Mystery Booster", 11, 20, 2]);
+  assert.deepEqual([third.setCode, third.packsPerPlayer, third.prizePacks, third.boxes.length], ["RFR, Mystery Booster", 11, 20, 2]);
   // Later months copy the usual product's numbers, without its set or the one-off product.
   const fourth = await readRound(4);
   assert.deepEqual([fourth.setCode, fourth.packsPerPlayer, fourth.prizePacks, fourth.boxes.map((box) => box.product)], [null, 5, 20, [null]]);
