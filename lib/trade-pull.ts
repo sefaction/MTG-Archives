@@ -1,4 +1,4 @@
-import { InventoryLocationKind, TradeLineSide, TradeStatus, type PrismaClient } from "@prisma/client";
+import { InventoryLocationKind, TradeLineSide, TradeStatus, type Prisma, type PrismaClient } from "@prisma/client";
 import { buildLocationPathMap } from "./inventory-locations";
 import { pullCardRow } from "./pull-card-row";
 import { pullSectionRanks } from "./storage-layout";
@@ -19,6 +19,40 @@ export function viewerSide(trade: { proposerPlayerId: string; receiverPlayerId: 
     : trade.receiverPlayerId === playerId ? TradeLineSide.RECEIVER : null;
 }
 
+
+// Compute the full plan before paging so earlier rows consume capacity on
+// every page. Stable item and line order also keeps the site and ChatGPT in sync.
+export async function readTradeHolding(db: Prisma.TransactionClient, playerId: string, planReturns = true) {
+  const locations = await db.inventoryLocation.findMany({ where: { ownerPlayerId: playerId } });
+  const outgoing = locations.filter(location => location.kind === InventoryLocationKind.TRADE_OUTGOING).map(location => location.id);
+  const heldItems = outgoing.length ? await db.inventoryItem.findMany({ where: { currentOwnerId: playerId, quantity: { gt: 0 }, locationId: { in: outgoing } },
+    orderBy: { id: "asc" },
+    include: { card: { select: { name: true, setCode: true, collectorNumber: true } },
+      tradeLines: { where: { deckBundleId: null }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: { pullProgress: true, trade: { select: { id: true, status: true, proposerPlayerId: true, receiverPlayerId: true,
+        proposerPlayer: { select: { displayName: true } }, receiverPlayer: { select: { displayName: true } } } } } } } }) : [];
+  const heldIds = new Set(heldItems.map(item => item.id));
+  const paths = buildLocationPathMap(locations);
+  // Held copies whose trade ended without an exchange: they need putting back.
+  // Each gets a recommended spot; earlier rows' copies count against later rows' room.
+  const endedLines = !planReturns ? [] : heldItems.flatMap(item => {
+    const line = item.tradeLines.find(candidate => ENDED_TRADE_STATUSES.includes(candidate.trade.status)
+      && viewerSide(candidate.trade, playerId) === candidate.side);
+    if (!line || item.tradeLines.some(candidate => PULLABLE_TRADE_STATUSES.includes(candidate.trade.status))) return [];
+    return [{ item, line }];
+  });
+  const places: Map<string, Place> = endedLines.length ? await loadPutBackPlaces(db, playerId) : new Map();
+  const ended = endedLines.map(({ item, line }) => {
+    const partner = line.side === TradeLineSide.PROPOSER ? line.trade.receiverPlayer.displayName : line.trade.proposerPlayer.displayName;
+    const originId = line.pullProgress?.originLocationId;
+    const origin = originId ? [paths.get(originId) ?? "Unknown location", line.pullProgress?.originSection].filter(Boolean).join(" / ") : "Unassigned";
+    const spot = recommendPutBack(places, { locationId: originId ?? null, section: line.pullProgress?.originSection ?? null }, item.quantity);
+    reservePutBack(places, spot, item.quantity);
+    return { id: line.id, cardId: item.cardId, name: item.card.name, quantity: item.quantity, partner, origin, spot, why: putBackReasonText(spot),
+      printing: `${item.card.setCode.toUpperCase()} #${item.card.collectorNumber}` };
+  });
+  return { locations, heldIds, paths, ended, places };
+}
 
 /**
  * The cards the viewer must pull for one accepted trade, or for all of them,
@@ -45,14 +79,7 @@ export async function readTradePull(db: PrismaClient, viewer: Viewer, tradeId?: 
       },
     },
   });
-  const locations = await db.inventoryLocation.findMany({ where: { ownerPlayerId: playerId } });
-  const outgoing = locations.filter(location => location.kind === InventoryLocationKind.TRADE_OUTGOING).map(location => location.id);
-  const heldItems = outgoing.length ? await db.inventoryItem.findMany({ where: { locationId: { in: outgoing } },
-    include: { card: true, tradeLines: { where: { deckBundleId: null },
-      include: { pullProgress: true, trade: { select: { id: true, status: true, proposerPlayerId: true, receiverPlayerId: true,
-        proposerPlayer: { select: { displayName: true } }, receiverPlayer: { select: { displayName: true } } } } } } } }) : [];
-  const heldIds = new Set(heldItems.map(item => item.id));
-  const paths = buildLocationPathMap(locations);
+  const { locations, heldIds, paths, ended, places } = await readTradeHolding(db, playerId, !tradeId);
   const sectionRank = pullSectionRanks(locations);
   const summaries: TradePullTrade[] = [];
   const rows = trades.flatMap(trade => {
@@ -83,24 +110,6 @@ export async function readTradePull(db: PrismaClient, viewer: Viewer, tradeId?: 
           location, destination }),
       }];
     });
-  });
-  // Held copies whose trade ended without an exchange: they need putting back.
-  // Each gets a recommended spot; earlier rows' copies count against later rows' room.
-  const endedLines = tradeId ? [] : heldItems.flatMap(item => {
-    const line = item.tradeLines.find(candidate => ENDED_TRADE_STATUSES.includes(candidate.trade.status)
-      && viewerSide(candidate.trade, playerId) === candidate.side);
-    if (!line || item.tradeLines.some(candidate => PULLABLE_TRADE_STATUSES.includes(candidate.trade.status))) return [];
-    return [{ item, line }];
-  });
-  const places: Map<string, Place> = endedLines.length ? await loadPutBackPlaces(db, playerId) : new Map();
-  const ended = endedLines.map(({ item, line }) => {
-    const partner = line.side === TradeLineSide.PROPOSER ? line.trade.receiverPlayer.displayName : line.trade.proposerPlayer.displayName;
-    const originId = line.pullProgress?.originLocationId;
-    const origin = originId ? [paths.get(originId) ?? "Unknown location", line.pullProgress?.originSection].filter(Boolean).join(" / ") : "Unassigned";
-    const spot = recommendPutBack(places, { locationId: originId ?? null, section: line.pullProgress?.originSection ?? null }, item.quantity);
-    reservePutBack(places, spot, item.quantity);
-    return { id: line.id, cardId: item.cardId, name: item.card.name, quantity: item.quantity, partner, origin, spot, why: putBackReasonText(spot),
-      printing: `${item.card.setCode.toUpperCase()} #${item.card.collectorNumber}` };
   });
   // Places a member may choose instead: legal ordinary locations, in storage order.
   const putBackLocations = [...places.values()].filter(place => place.legal)
