@@ -38,7 +38,7 @@ async function readSource(tx: Tx, ownerUserId: string, ref: Reference): Promise<
     return { deckId, name: version.name, versionId, proposal: false, rows: planRow.array().parse(version.rows) };
   }
   const deck = await tx.deck.findFirst({
-    where: { id: deckId, ownerUserId, commanderLeagueDeck: null },
+    where: { id: deckId, ownerUserId, commanderLeagueDeck: null, mainDeckId: null },
     select: { name: true, cards: { orderBy: { id: "asc" }, take: 251, select: {
       id: true, cardName: true, cardId: true, oracleId: true, scryfallId: true,
       isCommander: true, requestedFinish: true, section: true, quantity: true,

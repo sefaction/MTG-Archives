@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
+import { DeckVersionHeading } from "@/components/DeckVersionHeading";
 import { ManaCurveAnalysis } from "@/components/ManaCurveAnalysis";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { deckFormatLabel } from "@/lib/decks";
@@ -41,9 +42,7 @@ export default async function DeckAnalysisPage({
         </p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="break-words text-2xl font-bold text-[var(--app-text)]">
-              {deck.name}
-            </h1>
+            <DeckVersionHeading deck={deck} canManage={deck.canManage} league={deck.isLeagueDeck} tool="analysis" />
             <p className="mt-1 text-sm text-stone-400">
               {deckFormatLabel(deck.format)} · {deck.ownerDisplayName} ·{" "}
               {effectiveVisibilityLabel(deck.effectiveVisibility)}

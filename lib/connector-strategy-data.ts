@@ -73,7 +73,7 @@ export async function readStrategyDeck(
   tx: Tx, user: Member, input: { deckId: string; strategyRevision?: string }, ownerOnly = false,
 ) {
   const deck = await tx.deck.findFirst({
-    where: { id: input.deckId, OR: [
+    where: { id: input.deckId, mainDeckId: null, OR: [
       { ownerUserId: user.id },
       ...(!ownerOnly ? [{ ...publicDeckWhere(), commanderLeagueDeck: null }] : []),
     ] },

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { lockDeckOwners, lockWritableDeck } from "./deck-write-fence";
 import { FolderUndoError } from "./deck-folder-undo";
+import { requireMainDeck } from "./deck-versions";
 
 type Tx = Prisma.TransactionClient;
 
@@ -36,7 +37,7 @@ export async function renameOwnedFolder(tx: Tx, ownerUserId: string, id: string,
 }
 
 export async function fileOwnedDeck(tx: Tx, ownerUserId: string, deckId: string, folderId: string | null) {
-  await lockWritableDeck(tx, deckId, ownerUserId);
+  requireMainDeck(await lockWritableDeck(tx, deckId, ownerUserId));
   await ownedFolderId(tx, ownerUserId, folderId);
   const submitted = await tx.commanderLeagueDeck.findFirst({
     where: { archiveDeckId: deckId, submissions: { some: {} } }, select: { id: true },

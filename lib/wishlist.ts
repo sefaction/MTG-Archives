@@ -505,7 +505,7 @@ async function readWishlistView(
   ]);
   const quantities = new Map(needs.map(need => [need.id, need]));
   const rows = needs.length ? await prisma.deckCard.findMany({
-    where: { id: { in: needs.map(need => need.id) }, deck: { ownerUserId, commanderLeagueDeck: null } },
+    where: { id: { in: needs.map(need => need.id) }, deck: { ownerUserId, commanderLeagueDeck: null, mainDeckId: null } },
     select: {
       id: true, cardId: true, scryfallId: true, oracleId: true, cardName: true, section: true, quantity: true,
       card: { select: cardSelect }, deck: { select: { id: true, name: true } },

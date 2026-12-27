@@ -51,7 +51,7 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
     }),
     prisma.deck.findMany({
       where: {
-        commanderLeagueDeck: { is: null },
+        commanderLeagueDeck: { is: null }, mainDeckId: null,
         ...(adminModeActive ? {} : { ownerUserId: user.id }),
       },
       include: {

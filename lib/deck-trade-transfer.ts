@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { DeckTradeValidationError, normalizeDeckReceipt } from "./deck-trade-policy";
 import { lockTradeDeckSources, readTradeDeck, validateDeckReceipt } from "./deck-trade-store";
 import { assertDeckUnreserved } from "./deck-write-fence";
+import { detachDeckVersions } from "./deck-versions";
 
 type Tx = Prisma.TransactionClient;
 export type TradeDeckReceiptSelection = { bundleId: string } & Parameters<typeof normalizeDeckReceipt>[0];
@@ -104,6 +105,8 @@ export async function transferConfirmedTradeDecks(tx: Tx, tradeId: string, actor
     if (source.location && (await tx.inventoryLocation.count({ where: { parentLocationId: source.location.id } }) ||
         await tx.commanderLeagueLocation.count({ where: { locationId: source.location.id } })))
       throw new DeckTradeValidationError("Remove linked storage or League locations before trading this deck.");
+    // Versions are private notes of the giver, so they stay behind.
+    await detachDeckVersions(tx, source.deck.id);
     await tx.deck.update({ where: { id: source.deck.id }, data: {
       ownerUserId: selected.ownerUserId, folderId: selected.folderId, visibility: selected.visibility,
     } });

@@ -1,7 +1,17 @@
-## Current - Trade desk card search (Claude), December 26, 2026
+## Current - Deck versions (Claude), December 26, 2026
+
+Brian approved the sketch and asked for two unmerged PRs. Tracker #1470.
+
+1. `feature/deck-versions`: versions of a deck kept inside it, private, each with its own history. Adds migration
+   `20261227090000_deck_versions` (one empty column and guards; existing decks unchanged).
+2. `feature/deck-version-compare`, stacked on it: Compare with Main and Make this the Main.
+
+Neither is merged or deployed.
+
+## Previous - Trade desk card search (Claude), December 26, 2026
 
 `fix/trade-card-search`: the Trade desk and League trades show one list of cards instead of suggestions covering it.
-No database change. Not merged or deployed.
+No database change. Merged as PR #1485; production updated by Brian on December 26.
 
 ## Previous - Deck and playtest menus (Claude), December 26, 2026
 

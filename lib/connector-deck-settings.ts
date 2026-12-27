@@ -29,7 +29,7 @@ type Change = z.infer<typeof preferencesChange> | z.infer<typeof proxyChange>;
 
 async function owned(tx: Tx, ownerUserId: string, deckId: string) {
   const deck = await tx.deck.findFirst({
-    where: {id: deckId, ownerUserId, commanderLeagueDeck: null},
+    where: {id: deckId, ownerUserId, commanderLeagueDeck: null, mainDeckId: null},
     select: {id: true, name: true, ownerUser: {select: {playerId: true}}},
   });
   if (!deck) throw new MemberInputError("Choose your own non-league deck.");
@@ -56,7 +56,7 @@ export function proxyBalance(planned: number, committed: number, recorded: numbe
 
 export async function readDeckProxies(tx: Tx, ownerUserId: string, deckIds: string[]) {
   const rows = await tx.deckProxyCount.findMany({
-    where: {ownerUserId, deckCard: {deckId: {in: deckIds}, deck: {ownerUserId, commanderLeagueDeck: null}}},
+    where: {ownerUserId, deckCard: {deckId: {in: deckIds}, deck: {ownerUserId, commanderLeagueDeck: null, mainDeckId: null}}},
     select: {deckCardId: true, quantity: true, deckCard: {select: {quantity: true}}},
   });
   return new Map(rows.map(row => [row.deckCardId, Math.min(row.quantity, row.deckCard.quantity)]));

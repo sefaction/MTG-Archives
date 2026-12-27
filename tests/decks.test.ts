@@ -134,6 +134,7 @@ test("public/private deck visibility protects private decks", () => {
 
 test("public deck where includes public and inherited-public decks only", () => {
   assert.deepEqual(publicDeckWhere(), {
+    mainDeckId: null,
     ownerUser: { isActive: true },
     AND: [{ OR: [
       { commanderLeagueDeck: null },

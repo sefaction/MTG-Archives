@@ -15,7 +15,7 @@ export default async function CardHuntPage({searchParams}: {
 }) {
   const user = await requireLogin();
   const query = await searchParams;
-  const decks = await prisma.deck.findMany({where: {ownerUserId: user.id, commanderLeagueDeck: null},
+  const decks = await prisma.deck.findMany({where: {ownerUserId: user.id, commanderLeagueDeck: null, mainDeckId: null},
     orderBy: [{name: "asc"}, {id: "asc"}], select: {id: true, name: true}});
   const initialDeckId = decks.find((deck) => deck.id === query.deckId)?.id;
   // Only the signed-in owner's own requests open here.

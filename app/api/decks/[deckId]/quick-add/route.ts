@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { getDeckManagementPolicy } from "@/lib/deck-management-policy";
 import { deckCardLimits } from "@/lib/deck-card-limits";
+import { withMainLeague } from "@/lib/deck-versions";
 import { searchDeckCards } from "@/lib/deck-quick-add";
 import { prisma } from "@/lib/prisma";
 
@@ -17,15 +18,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const policy = await getDeckManagementPolicy(deckId, user, scope?.mode === "admin");
   if (!policy.deck || !policy.canManage) return Response.json({ error: "Not authorized." }, { status: 403, headers });
   if (policy.locked) return Response.json({ error: "This League deck is locked." }, { status: 409, headers });
-  const deck = await prisma.deck.findUniqueOrThrow({
+  const leagueSelect = { select: { leagueId: true, league: { select: { seasonLocationTypeId: true } } } } as const;
+  const deck = withMainLeague(await prisma.deck.findUniqueOrThrow({
     where: { id: deckId },
     select: {
       format: true,
       cards: { where: { section: "COMMANDER" }, select: { card: { select: { colorIdentity: true } } } },
       ownerUser: { select: { playerId: true } },
-      commanderLeagueDeck: { select: { leagueId: true, league: { select: { seasonLocationTypeId: true } } } },
+      commanderLeagueDeck: leagueSelect,
+      mainDeck: { select: { commanderLeagueDeck: leagueSelect } },
     },
-  });
+  }));
   const league = deck.commanderLeagueDeck;
   const search = request.nextUrl.searchParams;
   const limits = deckCardLimits({ format: deck.format, league: Boolean(league) }, deck.cards);

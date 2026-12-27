@@ -81,7 +81,7 @@ export default async function InventoryPage({
   const editableDecks = user
     ? await prisma.deck.findMany({
         where: {
-          commanderLeagueDeck: { is: null },
+          commanderLeagueDeck: { is: null }, mainDeckId: null,
           ...(adminModeActive ? {} : { ownerUserId: user.id }),
         },
         select: {

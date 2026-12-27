@@ -207,7 +207,7 @@ export async function buildCardHunt(
     if (source.kind === "DECK") {
       // Even administrator mode cannot plan against someone else's deck/stock.
       const deck = await db.deck.findFirst({
-        where: { id: source.deckId, ownerUserId: user.id },
+        where: { id: source.deckId, ownerUserId: user.id, mainDeckId: null },
         select: {
           name: true,
           commanderLeagueDeck: { select: { id: true } },

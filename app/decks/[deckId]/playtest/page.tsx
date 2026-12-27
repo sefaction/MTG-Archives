@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
+import { DeckVersionHeading } from "@/components/DeckVersionHeading";
 import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
 import { PlaytestSandbox } from "@/components/PlaytestSandbox";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
@@ -44,9 +45,7 @@ export default async function DeckPlaytestPage({
         </p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="break-words text-2xl font-bold text-[var(--app-text)]">
-              {deck.name}
-            </h1>
+            <DeckVersionHeading deck={deck} canManage={deck.canManage} league={deck.isLeagueDeck} tool="playtest" />
             <p className="mt-1 text-sm text-[var(--app-muted)]">
               {deckFormatLabel(deck.format)}
               {" · "}

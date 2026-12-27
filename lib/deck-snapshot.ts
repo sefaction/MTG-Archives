@@ -8,6 +8,7 @@ import {
 import { deckTokens, type DeckToken } from "./deck-tokens";
 import { publicDeckWhere } from "./decks";
 import { prisma } from "./prisma";
+import { withMainLeague } from "./deck-versions";
 import { resolveDeckVisibility } from "./visibility";
 
 export type DeckSnapshotImageUris = {
@@ -64,6 +65,10 @@ export type DeckSnapshotEntry = {
 
 export type DeckSnapshot = {
   memberLeague: { id: string; name: string; seasonLocationTypeId: string | null } | null;
+  /** Set when this list is a version kept inside another deck. */
+  mainDeck: { id: string; name: string } | null;
+  isLeagueDeck: boolean;
+  canManage: boolean;
   canHunt: boolean;
   id: string;
   name: string;
@@ -134,7 +139,11 @@ export async function loadVisibleDeckSnapshot(
   const visibilityFilter = adminModeEnabled ? {} : {
     OR: [...(user ? [{ ownerUserId: user.id }] : []), publicDeckWhere()],
   };
-  const deck = await store.deck.findFirst({
+  const leagueSelect = { select: { league: { select: {
+    id: true, name: true, seasonLocationTypeId: true,
+    members: { where: { active: true, userId: user?.id ?? "__anonymous__" }, select: { id: true } },
+  } } } } as const;
+  const found = await store.deck.findFirst({
     where: {
       id: deckId,
       ...visibilityFilter,
@@ -146,10 +155,8 @@ export async function loadVisibleDeckSnapshot(
       format: true,
       visibility: true,
       ownerUserId: true,
-      commanderLeagueDeck: { select: { league: { select: {
-        id: true, name: true, seasonLocationTypeId: true,
-        members: { where: { active: true, userId: user?.id ?? "__anonymous__" }, select: { id: true } },
-      } } } },
+      commanderLeagueDeck: leagueSelect,
+      mainDeck: { select: { id: true, name: true, commanderLeagueDeck: leagueSelect } },
       ownerUser: {
         select: {
           displayName: true,
@@ -194,14 +201,18 @@ export async function loadVisibleDeckSnapshot(
       },
     },
   });
-  if (!deck) return null;
+  if (!found) return null;
+  const deck = withMainLeague(found);
 
   const league = deck.commanderLeagueDeck?.league;
   return {
     memberLeague: league?.members.length ? { id: league.id, name: league.name, seasonLocationTypeId: league.seasonLocationTypeId } : null,
     id: deck.id,
-    canHunt: Boolean(user?.playerId && user.id === deck.ownerUserId && !deck.commanderLeagueDeck),
+    canHunt: Boolean(user?.playerId && user.id === deck.ownerUserId && !deck.commanderLeagueDeck && !deck.mainDeck),
     name: deck.name,
+    mainDeck: deck.mainDeck && { id: deck.mainDeck.id, name: deck.mainDeck.name },
+    isLeagueDeck: Boolean(deck.commanderLeagueDeck),
+    canManage: adminModeEnabled || user?.id === deck.ownerUserId,
     description: deck.description,
     format: deck.format,
     visibility: deck.visibility,

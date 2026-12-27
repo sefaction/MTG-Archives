@@ -109,8 +109,8 @@ test("deck action toolbar exposes compact entry points for page-level workflows"
   );
   assert.match(panelSource, /href=\{panels\.pasteDecklistHref\}/);
   assert.match(pageSource, /returnCommitted: \(/);
-  assert.match(pageSource, /settings: \(/);
-  assert.match(pageSource, /deleteDeck: \(/);
+  assert.match(pageSource, /settings: deck\.mainDeck \? null : \(/);
+  assert.match(pageSource, /deleteDeck: deck\.mainDeck \? null : \(/);
   assert.match(panelSource, /"add-card": \["Add exact printing", panels\.addCard\]/);
   assert.match(panelSource, /settings: \["Deck settings", panels\.settings\]/);
 });

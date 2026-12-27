@@ -76,7 +76,7 @@ export async function findRecentUpgrades(
   const free = lots.filter(lot => lot.usable > 0);
   const recent = await recentlyAcquired(tx, user, free, input);
   const decks = await tx.deck.findMany({
-    where: { id: { in: [...deckIds] }, ownerUserId: user.id, commanderLeagueDeck: null },
+    where: { id: { in: [...deckIds] }, ownerUserId: user.id, commanderLeagueDeck: null, mainDeckId: null },
     orderBy: { id: "asc" }, select: {
       id: true, name: true, format: true,
       cards: { select: {
