@@ -63,7 +63,7 @@ export async function readSupply(tx: Tx, user: Member, input: Options) {
     select: { preferredPriceProvider: true } })).preferredPriceProvider;
   const settings = new Map<string, Settings>();
   for (const id of chosen) settings.set(id, await readDeckSettings(tx, user.id, id));
-  const requests = await tx.deckCard.findMany({ where: { deck: { ownerUserId: user.id, commanderLeagueDeck: null },
+  const requests = await tx.deckCard.findMany({ where: { deck: { ownerUserId: user.id, commanderLeagueDeck: null, mainDeckId: null },
     requestedFinish: { not: null } }, select: { id: true, requestedFinish: true } });
   const finishById = new Map(requests.map(r => [r.id, r.requestedFinish]));
   const rank = new Map(chosen.map((id, i) => [id, i]));

@@ -34,7 +34,7 @@ const stale = () => new MemberInputError("Refresh your private game history and 
 
 async function requireDeck(tx: Tx, actorId: string, deckId: string, lock = false) {
   const [deck] = await tx.$queryRaw<{ name: string }[]>`
-    SELECT d.name FROM "Deck" d WHERE d.id = ${deckId} AND d."ownerUserId" = ${actorId}
+    SELECT d.name FROM "Deck" d WHERE d.id = ${deckId} AND d."ownerUserId" = ${actorId} AND d."mainDeckId" IS NULL
       AND NOT EXISTS (SELECT 1 FROM "CommanderLeagueDeck" ld WHERE ld."archiveDeckId" = d.id)
     ${lock ? Prisma.sql`FOR SHARE OF d` : Prisma.empty}`;
   if (!deck) throw unavailable();

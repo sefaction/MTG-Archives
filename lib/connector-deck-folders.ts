@@ -51,7 +51,7 @@ export async function describeLibraryChange(tx: Tx, owner: string, op: Operation
   }
   if (op.type === "file_deck") {
     const deck = await tx.deck.findFirst({
-      where: { id: op.deckId, ownerUserId: owner },
+      where: { id: op.deckId, ownerUserId: owner, mainDeckId: null },
       select: { id: true, name: true, folderId: true, updatedAt: true,
         commanderLeagueDeck: { select: { _count: { select: { submissions: true } } } } },
     });

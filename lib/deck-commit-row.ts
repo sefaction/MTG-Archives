@@ -1,6 +1,7 @@
 import { replaceDeckProxies } from "./deck-proxy-replacement";
 import { InventoryLocationKind, type Prisma } from "@prisma/client";
 import { lockWritableDeck } from "./deck-write-fence";
+import { requireMainDeck } from "./deck-versions";
 import { getDeckRowCommittedQuantity, syncCommittedDeckPrintings } from "./deck-committed-printings";
 import {
   matchesDeckCardPrinting,
@@ -27,7 +28,7 @@ export async function commitInventoryToDeckRow(
   const { deckId, deckCardId, inventoryItemId, quantity } = input;
   if (!Number.isSafeInteger(quantity) || quantity <= 0)
     throw new Error("Choose a positive quantity.");
-  await lockWritableDeck(tx, deckId, ownerUserId);
+  requireMainDeck(await lockWritableDeck(tx, deckId, ownerUserId));
   rejectLeagueInventoryCommitment({
     commanderLeagueDeck: await tx.commanderLeagueDeck.findUnique({
       where: { archiveDeckId: deckId },

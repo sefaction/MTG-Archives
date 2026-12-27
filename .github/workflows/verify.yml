@@ -419,6 +419,8 @@ jobs:
         run: npx tsx scripts/verify-inventory-query-text.ts
       - name: Card Hunt preferences, reservations, ownership and read-only conservation
         run: npx tsx scripts/verify-card-hunt.ts
+      - name: Deck versions stay private, hold no real cards and survive delete undo
+        run: npx tsx scripts/verify-deck-versions.ts
       - name: Collector deck ownership, tokens and read-only conservation
         run: npx tsx scripts/verify-collector.ts
       - name: Trade holding locations are unique, protected and never free stock

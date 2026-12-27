@@ -26,7 +26,7 @@ type Edit = z.infer<typeof labelEdit>;
 
 export async function deckLabelContext(tx: Tx, userId: string, deckId: string) {
   const deck = await tx.deck.findFirstOrThrow({
-    where: { id: deckId, ownerUserId: userId, commanderLeagueDeck: null },
+    where: { id: deckId, ownerUserId: userId, commanderLeagueDeck: null, mainDeckId: null },
     select: {
       id: true, name: true, format: true, bracket: true,
       tags: { select: { tag: { select: { name: true } } } },

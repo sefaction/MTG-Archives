@@ -709,6 +709,10 @@ model Deck {
   bannerZoom          Int                  @default(100)
   folderId            String?
   folder              DeckFolder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  /// Set on a version: another private list kept inside this Main deck. Database triggers keep real cards, trades and League entries off versions.
+  mainDeckId          String?
+  mainDeck            Deck?                @relation("DeckVersions", fields: [mainDeckId], references: [id], onDelete: Cascade)
+  versions            Deck[]               @relation("DeckVersions")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   cards               DeckCard[]
@@ -723,6 +727,7 @@ model Deck {
   @@index([format])
   @@index([bracket])
   @@index([folderId])
+  @@index([mainDeckId])
 }
 
 /// Written by a database trigger on DeckCard, so every tool that edits a deck is covered.

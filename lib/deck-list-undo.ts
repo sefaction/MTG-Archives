@@ -25,7 +25,9 @@ export async function captureDeckList(tx: Tx, deckId: string, actorId: string, a
   const saved = await tx.$executeRaw`
     INSERT INTO "DeckListUndo" ("actorId", "ownerId", token, name, "expiresAt", deck, cards, tags, bundles)
     SELECT ${actorId}, d."ownerUserId", ${token}, d.name, clock_timestamp() + interval '5 minutes',
-      to_jsonb(d) || CASE WHEN l.id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('leagueDeck', to_jsonb(l)) END,
+      to_jsonb(d) || CASE WHEN l.id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('leagueDeck', to_jsonb(l)) END
+        || jsonb_build_object('versions', COALESCE((SELECT jsonb_agg(jsonb_build_object('deck', to_jsonb(v), 'cards',
+          COALESCE((SELECT jsonb_agg(c) FROM "DeckCard" c WHERE c."deckId" = v.id), '[]'))) FROM "Deck" v WHERE v."mainDeckId" = d.id), '[]')),
       COALESCE((SELECT jsonb_agg(c) FROM "DeckCard" c WHERE c."deckId" = d.id), '[]'),
       COALESCE((SELECT jsonb_agg(a) FROM "DeckTagAssignment" a WHERE a."deckId" = d.id), '[]'),
       COALESCE((SELECT jsonb_agg(jsonb_build_object('bundle', to_jsonb(b) - 'deckId', 'status', t.status))
@@ -70,6 +72,12 @@ export async function restoreDeckList(tx: Tx, actorId: string, token: string, ad
     FROM "DeckListUndo" WHERE token = ${token}`;
   await tx.$executeRaw`INSERT INTO "DeckCard" SELECT c.* FROM "DeckListUndo" u
     CROSS JOIN LATERAL jsonb_populate_recordset(NULL::"DeckCard", u.cards) c WHERE token = ${token}`;
+  await tx.$executeRaw`INSERT INTO "Deck" SELECT v.* FROM "DeckListUndo" u
+    CROSS JOIN LATERAL jsonb_array_elements(COALESCE(u.deck->'versions', '[]')) saved
+    CROSS JOIN LATERAL jsonb_populate_record(NULL::"Deck", saved->'deck') v WHERE token = ${token}`;
+  await tx.$executeRaw`INSERT INTO "DeckCard" SELECT c.* FROM "DeckListUndo" u
+    CROSS JOIN LATERAL jsonb_array_elements(COALESCE(u.deck->'versions', '[]')) saved
+    CROSS JOIN LATERAL jsonb_populate_recordset(NULL::"DeckCard", saved->'cards') c WHERE token = ${token}`;
   await tx.$executeRaw`INSERT INTO "DeckTagAssignment" SELECT a.* FROM "DeckListUndo" u
     CROSS JOIN LATERAL jsonb_populate_recordset(NULL::"DeckTagAssignment", u.tags) a WHERE token = ${token}`;
   if (leagueId) {

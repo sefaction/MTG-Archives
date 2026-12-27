@@ -153,7 +153,7 @@ async function apply(
     where: {
       id: { in: deckIds },
       ownerUserId: userId,
-      commanderLeagueDeck: null,
+      commanderLeagueDeck: null, mainDeckId: null,
     },
   });
   if (owned !== deckIds.length)
@@ -186,7 +186,7 @@ async function apply(
     where: {
       id: { in: targetDeckIds },
       ownerUserId: userId,
-      commanderLeagueDeck: null,
+      commanderLeagueDeck: null, mainDeckId: null,
     },
     include: { ownerUser: { select: { playerId: true } } },
   });

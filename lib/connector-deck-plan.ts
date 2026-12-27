@@ -58,7 +58,7 @@ async function currentRows(tx: Tx, deckId: string) {
 
 async function ownedDeck(tx: Tx, ownerUserId: string, id: string) {
   const deck = await tx.deck.findFirst({
-    where: { id, ownerUserId, commanderLeagueDeck: null },
+    where: { id, ownerUserId, commanderLeagueDeck: null, mainDeckId: null },
     select: { id: true, name: true, format: true, visibility: true, updatedAt: true,
       ownerUser: { select: { playerId: true, deckDefaultVisibility: true } } },
   });

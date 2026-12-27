@@ -17,7 +17,7 @@ export async function readTradeDeck(tx: Tx, deckId: string, expectedOwnerPlayerI
     ownerUser: { select: { id: true, playerId: true, isActive: true, deckDefaultVisibility: true,
       player: { select: { active: true } } } },
   } });
-  if (!deck || !deck.ownerUser.isActive || !deck.ownerUser.player?.active || deck.ownerUser.playerId !== expectedOwnerPlayerId)
+  if (!deck || deck.mainDeckId || !deck.ownerUser.isActive || !deck.ownerUser.player?.active || deck.ownerUser.playerId !== expectedOwnerPlayerId)
     throw new DeckTradeValidationError("The selected deck is unavailable for this trade partner.");
   let location = deck.deckLocation;
   if (!location) {

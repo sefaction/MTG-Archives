@@ -784,7 +784,7 @@ export function registerArchiveTools(
       else if (input.tag !== undefined) tags = { some: { tag: { normalizedName: normalizeDeckTagName(input.tag) } } };
       const rows = await tx.deck.findMany({
         where: {
-          AND: [mine ? { ownerUserId: user.id } : publicDeckWhere(), {
+          AND: [mine ? { ownerUserId: user.id, mainDeckId: null } : publicDeckWhere(), {
             ...after(input),
             name: { contains: input.name, mode: "insensitive" },
             format: input.format,

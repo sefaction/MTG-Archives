@@ -18,6 +18,7 @@ export type DeckPanels = {
   addCard: ReactNode;
   matchPrintings: ReactNode;
   returnCommitted: ReactNode;
+  /** Null on a version, which is renamed and deleted from the version menu. */
   settings: ReactNode;
   deleteDeck: ReactNode;
 };
@@ -67,7 +68,7 @@ export function DeckActionPanels({ deckId, deckName, panels, links, copiesLabel,
         <CardActionItem onClick={run(onHistory)}>History…</CardActionItem>
       </>}</ToolbarMenu>}
       <ToolbarMenu label={copying ? "Copying…" : "Deck"} disabled={copying}>{(run) => <>
-        {panels && <CardActionItem onClick={run(() => setActivePanel("settings"))}>Settings…</CardActionItem>}
+        {panels?.settings && <CardActionItem onClick={run(() => setActivePanel("settings"))}>Settings…</CardActionItem>}
         {links.canCopy && <CardActionItem onClick={run(() => copy(async () => {
           const fd = new FormData();
           fd.set("deckId", deckId);
@@ -76,7 +77,7 @@ export function DeckActionPanels({ deckId, deckName, panels, links, copiesLabel,
         <a role="menuitem" tabIndex={-1} href={links.exportHref} onClick={run(() => {})} className={cardActionItemClass}>Export list</a>
         {links.offerHref && <a role="menuitem" tabIndex={-1} href={links.offerHref} className={cardActionItemClass}>Offer in a trade…</a>}
         {panels && <CardActionItem onClick={run(onShortcuts)}>Shortcuts</CardActionItem>}
-        {panels && <CardActionItem danger onClick={run(() => setActivePanel("delete"))}>Delete deck…</CardActionItem>}
+        {panels?.deleteDeck && <CardActionItem danger onClick={run(() => setActivePanel("delete"))}>Delete deck…</CardActionItem>}
       </>}</ToolbarMenu>
       {active && (
         <DeckWorkspaceDialog title={active[0]} onClose={() => setActivePanel(null)}>

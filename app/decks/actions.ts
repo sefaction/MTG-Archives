@@ -63,6 +63,7 @@ import {
 import { changeDeckFolder, restoreDeckFolder, FolderUndoError } from "@/lib/deck-folder-undo";
 import { createOwnedFolder, renameOwnedFolder, fileOwnedDeck, ownedFolderId } from "@/lib/deck-folder-actions";
 import { DECK_FOLDER_ROOT_VALUE } from "@/lib/deck-folders";
+import { requireMainDeck, withMainLeague } from "@/lib/deck-versions";
 import { parseDeckTags, replaceDeckTags } from "@/lib/deck-tags";
 import {
   requireLeaguePrinting,
@@ -133,23 +134,22 @@ async function requireManagedFolder(folderId: string) {
 async function requireManagedDeck(deckId: string) {
   const user = await requireLogin();
   const scope = await getAccessScope(user);
-  const deck = await prisma.deck.findUnique({
+  const league = {
+    include: {
+      submissions: { select: { id: true } },
+      league: { include: { members: { where: { userId: user.id, active: true } } } },
+    },
+  } as const;
+  const found = await prisma.deck.findUnique({
     where: { id: deckId },
     include: {
       ownerUser: { select: { playerId: true } },
-      commanderLeagueDeck: {
-        include: {
-          submissions: { select: { id: true } },
-          league: {
-            include: {
-              members: { where: { userId: user.id, active: true } },
-            },
-          },
-        },
-      },
+      commanderLeagueDeck: league,
+      mainDeck: { select: { id: true, name: true, commanderLeagueDeck: league } },
     },
   });
-  if (!deck) throw new Error("Deck not found.");
+  if (!found) throw new Error("Deck not found.");
+  const deck = withMainLeague(found);
   // League decks are hidden until played, so organizers need Admin mode too.
   if (!canManageDeck(user, deck, scope?.mode === "admin")) {
     throw new Error("You can only edit your own decks.");
@@ -235,6 +235,7 @@ export async function moveDeckToFolder(fd: FormData) {
 export async function updateDeckFromIndex(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const { adminMode, user, deck } = await requireManagedDeck(deckId);
+  requireMainDeck(deck);
   if (deck.commanderLeagueDeck) {
     throw new Error("Manage League decks from the League workspace.");
   }
@@ -259,7 +260,7 @@ export async function updateDeckFromIndex(fd: FormData) {
   const tags = parseDeckTags(fd.get("tags"));
   await prisma.$transaction(async (tx) => {
     await lockWritableDeck(tx, deckId, deck.ownerUserId);
-    await tx.deck.update({
+    const saved = await tx.deck.update({
       where: { id: deckId },
       data: {
         name,
@@ -271,6 +272,7 @@ export async function updateDeckFromIndex(fd: FormData) {
         folderId,
       },
     });
+    await tx.deck.updateMany({ where: { mainDeckId: deckId }, data: { format: saved.format } });
     await replaceDeckTags(tx, {
       deckId,
       ownerUserId: deck.ownerUserId,
@@ -345,6 +347,7 @@ export async function copyDeckToLibrary(fd: FormData) {
 export async function updateDeck(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const { adminMode, user, deck } = await requireManagedDeck(deckId);
+  requireMainDeck(deck);
   const name = formString(fd, "name");
   if (!name) throw new Error("Deck name is required.");
   if (adminMode && deck.ownerUserId !== user.id) {
@@ -363,7 +366,7 @@ export async function updateDeck(fd: FormData) {
   );
   await prisma.$transaction(async (tx) => {
     await lockWritableDeck(tx, deckId, deck.ownerUserId);
-    await tx.deck.update({
+    const saved = await tx.deck.update({
       where: { id: deckId },
       data: {
         name,
@@ -381,6 +384,7 @@ export async function updateDeck(fd: FormData) {
         folderId,
       },
     });
+    await tx.deck.updateMany({ where: { mainDeckId: deckId }, data: { format: saved.format } });
     await replaceDeckTags(tx, {
       deckId,
       ownerUserId: deck.ownerUserId,
@@ -395,6 +399,7 @@ export async function updateDeck(fd: FormData) {
 export async function deleteDeck(fd: FormData) {
   const deckId = formString(fd, "deckId");
   const { adminMode, user, deck } = await requireManagedDeck(deckId);
+  requireMainDeck(deck);
   const destinationLocationId = formString(fd, "destinationLocationId");
   const strongConfirmation = formString(fd, "strongConfirmation");
   if (adminMode && deck.ownerUserId !== user.id) {

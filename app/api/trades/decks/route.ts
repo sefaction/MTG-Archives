@@ -36,6 +36,7 @@ export async function GET(request: Request) {
     bundle.side === "PROPOSER" && bundle.deck?.ownerUserId === parent.createdByUserId)
     .flatMap(bundle => bundle.deckId ? [bundle.deckId] : []) ?? [];
   const accessWhere = (sharedDeckIds: string[]): Prisma.DeckWhereInput => ({
+    mainDeckId: null,
     ownerUser: { playerId: ownerId, isActive: true, player: { active: true } },
     ...(side === "offered" ? { ownerUserId: actor.id } : { OR: [
       publicDeckWhere(),

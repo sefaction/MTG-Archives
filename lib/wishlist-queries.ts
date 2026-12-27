@@ -11,7 +11,7 @@ export function readWishlistDeckNeeds(db: Reader, userId: string, playerId: stri
     WITH wanted AS MATERIALIZED (
       SELECT dc.id, dc."deckId", dc."cardId", dc."oracleId", dc."cardName", dc.quantity
       FROM "Deck" d JOIN "DeckCard" dc ON dc."deckId" = d.id
-      WHERE d."ownerUserId" = ${userId} AND dc."cardId" IS NOT NULL
+      WHERE d."ownerUserId" = ${userId} AND dc."cardId" IS NOT NULL AND d."mainDeckId" IS NULL
         AND NOT EXISTS (SELECT FROM "CommanderLeagueDeck" l WHERE l."archiveDeckId" = d.id)
     ), committed AS MATERIALIZED (
       SELECT h."cardId", loc."deckId", h.copies

@@ -110,6 +110,7 @@ export function canViewDeck(
 
 export function publicDeckWhere(): Prisma.DeckWhereInput {
   return {
+    mainDeckId: null,
     ownerUser: { isActive: true },
     AND: [leagueDeckRevealedWhere],
     OR: [

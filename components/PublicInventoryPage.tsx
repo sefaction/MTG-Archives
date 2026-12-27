@@ -333,7 +333,7 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
     ? await prisma.deck.findMany({
         where: {
           ownerUserId: viewer.id,
-          commanderLeagueDeck: { is: null },
+          commanderLeagueDeck: { is: null }, mainDeckId: null,
         },
         select: {
           id: true,

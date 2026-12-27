@@ -6,6 +6,7 @@ import {
   Visibility,
 } from "@prisma/client";
 import { normalizeLocationName } from "./inventory-locations";
+import { requireMainDeck } from "./deck-versions";
 
 export type DeckLocationDeck = {
   id: string;
@@ -87,6 +88,7 @@ export async function ensureDeckLocation(
       data,
     });
   }
+  requireMainDeck(await prisma.deck.findUniqueOrThrow({ where: { id: deck.id }, select: { mainDeckId: true } }));
   return prisma.inventoryLocation.create({ data });
 }
 

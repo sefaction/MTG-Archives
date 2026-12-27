@@ -44,7 +44,7 @@ export async function readCardDetail(
     db.tradeWishlistItem.aggregate({ where: { ownerUserId: viewer.id, status: "OPEN", card }, _sum: { quantity: true } }),
     countActiveCollectorWishes(db, viewer.id, { cardName: name }),
     db.deckCard.findMany({
-      where: { deck: { ownerUserId: viewer.id, commanderLeagueDeck: null }, OR: [
+      where: { deck: { ownerUserId: viewer.id, commanderLeagueDeck: null, mainDeckId: null }, OR: [
         { card },
         ...(!exact ? [{ cardId: null, cardName: nameFilter }] : []),
         { cardId: null, scryfallId: { in: scryfallIds } },

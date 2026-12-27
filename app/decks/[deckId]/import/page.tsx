@@ -6,7 +6,7 @@ import { DeckEnvironmentNav } from "@/components/league/LeagueNav";
 import { DeckImportPanel } from "@/components/DeckImportPanel";
 import { getAccessScope, getCurrentUser } from "@/lib/auth";
 import { canManageDeck, deckFormatLabel } from "@/lib/decks";
-import { prisma } from "@/lib/prisma";
+import { deckFullName } from "@/lib/deck-versions";
 import { getDeckManagementPolicy } from "@/lib/deck-management-policy";
 
 export default async function DeckImportPage({
@@ -39,14 +39,14 @@ export default async function DeckImportPage({
           <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">
             Deck import
           </p>
-          <h1 className="text-3xl font-bold text-stone-50">{deck.name}</h1>
+          <h1 className="text-3xl font-bold text-stone-50">{deckFullName(deck)}</h1>
           <p className="text-stone-400">{deckFormatLabel(deck.format)}</p>
         </div>
         <div className="p-4">
           <DeckImportPanel
             deckId={deck.id}
             commanderDeck={deck.format === "COMMANDER"}
-            inventoryCommitmentEnabled={!policy.isLeagueDeck}
+            inventoryCommitmentEnabled={!policy.isLeagueDeck && !policy.isVersion}
             cardSearchEndpoint={
               deck.commanderLeagueDeck
                 ? `/api/league/card-search?leagueId=${deck.commanderLeagueDeck.leagueId}`

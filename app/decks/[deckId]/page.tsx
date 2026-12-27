@@ -77,6 +77,8 @@ import { deckCardLimits, deckLimitsLabel } from "@/lib/deck-card-limits";
 import { DeckOverview } from "@/components/DeckOverview";
 import { deckOverview } from "@/lib/deck-overview";
 import { DeckToolsNav } from "@/components/DeckToolsNav";
+import { DeckVersionHeading } from "@/components/DeckVersionHeading";
+import { deckFullName, withMainLeague } from "@/lib/deck-versions";
 import { LeagueDeckCards } from "@/components/league/LeagueDeckCards";
 import { isBasicLandCard } from "@/lib/card-types";
 import { leagueDeckCards } from "@/lib/league-deck-cards";
@@ -209,10 +211,26 @@ export default async function DeckDetailPage({
   const user = await getCurrentUser();
   const scope = user ? await getAccessScope(user) : null;
   const { deckId } = await params;
-  const deck = await prisma.deck.findUnique({
+  const leagueDeckInclude = {
+    include: {
+      round: true,
+      member: { include: { user: true } },
+      submissions: { select: { id: true, ...leagueDeckRevealSelect.submissions.select } },
+      league: {
+        include: {
+          seasonLocationType: { select: { name: true } },
+          members: {
+            where: { userId: user?.id ?? "__anonymous__", active: true },
+          },
+        },
+      },
+    },
+  } as const;
+  const found = await prisma.deck.findUnique({
     where: { id: deckId },
     include: {
       ownerUser: true,
+      _count: { select: { versions: true } },
       tags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } },
       cards: {
         include: {
@@ -220,23 +238,11 @@ export default async function DeckDetailPage({
         },
         orderBy: [{ section: "asc" }, { cardName: "asc" }],
       },
-      commanderLeagueDeck: {
-        include: {
-          round: true,
-          member: { include: { user: true } },
-          submissions: { select: { id: true, ...leagueDeckRevealSelect.submissions.select } },
-          league: {
-            include: {
-              seasonLocationType: { select: { name: true } },
-              members: {
-                where: { userId: user?.id ?? "__anonymous__", active: true },
-              },
-            },
-          },
-        },
-      },
+      commanderLeagueDeck: leagueDeckInclude,
+      mainDeck: { select: { id: true, name: true, commanderLeagueDeck: leagueDeckInclude } },
     },
   });
+  const deck = found && withMainLeague(found);
   if (!deck || !canViewDeck(user, deck, scope?.mode === "admin")) notFound();
 
   const leagueDeck = deck.commanderLeagueDeck;
@@ -248,8 +254,9 @@ export default async function DeckDetailPage({
   const canEdit =
     canManageDeck(user, deck, scope?.mode === "admin") &&
     !leagueLocked && !reservedForTrade;
-  const inventoryCommitmentEnabled = !leagueDeck;
-  const folderOptions = canEdit && !leagueDeck
+  // Only the Main list ever holds real cards.
+  const inventoryCommitmentEnabled = !leagueDeck && !deck.mainDeck;
+  const folderOptions = canEdit && !leagueDeck && !deck.mainDeck
     ? buildDeckFolderOptions(
         await prisma.deckFolder.findMany({
           where: { ownerUserId: deck.ownerUserId },
@@ -428,7 +435,8 @@ export default async function DeckDetailPage({
     const owned = summarizeDeckCardOwnership(
       deckCard,
       rowInventoryItems,
-      deck.id,
+      // A version may count on the copies already in Main.
+      deck.mainDeckId ?? deck.id,
     );
     const matchingItems = rowInventoryItems
       .map((item) => ({
@@ -576,9 +584,7 @@ export default async function DeckDetailPage({
             &larr; {memberLeague ? "League decks" : "Decks"}
           </Link>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="min-w-0 break-words text-2xl font-bold">
-              {deck.name}
-            </h1>
+            <DeckVersionHeading deck={deck} canManage={canManageDeck(user, deck, scope?.mode === "admin")} league={Boolean(leagueDeck)} tool="builder" />
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-[var(--app-muted)]">
                 Deck builder{!canEdit ? " · Read only" : ""}
@@ -588,13 +594,13 @@ export default async function DeckDetailPage({
           <p className="flex flex-wrap items-center gap-2 text-sm text-[var(--app-muted)]">
             {deckFormatLabel(deck.format)} · {formatDeckBracket(deck.bracket)} ·{" "}
             <ColorIdentitySymbols value={deckColorIdentity} /> ·{" "}
-            {leagueDeck
+            {deck.mainDeck ? "Only you can see this version" : leagueDeck
               ? `${leagueDeck.round ? `${leagueDeck.round.name} ${leagueDeck.league.year} deck` : "Not submitted yet"} · ${leagueDeckRevealed(leagueDeck) ? "Shown to other players" : "Hidden until played"}`
               : deck.visibility === Visibility.INHERIT ? `Default visibility (${effectiveVisibility.toLowerCase()})` : visibilityLabel(deck.visibility)}{" "}
             · <span>{coverageTotals.totalQuantity} cards
             {inventoryOwnerId && ` · ${coverageTotals.missing} missing`}
             {inventoryCommitmentEnabled && inventoryOwnerId && ` · ${coverageTotals.physicallyCommitted} of your copies in the deck`}
-            {!inventoryCommitmentEnabled && " · League decklist"}
+            {leagueDeck && !deck.mainDeck && " · League decklist"}
             {estimatedPrice !== null && ` · ${formatMoney(estimatedPrice)}`}</span>
             {overview.rules && deck.cards.length > 0 && <a href="#deck-stats" className="underline">
               {overview.rules.problems.length ? `${overview.rules.problems.length} ${overview.rules.label} rule ${overview.rules.problems.length === 1 ? "problem" : "problems"}` : `${overview.rules.label} rules: no problems`}</a>}
@@ -602,7 +608,7 @@ export default async function DeckDetailPage({
           {leagueDeck ? (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               {leagueLocked && <p>Locked permanently because this list was submitted for a recorded match.</p>}
-              {seasonDeckEditable && (draftSeat ? (leagueDeckTotal > 0 &&
+              {seasonDeckEditable && !deck.mainDeck && (draftSeat ? (leagueDeckTotal > 0 &&
               <SeasonForm view={{ leagueId: leagueDeck.leagueId, month: draftSeat.game.round.monthNumber, tab: "pods", player: leagueDeck.memberId }}
                 action="submitDeck" fields={{ gameId: draftSeat.gameId, memberId: leagueDeck.memberId, leagueDeckId: leagueDeck.id }} tone="primary" pending="Submitting…"
                 submit={`Submit for ${draftSeat.game.round.name}`}
@@ -694,7 +700,7 @@ export default async function DeckDetailPage({
                 percent={committedCoveragePercent}
                 tone="amber"
               />
-            ) : !inventoryCommitmentEnabled ? (
+            ) : leagueDeck && !deck.mainDeck ? (
               <DeckHealthCard
                 label="League decklist"
                 value={`${coverageTotals.totalQuantity} cards`}
@@ -744,7 +750,7 @@ export default async function DeckDetailPage({
         </details>
       </section>
 
-      <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck)} />
+      <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck && !deck.mainDeck)} />
       {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <details className="app-panel p-3 text-sm">
         <summary className="cursor-pointer font-semibold">{ownLeagueDeck ? "Cards you do not have" : "Cards this player does not have"} ({ownershipWarnings.length})</summary>
         <p>The deck can still be submitted with these in it.</p>
@@ -778,10 +784,10 @@ export default async function DeckDetailPage({
             ? `/api/league/card-search?leagueId=${leagueDeck.leagueId}&scope=deck`
             : "/api/decks/card-search"
         }
-        deckName={deck.name}
+        deckName={deckFullName(deck)}
         links={{
           exportHref: `/api/decks/${deck.id}/export`,
-          offerHref: user?.id === deck.ownerUserId && !leagueDeck && !reservedForTrade ? `/trades?offerDeckId=${encodeURIComponent(deck.id)}` : undefined,
+          offerHref: user?.id === deck.ownerUserId && !leagueDeck && !deck.mainDeck && !reservedForTrade ? `/trades?offerDeckId=${encodeURIComponent(deck.id)}` : undefined,
           canCopy: Boolean(user),
         }}
         panels={canEdit ? {
@@ -843,7 +849,7 @@ export default async function DeckDetailPage({
                   </SubmitButton>
                 </form>
             ),
-            settings: (
+            settings: deck.mainDeck ? null : (
                 <form
                   action={updateDeck}
                   className="space-y-3"
@@ -961,7 +967,7 @@ export default async function DeckDetailPage({
                   </SubmitButton>
                 </form>
             ),
-            deleteDeck: (
+            deleteDeck: deck.mainDeck ? null : (
                 <form
                   action={deleteDeck}
                   id="safe-delete"
@@ -972,7 +978,8 @@ export default async function DeckDetailPage({
                     Delete deck list “{deck.name}”.{" "}
                     {committedSummary.committedQuantity > 0
                       ? `${committedSummary.committedQuantity} of your copies are in it. Choose where they should go. For five minutes, undo can restore the deck and its cards if those copies are still free.`
-                      : "None of your copies are in it."}
+                      : "None of your copies are in it."}{" "}
+                    {deck._count.versions > 0 && `Its ${deck._count.versions === 1 ? "other version is" : `${deck._count.versions} other versions are`} deleted with it.`}
                   </p>
                   {committedSummary.committedQuantity > 0 ? (
                     <>

@@ -30,7 +30,7 @@ export async function readDeckDemand(tx: Tx, user: Member, options: DeckScope, r
   const lots = await readAvailability(tx, user, { leagueId: options.leagueId });
   const decks = await tx.deck.findMany({
     where: {
-      ownerUserId: user.id,
+      ownerUserId: user.id, mainDeckId: null,
       commanderLeagueDeck: options.leagueId
         ? { leagueId: options.leagueId, member: { userId: user.id, active: true } } : null,
     },
