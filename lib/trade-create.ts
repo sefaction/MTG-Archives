@@ -116,7 +116,7 @@ export async function validateProposedTrade(
       }
       if (item.location?.kind === InventoryLocationKind.DECK) {
         throw new TradeProposalValidationError(
-          "Cards committed to decks are excluded from normal trade availability. Return them to inventory first.",
+          "To trade these cards separately, take them out of the deck first.",
         );
       }
       if (item.location?.kind === InventoryLocationKind.TRADE_OUTGOING) {

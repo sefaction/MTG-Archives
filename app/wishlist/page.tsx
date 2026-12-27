@@ -227,7 +227,7 @@ export default async function WishlistPage({
           <details className="text-sm text-[var(--app-muted)]">
             <summary className="cursor-pointer">How quantities work</summary>
             <p className="mt-1">
-              <b>Need</b> is every open request. <b>Ready</b> is the uncommitted inventory that can fill deck needs now.
+              <b>Need</b> is every open request. <b>Ready</b> counts available copies that can fill deck needs now.
               {" "}<b>Get</b> is what remains; manual requests always stay in Get until completed.
             </p>
           </details>

@@ -290,7 +290,7 @@ test("an alternate-printing commit recovers a lost reply once and keeps the corr
     .click();
   await expect(page.getByText(/^2 copies ready/)).toBeVisible();
   await page
-    .getByRole("button", { name: "Commit selected to decks", exact: true })
+    .getByRole("button", { name: "Put selected cards in decks", exact: true })
     .click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("DMR");
@@ -303,7 +303,7 @@ test("an alternate-printing commit recovers a lost reply once and keeps the corr
     } else await route.continue();
   });
   await dialog
-    .getByRole("button", { name: "Confirm commit of 2 copies", exact: true })
+    .getByRole("button", { name: "Confirm adding 2 copies to decks", exact: true })
     .click();
   await expect(
     dialog.getByRole("button", {
