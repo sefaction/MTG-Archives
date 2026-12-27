@@ -7,7 +7,8 @@ Brian chose all three parts of the layout drawn on December 26, as separate unme
 2. `feature/deck-toolbar` (PR #1482): My copies, Edit list and Deck menus.
 3. `feature/playtest-menus` (PR #1483): playtester Library, Battlefield and Game menus.
 
-No database change. Not merged or deployed.
+These three change no database tables. All 13 open PRs, #1468 to #1483, were merged together in `12d4c73f` on December 26 with
+Brian's approval. Not deployed. `fix/deck-trade-test` then brings the whole-deck trade browser test up to date.
 
 ## Previous - Playtester counters and creature sizes (Claude), December 26, 2026
 
