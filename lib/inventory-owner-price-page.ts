@@ -6,6 +6,7 @@ type Db = Pick<PrismaClient, "$queryRaw">;
 type Options = {
   owner: string;
   direction: "asc" | "desc";
+  finishes?: FoilStatus[];
   min?: number;
   max?: number;
   skip: number;
@@ -111,8 +112,10 @@ export async function readOwnerPricePage(db: Db, options: Options, nameKey: Pris
   const ordering = Prisma.sql`amount ${order} NULLS LAST,card_ids[1] COLLATE inventory_natural_order,
     CASE finish WHEN 'ETCHED' THEN 0 WHEN 'FOIL' THEN 1 ELSE 2 END,card_ids[1]`;
   // Only the root browse reader supplies a revision from a standalone probe.
-  // A range changes group membership, so it always uses the live calculation.
-  const version = min === undefined && max === undefined && revision ? revision : null;
+  // Blocks describe all finishes and prices. A filtered request must neither
+  // read them nor overwrite the unfiltered order with a partial one.
+  const { finishes } = options;
+  const version = !finishes && min === undefined && max === undefined && revision ? revision : null;
   let rows = version ? await readBlocks(db, options, limit, version, ordering) : [];
   if (!rows.length) {
     const selected = version
@@ -127,10 +130,12 @@ export async function readOwnerPricePage(db: Db, options: Options, nameKey: Pris
         )
         SELECT card_id AS id, finish, copies, lots FROM inventory_page_printing
         WHERE owner_id=${owner} AND EXISTS (SELECT FROM current_stock)
+          ${finishes ? Prisma.sql`AND finish::text IN (${Prisma.join(finishes)})` : Prisma.empty}
         UNION ALL
         SELECT i."cardId", i."foilStatus", sum(i.quantity), count(*)
         FROM "InventoryItem" i WHERE i."currentOwnerId"=${owner} AND i.quantity>0
           AND NOT EXISTS (SELECT FROM current_stock)
+          ${finishes ? Prisma.sql`AND i."foilStatus"::text IN (${Prisma.join(finishes)})` : Prisma.empty}
         GROUP BY i."cardId",i."foilStatus"
       ), valued AS MATERIALIZED (
         SELECT g.*, ${nameKey} AS group_key, CASE
