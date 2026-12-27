@@ -42,12 +42,29 @@ for (const width of [1280, 390]) {
       await expect(sections).toHaveText(expected);
       await hunt.getByRole("button", { name: "Ascending" }).click();
       await expect(sections).toHaveText([...expected].reverse());
+      // Check the physical action, its quantity, and the destination without
+      // confirming. The same five copies must still be available for cleanup.
+      await hunt.getByRole("button", { name: "Mark pulled", exact: true }).first().click();
+      await page.getByRole("button", { name: "Put selected cards in decks", exact: true }).click();
+      const review = page.getByRole("dialog", { name: "Put selected cards in decks" });
+      await expect(review).toContainText(deck.name);
+      await expect(review.getByRole("button", { name: "Confirm adding 1 copy to decks" })).toBeEnabled();
+      await review.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(review).toHaveCount(0);
       await page.goto("/card-hunt?mode=bulk");
       const bulk = page.getByRole("region", { name: "Bulk cleanup", exact: true });
       const bulkSections = bulk.getByRole("cell").filter({ hasText: /^Box 7 \/ / });
       await expect(bulkSections).toHaveText(expected);
       await bulk.locator("select").filter({ has: page.getByRole("option", { name: "Fewer sections" }) }).selectOption("FEWER_SECTIONS");
       await expect(bulkSections).toHaveText(expected);
+
+      await page.goto("/wishlist?reason=decks");
+      await page.getByLabel("Actions for " + card.name, { exact: true }).click();
+      await page.getByRole("button", { name: "View details", exact: true }).click();
+      const details = page.getByRole("dialog", { name: card.name, exact: true });
+      await expect(details.getByRole("heading", { name: "Available copies", exact: true })).toBeVisible();
+      await expect(details.getByRole("heading", { name: "Copies in decks", exact: true })).toBeVisible();
+      await expect(details.getByRole("button", { name: "Put in deck", exact: true })).toBeEnabled();
     } finally {
       await db.$disconnect();
     }
