@@ -43,6 +43,12 @@ Ask "Who has cards I still need?" or "Which of my cards do other members want?" 
 
 Cards in decks and reserved copies are excluded. Deck needs reflect the remaining shortage after the requester uses available copies. This lookup makes no offer or reservation.
 
+## Checking the history of a stack
+
+Ask “When did the quantity or finish of this stack change?” Use `search_inventory` to select a positive stack in your own collection. Pass its ID as `inventoryItemId` to `list_stack_history`. Use `nextAfterId` as `afterId` to go farther back.
+
+This view follows one stack. The website's Audit Trail can include related stacks of the same printing. Changes without a recorded owner on either side are omitted. A missing value is unknown. Previous owners’ values, notes, reasons and account names stay out of the response. Public visibility alone grants no history access.
+
 ## Personal Bulk Cleanup
 
 Ask which excess copies you can pull from the fewest sections or which high-numbered boxes to empty first. ChatGPT can page through the same cleanup plan as the site, exclude locations or sections, and read excess scans from your own batch in physical order. A write-enabled connection can change how many copies to keep and whether deck copies count. After pulling the cards, use the recording workflow below.
@@ -56,6 +62,12 @@ Ask which owned printings contributed the largest changes to a daily price diges
 Ask to deal a hand from your deck or a published deck. Reuse its seed on the Sample Hands page to see the same draw. ChatGPT can simulate a London mulligan, let you choose the exact copies to put on the bottom, and draw after you keep. The simulation includes the mainboard, with commanders in the command zone and sideboards and maybeboards excluded.
 
 For questions like "What are the odds of opening at least two lands?", ChatGPT can calculate the probability without replacement before mulligans, using up to seven cards. You can also pick specific deck rows. A spell with a land face counts as land-capable. Unknown card types produce lower and upper bounds. Chat simulations support up to 50,000 playable copies, 25 mulligans and 500 additional draws per request. The odds calculation works directly from quantities.
+
+## Putting cards back after a storage move
+
+Ask “What did I just move, and where do I put it back?” The site retains the latest eligible Inventory or Locations move for five minutes. `get_storage_move_undo` reads your own move notice. A connection with archive changes enabled can preview `undo_storage_move` using that notice's `id` as `receiptId`. The preview lists each printing, quantity, current section and original section. An unassigned lot has no original location.
+
+Check every return, put the cards back and confirm in a separate message before the deadline. A preview does not extend the deadline. If a lot, location or reservation changed, check Inventory before doing anything further. A retry of the same completed confirmation returns its receipt within the confirmation window. For more than 50 stacks use the complete move on Inventory or Locations.
 
 ## Confirming changes
 
@@ -100,6 +112,12 @@ Ask to add or remove tags, assign or clear a bracket, or organize several decks 
 ## Recording a Bulk Cleanup pull
 
 After you physically pull excess copies, ChatGPT can record a move to a bulk box or section, a removal, or a gift or immediate trade with another member or a named external recipient. Enable personal Bulk Cleanup and authorize archive changes. Review the printing, source section, quantity and destination for each selection before confirming. The archive checks your current excess-copy plan, including its pull strategy, holds and exclusions. If the selection changes, request a fresh preview. Applied actions and recorded rejections appear in Card Hunt under Recent cleanup history.
+
+## Checking public sharing settings
+
+Ask “What am I sharing, and can visitors request cards?” With archive read access, `get_preferences` returns your own `sharing` settings alongside your existing preferences. Inventory and deck visibility are defaults. Check individual locations and decks for overrides before saying a particular card or list is public.
+
+The personalized Inventory link has separate switches for hiding prices, hiding deck copies and accepting guest requests. These switches do not control the general public Inventory. An empty public Wishlist category list means you have selected no categories to share. A selected category can still have no eligible cards. Change sharing on the Settings page.
 
 ## Personal price alerts
 

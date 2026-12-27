@@ -13,6 +13,18 @@ type PageGroup = {
 export type InventoryGroupPage = { groups: PageGroup[]; totalCopies: number; totalGroups: number; firstName: string | null };
 type Db = Pick<PrismaClient, "$queryRaw">;
 
+// Only the exact personal predicate can use the printing rollup. Derive the
+// selection from the database predicate, never from UI state alone.
+function priceScope(where: Prisma.InventoryItemWhereInput) {
+  const { foilStatus, ...stock } = where;
+  const owner = unfilteredPrintingOwner(stock);
+  if (owner === null) return null;
+  if (foilStatus === undefined) return { owner, finishes: undefined };
+  if (!foilStatus || typeof foilStatus !== "object" || Object.keys(foilStatus).length !== 1 ||
+      !Array.isArray(foilStatus.in) || !foilStatus.in.length) return null;
+  return { owner, finishes: foilStatus.in };
+}
+
 // Keep the ICU order used by the ordinary application comparator. If this
 // PostgreSQL build has no ICU, its existing application-side sort still works.
 const natural = Prisma.sql`COLLATE "inventory_natural_order"`;
@@ -34,9 +46,9 @@ export async function readInventorySqlPage(db: Db, options: {
   const predicate = inventorySqlWhere(where);
   if (!predicate) return null;
   const colorFilter = inventorySqlColorFilter(filters);
-  const priceOwner = byName && grouping !== "public" && priceSort && !colorFilter && !filters.visibility &&
-    (!options.preferredProvider || options.preferredProvider === "scryfall") ? unfilteredPrintingOwner(where) : null;
-  const blocks = priceOwner && revision && !priceFilter ? Prisma.sql`,
+  const scope = byName && grouping !== "public" && priceSort && !colorFilter && !filters.visibility &&
+    (!options.preferredProvider || options.preferredProvider === "scryfall") ? priceScope(where) : null;
+  const blocks = scope && !scope.finishes && revision && !priceFilter ? Prisma.sql`,
     current_setting('transaction_read_only') = 'off'
       AND has_table_privilege(to_regclass('inventory_owner_price_block'), 'SELECT')
       AND has_table_privilege(to_regclass('inventory_owner_price_block'), 'INSERT')
@@ -59,9 +71,9 @@ export async function readInventorySqlPage(db: Db, options: {
   const whitespace = "[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
   const nameKey = Prisma.sql`COALESCE(NULLIF(c."oracleId", ''), 'name:' ||
     lower(btrim(regexp_replace(c.name COLLATE "C", ${whitespace}, ' ', 'g')) ${natural})) COLLATE "C"`;
-  if (priceOwner !== null) {
+  if (scope !== null) {
     return readOwnerPricePage(db, {
-      owner: priceOwner, direction, skip, take, min: filters.priceMin, max: filters.priceMax,
+      ...scope, direction, skip, take, min: filters.priceMin, max: filters.priceMax,
     }, nameKey, onNextPage, capability.priceBlocks ? revision : null);
   }
   const keys = [Prisma.sql`i."cardId"`, Prisma.sql`i."foilStatus"`];

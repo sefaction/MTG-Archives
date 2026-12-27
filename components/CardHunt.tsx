@@ -703,8 +703,7 @@ export function CardHunt({
           </fieldset>
           <p className="mt-3 text-xs text-[var(--app-muted)]">
             Planning uses your available storage copies and does not reserve or
-            move cards. Cards committed to decks and active trade reservations
-            are excluded.
+            move cards. Cards in decks or reserved for trades are excluded.
           </p>
         </form>
       </details>
@@ -748,7 +747,7 @@ export function CardHunt({
                 {result.boxes.length} locations · {result.planned} to pull ·{" "}
                 {result.shortage} short
                 {result.alreadyInDeck
-                  ? ` ? ${result.alreadyInDeck} committed`
+                  ? ` · ${result.alreadyInDeck} already in decks`
                   : ""}
               </p>
             </div>
@@ -948,7 +947,7 @@ export function CardHunt({
                 }
                 onClick={() => setAction("COMMIT")}
               >
-                Commit selected to decks
+                Put selected cards in decks
               </button>
               <button
                 type="button"
@@ -960,8 +959,8 @@ export function CardHunt({
               </button>
               {chosen.some((pick) => !pick.deckId) && (
                 <p className="text-xs">
-                  Pasted-list pulls can be given away; deck commitment uses
-                  saved-deck pulls.
+                  You can give away cards from a pasted list. To put them in a deck,
+                  start with a saved deck.
                 </p>
               )}
             </div>

@@ -187,7 +187,7 @@ export function CardHuntActionDialog({
           {frozen
             ? "Check hunt confirmation"
             : commit
-              ? "Commit selected cards"
+              ? "Put selected cards in decks"
               : "Give / trade selected cards"}
         </h2>
         <button
@@ -220,15 +220,14 @@ export function CardHuntActionDialog({
         {frozen ? (
           <p className="rounded border border-amber-600 p-3">
             Verify the same confirmation: {quantity} copies →{" "}
-            {frozen.recipientLabel}. Retrying will not commit or give the cards
-            twice.
+            {frozen.recipientLabel}. Retrying won’t move the cards twice.
           </p>
         ) : (
           <>
             <p>
               {quantity} selected copies.{" "}
               {commit
-                ? "Each pull goes to its named deck. The deck list matches the committed printings, with separate rows for different printings. Unfilled copies keep their requested printing."
+                ? "Each pull goes to its named deck. The deck list will show each printing you put in the deck on its own row. Unfilled copies keep their requested printing."
                 : "These copies will leave your available inventory and appear in your handoff history."}
             </p>
             {!commit && (
@@ -344,7 +343,7 @@ export function CardHuntActionDialog({
             : frozen
               ? "Check same confirmation"
               : commit
-                ? `Confirm commit of ${quantity} copies`
+                ? `Confirm adding ${quantity} ${quantity === 1 ? "copy" : "copies"} to decks`
                 : `Confirm handoff of ${quantity} copies`}
         </button>
       </form>

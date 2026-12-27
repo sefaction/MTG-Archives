@@ -244,7 +244,7 @@ function WishlistDetailDrawer({
         <section className="space-y-2">
           <h3 className="font-semibold">Quantity summary</h3>
           <p className="text-sm text-zinc-400">
-            Ready counts uncommitted copies that can fill deck needs. Manual
+            Ready counts available copies that can fill deck needs. Manual
             requests remain in Get until completed.
           </p>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -382,8 +382,8 @@ function WishlistDetailDrawer({
                   </Link>
                   <p className="text-zinc-400">
                     {need.section.toLowerCase()} · required{" "}
-                    {need.requiredQuantity} · committed to this deck{" "}
-                    {need.committedQuantity} · committed to other decks{" "}
+                    {need.requiredQuantity} · in this deck{" "}
+                    {need.committedQuantity} · in other decks{" "}
                     {need.committedToOtherDecks} · missing{" "}
                     {need.missingQuantity}
                   </p>
@@ -434,18 +434,18 @@ function WishlistDetailDrawer({
                       />
                     </label>
                     <SubmitButton
-                      pendingLabel="Committing…"
+                      pendingLabel="Putting in deck…"
                       className={cn(
                         filterPrimaryButtonClass,
                         "border-emerald-700 text-emerald-100 hover:bg-emerald-950/40",
                       )}
                     >
-                      Commit available copy
+                      Put in deck
                     </SubmitButton>
                   </form>
                 ) : (
                   <p className="text-zinc-500">
-                    No available uncommitted copies to commit.
+                    No copies available to put in this deck.
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
@@ -504,7 +504,7 @@ function WishlistDetailDrawer({
           <h3 className="font-semibold">Inventory availability breakdown</h3>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded border border-zinc-800 p-3">
-              <h4 className="font-medium">Uncommitted inventory</h4>
+              <h4 className="font-medium">Available copies</h4>
               {row.inventoryBreakdown.availableByLocation.length ? (
                 row.inventoryBreakdown.availableByLocation.map((part) => (
                   <p key={part.name} className="text-sm text-zinc-300">
@@ -516,7 +516,7 @@ function WishlistDetailDrawer({
               )}
             </div>
             <div className="rounded border border-zinc-800 p-3">
-              <h4 className="font-medium">Committed to decks</h4>
+              <h4 className="font-medium">Copies in decks</h4>
               {row.inventoryBreakdown.committedByDeck.length ? (
                 row.inventoryBreakdown.committedByDeck.map((part) => (
                   <p key={part.name} className="text-sm text-zinc-300">
@@ -524,7 +524,7 @@ function WishlistDetailDrawer({
                   </p>
                 ))
               ) : (
-                <p className="text-sm text-zinc-500">No committed copies.</p>
+                <p className="text-sm text-zinc-500">No copies in decks.</p>
               )}
             </div>
             <div className="rounded border border-zinc-800 p-3">

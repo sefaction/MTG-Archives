@@ -1,3 +1,4 @@
+import { scannerReplaySnapshot } from "./ci/acquisition-snapshot";
 import { approveTransferRecovery, closeInterruptedRun, inspectRecovery } from "../lib/scanner-transfer-recovery";
 import { getAcquisitionBatchDashboard } from "../lib/acquisition-batch-dashboard";
 import { settleScannerNoFeed } from "../lib/scanner-no-feed";
@@ -258,9 +259,15 @@ export async function verifyScannerRuns(db: PrismaClient) {
     assert.equal((await claimScannerRun(db, first.token, uncountedClaim, epoch)).replay, true);
     await assert.rejects(claimScannerRun(db, first.token, { ...uncountedClaim, helperIdentity }, epoch), /helper identity changed/);
     assert.deepEqual(await db.scannerRun.findUniqueOrThrow({ where: { id: uncounted.runId } }), legacyClaimed);
-    for (let sequence=1;sequence<=2;sequence++) await receiveScannerImage(db, first.token, {
-      ...uncountedClaim, artifactId: randomUUID(), sequence, timestamp: new Date().toISOString(), side: "UNKNOWN", physicalBoundary: "UNKNOWN",
-    }, epoch, bytes, "image/png");
+    const images = [];
+    for (let sequence = 1; sequence <= 2; sequence++) {
+      const ack = await receiveScannerImage(db, first.token, {
+        ...uncountedClaim, artifactId: randomUUID(), sequence, timestamp: new Date().toISOString(), side: "UNKNOWN", physicalBoundary: "UNKNOWN",
+      }, epoch, bytes, "image/png");
+      images.push({ id: ack.photoId, digest: ack.digest });
+    }
+    assert.notEqual(images[0].id, images[1].id);
+    assert.equal(images[0].digest, images[1].digest);
     assert.equal((await finishScannerRun(db, first.token, { ...uncountedClaim, outcome: {
       ...outcome, outcome: "SOURCE_EXHAUSTED", sourceExhausted: "REPORTED_EMPTY",
     } }, epoch)).physicalCount, "ASSUMED_FROM_IMAGES");
@@ -270,18 +277,35 @@ export async function verifyScannerRuns(db: PrismaClient) {
     // database client and a lost final acknowledgement, without extra copies.
     const exhaustedSession = await getAcquisitionSession(db, actor, uncounted.sessionId);
     const exhaustedBatch = await getScannerBatch(db, tag, uncounted.runId);
+    const expected = scannerReplaySnapshot(exhaustedSession);
+    assert.deepEqual(expected.session.artifacts, [...images].sort((a, b) => a.id < b.id ? -1 : 1));
     const reconnect = new (db.constructor as typeof PrismaClient)();
     try {
-      assert.equal((await finishScannerRun(reconnect, first.token, {
-        ...uncountedClaim, outcome: {
-          ...outcome, outcome: "SOURCE_EXHAUSTED", sourceExhausted: "REPORTED_EMPTY",
-        },
-      }, epoch)).physicalCount, "ASSUMED_FROM_IMAGES");
-      const reloaded = await getAcquisitionSession(reconnect, actor, uncounted.sessionId);
-      assert.deepEqual(reloaded, exhaustedSession, "reconnect/replayed completion preserves the complete durable session");
-      assert.deepEqual(captureSummary(reloaded.session), captureSummary(exhaustedSession.session), "counters recompute identically from persisted candidates");
-      assert.deepEqual(await getScannerBatch(reconnect, tag, uncounted.runId), exhaustedBatch, "explicit source exhaustion survives reconnect and lost acknowledgement");
-      assert.equal(await reconnect.inventoryItem.count({ where: { currentOwnerId: tag } }), 0);
+      await assert.rejects(getAcquisitionSession(reconnect, { userId: other, adminMode: false }, uncounted.sessionId),
+        /Capture session unavailable/);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        assert.equal((await finishScannerRun(reconnect, first.token, {
+          ...uncountedClaim, outcome: {
+            ...outcome, outcome: "SOURCE_EXHAUSTED", sourceExhausted: "REPORTED_EMPTY",
+          },
+        }, epoch)).physicalCount, "ASSUMED_FROM_IMAGES");
+        const reloaded = await getAcquisitionSession(reconnect, actor, uncounted.sessionId);
+        assert.deepEqual(scannerReplaySnapshot(reloaded), expected, "replay preserves the complete durable session");
+        // Force both permutations of the actual database rows even when the
+        // query planner happens to use the same order on every reconnect.
+        const [left, right] = reloaded.session.artifacts;
+        const project = (artifacts: typeof reloaded.session.artifacts) =>
+          scannerReplaySnapshot({ ...reloaded, session: { ...reloaded.session, artifacts } });
+        assert.deepEqual(project([right, left]), expected);
+        assert.notDeepEqual(project([{ ...left, id: randomUUID() }, right]), expected);
+        assert.notDeepEqual(project([{ ...left, digest: "0".repeat(64) }, right]), expected);
+        assert.notDeepEqual(project([left]), expected);
+        assert.notDeepEqual(project([left, left]), expected);
+        assert.notDeepEqual(project([left, right, right]), expected);
+        assert.deepEqual(captureSummary(reloaded.session), captureSummary(exhaustedSession.session), "counters recompute identically from persisted candidates");
+        assert.deepEqual(await getScannerBatch(reconnect, tag, uncounted.runId), exhaustedBatch, "explicit source exhaustion survives reconnect and lost acknowledgement");
+        assert.equal(await reconnect.inventoryItem.count({ where: { currentOwnerId: tag } }), 0);
+      }
     } finally {
       await reconnect.$disconnect();
     }
