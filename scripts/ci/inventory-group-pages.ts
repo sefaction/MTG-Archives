@@ -133,6 +133,30 @@ async function main() {
       }
     }
   }
+  // Compare the same mixed-finish inventory before and after the owner
+  // printing totals are refreshed. Include an empty selection and both ends
+  // of the price range, and keep more restrictive predicates intact.
+  for (const refresh of [false, true]) {
+    if (refresh) await db.$queryRaw`SELECT inventory_page_refresh(${players[0]}) IS NULL AS attempted`;
+    for (const finish of ["nonfoil", "foil", "etched", "foil,nonfoil"]) {
+      for (const direction of ["asc", "desc"] as const) {
+        for (const range of [{}, { priceMin: "0", priceMax: "6.25" }]) {
+          const filters = parseInventoryFilters({ finish, ...range });
+          const where = buildInventoryWhereFromFilters(filters, { playerId: players[0] });
+          const input: Options = { ...options, displayMode: "grouped", sort: "priceUsd", direction, where, filters, take: 2 };
+          await compare(input);
+          await compare({ ...input, skip: 2 });
+          compared += 2;
+        }
+      }
+    }
+    const filters = parseInventoryFilters({ finish: "nonfoil,foil" });
+    const where = buildInventoryWhereFromFilters(filters, { playerId: players[0] });
+    const input: Options = { ...options, filters, displayMode: "grouped", sort: "priceUsd", where };
+    await compare({ ...input, where: { ...where, condition: "LP" } });
+    await compare({ ...input, where: { ...where, foilStatus: { in: filters.finishes, not: "FOIL" } } });
+    compared += 2;
+  }
   // Existing JavaScript accepts unusual coercions and preserves currency key
   // order. A rare ambiguous price must use that reader for the whole page.
   const fixtureScope = { cardId: cards[0].id };
