@@ -107,12 +107,28 @@ for (const width of [1280, 390]) {
       expect(JSON.stringify(await personalResponse.json())).toContain(warning);
 
       await page.setViewportSize({ width, height: 844 });
-      await page.goto("/public/inventory" + query);
-      await page
-        .locator(".inventory-results")
-        .getByRole("button", { name, exact: true })
-        .click();
+      // Hold Next's scripts while the server-rendered card is visible. A
+      // fast click here used to succeed without ever opening the drawer.
+      let release!: () => void;
+      const scripts = new Promise<void>(resolve => { release = resolve; });
+      const chunks = /\/_next\/static\/.*\.js(?:\?.*)?$/;
+      await page.route(chunks, async route => {
+        await scripts;
+        await route.continue();
+      });
+      const card = page.locator(".inventory-results").getByRole("button", { name, exact: true });
+      try {
+        await page.goto("/public/inventory" + query, { waitUntil: "commit" });
+        await expect(card).toBeVisible();
+        await expect(card).toBeDisabled();
+      } finally {
+        release();
+        await page.unroute(chunks);
+      }
+      await expect(card).toBeEnabled();
+      await card.click();
       const drawer = page.getByRole("dialog", { name, exact: true });
+      await expect(drawer).toBeVisible();
       await expect(drawer.getByText(warning, { exact: true })).toBeVisible();
       await drawer.getByRole("button", { name: /Wishlist from/ }).click();
       await expect

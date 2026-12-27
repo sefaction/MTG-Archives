@@ -1959,7 +1959,7 @@ export function InventoryBrowser({
   );
   const [selectedRowQuantities, setSelectedRowQuantities] = useState<Record<string, number>>({});
   const [allMatchingSelected, setAllMatchingSelected] = useState(false);
-  // Until the page can respond, a click on a selection control would be lost.
+  // Selection and card details both depend on client-side click handlers.
   const ready = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const [movingBulk, setMovingBulk] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -2525,6 +2525,7 @@ export function InventoryBrowser({
         header: "Card Name",
         cell: ({ row }) => (
           <button
+            disabled={!ready}
             className={collectionPilot ? "inventory-card-title" : "underline text-left"}
             aria-label={collectionPilot ? row.original.cardName : undefined}
             onClick={(event) => {
@@ -2695,6 +2696,7 @@ export function InventoryBrowser({
                       <button
                         type="button"
                         className="w-full rounded px-2 py-1 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                        disabled={!ready}
                         onClick={() => setSelected(row.original)}
                       >
                         View details
@@ -3587,6 +3589,7 @@ export function InventoryBrowser({
                     }))} />
                 )}
                 <button
+                  disabled={!ready}
                   onClick={(event) => {
                     if (
                       selectionAvailable &&
