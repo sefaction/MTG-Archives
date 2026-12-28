@@ -650,7 +650,9 @@ test("accepted trades get a pull list in storage order with saved progress", asy
 // Use the same lot/printing distribution as inventory-browse-scale. The
 // database and origin are restricted by beforeAll. Only this account grows.
 test("grouped price navigation shows current finish totals at both collection sizes", async ({ context, page }) => {
-  test.setTimeout(180_000);
+  // Loading 100,000 lots alone has taken 80 to 165 seconds in CI. Page loads
+  // keep their own 60-second limits below.
+  test.setTimeout(360_000);
   const owner = await account("Price-scale", "PLAYER");
   const id = owner.playerId!;
   await signIn(context, owner);
@@ -662,6 +664,7 @@ test("grouped price navigation shows current finish totals at both collection si
   let previous = 0;
   try {
     for (const lots of [10_000, 100_000]) {
+      const loading = Date.now();
       await db.$executeRaw`INSERT INTO "Card" (id, name, "setCode", "collectorNumber", rarity, "typeLine", prices)
         SELECT ${id} || n, 'Scale card ' || ((n+1)/2), 'tst', n::text, 'common', 'Artifact',
           jsonb_build_object('usd', (1+n%101)::text)
@@ -672,6 +675,7 @@ test("grouped price navigation shows current finish totals at both collection si
       // One single-copy foil lot must stay outside the filter on every read.
       if (!previous) await db.inventoryItem.update({ where: { id: id + 2 }, data: { foilStatus: "FOIL" } });
       previous = lots;
+      console.log("Test data", lots, "lots loaded in ms", Date.now() - loading);
       const copies = lots * 1.5;
       const expected = (lots / 8).toLocaleString("en-US") + " results · " +
         (copies - 1).toLocaleString("en-US") + " physical copies";
