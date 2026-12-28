@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { verifyScanToDeck } from "./verify-scan-to-deck";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -222,6 +223,12 @@ export async function verifyConnectorScanBatch(db: PrismaClient) {
     const progress = await getAcquisitionProgress(db, foreign.user, foreign.sessionId);
     assert(progress.slots[0].committed);
     assert.equal(progress.session.phase, (await getAcquisitionProgress(db, site.user, site.sessionId)).session.phase);
+    const batch = fixture.captures.find(row => row.sessionId === sessionId);
+    assert(batch);
+    await verifyScanToDeck(db, member.call, stranger.call, {
+      owner, other, themeId: fixture.cardId, printingId: correctedId, lotId: corrected.id,
+      boxId, scanBatchNumber: batch.batchNumber,
+    });
     console.log("Connector batches PASS: scoped admin and member commitments match site stock, receipts and state. Stale, replay and revocation controls pass.");
   } finally {
     for (const connection of connections) await connection.close();
