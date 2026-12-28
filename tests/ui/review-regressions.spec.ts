@@ -571,7 +571,16 @@ test("cards pulled for a cancelled trade go back to the next open section, with 
   await expect(section).toContainText("Put Back " + tag);
   await expect(section).toContainText("Return box " + tag + " / Row 2");
   await expect(section).toContainText("another section of the same box");
-  await section.getByRole("button", { name: "Put back here" }).click();
+  // The personal connector and this page share the ordered placement plan.
+  // Check the same alternative on both layouts before returning any copies.
+  const putBack = section.getByRole("button", { name: "Put back here" });
+  await expect(putBack).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(section).toContainText("Return box " + tag + " / Row 2");
+  await expect(section).toContainText("another section of the same box");
+  await expect(putBack).toBeVisible();
+  await putBack.click();
   await expect(page.getByRole("region", { name: "Put back" })).toHaveCount(0);
   await expect.poll(() => db.inventoryItem.count({ where: { locationId: box.id, locationSection: "Row 2", quantity: 2 } })).toBe(1);
   expect((await db.inventoryItem.aggregate({ where: { locationId: box.id, locationSection: "Row 1" }, _sum: { quantity: true } }))._sum.quantity).toBe(2);

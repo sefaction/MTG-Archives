@@ -75,6 +75,12 @@ For trade actions, partner wishlist activity, gifts, deck commitments and invent
 
 The MCP client presents the summary and collects the chat reply. The server checks the grant, the permitted participant, the signed preview and current records before applying the change. **Settings → Connections → Revoke access** ends that connection.
 
+## Returning cards after a trade falls through
+
+Ask “Which cards do I need to put back, and where will they fit?” With archive read access, `list_trade_returns` shows your copies still in Trade outgoing for declined or cancelled trades. Each row gives the original location, suggested destination and reason. Totals cover the full plan. Pass `nextAfterId` as `afterId` for the next page. Earlier suggestions count against space on later pages.
+
+The plan reserves no space and moves no cards. Refresh from the first page if stock changes. Use Put back on the trade pull page to check capacity again and record the move.
+
 ## Checking a trade or an import
 
 Ask which trades you cancelled with a partner last month or what happened before a specific exchange. `search_trade_history` uses the Trades history search and status filters. It returns your completed, declined and cancelled trades in proposal order. To answer date questions, follow all pages and check the relevant dates. `list_trade_events` returns the recorded timeline for one of your active or past trades. It omits internal event metadata. Gaps in the timeline and missing actor names are unknowns.

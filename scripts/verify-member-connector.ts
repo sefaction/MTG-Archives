@@ -1,3 +1,5 @@
+import { pullTradeLineIntoHolding } from "../lib/trade-pull-holding";
+import { readTradePull } from "../lib/trade-pull";
 import { deckLocationName, ensureDeckLocation } from "../lib/deck-commitments";
 import { seedMemberPriceDigest } from "./ci/member-price-digest-fixture";
 import { moveInventoryStorageBatch } from "../lib/inventory-storage-move";
@@ -511,6 +513,7 @@ export async function verifyMemberConnector(db: PrismaClient) {
     for (const required of [
       "search_inventory",
       "summarize_inventory",
+      "list_trade_returns",
       "get_printing_price",
       "analyze_deck_mana",
       "preview_member_change",
@@ -1291,7 +1294,45 @@ export async function verifyMemberConnector(db: PrismaClient) {
     await assert.rejects(old.call("list_price_digests"), /authorized/);
     await db.notification.updateMany({ where: { recipientUserId: ids[0], sourceType: "pricing_digest", sourceId: digestDate }, data: { metadataJson: { observedDate: "2000-11-01" } } });
     await assert.rejects(reader.call("get_price_digest", digestArgs), /unavailable/);
+    // Two returns compete for one spot. The second page must include the
+    // first page's capacity use, even though looking never moves any stock.
+    const returns = "list_trade_returns";
+    const returnBox = await db.inventoryLocation.create({ data: {
+      ownerPlayerId: ids[0], name: tag, normalizedName: tag,
+      storageLayout: { capacity: null, sections: [{ name: "A", capacity: 2 }, { name: "B", capacity: 2 }] },
+    } });
+    const held: string[] = [];
+    for (const status of ["CANCELLED", "DECLINED", "ACCEPTED_PENDING_EXCHANGE"] as const) {
+      const item = await db.inventoryItem.create({ data: {
+        cardId: card.id, currentOwnerId: ids[0], originalOpenerId: ids[0], locationId: returnBox.id,
+        locationSection: "A", quantity: 2, condition: "NM", language: "EN", sourceType: "MANUAL",
+      } });
+      const trade = await db.trade.create({ data: {
+        proposerPlayerId: ids[0], receiverPlayerId: ids[1], status: "ACCEPTED_PENDING_EXCHANGE", acceptedAt: new Date(),
+        lines: { create: [{ side: "PROPOSER", inventoryItemId: item.id, quantity: 2, snapshotJson: { privateMarker: true } }] },
+      }, include: { lines: true } });
+      await db.$transaction(tx => pullTradeLineIntoHolding(tx, trade.lines[0].id, { userId: ids[0], playerId: ids[0] }));
+      held.push(item.id);
+      await db.trade.update({ where: { id: trade.id }, data: { status } });
+    }
+    const firstReturn = await reader.call(returns, { limit: 1 });
+    assert.equal(firstReturn.totalLines, 2);
+    assert.equal(firstReturn.totalCopies, 4);
+    assert.equal(firstReturn.nextAfterId, firstReturn.rows[0].id);
+    const lastReturn = await reader.call(returns, { afterId: firstReturn.nextAfterId, limit: 1 });
+    assert.equal(lastReturn.nextAfterId, null);
+    const plan = [...firstReturn.rows, ...lastReturn.rows];
+    assert.deepEqual(plan.map(row => row.spot.section), ["A", "B"]);
+    assert.deepEqual(plan, (await readTradePull(db, { id: ids[0], playerId: ids[0] })).ended);
+    assert(!JSON.stringify(plan).includes("privateMarker"));
+    assert.equal(await db.inventoryItem.count({ where: {
+      id: { in: held }, quantity: 2, location: { kind: "TRADE_OUTGOING" },
+    } }), 3);
+    assert.deepEqual((await other.call(returns)).rows, []);
+    await assert.rejects(other.call(returns, { afterId: firstReturn.nextAfterId }), /first page/);
+    await assert.rejects(old.call(returns), /authorized/);
     await revokeConnectorToken(db, owner.token);
+    await assert.rejects(owner.call(returns), /authorized/);
     await assert.rejects(owner.call("search_inventory"), /authorized/);
     await assert.rejects(owner.call(preferences), /authorized/);
     console.log(

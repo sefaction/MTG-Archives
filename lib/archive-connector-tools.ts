@@ -1,3 +1,4 @@
+import { readTradeHolding } from "./trade-pull";
 import { MAX_DECK_TAG_LENGTH, normalizeDeckTagName } from "./deck-tags";
 import { inventoryBrowseRevision } from "./inventory-browse-revision";
 import { availableCardsInput, searchAvailableCards, proxyReplacementsInput, findProxyReplacements, unusedCardsInput, findUnusedCards, crossDeckDemandInput, getCrossDeckDemand } from "./connector-availability";
@@ -998,6 +999,23 @@ export function registerArchiveTools(
       inputSchema: historyInput,
     },
     input => run(false, (tx, user) => memberTradeHistory(tx, player(user), input)),
+  );
+  server.registerTool(
+    "list_trade_returns",
+    {
+      ...tool("Plan where to put back your cards still in Trade outgoing after a declined or cancelled trade. Follow nextAfterId. Suggestions use current capacity. Nothing is moved or reserved. Use the site's trade pull page to put cards back."),
+      inputSchema: paging,
+    },
+    input => run(false, async (tx, user) => {
+      const { ended } = await readTradeHolding(tx, player(user));
+      const start = input.afterId ? ended.findIndex(row => row.id === input.afterId) + 1 : 0;
+      if (input.afterId && !start) throw new MemberInputError("Refresh your return plan from the first page.");
+      return {
+        ...page(ended.slice(start, start + input.limit + 1), input),
+        totalLines: ended.length,
+        totalCopies: ended.reduce((sum, row) => sum + row.quantity, 0),
+      };
+    }),
   );
   server.registerTool(
     "list_trade_events",
