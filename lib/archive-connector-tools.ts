@@ -30,6 +30,7 @@ import {
 import { deckPerformanceInput, getDeckPerformance, matchupStatisticsInput, getMatchupStatistics } from "./connector-results";
 import { latestStorageMove, StorageUndoError } from "./storage-move-undo";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
+import { compareVariant, personalMainWhere } from "./connector-deck-variants";
 import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
 import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
 import { deckLabelContext } from "./connector-deck-labels";
@@ -811,6 +812,37 @@ export function registerArchiveTools(
       });
       return page(rows.map(({ tags, ...deck }) => ({ ...deck, tags: tags.map(({ tag }) => tag.name) })), input);
     }),
+  );
+  server.registerTool(
+    "list_deck_variants",
+    {
+      ...tool("List private editable versions under an ordinary Main deck you own. Use Main's id from list_decks. These are separate from saved snapshots for game history."),
+      inputSchema: { mainDeckId: id, ...paging },
+    },
+    input => run(false, async (tx, user) => {
+      const deck = await tx.deck.findFirst({
+        where: personalMainWhere(user.id, input.mainDeckId),
+        select: { id: true, name: true, versions: {
+          where: { ownerUserId: user.id, visibility: "PRIVATE", ...after(input) },
+          select: { id: true, name: true, createdAt: true },
+          ...pageArgs(input),
+        } },
+      });
+      if (!deck) throw new MemberInputError("Choose an ordinary Main deck you own.");
+      const { versions: rows, ...main } = deck;
+      return { main, ...page(rows, input) };
+    }),
+  );
+  server.registerTool(
+    "compare_deck_variant",
+    {
+      ...tool("Compare a private editable variant with Main using the site's list and physical stock plan. Use variantId from list_deck_variants. Follow nextOffset. Never add planned moves to list changes. Does not edit or move copies."),
+      inputSchema: {
+        mainDeckId: id, variantId: id, offset: z.number().int().min(0).max(2147483647).default(0),
+        limit: z.number().int().min(1).max(50).default(30),
+      },
+    },
+    input => run(false, (tx, user) => compareVariant(tx, user.id, input), 30000),
   );
   server.registerTool(
     "list_deck_cards",
