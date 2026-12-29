@@ -1,7 +1,12 @@
-## Current - League set codes (Claude), December 27, 2026
+## Current - Four drafts combined (Claude), December 28, 2026
+
+`merge/four-drafts-20261228`: PRs #1491, #1493, #1499 and #1502 on current `main`, reviewed together at Brian's request.
+#1506 stays separate. No database change. Not merged or deployed.
+
+## Previous - League set codes (Claude), December 27, 2026
 
 `feature/league-set-codes`: month settings choose each set from the Collector's set list, and a month reads as Brian asked:
-"FRA 2x30, MBC 2x24". No database change. Not merged or deployed.
+"FRA 2x30, MBC 2x24". No database change. Merged as PR #1504; production updated by Brian on December 27.
 
 ## Previous - League month products (Claude), December 26, 2026
 

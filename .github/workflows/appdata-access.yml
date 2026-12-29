@@ -6,6 +6,7 @@ on:
       - 'docker-entrypoint.sh'
       - 'scripts/check-appdata-access.mjs'
       - 'scripts/ci/check-appdata-access.sh'
+      - 'tests/fixtures/appdata-upgrade.mjs'
       - '.github/workflows/appdata-access.yml'
 permissions:
   contents: read
