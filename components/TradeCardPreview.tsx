@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardDrawer, CardDrawerFacts } from "./CardLink";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/components/filterStyles";
@@ -84,7 +85,7 @@ export function TradeCardPreview({
           <span className="block overflow-hidden rounded">
             {card.imageUri ? (
               <img
-                src={card.imageUri}
+                src={cardImageSrc(card.imageUri)}
                 alt=""
                 className="aspect-[63/88] w-full object-cover transition-transform group-hover:scale-[1.02]"
               />
@@ -113,7 +114,7 @@ export function TradeCardPreview({
         >
           {card.imageUri ? (
             <img
-              src={card.imageUri}
+              src={cardImageSrc(card.imageUri)}
               alt=""
               className={cn(
                 "h-20 w-[3.2rem] rounded object-cover",

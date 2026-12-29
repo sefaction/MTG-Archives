@@ -1,4 +1,11 @@
-## Current - New printings in Quick add (Claude), December 29, 2026
+## Current - Saved card images (Claude), December 29, 2026
+
+`feature/local-card-images`: card images are kept on the server the first time someone needs them, after Scryfall's image server went
+down on December 29. Uses the existing Scryfall data folder. No database or settings change. Not merged or deployed.
+
+PRs #1510, #1511 and #1512 are merged, and Brian reports production is updated with them.
+
+## Previous - New printings in Quick add (Claude), December 29, 2026
 
 `fix/quick-add-new-printings`: Quick add asks Scryfall for printings the site does not have, after a report that the December 16 Secret Lair
 squirrel cards were missing. No database change. Not merged or deployed.

@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { useState } from "react";
 import { cardsToBottom, type PlaytestGameState, type PlaytestHistoryAction } from "@/lib/playtest";
 import { cardImage, displayedName } from "./playtestCard";
@@ -27,7 +28,7 @@ export function PlaytestOpeningHand({ state, dispatch }: {
           const at = bottom.indexOf(card.instanceId);
           const image = cardImage(card);
           const picture = image
-            ? <img src={image} alt={displayedName(card)} width={244} height={340} draggable={false} className="aspect-[488/680] w-full rounded-md object-cover" />
+            ? <img src={cardImageSrc(image)} alt={displayedName(card)} width={244} height={340} draggable={false} className="aspect-[488/680] w-full rounded-md object-cover" />
             : <span className="flex aspect-[488/680] items-center justify-center rounded-md border border-[var(--app-border)] p-2 text-xs">{displayedName(card)}</span>;
           return needed ? (
             <button key={card.instanceId} type="button" aria-pressed={at >= 0} disabled={at < 0 && !left}

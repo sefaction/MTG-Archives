@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardLink } from "./CardLink";
 import { useMemo, useState } from "react";
 import { getInventoryCardImagePair } from "@/lib/inventory-card-images";
@@ -78,7 +79,7 @@ function SampleHandCardImage({ card }: { card: SimulatedDeckCard }) {
     <div className="space-y-1.5">
       {image ? (
         <img
-          src={image}
+          src={cardImageSrc(image)}
           alt={`${card.entry.cardName}${showBack ? " back face" : ""}`}
           className="aspect-[488/680] w-full rounded-lg object-cover shadow-lg shadow-black/30"
           loading="lazy"

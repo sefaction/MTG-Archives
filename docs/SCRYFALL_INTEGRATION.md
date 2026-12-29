@@ -39,6 +39,15 @@ The throttle is in-process. The default Compose deployment runs one web containe
 
 Choosing a card in Quick add shows the site's own printings at once, then asks Scryfall for that exact card and adds any paper printing the site does not have (`lib/new-printings.ts`). Each card is checked at most once every six hours. If Scryfall cannot be reached, the site's own printings still work and the page says so.
 
+## Card images
+
+Pages load card images from this site at `/card-images/…`, not from Scryfall (`cardImageSrc` in `lib/card-image-url.ts`). The first time a signed-in member needs an image, the server downloads it and keeps it in `card-images` inside `SCRYFALL_CONTAINER_DATA_PATH`. After that it is served from disk, so images people have already seen keep working while Scryfall is down.
+
+- An image is downloaded again when Scryfall's version number for it is newer than the saved copy.
+- When Scryfall cannot be reached, an older copy or another size of the same picture is shown if there is one, and the server waits a minute before trying again.
+- When nothing is saved, the browser is sent to Scryfall. Visitors who are not signed in can read saved images but cannot make the server download new ones.
+- Saving stops when the disk has less than 5 GB free. Images are left out of application backups. The folder can be deleted at any time.
+
 ## Bulk data status
 
 Persistent Scryfall bulk-data storage is now configured with `SCRYFALL_DATA_PATH` on the host and `SCRYFALL_CONTAINER_DATA_PATH` in the web container. Full streaming bulk import is intentionally deferred; it should be implemented as an explicit admin maintenance job rather than running during web startup.

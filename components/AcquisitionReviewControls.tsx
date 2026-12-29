@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { PrintingPicker } from "./PrintingPicker";
 import reviewStyles from "./AcquisitionReview.module.css";
 import {AcquisitionLanguageSelect} from "./AcquisitionLanguageSelect";
@@ -65,7 +66,7 @@ function PrintingImage({
     <p className="text-xs p-2">Printing image could not load. {alt}</p>
   ) : (
     <img
-      src={src}
+      src={cardImageSrc(src)}
       alt={alt}
       width={400}
       height={559}

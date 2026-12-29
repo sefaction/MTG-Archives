@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardLink } from "./CardLink";
 import { useEffect, useRef, useState } from "react";
 import type { acquisitionProgressDto } from "@/lib/acquisition-api";
@@ -220,7 +221,7 @@ export function AcquisitionBulkReview({ batchId, slots, defaults, refresh, onOpe
               <div className="grid grid-cols-2 gap-2 mt-2 max-w-3xl">
                 <AcquisitionScanImage src={`/api/acquisition/${batchId}/photos/${row.photoId}`} evidence={row.record.evidence} active position={row.position} compact />
                 {printing?.imageUri ? <CardLink name={printing.name} cardId={printing.id} className="block" aria-label={`Open details for ${printing.name}`}>
-                  <img loading="lazy" className="w-full max-h-96 object-contain bg-black/10" src={printing.imageUri} alt={`Proposed ${printing.name}`} />
+                  <img loading="lazy" className="w-full max-h-96 object-contain bg-black/10" src={cardImageSrc(printing.imageUri)} alt={`Proposed ${printing.name}`} />
                 </CardLink> : <span>No printing image</span>}
               </div>
               {row.error && <p role="alert" className="text-sm">{row.error}</p>}

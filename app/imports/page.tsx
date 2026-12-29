@@ -1,3 +1,4 @@
+import { cardImageSrc } from "@/lib/card-image-url";
 import { ServerListPagination } from "@/components/ServerListPagination";
 import { CardLink } from "@/components/CardLink";
 import { listPage, listPageInfo, listPageSize } from "@/lib/list-browse";
@@ -1746,7 +1747,7 @@ export default async function ImportsPage({
                           <CardLink name={item.cardPrinting?.name ?? parsed.name} cardId={item.cardPrintingId ?? undefined}
                             className="block" aria-label={`Open details for ${item.cardPrinting?.name ?? parsed.name}`}>
                             <img
-                              src={img}
+                              src={cardImageSrc(img)}
                               alt=""
                               loading="lazy"
                               className="h-16 rounded"
@@ -2103,7 +2104,7 @@ export default async function ImportsPage({
                     <CardLink name={resolverItem.cardPrinting.name} cardId={resolverItem.cardPrintingId ?? undefined}
                       className="block" aria-label={`Open details for ${resolverItem.cardPrinting.name}`}>
                       <img
-                        src={cardImage(resolverItem.cardPrinting)}
+                        src={cardImageSrc(cardImage(resolverItem.cardPrinting))}
                         alt=""
                         className="h-28 rounded"
                       />
@@ -2268,7 +2269,7 @@ export default async function ImportsPage({
                     card.card_faces?.[0]?.image_uris?.normal,
                 }) ? (
                   <img
-                    src={cardImage({
+                    src={cardImageSrc(cardImage({
                       imageUris:
                         card.image_uris ??
                         card.card_faces?.[0]?.image_uris ??
@@ -2276,7 +2277,7 @@ export default async function ImportsPage({
                       imageUri:
                         card.image_uris?.normal ??
                         card.card_faces?.[0]?.image_uris?.normal,
-                    })}
+                    }))}
                     alt=""
                     className="h-20 rounded"
                   />

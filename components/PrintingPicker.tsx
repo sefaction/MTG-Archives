@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { filterSelectClass } from "./filterStyles";
 
@@ -23,7 +24,7 @@ export type PrintingChoice<T> = {
 function Thumbnail({ src, name }: { src: string; name: string }) {
   const [failed, setFailed] = useState("");
   if (failed === src) return <span className="text-xs">Printing image could not load.</span>;
-  return <img src={src} alt={name} width={63} height={88} loading="lazy"
+  return <img src={cardImageSrc(src)} alt={name} width={63} height={88} loading="lazy"
     className="h-[88px] w-[63px] shrink-0 object-contain" onError={() => setFailed(src)} />;
 }
 

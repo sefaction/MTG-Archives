@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { useState } from "react";
 import { tokenImage, type DeckToken } from "@/lib/deck-tokens";
 import { MAX_PLAYTEST_CARDS, type PlaytestHistoryAction } from "@/lib/playtest";
@@ -54,6 +55,6 @@ function TokenPicture({ token }: { token: DeckToken }) {
   const image = tokenImage(token.scryfallId);
   const [failed, setFailed] = useState(false);
   return image && !failed
-    ? <img src={image} alt="" width={244} height={340} loading="lazy" onError={() => setFailed(true)} className="aspect-[488/680] w-full rounded-md object-cover" />
+    ? <img src={cardImageSrc(image)} alt="" width={244} height={340} loading="lazy" onError={() => setFailed(true)} className="aspect-[488/680] w-full rounded-md object-cover" />
     : <span className="flex aspect-[488/680] items-center justify-center rounded-md border border-[var(--app-border)] bg-[var(--app-control)] p-2 text-center text-xs">{token.name}</span>;
 }

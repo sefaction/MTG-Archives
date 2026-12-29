@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { confirmAction } from "./feedback/confirmAction";
 import { ViewerTime } from "@/components/ViewerTime";
 import Link from "next/link";
@@ -1409,7 +1410,7 @@ export function DeckWorkspace({
                             <div
                               key={`${image}-${index}`}
                               className="min-w-0 flex-1 scale-105 bg-cover bg-center opacity-85 transition duration-300 group-hover:scale-100 group-hover:opacity-95"
-                              style={{ backgroundImage: `url(${image})` }}
+                              style={{ backgroundImage: `url(${cardImageSrc(image)})` }}
                             />
                           ))}
                       </div>

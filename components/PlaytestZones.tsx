@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CardLink } from "./CardLink";
 import type { PlaytestCard, PlaytestGameState, PlaytestHistoryAction, PlaytestZone } from "@/lib/playtest";
@@ -39,7 +40,7 @@ export function PlaytestCardPicture({ card }: { card: PlaytestCard }) {
   const [failed, setFailed] = useState(false);
   return image && !failed ? (
     <img
-      src={image}
+      src={cardImageSrc(image)}
       alt=""
       className="aspect-[488/680] w-full rounded-md object-cover shadow-md shadow-black/30"
       draggable={false}

@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { showCompletedInventoryDeletion } from "./InventoryDeleteUndoForm";
 import { storageSectionKey } from "@/lib/storage-layout";
 
@@ -732,7 +733,7 @@ function CardImageFlipper({ row }: { row: InventoryRow }) {
               }}
             >
               <img
-                src={front}
+                src={cardImageSrc(front)}
                 alt={row.cardName}
                 loading="lazy"
                 decoding="async"
@@ -742,7 +743,7 @@ function CardImageFlipper({ row }: { row: InventoryRow }) {
               />
               {back ? (
                 <img
-                  src={back}
+                  src={cardImageSrc(back)}
                   alt={`${row.cardName} back face`}
                   loading="lazy"
                   decoding="async"
@@ -2539,7 +2540,7 @@ export function InventoryBrowser({
           >
             {collectionPilot ? (
               <>
-                {viewMode !== "compact" && getCardImage(row.original) && <img src={row.original.imageSmall || row.original.imageUri} alt="" width={64} height={90} loading="lazy" className="inventory-printing-thumb" />}
+                {viewMode !== "compact" && getCardImage(row.original) && <img src={cardImageSrc(row.original.imageSmall || row.original.imageUri)} alt="" width={64} height={90} loading="lazy" className="inventory-printing-thumb" />}
                 <span>{row.original.cardName}
                   {row.original.wishlist ? (
                     <small>{row.original.wishlist.printing} · {row.original.wishlist.finish}</small>
@@ -3624,7 +3625,7 @@ export function InventoryBrowser({
                   <div className="relative">
                     {getCardImage(row) ? (
                       <img
-                        src={getCardImage(row)}
+                        src={cardImageSrc(getCardImage(row))}
                         alt={row.cardName}
                         loading="lazy"
                         decoding="async"

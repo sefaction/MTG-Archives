@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardLink } from "./CardLink";
 import { cardSearchUrl, useCardSearch } from "./CardNameSearch";
 
@@ -195,7 +196,7 @@ function TradeSlot({
               <CardLink {...cardTarget(item)} className="block" aria-label={`Open details for ${item.cardName}`}>
                 {item.imageUri ? (
                   <img
-                    src={item.imageUri}
+                    src={cardImageSrc(item.imageUri)}
                     alt=""
                     className="h-16 w-12 rounded object-cover"
                   />
@@ -347,7 +348,7 @@ function TradeInventorySearch({
                 <CardLink {...cardTarget(item)} className="block" aria-label={`Open details for ${item.cardName}`}>
                   {item.imageUri ? (
                     <img
-                      src={item.imageUri}
+                      src={cardImageSrc(item.imageUri)}
                       alt=""
                       loading="lazy"
                       className="h-14 w-10 rounded object-cover"

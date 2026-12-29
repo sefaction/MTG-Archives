@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { useViewPreference } from "./AccountViewPreferences";
 import { CardViewSwitch, useCardView } from "./WorkflowDefaults";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -699,7 +700,7 @@ export function PullWorkspace({
                     >
                       {getInventoryCardImagePair(row.card).front ? (
                         <img
-                          src={getInventoryCardImagePair(row.card).front}
+                          src={cardImageSrc(getInventoryCardImagePair(row.card).front)}
                           alt={row.name}
                           loading="lazy"
                           width={265}

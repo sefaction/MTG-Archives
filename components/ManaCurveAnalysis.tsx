@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { useMemo, useState } from "react";
 import { DeckSection } from "@prisma/client";
 import { analyzeManaCurve, type ManaCurveBucket } from "@/lib/deck-analysis";
@@ -422,13 +423,13 @@ function AnalysisCardImage({
       {entry ? <CardLink name={entry.cardName} cardId={entry.cardId} className="block w-full"
         aria-label={`Open details for ${entry.cardName}`}>
         <img
-          src={image}
+          src={cardImageSrc(image)}
           alt={`${entry.cardName}${showBack ? " back face" : ""}`}
           className="aspect-[488/680] w-full rounded-lg object-cover shadow-lg shadow-black/30"
           loading="lazy"
         />
       </CardLink> : <img
-        src={image}
+        src={cardImageSrc(image)}
         alt={`Card${showBack ? " back face" : ""}`}
         className="aspect-[488/680] w-full rounded-lg object-cover shadow-lg shadow-black/30"
         loading="lazy"

@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { useCallback, useRef, useState, type PointerEvent } from "react";
 
 type DeckBannerEditorProps = {
@@ -85,7 +86,7 @@ export function DeckBannerEditor({
           aria-hidden="true"
           className="absolute inset-0 scale-110 opacity-75 blur-2xl saturate-150"
           style={{
-            backgroundImage: `url(${imageUrl})`,
+            backgroundImage: `url(${cardImageSrc(imageUrl)})`,
             backgroundPosition,
             backgroundSize: "cover",
           }}
@@ -102,7 +103,7 @@ export function DeckBannerEditor({
           aria-hidden="true"
           className="absolute inset-0"
           style={{
-            backgroundImage: `url(${imageUrl})`,
+            backgroundImage: `url(${cardImageSrc(imageUrl)})`,
             backgroundPosition,
             backgroundRepeat: "no-repeat",
             backgroundSize: foregroundSize,
