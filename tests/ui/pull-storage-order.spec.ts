@@ -58,6 +58,22 @@ for (const width of [1280, 390]) {
       await bulk.locator("select").filter({ has: page.getByRole("option", { name: "Fewer sections" }) }).selectOption("FEWER_SECTIONS");
       await expect(bulkSections).toHaveText(expected);
 
+      // Hold the page's scripts back: the table may not move once they start, or a press lands beside its button.
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      await page.route("**/_next/static/**/*.js*", async (route) => { await held; await route.continue(); });
+      await page.goto("/wishlist?reason=decks", { waitUntil: "commit" });
+      const actions = page.getByLabel("Actions for " + card.name, { exact: true });
+      const headings = page.locator("thead th:visible");
+      await expect(actions).toBeVisible();
+      const before = { left: (await actions.boundingBox())!.x, headings: await headings.allInnerTexts() };
+      release();
+      // React marks the elements it has taken over; its effects have run two frames later.
+      await expect.poll(() => actions.evaluate((element) => Object.keys(element).some((key) => key.startsWith("__reactProps")))).toBe(true);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 100)))));
+      expect({ left: (await actions.boundingBox())!.x, headings: await headings.allInnerTexts() }).toEqual(before);
+      await page.unrouteAll({ behavior: "wait" });
+
       await page.goto("/wishlist?reason=decks");
       await page.getByLabel("Actions for " + card.name, { exact: true }).click();
       await page.getByRole("button", { name: "View details", exact: true }).click();

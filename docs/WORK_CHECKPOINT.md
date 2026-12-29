@@ -1,12 +1,17 @@
-## Current - Scryfall request limits (Claude), December 29, 2026
+## Current - Phone table columns (Claude), December 29, 2026
+
+`fix/wishlist-row-menu` (#1515): on phones, Inventory, Wishlist and League tables start with their phone columns instead of switching
+after the page's scripts load, which made presses miss. No database change. Not merged or deployed.
+
+## Previous - Scryfall request limits (Claude), December 29, 2026
 
 `fix/scryfall-rate-limits` (#1516): the website and workers share one schedule that keeps to Scryfall's published limits. Adds one
-small table. Not merged or deployed.
+small table. Merged as PR #1517 (`38df6c83`); production updated by Brian on December 29.
 
 ## Previous - Saved card images (Claude), December 29, 2026
 
 `feature/local-card-images`: card images are kept on the server the first time someone needs them, after Scryfall's image server went
-down on December 29. A slow job in the web server also saves every owned printing. Uses the existing Scryfall data folder. No database or settings change. Merged as PR #1514 (`762da688`). A real Scryfall download was checked after the merge. Not deployed.
+down on December 29. A slow job in the web server also saves every owned printing. Uses the existing Scryfall data folder. No database or settings change. Merged as PR #1514 (`762da688`). A real Scryfall download was checked after the merge. Production updated by Brian on December 29.
 
 PRs #1510, #1511 and #1512 are merged, and Brian reports production is updated with them.
 

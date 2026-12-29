@@ -1941,7 +1941,7 @@ export function InventoryBrowser({
     return () => media.removeEventListener("change", update);
   }, []);
   const initialColumns = wishEditor?.defaults ?? (wishlistMode ? wishlistDefaults : collectionPilot ? collectionDefaults : defaults);
-  const phoneDefaults = wishlistMode ? wishEditor?.phoneDefaults ?? phoneWishlistDefaults : {
+  const phoneDefaults: VisibilityState = wishlistMode ? wishEditor?.phoneDefaults ?? phoneWishlistDefaults : {
     ...(uiMode === "public-readonly" ? phonePublicDefaults : phoneCollectionDefaults),
     // Who holds a card is the point of the League pool, so phones show it.
     ...(rows.some((row) => row.leagueStock) ? { currentOwner: true } : {}),
@@ -1949,6 +1949,9 @@ export function InventoryBrowser({
   };
   const columnVisibility = savedColumns ? { ...(wishEditor?.defaults ?? defaults), ...savedColumns }
     : collectionPilot && narrow ? phoneDefaults : initialColumns;
+  // The server cannot know the screen width. Styles hide these columns on a phone until `narrow` is known,
+  // so the table does not move under a press while the page is starting.
+  const phoneHidden = (id: string) => !savedColumns && collectionPilot && phoneDefaults[id] === false && "max-[899px]:hidden";
   const [message, setMessage] = useState<string>("");
   const [editingStackId, setEditingStackId] = useState("");
   const [splittingStackId, setSplittingStackId] = useState("");
@@ -3460,7 +3463,7 @@ export function InventoryBrowser({
                     {hg.headers.map((h) => (
                       <th
                         key={h.id}
-                        className="p-2 text-left align-middle border-b border-zinc-800"
+                        className={cn("p-2 text-left align-middle border-b border-zinc-800", phoneHidden(h.column.id))}
                         aria-sort={h.column.getIsSorted() === "asc" ? "ascending"
                           : h.column.getIsSorted() === "desc" ? "descending" : undefined}
                       >
@@ -3540,7 +3543,7 @@ export function InventoryBrowser({
                       }
                     >
                       {r.getVisibleCells().map((c) => (
-                        <td key={c.id} className="p-2 align-middle">
+                        <td key={c.id} className={cn("p-2 align-middle", phoneHidden(c.column.id))}>
                           {c.column.columnDef.cell
                             ? flexRender(
                                 c.column.columnDef.cell,
