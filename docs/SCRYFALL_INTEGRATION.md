@@ -35,6 +35,10 @@ The throttle is in-process. The default Compose deployment runs one web containe
 5. Scryfall exact-name lookup only to confirm existence; name-only rows still require manual printing selection when the CSV does not identify a printing.
 6. Manual search for fuzzy or broader candidates.
 
+## New printings in Quick add
+
+Choosing a card in Quick add shows the site's own printings at once, then asks Scryfall for that exact card and adds any paper printing the site does not have (`lib/new-printings.ts`). Each card is checked at most once every six hours. If Scryfall cannot be reached, the site's own printings still work and the page says so.
+
 ## Bulk data status
 
 Persistent Scryfall bulk-data storage is now configured with `SCRYFALL_DATA_PATH` on the host and `SCRYFALL_CONTAINER_DATA_PATH` in the web container. Full streaming bulk import is intentionally deferred; it should be implemented as an explicit admin maintenance job rather than running during web startup.

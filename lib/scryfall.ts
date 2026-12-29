@@ -682,6 +682,17 @@ export async function searchCardPrintsByNameResult(name: string) {
   return searchCardsResult(buildCardNameSearchQuery(name));
 }
 
+/** Paper printings of exactly this card, newest first, so a full first page still holds every recent one. */
+export async function searchNewestPrintingsResult(name: string) {
+  const params = new URLSearchParams({
+    q: `!"${name.trim().replace(/"/g, '\\"')}" game:paper`,
+    order: "released",
+    dir: "desc",
+    unique: "prints",
+  });
+  return requestJson<{ object: "list"; data: ScryfallCard[] }>(`cards/search?${params}`, {}, "newest_printings");
+}
+
 export async function submitCardCollectionResult(
   identifiers: ScryfallCollectionIdentifier[],
 ) {
