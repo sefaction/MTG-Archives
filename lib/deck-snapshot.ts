@@ -73,6 +73,8 @@ export type DeckSnapshot = {
   id: string;
   name: string;
   description: string | null;
+  /** The deck has a primer, or this person could write one. */
+  showPrimer: boolean;
   format: DeckFormat;
   visibility: Visibility;
   effectiveVisibility: DefaultCollectionVisibility;
@@ -152,6 +154,7 @@ export async function loadVisibleDeckSnapshot(
       id: true,
       name: true,
       description: true,
+      primer: true,
       format: true,
       visibility: true,
       ownerUserId: true,
@@ -214,6 +217,7 @@ export async function loadVisibleDeckSnapshot(
     isLeagueDeck: Boolean(deck.commanderLeagueDeck),
     canManage: adminModeEnabled || user?.id === deck.ownerUserId,
     description: deck.description,
+    showPrimer: !deck.mainDeck && (Boolean(deck.primer) || adminModeEnabled || user?.id === deck.ownerUserId),
     format: deck.format,
     visibility: deck.visibility,
     effectiveVisibility: resolveDeckVisibility(

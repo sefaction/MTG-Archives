@@ -32,6 +32,7 @@ Evidence abbreviations: **I** = InventoryBrowser, InventoryAdvancedSearch and in
 | `/decks/[deckId]/compare` | Deck versions / Compare with Main | Owner or admin only; making a version the Main moves real cards only as reviewed | DeckVersionCompare; deck-version-switch, verify-deck-version-switch |
 | `/decks/[deckId]/hands` | Deck tools / Sample hands | Visibility-safe, local simulation | SampleHands; deck-sample-hands |
 | `/decks/[deckId]/playtest` | Deck tools / Playtest | Device-local/non-authoritative; bounded saves and imports | PlaytestSandbox/AdvancedControls; deck-playtest, playtest-advanced |
+| `/decks/[deckId]/primer` | Deck tools / Primer | Same visibility as the deck; written by its editors; HTML never read | DeckPrimer/PrimerText; primer-text |
 | `/wishlist` | Wishlist | Manual versus derived deck needs; owned printing and quantity semantics | wishlist page/actions, WishlistTable; trade-wishlist |
 | `/trades` | Trades | Partner overview, active/history; own actions and receipt | trades page/actions, TradeBuilder; trade-lifecycle |
 | `/trades/[tradeId]/pull` | Trades / Pull list | Giver's own side of one accepted trade in storage order; saved per-line progress only, no stock move or confirmation | TradePullPage/TradePullList, PullWorkspace, pull-actions; trade-pull, review-regressions |

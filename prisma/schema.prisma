@@ -696,6 +696,8 @@ model Deck {
   ownerUser           User                 @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
   name                String
   description         String?
+  /// The written guide on the Primer page, in the subset of Markdown read by lib/primer-text.ts. Kept on Main, never on a version.
+  primer              String?
   format              DeckFormat           @default(CASUAL)
   visibility          Visibility           @default(INHERIT)
   bracket             Int?
