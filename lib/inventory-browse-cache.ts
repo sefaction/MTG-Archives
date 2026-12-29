@@ -14,9 +14,9 @@ const pages = new WeakMap<PrismaClient, Map<string, Page>>();
 export async function readOwnerBrowsePage(db: PrismaClient, options: Options) {
   const { where, grouping, displayMode, filters, sort } = options;
   if (typeof db.$transaction !== "function" || grouping === "public" ||
-      typeof where.currentOwnerId !== "string" || filters.visibility ||
+      typeof where.currentOwnerId !== "string" || filters.visibility || sort === "effectiveVisibility" ||
       (displayMode === "exact" && grouping === "printing" && unfilteredPrintingOwner(where) &&
-       (sort === "quantity" || sort === "cardName") && !filters.colors.length && !filters.colorIdentity.length &&
+       (sort === "quantity" || sort === "cardName") && !filters.colors.length && !filters.colorIdentity.length && !filters.keyword &&
        filters.priceMin === undefined && filters.priceMax === undefined)) {
     return readInventorySqlPage(db, options);
   }

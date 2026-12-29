@@ -1,5 +1,6 @@
 import { readOwnerPricePage } from "./inventory-owner-price-page";
-import { inventorySqlColorFilter } from "./inventory-sql-color-filter";
+import { inventorySqlCardFilter } from "./inventory-sql-card-filter";
+import { inventorySqlSort } from "./inventory-sql-sort";
 import { Prisma, type PrismaClient, type FoilStatus } from "@prisma/client";
 import type { InventoryFilters } from "./inventory-filters";
 import { inventorySqlWhere } from "./inventory-sql-where";
@@ -37,16 +38,15 @@ export async function readInventorySqlPage(db: Db, options: {
   const priceSort = sort === "priceUsd" || sort === "preferredPriceLabel";
   const priceFilter = filters.priceMin !== undefined || filters.priceMax !== undefined;
   const needsPrice = priceSort || priceFilter;
-  if ((!priceSort && !["cardName", "quantity", "setCode", "releasedAt"].includes(sort))
-      || !Number.isSafeInteger(skip) || skip < 0 || !Number.isSafeInteger(take) || take < 1 || take > 250
-      || filters.keyword) return null;
+  const rule = priceSort ? null : inventorySqlSort(sort, grouping === "public");
+  if ((!priceSort && !rule) || !Number.isSafeInteger(skip) || skip < 0 || !Number.isSafeInteger(take) || take < 1 || take > 250) return null;
   // A grouped rollup already visits the entire selection. Read one more page
   // from that snapshot when requested, staying within the usual 250-row cap.
   const limit = onNextPage && take <= 125 ? 2 * take : take;
   const predicate = inventorySqlWhere(where);
   if (!predicate) return null;
-  const colorFilter = inventorySqlColorFilter(filters);
-  const scope = byName && grouping !== "public" && priceSort && !colorFilter && !filters.visibility &&
+  const cardFilter = inventorySqlCardFilter(filters);
+  const scope = byName && grouping !== "public" && priceSort && !cardFilter && !filters.visibility &&
     (!options.preferredProvider || options.preferredProvider === "scryfall") ? priceScope(where) : null;
   const blocks = scope && !scope.finishes && revision && !priceFilter ? Prisma.sql`,
     current_setting('transaction_read_only') = 'off'
@@ -56,9 +56,10 @@ export async function readInventorySqlPage(db: Db, options: {
       AND has_table_privilege(to_regclass('inventory_owner_price_block'), 'DELETE')
       AND has_table_privilege('"Player"', 'UPDATE') AS "priceBlocks"` : Prisma.empty;
   const [capability] = await db.$queryRaw<{ available: boolean; priceBlocks?: boolean }[]>`
-    SELECT to_regcollation('inventory_natural_order') IS NOT NULL AS available ${blocks}`;
+    SELECT to_regcollation('inventory_natural_order') IS NOT NULL
+      ${rule?.needsSuffixOrder ? Prisma.sql`AND to_regcollation('inventory_suffix_order') IS NOT NULL` : Prisma.empty} AS available ${blocks}`;
   if (!capability.available) return null;
-  if (!colorFilter && options.displayMode === "exact" && grouping === "printing" && (sort === "cardName" || sort === "quantity")
+  if (!cardFilter && options.displayMode === "exact" && grouping === "printing" && (sort === "cardName" || sort === "quantity")
       && filters.priceMin === undefined && filters.priceMax === undefined) {
     const owner = unfilteredPrintingOwner(where);
     if (owner !== null) {
@@ -105,20 +106,30 @@ export async function readInventorySqlPage(db: Db, options: {
   const currency = priceSort ? Prisma.sql`g.quote->>'currency'` : Prisma.sql`NULL::text`;
   const currencyRank = priceSort ? Prisma.sql`CASE WHEN g.quote IS NULL THEN 2 WHEN ${currency} = 'USD' THEN 0 ELSE 1 END` : Prisma.sql`NULL::int`;
   const currencyOrder = priceSort ? Prisma.sql`${currencyRank}, (${currency}) ${natural},` : Prisma.empty;
-  const order = priceSort ? Prisma.sql`(g.quote->>'amount')::float8` : sort === "quantity" ? Prisma.sql`g.copies` : sort === "releasedAt" ? Prisma.sql`c."releasedAt"`
-    : sort === "setCode" ? Prisma.sql`c."setCode" ${natural}` : Prisma.sql`c.name ${natural}`;
   const dir = direction === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+  const [order, secondOrder] = rule?.keys ?? [Prisma.sql`(g.quote->>'amount')::float8`];
+  const orderBy = secondOrder ? Prisma.sql`${order} ${dir} NULLS LAST, ${secondOrder} ${dir}` : Prisma.sql`${order} ${dir} NULLS LAST`;
   const identity = Prisma.sql`array_to_json(ARRAY[g."foilStatus"::text, ${owner}, ${condition}, ${language}])::text ${natural}`;
-  const memberOrder = Prisma.sql`${currencyOrder} ${order} ${dir} NULLS LAST, g."cardId" ${natural}, g."cardId"`;
+  const memberOrder = Prisma.sql`${currencyOrder} ${orderBy}, g."cardId" ${natural}, g."cardId"`;
+  const facts = rule?.facts;
+  const mergedFacts = !facts ? Prisma.empty : facts.merged === "first"
+    ? Prisma.sql`(array_agg(g.lo ORDER BY ${memberOrder}))[1] AS lo,` : Prisma.sql`min(g.lo) AS lo, max(g.hi) AS hi,`;
   const rollup = byName ? Prisma.sql`,
     named AS MATERIALIZED (
       SELECT g."foilStatus", SUM(g.copies)::bigint AS copies, SUM(g.lots)::bigint AS lots,
         array_agg(g."cardId" ORDER BY ${memberOrder}) AS "cardIds",
+        ${mergedFacts}
         ${priceSort ? Prisma.sql`(array_agg(g.quote ORDER BY ${memberOrder}))[1] AS quote,` : Prisma.empty}
         ${sort === "quantity" && direction === "desc" ? Prisma.sql`max(g.copies)` : Prisma.sql`min(g.copies)`} AS "representativeCopies"
       FROM ${printingRows} g JOIN "Card" c ON c.id = g."cardId"
       GROUP BY ${nameKey}, g."foilStatus"
     )` : Prisma.empty;
+  // Account defaults, read as the application does: the newest active account of a player decides.
+  const ownerDefaults = facts?.ownerDefaults ? Prisma.sql`owner_defaults AS (
+      SELECT DISTINCT ON ("playerId") "playerId", "inventoryDefaultVisibility"::text AS visibility
+      FROM "User" WHERE "isActive" AND "playerId" IS NOT NULL ORDER BY "playerId", "createdAt" DESC
+    ),` : Prisma.empty;
+  const unknown = [cardFilter?.unknown, rule?.unknown].filter((part): part is Prisma.Sql => Boolean(part));
   const source = byName ? Prisma.sql`named` : printingRows;
   const cardId = byName ? Prisma.sql`g."cardIds"[1]` : Prisma.sql`g."cardId"`;
   const cardIds = byName ? Prisma.sql`g."cardIds"` : Prisma.sql`NULL::text[]`;
@@ -129,29 +140,31 @@ export async function readInventorySqlPage(db: Db, options: {
     unsupported: boolean; totalGroups: bigint; totalCopies: bigint; cardIds: string[] | null; cardId: string | null; name: string | null; foilStatus: FoilStatus;
     ownerId: string | null; condition: string | null; language: string | null; copies: bigint; lots: bigint;
   }[]>`
-    WITH grouped AS MATERIALIZED (
+    WITH ${ownerDefaults} grouped AS MATERIALIZED (
       SELECT ${Prisma.join(keys)}, SUM(i.quantity)::bigint AS copies, COUNT(*) AS lots
-        ${colorFilter ? Prisma.sql`, bool_or(${colorFilter.unknown}) AS "unknownColors"` : Prisma.empty}
+        ${facts ? Prisma.sql`, ${facts.columns}` : Prisma.empty}
+        ${unknown.length ? Prisma.sql`, bool_or(${Prisma.join(unknown, " OR ")}) AS "unknownCard"` : Prisma.empty}
       FROM "InventoryItem" i
       LEFT JOIN "Card" c ON c.id = i."cardId"
       LEFT JOIN "InventoryLocation" l ON l.id = i."locationId"
       LEFT JOIN "Deck" d ON d.id = l."deckId"
       LEFT JOIN "User" du ON du.id = d."ownerUserId"
-      WHERE ${predicate} ${colorFilter ? Prisma.sql`AND ${colorFilter.predicate}` : Prisma.empty}
+      ${facts?.ownerDefaults ? Prisma.sql`LEFT JOIN owner_defaults od ON od."playerId" = i."currentOwnerId"` : Prisma.empty}
+      WHERE ${predicate} ${cardFilter ? Prisma.sql`AND ${cardFilter.predicate}` : Prisma.empty}
       GROUP BY ${Prisma.join(keys)}
     ) ${priceRows} ${rollup}
-    SELECT (${unsupported} ${colorFilter ? Prisma.sql`OR EXISTS (SELECT FROM grouped WHERE "unknownColors")` : Prisma.empty}) AS unsupported, totals.*, p.* FROM (
+    SELECT (${unsupported} ${unknown.length ? Prisma.sql`OR EXISTS (SELECT FROM grouped WHERE "unknownCard")` : Prisma.empty}) AS unsupported, totals.*, p.* FROM (
       SELECT COUNT(*) AS "totalGroups", COALESCE(SUM(copies), 0)::bigint AS "totalCopies" FROM ${source}
     ) totals LEFT JOIN LATERAL (
       SELECT ${cardId} AS "cardId", ${cardIds} AS "cardIds", ${representativeCopies} AS "representativeCopies", g."foilStatus", ${owner} AS "ownerId", ${condition} AS condition, ${language} AS language,
-             g.copies, g.lots, c.name, ${currencyRank} AS "currencyRank", ${currency} AS currency, ${order} AS "primaryOrder", ${identity} AS "identityOrder"
+             g.copies, g.lots, c.name, ${currencyRank} AS "currencyRank", ${currency} AS currency, ${order} AS "primaryOrder", ${secondOrder ?? Prisma.sql`NULL::int`} AS "secondOrder", ${identity} AS "identityOrder"
       FROM ${source} g JOIN "Card" c ON c.id = ${cardId}
-      ORDER BY ${currencyOrder} ${order} ${dir} NULLS LAST, ${cardId} ${natural},
+      ORDER BY ${currencyOrder} ${orderBy}, ${cardId} ${natural},
                ${identity}, ${representativeCopies} ${dir},
                ${cardId}, ${owner}, g."foilStatus", ${condition}, ${language}
       LIMIT ${limit} OFFSET ${skip}
     ) p ON true
-    ORDER BY ${priceSort ? Prisma.sql`p."currencyRank", p.currency ${natural},` : Prisma.empty} p."primaryOrder" ${dir} NULLS LAST, p."cardId" ${natural}, p."identityOrder", p."representativeCopies" ${dir},
+    ORDER BY ${priceSort ? Prisma.sql`p."currencyRank", p.currency ${natural},` : Prisma.empty} p."primaryOrder" ${dir} NULLS LAST, p."secondOrder" ${dir}, p."cardId" ${natural}, p."identityOrder", p."representativeCopies" ${dir},
              p."cardId", p."ownerId", p."foilStatus", p.condition, p.language`;
   if (rows[0].unsupported) return null;
   const page = (offset: number): InventoryGroupPage => ({

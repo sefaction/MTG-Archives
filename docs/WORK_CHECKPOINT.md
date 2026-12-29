@@ -1,7 +1,12 @@
-## Current - Phone table columns (Claude), December 29, 2026
+## Current - Inventory sorts (Claude), December 29, 2026
+
+`perf/inventory-page` (#1111): the eleven Inventory sorts and the keyword filter that still loaded the whole collection now page in the
+database. Adds migration `20261229230000_inventory_suffix_collation` (one text-ordering rule, no table changes). Not merged or deployed.
+
+## Previous - Phone table columns (Claude), December 29, 2026
 
 `fix/wishlist-row-menu` (#1515): on phones, Inventory, Wishlist and League tables start with their phone columns instead of switching
-after the page's scripts load, which made presses miss. No database change. Not merged or deployed.
+after the page's scripts load, which made presses miss. No database change. Merged as PR #1518 (`961e9ed1`). Not deployed.
 
 ## Previous - Scryfall request limits (Claude), December 29, 2026
 

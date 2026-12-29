@@ -4,6 +4,7 @@ import { PrismaClient, type Prisma } from "@prisma/client";
 import { buildInventoryWhereFromFilters, parseInventoryFilters } from "../../lib/inventory-filters";
 import { readInventoryGroupPage, readInventoryGroupPageInApplication } from "../../lib/read-inventory-group-page";
 import { readInventorySqlPage } from "../../lib/inventory-sql-page";
+import { INVENTORY_SORT_FIELDS } from "../../lib/inventory-sort";
 import { buildPublicInventoryWhere } from "../../lib/public-collection";
 
 const url = new URL(process.env.DATABASE_URL!);
@@ -41,16 +42,34 @@ async function main() {
     { mtgjson: { other: { normal: { retail: { EUR: 5 } } } } },
     {},
   ];
+  // Values whose order is easy to get wrong: equal, missing, oddly spaced, and differing only in case or accent.
+  const details = (i: number) => ({
+    collectorNumber: ["10", "2", "2\u00e4", "2A", " 7 ", "\u2605 5", "12\u2605", "A-10", "A-2", "2a"][i],
+    rarity: ["common", "Rare", "mythic", "mythic_rare", "bonus", "special", "uncommon", "", "masterpiece", "rare"][i],
+    typeLine: ["Land", "land", "Artifact \u2014 Equipment", "Artifact", "", "Instant", "Cr\u00e9ature", "Creature", "Sorcery", "Creature \u2014 Elf"][i],
+    manaValue: [0, 1, 1, 1, null, 2.5, null, 10, 2, 1][i],
+    manaCost: [null, "{W}", "", null, "{G}", "{2}{U}", null, "{10}", "{1}{G}", "{w}"][i],
+    ...([{}, { colorIdentity: [] }, { colorIdentity: ["G"] }, { colorIdentity: ["W", "U"] }, { colorIdentity: ["U", "W"] },
+      { colorIdentity: ["g", "G"] }, { colorIdentity: ["C"] }, { colorIdentity: ["B", "R", "G"] }, { colorIdentity: ["WG"] }, { colorIdentity: ["R"] }][i]),
+    ...([{}, { keywords: [] }, { keywords: ["Flying"] }, { keywords: ["First strike", "Flying"] }, { keywords: ["flying", "Trample"] },
+      { keywords: ["Flying"] }, { keywords: ["Trample"] }, { keywords: ["50%"] }, { keywords: ["Flying"] }, {}][i]),
+  });
   const cards = await Promise.all(names.map((name, i) => db.card.create({ data: { id: prefix + i,
     name, prices: prices[i], oracleId: i === 8 || i === 9 ? prefix + "shared" : null,
-    releasedAt: i > 5 ? new Date(Date.UTC(2020, i, 1)) : null, setCode: i % 2 ? "bb" : "aa", collectorNumber: String(i), rarity: "common", typeLine: "Land" } })));
+    releasedAt: i > 5 ? new Date(Date.UTC(2020, i, 1)) : null, setCode: i % 2 ? "bb" : "aa", ...details(i) } })));
+  let places = 0;
+  const sources = ["PULL", "TRADE", "MANUAL"] as const;
   const add = async (player: string, card: number, n: number, visibility: "PUBLIC" | "PRIVATE" | "INHERIT", active = true, deck = false) => {
     const storage = deck ? await db.deck.create({ data: { ownerUserId: player, name: prefix, visibility: "INHERIT" } }) : null;
     const tag = randomUUID();
-    const location = await db.inventoryLocation.create({ data: { name: tag, normalizedName: tag, ownerPlayerId: player,
+    // Storage names repeat between owners and differ in case, so ties and numbers inside names matter.
+    const name = deck ? tag : ["Box 10", "Box 2", "box 2", "Binder"][places++ % 4];
+    const location = await db.inventoryLocation.create({ data: { name, normalizedName: tag, ownerPlayerId: player,
       visibility, active, kind: deck ? "DECK" : "NORMAL", deckId: storage?.id } });
     for (const condition of ["NM", "LP"]) await db.inventoryItem.create({ data: {
-      quantity: n, currentOwnerId: player, cardId: cards[card].id, locationId: location.id, condition,
+      quantity: n, currentOwnerId: player, cardId: cards[card].id, condition,
+      locationId: condition === "LP" && n === 4 ? null : location.id,
+      sourceType: condition === "LP" && card % 2 ? "CORRECTION" : sources[card % 3],
       foilStatus: n % 2 === 0 ? "FOIL" : "NONFOIL",
     } });
   };
@@ -62,6 +81,9 @@ async function main() {
   await add(players[1], 2, 3, "PUBLIC");
   await add(players[2], 5, 10, "PUBLIC");
   for (const i of [6, 7, 8, 9]) await add(players[0], i, i % 2 ? 3 : 5, "INHERIT");
+  // A second account for a player: the oldest names the collection, the newest sets its default visibility.
+  await db.user.create({ data: { id: prefix + "second", username: prefix + "second", displayName: "Second", publicDisplayName: "",
+    playerId: players[0], passwordHash: "fixture", inventoryDefaultVisibility: "PRIVATE", createdAt: new Date(Date.now() + 60_000) } });
   if (url.pathname === "/inventory_delete_fixture") {
     const { verifyBrowseScale } = await import("./inventory-browse-scale");
     await verifyBrowseScale();
@@ -73,7 +95,8 @@ async function main() {
       const where = grouping === "public" ? buildPublicInventoryWhere({ owner: players, cardName: search })
         : buildInventoryWhereFromFilters(filters, { adminModeActive: grouping === "owner", playerId: players[0] });
       const scope = { AND: [where, { currentOwnerId: { in: players } }] };
-      for (const sort of ["cardName", "quantity", "setCode", "releasedAt"]) {
+      // Prices have their own comparisons below.
+      for (const sort of INVENTORY_SORT_FIELDS.filter(field => field !== "priceUsd" && field !== "preferredPriceLabel")) {
         for (const direction of ["asc", "desc"] as const) {
           for (const skip of [0, 2, 100]) {
             for (const displayMode of ["exact", "grouped"] as const) {
@@ -87,6 +110,24 @@ async function main() {
         }
       }
     }
+  }
+  for (const keyword of ["flying", "strike fly", "50%", "_", "\"", "absent"]) {
+    for (const [sort, displayMode] of [["cardName", "exact"], ["quantity", "exact"], ["quantity", "grouped"], ["priceUsd", "grouped"], ["rarity", "exact"]] as const) {
+      const filters = parseInventoryFilters({ keyword });
+      await compare({ where: buildInventoryWhereFromFilters(filters, { playerId: players[0] }), filters, grouping: "printing",
+        displayMode, sort, direction: "asc", skip: 0, take: 20 });
+      compared++;
+    }
+  }
+  // Card details in a shape only the application can read send the whole page to it.
+  for (const [data, input] of [[{ keywords: "Flying" }, { params: { keyword: "flying" }, sort: "cardName" }],
+    [{ colorIdentity: "W, U" }, { params: {}, sort: "colorIdentity" }]] as const) {
+    const before = await db.card.findUniqueOrThrow({ where: { id: cards[2].id }, select: { keywords: true, colorIdentity: true } });
+    await db.card.update({ where: { id: cards[2].id }, data });
+    const filters = parseInventoryFilters(input.params);
+    assert.equal(await readInventorySqlPage(db, { where: { currentOwnerId: players[0], quantity: { gt: 0 } }, filters, grouping: "printing",
+      displayMode: "exact", sort: input.sort, direction: "asc", skip: 0, take: 20 }), null);
+    await db.card.update({ where: { id: cards[2].id }, data: before as { keywords: Prisma.InputJsonValue; colorIdentity: Prisma.InputJsonValue } });
   }
   await db.card.update({where: {id: cards[0].id}, data: {colors: ["w", "G", "G"], colorIdentity: ["WG"]}});
   await db.card.update({where: {id: cards[1].id}, data: {colors: [], colorIdentity: "W, U",
@@ -169,7 +210,7 @@ async function main() {
 main().finally(async () => {
   await db.inventoryItem.deleteMany({ where: { currentOwnerId: { in: players } } });
   await db.inventoryLocation.deleteMany({ where: { ownerPlayerId: { in: players } } });
-  await db.user.deleteMany({ where: { id: { in: players } } });
+  await db.user.deleteMany({ where: { playerId: { in: players } } });
   await db.player.deleteMany({ where: { id: { in: players } } });
   await db.card.deleteMany({ where: { id: { startsWith: prefix } } });
   await db.$disconnect();
