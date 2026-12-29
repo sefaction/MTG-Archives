@@ -772,6 +772,7 @@ export default async function DeckDetailPage({
         rows={editorRows}
         sections={deckSections}
         canEdit={canEdit}
+        canShareTags={canEdit && user?.id === deck.ownerUserId}
         defaultGroupMode={
           deck.format === DeckFormat.COMMANDER ? "type" : "section"
         }

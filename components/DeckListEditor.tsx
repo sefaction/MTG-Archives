@@ -15,6 +15,7 @@ import { DeckCardToolbar } from "./DeckCardToolbar";
 import { DeckActionPanels, DeckCopiesMenu, type DeckLinks, type DeckPanels } from "./DeckActionPanels";
 import { DeckQuickAdd } from "./DeckQuickAdd";
 import { DeckGroupHeading, DeckStacks } from "./DeckStacks";
+import { DeckSharedTagsDialog } from "./DeckSharedTagsDialog";
 import { DeckTagDialog } from "./DeckTagDialog";
 import { DeckHistoryDialog } from "./DeckHistoryDialog";
 import { cleanCardTags } from "@/lib/card-tags";
@@ -340,6 +341,7 @@ export function DeckListEditor({
   poolPicker,
   sections,
   canEdit,
+  canShareTags = false,
   deckName,
   panels,
   links,
@@ -353,6 +355,8 @@ export function DeckListEditor({
   rows: DeckEditorRow[];
   sections: DeckSection[];
   canEdit: boolean;
+  /** The deck's owner may reuse the tags from their other decks. */
+  canShareTags?: boolean;
   deckTools: ReactNode;
   /** Which cards fit this deck, such as "Commander legal, green". Empty when any card does. */
   cardLimits: string;
@@ -439,6 +443,7 @@ export function DeckListEditor({
   const [tagging, setTagging] = useState<string | null>(null);
   const [lastTags, setLastTags] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [sharedTagsOpen, setSharedTagsOpen] = useState(false);
   const knownTags = [...new Set(rows.flatMap((row) => row.tags ?? []))];
   const tagRow = tagging && rows.find((row) => row.id === tagging);
   /** For the card's own buttons and keys. The next card slides under the pointer after a
@@ -982,7 +987,7 @@ export function DeckListEditor({
       <div className="app-panel deck-builder-tools">
         {deckTools}
         <DeckActionPanels deckId={deckId} deckName={deckName} panels={panels} links={links}
-          onEditText={() => setTextOpen(true)} onHistory={() => setHistoryOpen(true)}
+          onEditText={() => setTextOpen(true)} onSharedTags={canShareTags ? () => setSharedTagsOpen(true) : undefined} onHistory={() => setHistoryOpen(true)}
           onShortcuts={() => setHelpOpen((open) => !open)} />
       </div>
       {moveNotice && <p role="status" className="app-panel p-3">{moveNotice}</p>}
@@ -1373,7 +1378,9 @@ export function DeckListEditor({
         onSaved={() => { setTextOpen(false); setQuickAdd({ message: "Saved the deck list.", error: "", undo: true }); }} />}
       {canEdit && historyOpen && <DeckHistoryDialog deckId={deckId} version={deckListRevision(savedRows) + JSON.stringify(savedRows.map((row) => row.tags))}
         onUndo={() => void undoLast()} onClose={() => setHistoryOpen(false)} />}
-      {canEdit && tagRow && <DeckTagDialog key={tagRow.id} row={tagRow} known={knownTags} onClose={() => setTagging(null)}
+      {canEdit && sharedTagsOpen && <DeckSharedTagsDialog deckId={deckId} rows={savedRows} onClose={() => setSharedTagsOpen(false)}
+        onSaved={(changed) => { setSharedTagsOpen(false); setGroupMode("tag"); setQuickAdd({ message: `Tagged ${changed} ${changed === 1 ? "card" : "cards"}.`, error: "", undo: changed > 0 }); }} />}
+      {canEdit && tagRow && <DeckTagDialog key={tagRow.id} deckId={canShareTags ? deckId : undefined} row={tagRow} known={knownTags} onClose={() => setTagging(null)}
         onSave={(tags) => { setTagging(null); setLastTags(tags); editRow(tagRow.id, { kind: "tags", tags }); }} />}
       {canEdit && dragging && (
         <div className="fixed inset-x-0 bottom-4 z-50 flex justify-center gap-2 px-4">

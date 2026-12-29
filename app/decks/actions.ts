@@ -4,6 +4,7 @@ import { selectedDeckStock } from "@/lib/deck-committed-printings";
 import { readDeckHistory, undoDeckStep, type DeckHistoryEntry } from "@/lib/deck-history";
 import { copyDeck } from "@/lib/deck-copy";
 import { editDeckRow } from "@/lib/deck-quick-edit";
+import { applySharedCardTags, readSharedCardTags, type SharedCardTags } from "@/lib/deck-shared-tags";
 import { applyDeckText, planDeckText } from "@/lib/deck-text-edit";
 import type { DeckRowChange } from "@/lib/deck-quick-add-rows";
 
@@ -880,6 +881,39 @@ export async function getDeckHistory(deckId: string): Promise<{ entries: DeckHis
     return { entries: await readDeckHistory(prisma, String(deckId)) };
   } catch (error) {
     return { entries: [], error: error instanceof Error && !("code" in error) ? error.message : "The history could not be loaded." };
+  }
+}
+
+/** Tags can describe private decks, so only the owner sees their own. */
+async function requireSharedTagOwner(deckId: string) {
+  const { user, deck } = await requireManagedDeck(deckId);
+  if (user.id !== deck.ownerUserId) throw new Error("Only the deck's owner can use tags from their other decks.");
+  return deck;
+}
+
+export async function getSharedCardTags(deckId: string): Promise<SharedCardTags & { error?: string }> {
+  try {
+    const deck = await requireSharedTagOwner(String(deckId));
+    return (await readSharedCardTags(prisma, String(deckId), deck.ownerUserId)).shared;
+  } catch (error) {
+    return { byRow: {}, all: [], error: error instanceof Error && !("code" in error) ? error.message : "Your tags could not be loaded." };
+  }
+}
+
+/** Tag every untagged card the way the owner already tagged it elsewhere. One step to undo. */
+export async function addSharedCardTags(input: { deckId: string; tags: string[] }): Promise<{ error?: string; changed?: number }> {
+  const deckId = String(input.deckId);
+  if (!Array.isArray(input.tags) || !input.tags.every((tag) => typeof tag === "string")) return { error: "Choose tags." };
+  try {
+    const deck = await requireSharedTagOwner(deckId);
+    const changed = await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      return applySharedCardTags(tx, { deckId, ownerUserId: deck.ownerUserId, ownerPlayerId: deck.ownerUser.playerId, tags: input.tags });
+    }, { timeout: 30_000 });
+    revalidatePath(`/decks/${deckId}`);
+    return { changed };
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The tags could not be saved. Refresh and try again." };
   }
 }
 

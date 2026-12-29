@@ -1,13 +1,18 @@
-## Current - Deck builder controls, December 28, 2026
+## Current - New printings in Quick add (Claude), December 29, 2026
+
+`fix/quick-add-new-printings`: Quick add asks Scryfall for printings the site does not have, after a report that the December 16 Secret Lair
+squirrel cards were missing. No database change. Not merged or deployed.
+
+## Previous - Deck builder controls, December 28, 2026
 
 PR #1506, `codex/deck-builder-controls-1505` (#1505, related to #1470), brought up to date with `main` by Claude. Deck actions move beside the
 tool links; one card panel holds quick add, view, search, filters, selection and copies. Brian has seen it and approved merging once checks pass.
-No database change. Not deployed.
+No database change. Merged; production updated by Brian on December 29.
 
 ## Previous - Four drafts combined (Claude), December 28, 2026
 
 `merge/four-drafts-20261228`: PRs #1491, #1493, #1499 and #1502, reviewed together. No database change. Merged as PR #1507
-(`0085f8a0`), images published. Not deployed.
+(`0085f8a0`), images published. Production updated by Brian on December 29.
 
 ## Previous - League set codes (Claude), December 27, 2026
 

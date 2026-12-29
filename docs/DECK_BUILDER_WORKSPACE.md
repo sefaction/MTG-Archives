@@ -29,6 +29,7 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | Selected move/remove/take out/printing preview | Same dialog, shown only with selection | Existing server operations and confirmations |
 | Mana curve, colors, card types, price, format rules and tokens | Under the cards, for anyone who can see the deck; the header shows the price and a link to rule problems | Uses the stored card data. Casual and Other have no rules to check |
 | Card tags | Card menu, Shift+click or `T`; Group by Tag; `#Tag` in Edit as text | Anyone who can see the deck sees its tags. A card shows under each of its tags. Dragging between tag groups changes them |
+| Tags from other decks | Tag dialog; Edit list menu, Use tags from my other decks | The deck's owner only, since tags can come from private decks. The menu item tags every untagged card the way the owner tagged it elsewhere, as one step to undo |
 | History and undo | Edit list menu, the result message and Ctrl+Z | Only people who can edit the deck. A database trigger records every change to the list, whichever tool made it. Undo steps back one save at a time and refuses to strand physical copies or proxies. Deleting a deck deletes its history |
 | Edit as text | Edit list menu | Editable decks only. Saves only the lines that differ, so other cards keep their notes and printings. If any line cannot be read, nothing is saved |
 | Drag a card to another section or off the deck | Any view, with a mouse | Same limits as the card menu. Touch screens use the card menu |
