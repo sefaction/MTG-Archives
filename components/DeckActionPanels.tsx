@@ -70,13 +70,15 @@ export function DeckCopiesMenu({ deckName, panels, copiesLabel, putInCount, onPu
 }
 
 /** Keep common import and download paths visible beside the deck navigation. */
-export function DeckActionPanels({ deckId, deckName, panels, links, onEditText, onHistory, onShortcuts }: {
+export function DeckActionPanels({ deckId, deckName, panels, links, onEditText, onSharedTags, onHistory, onShortcuts }: {
   deckId: string;
   deckName: string;
   /** Null for someone who can only look. */
   panels: DeckPanels | null;
   links: DeckLinks;
   onEditText: () => void;
+  /** Only the owner can reuse their own tags. */
+  onSharedTags?: () => void;
   onHistory: () => void;
   onShortcuts: () => void;
 }) {
@@ -106,6 +108,7 @@ export function DeckActionPanels({ deckId, deckName, panels, links, onEditText, 
       {panels && <ToolbarMenu label="Edit list">{(run) => <>
         <CardActionItem onClick={run(onEditText)}>Edit as text…</CardActionItem>
         <CardActionItem onClick={run(() => setActivePanel("add-card"))}>Add exact printing…</CardActionItem>
+        {onSharedTags && <CardActionItem onClick={run(onSharedTags)}>Use tags from my other decks…</CardActionItem>}
         <CardActionItem onClick={run(onHistory)}>History…</CardActionItem>
       </>}</ToolbarMenu>}
       {(panels || links.canCopy || links.offerHref) && (
