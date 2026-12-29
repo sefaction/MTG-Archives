@@ -41,11 +41,16 @@ Choosing a card in Quick add shows the site's own printings at once, then asks S
 
 ## Card images
 
-Pages load card images from this site at `/card-images/…`, not from Scryfall (`cardImageSrc` in `lib/card-image-url.ts`). The first time a signed-in member needs an image, the server downloads it and keeps it in `card-images` inside `SCRYFALL_CONTAINER_DATA_PATH`. After that it is served from disk, so images people have already seen keep working while Scryfall is down.
+Pages load card images from this site at `/card-images/…`, not from Scryfall (`cardImageSrc` in `lib/card-image-url.ts`). Copies are kept in `card-images` inside `SCRYFALL_CONTAINER_DATA_PATH`. They arrive in two ways:
 
-- An image is downloaded again when Scryfall's version number for it is newer than the saved copy.
-- When Scryfall cannot be reached, an older copy or another size of the same picture is shown if there is one, and the server waits a minute before trying again.
-- When nothing is saved, the browser is sent to Scryfall. Visitors who are not signed in can read saved images but cannot make the server download new ones.
+- **Owned cards.** The web server goes through every printing that any player owns and saves the front and back (`lib/owned-card-images.ts`). It downloads one image at a time with two seconds between them, then looks for newly added cards every hour. Images already saved are skipped, so a restart carries on where it stopped. Progress is under Scryfall on the Admin page.
+- **Everything else.** Other images, such as cards in a deck list or search, are saved the first time a signed-in member sees them.
+
+Rules:
+
+- A saved copy is always shown first. When Scryfall's version number says there is a newer picture, the saved one is shown while the new one downloads.
+- When nothing is saved and the server cannot get the image, another saved size stands in. Without one, the browser is sent to Scryfall. Visitors who are not signed in never cause a download.
+- After an error the server leaves Scryfall alone for a minute, or ten minutes when refused (429 or 403), or as long as `Retry-After` asks. The owned-card job waits at least 15 minutes. Scryfall's [rate limits](https://scryfall.com/docs/api/rate-limits) cover `api.scryfall.com` and not its image files, so this pace is a courtesy.
 - Saving stops when the disk has less than 5 GB free. Images are left out of application backups. The folder can be deleted at any time.
 
 ## Bulk data status

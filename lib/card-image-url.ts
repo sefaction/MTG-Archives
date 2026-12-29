@@ -10,12 +10,18 @@ export function scryfallImageUrl(path: string, version: string | null) {
   return `${SCRYFALL}${path}${version ? `?${version}` : ""}`;
 }
 
+/** The path and version in a Scryfall card image address, or null for anything else. */
+export function parseCardImageUrl(url: string | null | undefined) {
+  if (!url?.startsWith(SCRYFALL)) return null;
+  const [path, version = ""] = url.slice(SCRYFALL.length).split("?");
+  return isCardImagePath(path) ? { path, version: /^\d{1,12}$/.test(version) ? version : null } : null;
+}
+
 /**
  * Where the browser should load a card image: this site's saved copy (see `lib/card-image-store.ts`).
  * Anything that is not a Scryfall card image, such as a scan, is returned unchanged.
  */
 export function cardImageSrc<T extends string | null | undefined>(url: T): T | string {
-  if (!url?.startsWith(SCRYFALL)) return url;
-  const [path, version = ""] = url.slice(SCRYFALL.length).split("?");
-  return isCardImagePath(path) ? `/card-images/${path}${/^\d+$/.test(version) ? `?${version}` : ""}` : url;
+  const image = parseCardImageUrl(url);
+  return image ? `/card-images/${image.path}${image.version ? `?${image.version}` : ""}` : url;
 }

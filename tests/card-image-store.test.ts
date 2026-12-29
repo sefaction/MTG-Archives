@@ -42,12 +42,16 @@ test("a newer version replaces the saved one, which still serves while Scryfall 
   const down = createCardImageStore(root, async () => { requests++; throw new Error("down"); }, 0);
   const old = await down.get(path, later, yes);
   assert.deepEqual([old?.bytes, old?.current], [jpeg(1), false]);
+  assert.equal(await down.keep(path, later), "down");
   // Another size stands in, and nothing waits for Scryfall again right away.
   assert.deepEqual((await down.get(`large/${picture}.jpg`, null, yes))?.bytes, jpeg(1));
   assert.equal(await down.get(`art_crop/${picture}.jpg`, null, yes), null);
   assert.equal(requests, 1);
-  const updated = await createCardImageStore(root, async () => new Response(jpeg(2)), 0).get(path, later, yes);
-  assert.deepEqual([updated?.bytes, await readFile(join(root, path))], [jpeg(2), jpeg(2)]);
+  // The saved picture is shown right away, and its replacement is there next time.
+  const up = createCardImageStore(root, async () => new Response(jpeg(2)), 0);
+  assert.deepEqual((await up.get(path, later, yes))?.bytes, jpeg(1));
+  assert.equal(await up.keep(path, later), "saved");
+  assert.deepEqual(await readFile(join(root, path)), jpeg(2));
 }));
 
 test("nothing is fetched for visitors, bad paths or answers that are not pictures, or saved on a full disk", () => folder(async (root) => {
@@ -61,6 +65,12 @@ test("nothing is fetched for visitors, bad paths or answers that are not picture
   const full = createCardImageStore(root, async () => new Response(jpeg(1)), Number.MAX_SAFE_INTEGER);
   assert.deepEqual((await full.get(path, null, yes))?.bytes, jpeg(1));
   await assert.rejects(stat(join(root, path)));
+}));
+
+test("a refusal keeps the server away from Scryfall", () => folder(async (root) => {
+  let requests = 0;
+  const store = createCardImageStore(root, async () => { requests++; return new Response(null, { status: 429, headers: { "retry-after": "3600" } }); }, 0);
+  assert.deepEqual([await store.keep(path, null), await store.keep(`large/${picture}.jpg`, null), requests], ["down", "down", 1]);
 }));
 
 test("backups leave saved card images out", () => folder(async (root) => {
