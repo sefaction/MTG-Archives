@@ -60,16 +60,20 @@ function QuickAddForm({ userId, locations }: { userId: string; locations: Storag
     !chosenName && query.trim().length >= 2 ? cardSearchUrl("catalogNames", query) : null, scryfallAttempt);
   const printings = useCardSearch<{ printings: QuickAddPrinting[] }>(
     chosenName ? "/api/cards/printings?name=" + encodeURIComponent(chosenName) : null);
+  // The site's own list shows at once. Scryfall may have newer printings, which join it when they arrive.
+  const newest = useCardSearch<{ printings: QuickAddPrinting[]; checked?: boolean }>(
+    printings.data?.printings.length ? "/api/cards/printings?new=1&name=" + encodeURIComponent(chosenName ?? "") : null);
   const nameOptions = (names.data?.names ?? []).map(entry => ({
     key: entry.name, item: entry.name, label: entry.name,
     description: entry.printings === 1 ? "1 printing" : `${entry.printings} printings`,
   }));
-  const printingList = printings.data?.printings ?? [];
+  const printingList = newest.data?.printings ?? printings.data?.printings ?? [];
+  const hasPrintings = printingList.length > 0;
 
   // Put the keyboard on the first printing as soon as the list arrives.
   useEffect(() => {
-    if (chosenName && printingList.length) printingsRef.current?.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus();
-  }, [chosenName, printingList.length]);
+    if (chosenName && hasPrintings) printingsRef.current?.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus();
+  }, [chosenName, hasPrintings]);
 
   const patch = useCallback((requestId: string, changes: Partial<QuickAddEntry>) =>
     setRecent(list => list.map(entry => entry.requestId === requestId ? { ...entry, ...changes } : entry)), []);
@@ -229,6 +233,8 @@ function QuickAddForm({ userId, locations }: { userId: string; locations: Storag
         {chosenName && printings.error}
         {chosenName && printings.data && !printingList.length ? "No paper printings found for this name." : ""}
         {chosenName && printingList.length ? `${printingList.length} printings. Arrow keys move, Enter adds, Escape goes back.` : ""}
+        {chosenName && newest.loading ? " Checking Scryfall for new printings…" : ""}
+        {chosenName && (newest.error || newest.data?.checked === false) ? " Scryfall could not be checked, so a very new printing may be missing." : ""}
       </p>
       {!chosenName && names.data && query.trim().length >= 2 && !nameOptions.length && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span>No cards in the local catalog match “{query.trim()}”.</span>
