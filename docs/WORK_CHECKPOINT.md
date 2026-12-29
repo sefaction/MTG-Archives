@@ -1,11 +1,18 @@
-## Current - Deck builder controls, December 27, 2026
+## Current - Deck builder controls, December 28, 2026
 
-Desktop Codex, `codex/deck-builder-controls-1505` from `da14ee0c`, [#1505](https://github.com/sefaction/MTG-Archives/issues/1505), related to #1470. Deck actions move beside the tool links. One card panel holds quick add, view, search, filters, selection and copies. No production writes or shared Docker resources. The focused deck page, tools, copies and view tests passed (36). Complete browser qualification on a disposable snapshot, check CI on the PR head, then review with Brian. No merge or deployment approval.
+PR #1506, `codex/deck-builder-controls-1505` (#1505, related to #1470), brought up to date with `main` by Claude. Deck actions move beside the
+tool links; one card panel holds quick add, view, search, filters, selection and copies. Brian has seen it and approved merging once checks pass.
+No database change. Not deployed.
+
+## Previous - Four drafts combined (Claude), December 28, 2026
+
+`merge/four-drafts-20261228`: PRs #1491, #1493, #1499 and #1502, reviewed together. No database change. Merged as PR #1507
+(`0085f8a0`), images published. Not deployed.
 
 ## Previous - League set codes (Claude), December 27, 2026
 
 `feature/league-set-codes`: month settings choose each set from the Collector's set list, and a month reads as Brian asked:
-"FRA 2x30, MBC 2x24". No database change. Not merged or deployed.
+"FRA 2x30, MBC 2x24". No database change. Merged as PR #1504; production updated by Brian on December 27.
 
 ## Previous - League month products (Claude), December 26, 2026
 

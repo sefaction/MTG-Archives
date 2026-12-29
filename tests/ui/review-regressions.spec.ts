@@ -607,7 +607,16 @@ test("cards pulled for a cancelled trade go back to the next open section, with 
   await expect(section).toContainText("Put Back " + tag);
   await expect(section).toContainText("Return box " + tag + " / Row 2");
   await expect(section).toContainText("another section of the same box");
-  await section.getByRole("button", { name: "Put back here" }).click();
+  // The personal connector and this page share the ordered placement plan.
+  // Check the same alternative on both layouts before returning any copies.
+  const putBack = section.getByRole("button", { name: "Put back here" });
+  await expect(putBack).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(section).toContainText("Return box " + tag + " / Row 2");
+  await expect(section).toContainText("another section of the same box");
+  await expect(putBack).toBeVisible();
+  await putBack.click();
   await expect(page.getByRole("region", { name: "Put back" })).toHaveCount(0);
   await expect.poll(() => db.inventoryItem.count({ where: { locationId: box.id, locationSection: "Row 2", quantity: 2 } })).toBe(1);
   expect((await db.inventoryItem.aggregate({ where: { locationId: box.id, locationSection: "Row 1" }, _sum: { quantity: true } }))._sum.quantity).toBe(2);
@@ -677,7 +686,9 @@ test("accepted trades get a pull list in storage order with saved progress", asy
 // Use the same lot/printing distribution as inventory-browse-scale. The
 // database and origin are restricted by beforeAll. Only this account grows.
 test("grouped price navigation shows current finish totals at both collection sizes", async ({ context, page }) => {
-  test.setTimeout(180_000);
+  // Loading 100,000 lots alone has taken 80 to 165 seconds in CI. Page loads
+  // keep their own 60-second limits below.
+  test.setTimeout(360_000);
   const owner = await account("Price-scale", "PLAYER");
   const id = owner.playerId!;
   await signIn(context, owner);
@@ -689,6 +700,7 @@ test("grouped price navigation shows current finish totals at both collection si
   let previous = 0;
   try {
     for (const lots of [10_000, 100_000]) {
+      const loading = Date.now();
       await db.$executeRaw`INSERT INTO "Card" (id, name, "setCode", "collectorNumber", rarity, "typeLine", prices)
         SELECT ${id} || n, 'Scale card ' || ((n+1)/2), 'tst', n::text, 'common', 'Artifact',
           jsonb_build_object('usd', (1+n%101)::text)
@@ -699,6 +711,7 @@ test("grouped price navigation shows current finish totals at both collection si
       // One single-copy foil lot must stay outside the filter on every read.
       if (!previous) await db.inventoryItem.update({ where: { id: id + 2 }, data: { foilStatus: "FOIL" } });
       previous = lots;
+      console.log("Test data", lots, "lots loaded in ms", Date.now() - loading);
       const copies = lots * 1.5;
       const expected = (lots / 8).toLocaleString("en-US") + " results · " +
         (copies - 1).toLocaleString("en-US") + " physical copies";

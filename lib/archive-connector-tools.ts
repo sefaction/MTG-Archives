@@ -1,3 +1,4 @@
+import { readTradeHolding } from "./trade-pull";
 import { MAX_DECK_TAG_LENGTH, normalizeDeckTagName } from "./deck-tags";
 import { inventoryBrowseRevision } from "./inventory-browse-revision";
 import { availableCardsInput, searchAvailableCards, proxyReplacementsInput, findProxyReplacements, unusedCardsInput, findUnusedCards, crossDeckDemandInput, getCrossDeckDemand } from "./connector-availability";
@@ -29,6 +30,7 @@ import {
 import { deckPerformanceInput, getDeckPerformance, matchupStatisticsInput, getMatchupStatistics } from "./connector-results";
 import { latestStorageMove, StorageUndoError } from "./storage-move-undo";
 import { FolderUndoError, lastDeckFolderChange } from "./deck-folder-undo";
+import { compareVariant, personalMainWhere } from "./connector-deck-variants";
 import { deckPlanRead, readDeckPlan } from "./connector-deck-plan";
 import { readDeckSettings, listDeckProxies, proxyQuery } from "./connector-deck-settings";
 import { deckLabelContext } from "./connector-deck-labels";
@@ -812,6 +814,37 @@ export function registerArchiveTools(
     }),
   );
   server.registerTool(
+    "list_deck_variants",
+    {
+      ...tool("List private editable versions under an ordinary Main deck you own. Use Main's id from list_decks. These are separate from saved snapshots for game history."),
+      inputSchema: { mainDeckId: id, ...paging },
+    },
+    input => run(false, async (tx, user) => {
+      const deck = await tx.deck.findFirst({
+        where: personalMainWhere(user.id, input.mainDeckId),
+        select: { id: true, name: true, versions: {
+          where: { ownerUserId: user.id, visibility: "PRIVATE", ...after(input) },
+          select: { id: true, name: true, createdAt: true },
+          ...pageArgs(input),
+        } },
+      });
+      if (!deck) throw new MemberInputError("Choose an ordinary Main deck you own.");
+      const { versions: rows, ...main } = deck;
+      return { main, ...page(rows, input) };
+    }),
+  );
+  server.registerTool(
+    "compare_deck_variant",
+    {
+      ...tool("Compare a private editable variant with Main using the site's list and physical stock plan. Use variantId from list_deck_variants. Follow nextOffset. Never add planned moves to list changes. Does not edit or move copies."),
+      inputSchema: {
+        mainDeckId: id, variantId: id, offset: z.number().int().min(0).max(2147483647).default(0),
+        limit: z.number().int().min(1).max(50).default(30),
+      },
+    },
+    input => run(false, (tx, user) => compareVariant(tx, user.id, input), 30000),
+  );
+  server.registerTool(
     "list_deck_cards",
     {
       ...tool(
@@ -998,6 +1031,23 @@ export function registerArchiveTools(
       inputSchema: historyInput,
     },
     input => run(false, (tx, user) => memberTradeHistory(tx, player(user), input)),
+  );
+  server.registerTool(
+    "list_trade_returns",
+    {
+      ...tool("Plan where to put back your cards still in Trade outgoing after a declined or cancelled trade. Follow nextAfterId. Suggestions use current capacity. Nothing is moved or reserved. Use the site's trade pull page to put cards back."),
+      inputSchema: paging,
+    },
+    input => run(false, async (tx, user) => {
+      const { ended } = await readTradeHolding(tx, player(user));
+      const start = input.afterId ? ended.findIndex(row => row.id === input.afterId) + 1 : 0;
+      if (input.afterId && !start) throw new MemberInputError("Refresh your return plan from the first page.");
+      return {
+        ...page(ended.slice(start, start + input.limit + 1), input),
+        totalLines: ended.length,
+        totalCopies: ended.reduce((sum, row) => sum + row.quantity, 0),
+      };
+    }),
   );
   server.registerTool(
     "list_trade_events",
