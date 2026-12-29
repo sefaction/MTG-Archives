@@ -1,7 +1,13 @@
-## Current - Four drafts combined (Claude), December 28, 2026
+## Current - Deck builder controls, December 28, 2026
 
-`merge/four-drafts-20261228`: PRs #1491, #1493, #1499 and #1502 on current `main`, reviewed together at Brian's request.
-#1506 stays separate. No database change. Not merged or deployed.
+PR #1506, `codex/deck-builder-controls-1505` (#1505, related to #1470), brought up to date with `main` by Claude. Deck actions move beside the
+tool links; one card panel holds quick add, view, search, filters, selection and copies. Brian has seen it and approved merging once checks pass.
+No database change. Not deployed.
+
+## Previous - Four drafts combined (Claude), December 28, 2026
+
+`merge/four-drafts-20261228`: PRs #1491, #1493, #1499 and #1502, reviewed together. No database change. Merged as PR #1507
+(`0085f8a0`), images published. Not deployed.
 
 ## Previous - League set codes (Claude), December 27, 2026
 

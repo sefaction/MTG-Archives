@@ -95,7 +95,9 @@ test("deck cards reuse multi-face image flipping without per-card mana value lab
 test("deck action toolbar exposes compact entry points for page-level workflows", () => {
   for (const label of [
     "Add exact printing",
-    "Paste a list",
+    "Paste decklist",
+    "Export list",
+    "Manage deck",
     "Take all",
     "Deck settings",
     "Delete deck",
@@ -108,6 +110,10 @@ test("deck action toolbar exposes compact entry points for page-level workflows"
     /pasteDecklistHref: `\/decks\/\$\{deck\.id\}\/import`/,
   );
   assert.match(panelSource, /href=\{panels\.pasteDecklistHref\}/);
+  assert.match(panelSource, /href=\{links\.exportHref\}/);
+  assert.doesNotMatch(panelSource, /role="menuitem"[^>]*href=\{(?:panels\.pasteDecklistHref|links\.exportHref)\}/);
+  assert.match(editorSource, /\{deckTools\}\s*<DeckActionPanels/);
+  assert.match(editorSource, /<DeckCardToolbar[\s\S]*<DeckCopiesMenu[\s\S]*<\/DeckCardToolbar>/);
   assert.match(pageSource, /returnCommitted: \(/);
   assert.match(pageSource, /settings: deck\.mainDeck \? null : \(/);
   assert.match(pageSource, /deleteDeck: deck\.mainDeck \? null : \(/);

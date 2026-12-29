@@ -750,7 +750,6 @@ export default async function DeckDetailPage({
         </details>
       </section>
 
-      <DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck && !deck.mainDeck)} />
       {showSeasonInventory && leagueDeck && !!ownershipWarnings.length && <details className="app-panel p-3 text-sm">
         <summary className="cursor-pointer font-semibold">{ownLeagueDeck ? "Cards you do not have" : "Cards this player does not have"} ({ownershipWarnings.length})</summary>
         <p>The deck can still be submitted with these in it.</p>
@@ -759,6 +758,7 @@ export default async function DeckDetailPage({
         </li>)}</ul></details>}
 
       <DeckListEditor
+        deckTools={<DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck && !deck.mainDeck)} />}
         deckId={deck.id}
         cardLimits={deckLimitsLabel(deckCardLimits({ format: deck.format, league: Boolean(leagueDeck) }, commanders))}
         poolPicker={myLeagueCards && leagueDeck && (

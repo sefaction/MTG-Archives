@@ -33,7 +33,9 @@ export function DeckToolsNav({
   return (
     <nav
       aria-label="Deck tools"
-      className="app-panel flex items-center gap-2 p-2 max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[&>*]:shrink-0 sm:flex-wrap"
+      className={active === "builder"
+        ? "flex min-w-0 flex-wrap items-center gap-1.5"
+        : "app-panel flex items-center gap-2 p-2 max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[&>*]:shrink-0 sm:flex-wrap"}
     >
       {tools.map((tool) =>
         tool.available ? (

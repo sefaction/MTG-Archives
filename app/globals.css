@@ -983,16 +983,80 @@ a:hover {
 .deck-task-dialog [class*="border-zinc-"] {
   border-color: var(--app-border);
 }
-.deck-builder-page #deck-workspace > .app-panel > div > label {
+/* Whole-list actions follow the tool links. Card controls wrap within the
+   available workspace, including when the archive sidebar is visible. */
+.deck-builder-tools, .deck-list-actions, .deck-add-row,
+.deck-control-row, .deck-filter-row, .deck-display-option, .deck-add-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: .5rem;
+}
+.deck-builder-tools, .deck-card-tools, .deck-quick-add { padding: .5rem; }
+.deck-builder-tools { column-gap: .875rem; }
+.deck-list-actions {
+  gap: .375rem;
+  border-inline-start: 1px solid var(--app-border);
+  padding-inline-start: .875rem;
+}
+.deck-list-actions a svg { color: var(--app-accent); }
+.deck-quick-add { border-bottom: 1px solid var(--app-border); }
+.deck-display-option, .deck-add-name, .deck-filter-row label {
+  font-size: .8125rem;
+  font-weight: 500;
+  gap: .375rem;
+}
+.deck-add-name { flex: 1 1 24rem; max-width: 46rem; }
+.deck-add-name > span:last-child { flex: 1 1 13rem; }
+.deck-add-row > button { margin-inline-end: .375rem; }
+.deck-control-row { gap: .5rem .75rem; }
+.deck-display-option select { width: 8.25rem; }
+.deck-control-row > label:first-child select { width: 10rem; }
+.deck-find { position: relative; flex: 1 1 12rem; min-width: 0; max-width: 21rem; }
+.deck-find svg {
+  position: absolute;
+  inset: 50% auto auto .55rem;
+  transform: translateY(-50%);
+  width: 1rem;
+  pointer-events: none;
+  color: var(--app-muted);
+}
+.deck-card-controls .deck-find input { padding-inline-start: 2rem; }
+.deck-filter-row { margin-top: .5rem; column-gap: 1rem; }
+.deck-filter-row label {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
   min-width: 0;
-  max-width: 100%;
 }
-.deck-builder-page #deck-workspace > .app-panel > div > label select {
-  margin-left: 0;
+.deck-filter-row select { max-width: 100%; }
+@media (max-width: 70rem) {
+  .deck-list-actions { border: 0; padding: 0; }
+}
+@media (max-width: 40rem) {
+  .deck-builder-tools nav, .deck-list-actions, .deck-control-row, .deck-add-row {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .375rem;
+  }
+  .deck-builder-tools nav { grid-template-columns: repeat(auto-fit, minmax(min(5.5rem,100%), 1fr)); }
+  .deck-list-actions { padding-top: .5rem; border-top: 1px solid var(--app-border); }
+  .deck-builder-tools .deck-workspace-button, .deck-card-controls .deck-workspace-button {
+    min-height: 2.625rem;
+    padding-inline: .25rem;
+  }
+  .deck-add-name, .deck-add-row > :is(label:not(.deck-display-option), details),
+  .deck-find, .deck-control-row > label:first-child,
+  .deck-control-row > button:last-child:not(:nth-child(even)) { grid-column: 1 / -1; }
+  .deck-control-row .deck-display-option { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .deck-control-row > label:first-child { grid-template-columns: auto minmax(0, 1fr); }
+  .deck-card-controls .deck-display-option select, .deck-filter-row label, .deck-filter-row select { width: 100%; }
+  .deck-add-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .deck-add-row > .deck-display-option { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .deck-add-row > button { margin: 0; }
+  .deck-filter-row { gap: .375rem; }
 }
 @media (max-width: 400px) {
   .deck-task-dialog > header {

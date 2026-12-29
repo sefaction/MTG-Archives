@@ -58,7 +58,7 @@ export function DeckQuickAdd({ deckId, limits, sections, onAdd }: {
   return (
     <form
       aria-label="Quick add"
-      className="app-panel p-3"
+      className="deck-quick-add"
       // With nothing typed, Escape leaves the box so the card shortcuts work.
       onKeyDown={(event) => { if (event.key === "Escape" && !text) input.current?.blur(); }}
       onSubmit={(event) => {
@@ -66,9 +66,9 @@ export function DeckQuickAdd({ deckId, limits, sections, onAdd }: {
         void submit();
       }}
     >
-      <div><div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-1 basis-full text-sm sm:basis-52">
-          Add a card
+      <div className="deck-add-row">
+        <label className="deck-add-name">
+          <span>Add a card</span>
           <CardNameSearch
             ref={input}
             value={text}
@@ -83,24 +83,23 @@ export function DeckQuickAdd({ deckId, limits, sections, onAdd }: {
             keepOpen={filtered}
             maxLength={200}
             placeholder="Type a name, or filters such as t:elf cmc<=3"
-            className={cn(filterInputClass, "mt-1 w-full")}
+            className={cn(filterInputClass, "w-full")}
           />
         </label>
-        <label className="text-sm">
+        <label className="deck-display-option">
           To
-          <select aria-label="Add to section" value={section} onChange={(event) => setSection(event.target.value as DeckSection)} className={cn(filterSelectClass, "mt-1 block")}>
+          <select aria-label="Add to section" value={section} onChange={(event) => setSection(event.target.value as DeckSection)} className={filterSelectClass}>
             {sections.map((value) => <option key={value} value={value}>{deckSectionLabel(value)}</option>)}
           </select>
         </label>
         <button type="submit" className={filterPrimaryButtonClass} disabled={name.length < 2}>Add</button>
-      </div></div>
-      <div className="mt-2 flex flex-wrap items-start gap-x-6 gap-y-1 text-sm">
-        {limits && <label className="flex min-h-6 items-center gap-2">
+
+        {limits && <label className="inline-flex min-h-8 min-w-0 items-center gap-2 text-sm">
           <input type="checkbox" checked={fits} onChange={(event) => setFits(event.target.checked)} />
-          Only cards that fit this deck <span className="text-[var(--app-muted)]">({limits})</span>
+          <span>Only cards that fit this deck <span className="app-muted">({limits})</span></span>
         </label>}
-        <details>
-          <summary className="min-h-6 cursor-pointer">Search tips</summary>
+        <details className="min-w-0 text-sm open:basis-full">
+          <summary className="min-h-6 w-fit cursor-pointer">Search tips</summary>
           <ul className="mt-1 space-y-1 text-[var(--app-muted)]">
             <li><code>4 Forest</code> adds four copies.</li>
             <li><code>t:elf cmc&lt;=3</code> finds Elves with mana value 3 or less.</li>

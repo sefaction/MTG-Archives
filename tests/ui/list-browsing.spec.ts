@@ -72,12 +72,14 @@ for (const width of [1366, 390, 320]) {
       const f = seed(tag, password);
       await login(page, tag, password);
       await page.goto(`/decks/${f.deck}?deckView=compact`);
-      await page.getByRole("button", { name: "Sort & filter", exact: true }).click();
       const filters = page.getByRole("form", { name: "Filter deck cards" });
       const search = filters.getByRole("searchbox", {
         name: "Search deck cards",
       });
-      await expect(filters).toContainText("Showing 3 of 3 deck entries");
+      const toggle = filters.getByRole("button", { name: /^Filters/ });
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(filters.getByLabel("Group by", { exact: true })).toBeVisible();
+      await expect(filters.getByLabel("Sort by", { exact: true })).toBeVisible();
       await page
         .getByRole("checkbox", {
           name: `Select ${tag} Needle Artifact`,
@@ -88,7 +90,7 @@ for (const width of [1366, 390, 320]) {
       await expect(search).toHaveValue("Other Creature");
       await expect(filters).toContainText("Showing 1 of 3 deck entries");
       await expect(filters).toContainText(
-        "1 selected entries are outside these filters",
+        "1 selected entry is hidden",
       );
       await search.press("Enter");
       await expect(search).toHaveValue("Other Creature");
@@ -104,6 +106,7 @@ for (const width of [1366, 390, 320]) {
       await page
         .getByRole("button", { name: "Clear card filters", exact: true })
         .click();
+      await toggle.click();
       await filters
         .getByRole("combobox", { name: "Filter section", exact: true })
         .selectOption("SIDEBOARD");
@@ -114,6 +117,11 @@ for (const width of [1366, 390, 320]) {
       await filters
         .getByRole("combobox", { name: "Filter card type", exact: true })
         .selectOption("Artifact");
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(toggle).toContainText("Filters (1)");
+      await expect(filters.getByLabel("Filter card type")).toBeHidden();
+      await expect(filters.getByRole("button", { name: "Clear card filters" })).toBeVisible();
       await expect(filters).toContainText("2 matching copies");
       await expect(
         page.getByText("4 cards · 3 missing · 1 of your copies in the deck", {
@@ -297,6 +305,8 @@ test("League library and complete rankings can be narrowed without altering snap
       name: "Filter League pool status",
       exact: true,
     });
+    const facets = page.getByRole("button", { name: /^Filters/ });
+    if ((await facets.getAttribute("aria-expanded")) === "false") await facets.click();
     await poolFilter.selectOption("pool-outside");
     await expect(
       page.getByRole("form", { name: "Filter deck cards" }),
