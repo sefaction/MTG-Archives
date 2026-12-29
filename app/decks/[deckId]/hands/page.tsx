@@ -56,7 +56,7 @@ export default async function DeckSampleHandsPage({
         </div>
       </section>
 
-      <DeckToolsNav deckId={deck.id} active="hands" canHunt={deck.canHunt} />
+      <DeckToolsNav deckId={deck.id} active="hands" canHunt={deck.canHunt} showPrimer={deck.showPrimer} />
       {deck.cards.some(card => card.section === "MAINBOARD" && card.quantity > 0) ? (
         <SampleHands cards={deck.cards} initialSeed={randomUUID()} />
       ) : (

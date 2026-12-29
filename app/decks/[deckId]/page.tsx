@@ -758,7 +758,8 @@ export default async function DeckDetailPage({
         </li>)}</ul></details>}
 
       <DeckListEditor
-        deckTools={<DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck && !deck.mainDeck)} />}
+        deckTools={<DeckToolsNav deckId={deck.id} active="builder" canHunt={Boolean(user?.playerId && user.id === deck.ownerUserId && !leagueDeck && !deck.mainDeck)}
+          showPrimer={!deck.mainDeck && (Boolean(deck.primer) || canEdit)} />}
         deckId={deck.id}
         cardLimits={deckLimitsLabel(deckCardLimits({ format: deck.format, league: Boolean(leagueDeck) }, commanders))}
         poolPicker={myLeagueCards && leagueDeck && (

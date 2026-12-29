@@ -35,6 +35,7 @@ First implementation batch for #268. The existing deck routes, data model and mu
 | Drag a card to another section or off the deck | Any view, with a mouse | Same limits as the card menu. Touch screens use the card menu |
 | Fold a group; group by subtype or artist | Card list | Folding lasts until the page is left |
 | Analysis, Sample Hands, Playtest | Shared Deck tools navigation; Back to deck on each tool | Same deck context, including public and League; sandbox remains device-local |
+| Primer | Shared Deck tools navigation | A written guide with headings, lists, links and `[[Card Name]]` links that open the card. Anyone who can see the deck can read it; only people who can edit the deck write it, and a locked League deck keeps the one it has. Versions share the primer of their Main deck. Copying your own deck copies it. The primer moves with a deck traded whole |
 | Folders, tags, bracket filters, library views and creation | Existing Decks library | Unchanged in this batch |
 
 The site says "put in deck" and "take out" for real cards. "Commit" remains in the code, the audit trail, the Wishlist and trades.

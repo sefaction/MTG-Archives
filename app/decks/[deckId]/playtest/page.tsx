@@ -61,7 +61,7 @@ export default async function DeckPlaytestPage({
         </div>
       </section>
 
-      <DeckToolsNav deckId={deck.id} active="playtest" canHunt={deck.canHunt} />
+      <DeckToolsNav deckId={deck.id} active="playtest" canHunt={deck.canHunt} showPrimer={deck.showPrimer} />
       {deck.cards
         .filter((card) => card.section !== "MAYBEBOARD" || card.isCommander)
         .reduce((sum, card) => sum + card.quantity, 0) > MAX_PLAYTEST_CARDS ? (

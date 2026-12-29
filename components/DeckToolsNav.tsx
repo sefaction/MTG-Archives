@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cn } from "./filterStyles";
 import { DeckToolLink } from "./DeckToolLink";
 
-export type DeckToolPage = "builder" | "analysis" | "hands" | "playtest";
+export type DeckToolPage = "builder" | "analysis" | "hands" | "playtest" | "primer";
 
 const tools: Array<{
   id: DeckToolPage;
@@ -14,6 +14,7 @@ const tools: Array<{
   { id: "analysis", label: "Analysis", path: "/analysis", available: true },
   { id: "hands", label: "Sample Hands", path: "/hands", available: true },
   { id: "playtest", label: "Playtest", path: "/playtest", available: true },
+  { id: "primer", label: "Primer", path: "/primer", available: true },
 ];
 
 export function deckToolHref(deckId: string, view: unknown) {
@@ -25,10 +26,13 @@ export function DeckToolsNav({
   deckId,
   active,
   canHunt,
+  showPrimer,
 }: {
   deckId: string;
   active: DeckToolPage;
   canHunt: boolean;
+  /** False when there is nothing to read and this person cannot write one. */
+  showPrimer: boolean;
 }) {
   return (
     <nav
@@ -37,7 +41,7 @@ export function DeckToolsNav({
         ? "flex min-w-0 flex-wrap items-center gap-1.5"
         : "app-panel flex items-center gap-2 p-2 max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[&>*]:shrink-0 sm:flex-wrap"}
     >
-      {tools.map((tool) =>
+      {tools.filter((tool) => tool.id !== "primer" || showPrimer).map((tool) =>
         tool.available ? (
           <DeckToolLink
             key={tool.id}

@@ -64,6 +64,7 @@ import {
 import { changeDeckFolder, restoreDeckFolder, FolderUndoError } from "@/lib/deck-folder-undo";
 import { createOwnedFolder, renameOwnedFolder, fileOwnedDeck, ownedFolderId } from "@/lib/deck-folder-actions";
 import { DECK_FOLDER_ROOT_VALUE } from "@/lib/deck-folders";
+import { MAX_PRIMER_LENGTH } from "@/lib/primer-text";
 import { requireMainDeck, withMainLeague } from "@/lib/deck-versions";
 import { parseDeckTags, replaceDeckTags } from "@/lib/deck-tags";
 import {
@@ -936,6 +937,26 @@ export async function saveDeckText(input: { deckId: string; text: string; revisi
     return { problems: [error instanceof Error && !("code" in error) ? error.message : "The text could not be saved. Refresh and try again."] };
   }
   revalidatePath(`/decks/${deckId}`);
+  return {};
+}
+
+/** Save the primer, unless someone saved another one since this one was opened. */
+export async function saveDeckPrimer(input: { deckId: string; primer: string; previous: string }): Promise<{ error?: string }> {
+  const deckId = String(input.deckId), primer = String(input.primer).replace(/\r\n?/g, "\n");
+  if (primer.length > MAX_PRIMER_LENGTH) return { error: `A primer can have up to ${MAX_PRIMER_LENGTH.toLocaleString("en-US")} characters.` };
+  try {
+    const { deck } = await requireManagedDeck(deckId);
+    requireMainDeck(deck);
+    await prisma.$transaction(async (tx) => {
+      await lockWritableDeck(tx, deckId, deck.ownerUserId);
+      const saved = await tx.deck.findUniqueOrThrow({ where: { id: deckId }, select: { primer: true } });
+      if ((saved.primer ?? "") !== String(input.previous)) throw new Error("This primer was changed somewhere else. Copy your text, then refresh the page.");
+      await tx.deck.update({ where: { id: deckId }, data: { primer: primer.trim() ? primer : null } });
+    });
+  } catch (error) {
+    return { error: error instanceof Error && !("code" in error) ? error.message : "The primer could not be saved. Copy your text, then try again." };
+  }
+  revalidatePath(`/decks/${deckId}`, "layout");
   return {};
 }
 

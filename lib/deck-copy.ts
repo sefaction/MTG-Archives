@@ -12,7 +12,7 @@ export function deckCopyCards(cards: DeckCard[], withNotes: boolean) {
 
 /**
  * A new private deck with the same list. Physical copies, proxies, history and League entries stay with the
- * original. Card notes, the description, folder and deck tags are only copied from your own deck.
+ * original. Card notes, the description, primer, folder and deck tags are only copied from your own deck.
  * The caller has checked that this person may see the deck, and holds their deck lock.
  */
 export async function copyDeck(tx: Prisma.TransactionClient, deckId: string, userId: string) {
@@ -30,7 +30,7 @@ export async function copyDeck(tx: Prisma.TransactionClient, deckId: string, use
       bracket: source.bracket,
       bracketUpdatedAt: source.bracket ? new Date() : null,
       bannerPositionX: source.bannerPositionX, bannerPositionY: source.bannerPositionY, bannerZoom: source.bannerZoom,
-      ...(own ? { description: source.description, folderId: source.mainDeck?.folderId ?? source.folderId } : {}),
+      ...(own ? { description: source.description, primer: source.primer, folderId: source.mainDeck?.folderId ?? source.folderId } : {}),
       cards: { create: deckCopyCards(source.cards, own) },
     },
   });

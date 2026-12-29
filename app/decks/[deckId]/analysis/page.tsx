@@ -56,7 +56,7 @@ export default async function DeckAnalysisPage({
         </div>
       </section>
 
-      <DeckToolsNav deckId={deck.id} active="analysis" canHunt={deck.canHunt} />
+      <DeckToolsNav deckId={deck.id} active="analysis" canHunt={deck.canHunt} showPrimer={deck.showPrimer} />
       <ManaCurveAnalysis cards={deck.cards} hasCommanders={hasCommanders} />
     </main>
   );
