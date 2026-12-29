@@ -161,7 +161,7 @@ export default async function Page({
                   ["API base URL", scryfallStatus.apiBaseUrl],
                   [
                     "Throttle interval",
-                    `${scryfallStatus.minRequestIntervalMs} ms/request/process`,
+                    `Card searches under 2 a second, other requests ${Math.max(scryfallStatus.minRequestIntervalMs, 110)} ms apart`,
                   ],
                   ["Cached printings", cachedPrintings],
                   ["Never checked", dueForRefresh],

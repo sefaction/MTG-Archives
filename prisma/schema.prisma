@@ -2512,3 +2512,11 @@ model DeckProxyCount {
   @@id([ownerUserId, deckCardId])
   @@index([deckCardId])
 }
+
+/// One row: when the website and workers may next ask Scryfall for something (lib/scryfall-pace.ts).
+model ScryfallPace {
+  id            Int    @id
+  nextRequestAt BigInt @default(0)
+  nextSearchAt  BigInt @default(0)
+  pausedUntil   BigInt @default(0)
+}
