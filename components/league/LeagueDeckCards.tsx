@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { addLeagueDeckCard } from "@/app/decks/actions";
 import { CardLink } from "@/components/CardLink";
@@ -113,7 +114,7 @@ export function LeagueDeckCards({ deckId, cards, lands, commanderColors, title, 
             const canLead = !commanderColors && /\bLegendary\b.*\bCreature\b/.test(card.typeLine);
             return (
               <li key={card.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                {card.imageUri && <img src={card.imageUri} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded object-cover" />}
+                {card.imageUri && <img src={cardImageSrc(card.imageUri)} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded object-cover" />}
                 <span className="min-w-0 flex-1 basis-40">
                   <span className="flex flex-wrap items-center gap-2"><CardLink name={card.name} cardId={card.cardId} /> <ManaCost value={card.manaCost} /></span>
                   <span className="block text-xs text-[var(--app-muted)]">

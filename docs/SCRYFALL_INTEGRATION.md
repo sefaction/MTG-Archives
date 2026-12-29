@@ -39,6 +39,20 @@ The throttle is in-process. The default Compose deployment runs one web containe
 
 Choosing a card in Quick add shows the site's own printings at once, then asks Scryfall for that exact card and adds any paper printing the site does not have (`lib/new-printings.ts`). Each card is checked at most once every six hours. If Scryfall cannot be reached, the site's own printings still work and the page says so.
 
+## Card images
+
+Pages load card images from this site at `/card-images/…`, not from Scryfall (`cardImageSrc` in `lib/card-image-url.ts`). Copies are kept in `card-images` inside `SCRYFALL_CONTAINER_DATA_PATH`. They arrive in two ways:
+
+- **Owned cards.** The web server goes through every printing that any player owns and saves the front and back (`lib/owned-card-images.ts`). It downloads one image at a time with two seconds between them, then looks for newly added cards every hour. Images already saved are skipped, so a restart carries on where it stopped. Progress is under Scryfall on the Admin page.
+- **Everything else.** Other images, such as cards in a deck list or search, are saved the first time a signed-in member sees them.
+
+Rules:
+
+- A saved copy is always shown first. When Scryfall's version number says there is a newer picture, the saved one is shown while the new one downloads.
+- When nothing is saved and the server cannot get the image, another saved size stands in. Without one, the browser is sent to Scryfall. Visitors who are not signed in never cause a download.
+- After an error the server leaves Scryfall alone for a minute, or ten minutes when refused (429 or 403), or as long as `Retry-After` asks. The owned-card job waits at least 15 minutes. Scryfall's [rate limits](https://scryfall.com/docs/api/rate-limits) cover `api.scryfall.com` and not its image files, so this pace is a courtesy.
+- Saving stops when the disk has less than 5 GB free. Images are left out of application backups. The folder can be deleted at any time.
+
 ## Bulk data status
 
 Persistent Scryfall bulk-data storage is now configured with `SCRYFALL_DATA_PATH` on the host and `SCRYFALL_CONTAINER_DATA_PATH` in the web container. Full streaming bulk import is intentionally deferred; it should be implemented as an explicit admin maintenance job rather than running during web startup.

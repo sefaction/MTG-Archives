@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { confirmAction } from "./feedback/confirmAction";
 import {
   useRef,
@@ -570,7 +571,7 @@ export function PlaytestSandbox({
         ) : null}
         {viewed ? (
           <DeckWorkspaceDialog title={displayedName(viewed)} closeOnBackdrop onClose={() => setViewing(null)}>
-            {cardImage(viewed) ? <img src={cardImage(viewed)!} alt={displayedName(viewed)} className="mx-auto max-h-[75dvh] rounded-xl" />
+            {cardImage(viewed) ? <img src={cardImageSrc(cardImage(viewed)!)} alt={displayedName(viewed)} className="mx-auto max-h-[75dvh] rounded-xl" />
               : <p>No picture for this card.</p>}
           </DeckWorkspaceDialog>
         ) : null}

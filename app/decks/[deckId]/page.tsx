@@ -1,3 +1,4 @@
+import { cardImageSrc } from "@/lib/card-image-url";
 import { readDeckProxies } from "@/lib/connector-deck-settings";
 import { formatMoney } from "@/lib/format-money";
 export const dynamic = "force-dynamic";
@@ -631,7 +632,7 @@ export default async function DeckDetailPage({
                   aria-hidden="true"
                   className="absolute inset-0 scale-110 opacity-75 blur-2xl saturate-150"
                   style={{
-                    backgroundImage: `url(${heroImage})`,
+                    backgroundImage: `url(${cardImageSrc(heroImage)})`,
                     backgroundPosition: heroPosition,
                     backgroundSize: "cover",
                   }}
@@ -648,7 +649,7 @@ export default async function DeckDetailPage({
                   aria-hidden="true"
                   className="absolute inset-0"
                   style={{
-                    backgroundImage: `url(${heroImage})`,
+                    backgroundImage: `url(${cardImageSrc(heroImage)})`,
                     backgroundPosition: heroPosition,
                     backgroundRepeat: "no-repeat",
                     backgroundSize: heroSize,

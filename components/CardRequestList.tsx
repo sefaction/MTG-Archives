@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardLink } from "./CardLink";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActionRequirements, actionRequirementsReady, type ActionRequirement } from "./ActionRequirements";
@@ -275,7 +276,7 @@ function CardRequestDrawer({ ownerName, submitPath, items, update, onClose }: {
           const problem = issue && (issue.reason === "not_listed" || item.quantity > issue.available) ? issue : undefined;
           return <li key={item.key} className="flex flex-wrap items-center gap-3 p-2" data-card-request-line={item.key}
             data-issue={problem?.reason}>
-            {item.imageSmall ? <img src={item.imageSmall} alt="" width={40} height={56} loading="lazy" className="h-14 w-10 shrink-0 rounded object-cover" /> : null}
+            {item.imageSmall ? <img src={cardImageSrc(item.imageSmall)} alt="" width={40} height={56} loading="lazy" className="h-14 w-10 shrink-0 rounded object-cover" /> : null}
             <div className="min-w-0 flex-1 basis-40">
               <p className="break-words"><CardLink name={item.cardName} cardId={item.cardId} /></p>
               <p className="text-xs text-[var(--app-muted)]">{item.printing}</p>

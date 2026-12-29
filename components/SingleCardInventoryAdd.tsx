@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardNameSearch } from "./CardNameSearch";
 import { usePrintingSearch } from "./PrintingSearch";
 
@@ -161,7 +162,7 @@ function ManualAddForm({
           >
             {result.imageUri ? (
               <img
-                src={result.imageUri}
+                src={cardImageSrc(result.imageUri)}
                 alt=""
                 className="h-20 w-14 rounded object-cover"
               />

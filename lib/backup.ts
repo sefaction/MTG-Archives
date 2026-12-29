@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { cardImageRoot } from "./card-image-store";
 import { checkRestoredWebhooks } from "./backup-webhooks";
 import { protectBackupWorkspace, sweepBackupWorkspaces } from "./backup-workspace";
 import { createInterface } from "node:readline/promises";
@@ -860,7 +861,9 @@ async function prepareAppdataArchive(bundleRoot: string) {
 // A custom appdata root can contain the backup share. Walk just the ancestors
 // of that share so fs.cp never receives a destination inside its source.
 export async function copyBackupDirectory(source: string, destination: string, backupRoot: string) {
-  const include = (path: string) => !(process.env.UPLOADS_DATA_PATH &&
+  // Saved card art can be many gigabytes and is downloaded again when needed.
+  const cardImages = resolve(cardImageRoot());
+  const include = (path: string) => resolve(path) !== cardImages && !(process.env.UPLOADS_DATA_PATH &&
     isInsidePath(path, resolve(process.env.UPLOADS_DATA_PATH, "correction-library-v1")) &&
     basename(path) === "temporary");
   if (!include(source)) return;

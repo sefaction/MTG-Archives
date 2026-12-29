@@ -1,4 +1,5 @@
 "use client";
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardLink } from "./CardLink";
 import { storageSectionKey } from "@/lib/storage-layout";
 import { ViewerTime } from "@/components/ViewerTime";
@@ -824,7 +825,7 @@ export function BulkCleanup({
                         />
                         {row.imageUri && (
                           <img
-                            src={row.imageUri}
+                            src={cardImageSrc(row.imageUri)}
                             alt={
                               row.position ? `Scan ${row.position}` : row.name
                             }

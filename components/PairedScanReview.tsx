@@ -1,4 +1,5 @@
 "use client";
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardLink } from "./CardLink";
 import { useCallback, useEffect, useId, useMemo, useState, useRef } from "react";
 import type {
@@ -1406,7 +1407,7 @@ function PairItem({
                     >
                       <img
                         alt={`Selected reference side ${index + 1}`}
-                        src={reference}
+                        src={cardImageSrc(reference)}
                         className="object-contain max-h-full max-w-full"
                       />
                     </CardLink>

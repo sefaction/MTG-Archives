@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { CardLink } from "./CardLink";
 import { DeckCardDrawer, type DeckDrawerTab } from "./DeckCardDrawer";
 import { commitmentBadge, commitmentStatus } from "./DeckMyCopies";
@@ -223,7 +224,7 @@ function DeckCardImageFlipper({
             }}
           >
             <img
-              src={front}
+              src={cardImageSrc(front)}
               alt={row.cardName}
               loading="lazy"
               decoding="async"
@@ -233,7 +234,7 @@ function DeckCardImageFlipper({
             />
             {back ? (
               <img
-                src={back}
+                src={cardImageSrc(back)}
                 alt={`${row.cardName} back face`}
                 loading="lazy"
                 decoding="async"

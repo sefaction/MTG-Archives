@@ -1,3 +1,4 @@
+import { ownedCardImageStatusText } from "@/lib/owned-card-images";
 import { AdminAccountForm } from "@/components/AdminAccountForm";
 import { createAdminAccount, updateAdminAccount } from "@/lib/admin-account-update";
 import { AdminNav } from "@/components/admin/AdminNav";
@@ -173,6 +174,7 @@ export default async function Page({
                     "Recent error",
                     scryfallStatus.recentErrorKind ?? "None in this process",
                   ],
+                  ["Saved card images", ownedCardImageStatusText()],
                   ["Bulk data path", scryfallStatus.bulkDataPath],
                 ].map(([label, value]) => (
                   <div

@@ -1,3 +1,4 @@
+import { cardImageSrc } from "@/lib/card-image-url";
 import { ViewerTime } from "@/components/ViewerTime";
 import { CardLink } from "@/components/CardLink";
 import Link from "next/link";
@@ -151,7 +152,7 @@ export default async function HandoffHistory({
           >
             {row.facts.card.imageUri && (
               <img
-                src={row.facts.card.imageUri}
+                src={cardImageSrc(row.facts.card.imageUri)}
                 alt=""
                 className="h-24 w-[69px] shrink-0 rounded object-contain"
               />

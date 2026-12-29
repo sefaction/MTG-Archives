@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import { usePrintingSearch } from "./PrintingSearch";
 
 import { useMemo, useState } from "react";
@@ -101,7 +102,7 @@ export function DeckCardPicker({
           >
             {result.imageUri ? (
               <img
-                src={result.imageUri}
+                src={cardImageSrc(result.imageUri)}
                 alt=""
                 className="h-16 w-11 rounded object-cover"
               />

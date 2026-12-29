@@ -24,7 +24,7 @@ test("deck card view uses commander artwork with partner support", () => {
   assert.match(cardDetails, /commanderNames:/);
   assert.match(cardDetails, /row\.isCommander/);
   assert.match(deckWorkspace, /deck\.commanderImages\s*\.slice\(0, 2\)/);
-  assert.match(deckWorkspace, /backgroundImage: `url\(\$\{image\}\)`/);
+  assert.match(deckWorkspace, /backgroundImage: `url\(\$\{cardImageSrc\(image\)\}\)`/);
 });
 
 test("deck cards present primary details and effective committal progress", () => {

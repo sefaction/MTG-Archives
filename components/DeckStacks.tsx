@@ -1,5 +1,6 @@
 "use client";
 
+import { cardImageSrc } from "@/lib/card-image-url";
 import type { DeckEditorRow } from "./DeckListEditor";
 import { getInventoryCardImagePair, type InventoryCardImageFace } from "@/lib/inventory-card-images";
 import { ownershipStatus } from "@/lib/deck-view";
@@ -69,7 +70,7 @@ export function DeckStacks({ groups, collapsed, onCollapse, showOwnership, onOpe
                   >
                     {/* The name shows until the picture has loaded, and when there is none. */}
                     <span className="absolute inset-x-0 top-0 block truncate border-b border-[var(--app-border)] px-2 py-1 text-xs font-semibold">{row.cardName}</span>
-                    {image && <img src={image} alt="" loading="lazy" decoding="async" width={488} height={680} className="relative h-full w-full object-cover" />}
+                    {image && <img src={cardImageSrc(image)} alt="" loading="lazy" decoding="async" width={488} height={680} className="relative h-full w-full object-cover" />}
                     {short && (
                       <span aria-hidden="true" className={cn("absolute left-[1.5%] top-[4%] h-2 w-2 rounded-full ring-1 ring-black",
                         status === "Missing" ? "bg-red-500" : "bg-amber-400")} />

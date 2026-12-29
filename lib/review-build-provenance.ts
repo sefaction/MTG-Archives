@@ -20,6 +20,7 @@ const roots = [
   ".dockerignore",
   "docker-entrypoint.sh",
   "next.config.ts",
+  "instrumentation.ts",
   "proxy.ts",
   "next-env.d.ts",
   "types.d.ts",
