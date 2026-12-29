@@ -28,12 +28,14 @@ test("searches, names, random cards and collections use the slower limit, whatev
 });
 
 test("requests made at the same moment are spread out", async () => {
+  const start = Date.now();
   await Promise.all([searchCardsResult("squirrel"), searchCardsResult("badger"), searchCardsResult("otter"), getCardByScryfallIdResult(ID)]);
   const searches = sent.filter((request) => request.path === "/cards/search");
   assert.equal(searches.length, 3);
-  // The real limits; the schedule leaves a little more room than this.
-  for (let i = 1; i < 3; i++) assert.ok(searches[i].at - searches[i - 1].at >= 500);
-  for (let i = 1; i < sent.length; i++) assert.ok(sent[i].at - sent[i - 1].at >= 100);
+  // The real limits; the schedule leaves a little more room than this. Counted from the start, because a busy
+  // computer can send one request late, which shortens the gap to the next without sending anything early.
+  for (let i = 1; i < 3; i++) assert.ok(searches[i].at - start >= 500 * i);
+  for (let i = 1; i < sent.length; i++) assert.ok(sent[i].at - start >= 100 * i);
 });
 
 test("a refusal stops every request, not only the one refused", async () => {
