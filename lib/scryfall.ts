@@ -1,3 +1,4 @@
+import { pauseScryfall, resetScryfallPaceForTests, scryfallIntervals, scryfallPausedMs, takeScryfallTurn } from "./scryfall-pace";
 export type ScryfallErrorKind =
   | "NOT_FOUND"
   | "INVALID_QUERY"
@@ -126,6 +127,9 @@ const DEFAULT_USER_AGENT = "MTG-Archives/1.0";
 const DEFAULT_ACCEPT = "application/json;q=0.9,*/*;q=0.8";
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const COLLECTION_BATCH_SIZE = 75;
+// When Scryfall says to slow down without saying for how long.
+const DEFAULT_PAUSE_MS = 30_000;
+const LONGEST_PAUSE_TO_WAIT_MS = 35_000;
 
 type ClientConfig = {
   baseUrl: string;
@@ -135,8 +139,6 @@ type ClientConfig = {
   timeoutMs: number;
 };
 
-let throttleTail: Promise<void> = Promise.resolve();
-let lastRequestStartedAt = 0;
 let lastSuccessfulRequestAt: Date | null = null;
 let lastFailedRequestAt: Date | null = null;
 let recentErrorKind: ScryfallErrorKind | null = null;
@@ -204,19 +206,17 @@ function sleep(ms: number, signal?: AbortSignal) {
   });
 }
 
-async function throttle(config: ClientConfig) {
-  const previous = throttleTail;
-  let release!: () => void;
-  throttleTail = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await previous;
-  const elapsed = Date.now() - lastRequestStartedAt;
-  if (elapsed < config.minRequestIntervalMs) {
-    await sleep(config.minRequestIntervalMs - elapsed);
+/** Wait for this request's turn. Returns how long Scryfall is off limits when that is too long to wait. */
+async function throttle(path: string, config: ClientConfig, signal?: AbortSignal | null): Promise<number | null> {
+  const official = new URL(config.baseUrl).hostname === "api.scryfall.com";
+  const intervals = scryfallIntervals(path, config.minRequestIntervalMs, official);
+  for (;;) {
+    const { waitMs, pausedMs } = await takeScryfallTurn(intervals, official);
+    if (pausedMs > LONGEST_PAUSE_TO_WAIT_MS) return pausedMs;
+    if (waitMs > 0) await sleep(waitMs, signal ?? undefined);
+    // Another request may have been told to slow down while this one waited.
+    if (!scryfallPausedMs()) return null;
   }
-  lastRequestStartedAt = Date.now();
-  release();
 }
 
 function retryAfterMs(value: string | null) {
@@ -236,6 +236,18 @@ function jitteredBackoff(attempt: number, retryAfter?: number) {
 
 function makeCorrelationId() {
   return `sf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function rateLimitedError(retryAfter?: number): ScryfallClientError {
+  return {
+    kind: "RATE_LIMITED",
+    message: retryAfter
+      ? `Scryfall is rate limiting requests. Retry after ${Math.ceil(retryAfter / 1000)} seconds.`
+      : "Scryfall is rate limiting requests.",
+    status: 429,
+    retryable: true,
+    retryAfterMs: retryAfter,
+  };
 }
 
 async function parseScryfallError(res: Response): Promise<ScryfallClientError> {
@@ -278,16 +290,7 @@ async function parseScryfallError(res: Response): Promise<ScryfallClientError> {
     };
   }
   if (res.status === 429) {
-    return {
-      kind: "RATE_LIMITED",
-      message: retryAfter
-        ? `Scryfall is rate limiting requests. Retry after ${Math.ceil(retryAfter / 1000)} seconds.`
-        : "Scryfall is rate limiting requests.",
-      status: res.status,
-      retryable: true,
-      retryAfterMs: retryAfter,
-      details,
-    };
+    return { ...rateLimitedError(retryAfter), details };
   }
   return {
     kind: "UPSTREAM",
@@ -331,7 +334,17 @@ async function requestJson<T>(
     }
     attempts += 1;
     const started = Date.now();
-    await throttle(config);
+    let pausedMs: number | null;
+    try {
+      pausedMs = await throttle(path, config, init.signal);
+    } catch (error) {
+      // Cancelled while waiting; the check above reports it.
+      if (!init.signal?.aborted) throw error;
+      continue;
+    }
+    if (pausedMs !== null) {
+      return { ok: false, correlationId, requestsMade, error: rateLimitedError(pausedMs) };
+    }
     requestsMade += 1;
     requestCount += 1;
     const controller = new AbortController();
@@ -380,10 +393,14 @@ async function requestJson<T>(
       }
 
       const normalized = await parseScryfallError(res);
+      if (res.status === 429) {
+        await pauseScryfall(normalized.retryAfterMs ?? DEFAULT_PAUSE_MS, url.hostname === "api.scryfall.com");
+      }
       if (
         init.signal?.aborted ||
         !normalized.retryable ||
-        attempts > config.maxRetries
+        attempts > config.maxRetries ||
+        (normalized.retryAfterMs ?? 0) > LONGEST_PAUSE_TO_WAIT_MS
       ) {
         lastFailedRequestAt = new Date();
         recentErrorKind = normalized.kind;
@@ -741,8 +758,7 @@ export async function searchCards(q: string): Promise<ScryfallCard[]> {
 }
 
 export function __resetScryfallClientForTests() {
-  throttleTail = Promise.resolve();
-  lastRequestStartedAt = 0;
+  resetScryfallPaceForTests();
   lastSuccessfulRequestAt = null;
   lastFailedRequestAt = null;
   recentErrorKind = null;

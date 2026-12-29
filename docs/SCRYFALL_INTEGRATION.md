@@ -19,12 +19,13 @@
 
 - Default base URL: `https://api.scryfall.com`.
 - Default user agent: `MTG-Archives/1.0`.
-- Default request interval: 100 ms between outbound requests per web process.
+- Card searches, name lookups, random cards and card collections are at least 550 ms apart, and every other request at least 110 ms. That is slightly slower than [Scryfall asks](https://scryfall.com/docs/api/rate-limits). `SCRYFALL_MIN_REQUEST_INTERVAL_MS` can only make this slower.
+- After a `429`, everything waits for as long as `Retry-After` says, or 30 seconds without one. A request that would wait more than 35 seconds fails with a clear message instead.
 - Retryable statuses: `429`, `500`, `502`, `503`, and `504`.
 - Permanent statuses such as `400` and `404` are returned as structured errors and are not retried aggressively.
 - `Retry-After` is honored when Scryfall supplies it; otherwise the client uses exponential backoff with jitter.
 
-The throttle is in-process. The default Compose deployment runs one web container, so the default request rate remains conservative. If multiple web replicas are introduced later, each process will maintain its own throttle and a distributed limiter should be considered.
+The website and the workers share one schedule, kept in the `ScryfallPace` table (`lib/scryfall-pace.ts`), so together they stay within the limits. If the database cannot be reached, each process keeps to the limits by itself.
 
 ## Cache-first matching sequence
 
