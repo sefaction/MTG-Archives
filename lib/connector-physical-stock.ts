@@ -103,7 +103,7 @@ export async function applyCorrection(tx: Tx, actorId: string, summary: Awaited<
       const lot = await tx.inventoryItem.create({data: {
         ...attributes, quantity: row.quantity, cardId: source.cardId, currentOwnerId: source.currentOwnerId,
         originalOpenerId: source.originalOpenerId, roundId: source.roundId, acquiredFromPullId: source.acquiredFromPullId,
-        locationId: source.locationId, locationSection: source.locationSection, sourceType: source.sourceType, notes: source.notes,
+        locationId: source.locationId, locationSection: source.locationSection, sourceType: source.sourceType, notes: source.notes, addedAt: source.addedAt,
       }});
       destination = lot.id;
     } else {

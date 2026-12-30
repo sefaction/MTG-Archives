@@ -87,7 +87,7 @@ export async function restoreDeckStorage(tx: Tx, actorId: string, ownerId: strin
       await tx.$executeRaw`INSERT INTO "InventoryItem" SELECT * FROM jsonb_populate_record(NULL::"InventoryItem", ${row}::jsonb)`;
     } else {
       await tx.$executeRaw`UPDATE "InventoryItem" i SET quantity=b.quantity, "locationId"=b."locationId",
-          "locationSection"=b."locationSection", "locationSectionKey"=b."locationSectionKey", "updatedAt"=b."updatedAt"
+          "locationSection"=b."locationSection", "locationSectionKey"=b."locationSectionKey", "updatedAt"=b."updatedAt", "addedAt"=b."addedAt"
         FROM jsonb_populate_record(NULL::"InventoryItem", ${row}::jsonb) b WHERE i.id=b.id`;
     }
   }

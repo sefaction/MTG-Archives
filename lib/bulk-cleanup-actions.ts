@@ -385,6 +385,7 @@ export async function performBulkActionInTransaction(
               acquiredFromPullId: item.acquiredFromPullId,
               roundId: item.roundId,
               notes: item.notes,
+              addedAt: item.addedAt,
               locationId: targetId,
               locationSection: targetSection,
             },

@@ -1,5 +1,6 @@
 import { readInventoryGroupPage } from "@/lib/read-inventory-group-page";
-import { inventoryRowFacts } from "@/lib/inventory-row-facts";
+import { inventoryRowFacts, newestStackDate } from "@/lib/inventory-row-facts";
+import { sortsNewestFirst } from "@/lib/inventory-sort";
 import { inventoryCollectrLinks } from "@/lib/collectr";
 import { selectInventoryCardPrice } from "@/lib/inventory-price";
 import { inventoryPageScopeWhere } from "@/lib/inventory-page-groups";
@@ -113,7 +114,7 @@ export default async function InventoryPage({
     p.browse === "infinite" ? "infinite" : "paginated";
   const sortField = p.sort || "cardName";
   const sortDirection: "asc" | "desc" =
-    p.sortDir === "desc" || (!p.sortDir && sortField === "releasedAt")
+    p.sortDir === "desc" || (!p.sortDir && sortsNewestFirst(String(sortField)))
       ? "desc"
       : "asc";
   const currentPage =
@@ -947,6 +948,7 @@ export default async function InventoryPage({
           : JSON.stringify(i.card.keywords ?? ""),
         notes: i.notes ?? "",
         condition: i.condition,
+        addedAt: newestStackDate(displayMode === "grouped" ? entry.printings : [i]),
         ...inventoryRowFacts(displayMode === "grouped" ? entry.printings : [i], inventoryDefaultByPlayer),
         imageUri:
           (i.card.imageUris as any)?.normal ??
@@ -992,6 +994,11 @@ export default async function InventoryPage({
   if (p.sort) clearFilterParams.set("sort", String(p.sort));
   if (p.sortDir) clearFilterParams.set("sortDir", String(p.sortDir));
   const clearFiltersHref = `/inventory?${clearFilterParams.toString()}`;
+  const recentParams = new URLSearchParams(clearFilterParams);
+  recentParams.set("added", "30");
+  recentParams.set("sort", "addedAt");
+  recentParams.set("sortDir", "desc");
+  const recentlyAddedHref = `/inventory?${recentParams.toString()}`;
   const hasActiveFilters = INVENTORY_FILTER_PARAM_KEYS.some((key) => {
     const value = (p as Record<string, any>)[key];
     return (Array.isArray(value) ? value : [value]).some(
@@ -1080,7 +1087,10 @@ export default async function InventoryPage({
               .toLocaleString()}{" "}
             physical copies
           </p>
-          {user&&<a href="/inventory/handoffs" className="inline-block text-sm underline">Gifts and traded-away history</a>}
+          {user && <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <a href={recentlyAddedHref} className="underline">Recently added</a>
+            <a href="/inventory/handoffs" className="underline">Gifts and traded-away history</a>
+          </p>}
           {totalMatchingCount === 0 ? (
             <div role="status" className="rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-5 text-sm">
               <h2 className="font-semibold">

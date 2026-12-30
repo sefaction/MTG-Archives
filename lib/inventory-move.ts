@@ -1,3 +1,4 @@
+import { newestAddedAt } from "./inventory-added-at";
 import { Prisma } from "@prisma/client";
 import { equivalentInventoryConditions } from "./inventory-condition";
 import { normalizeLocationSection } from "./inventory-locations";
@@ -60,7 +61,7 @@ export async function moveInventoryQuantityWithinTransaction(
     if (matching) {
       await tx.inventoryItem.update({
         where: { id: matching.id },
-        data: { quantity: { increment: input.quantity } },
+        data: { quantity: { increment: input.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
       });
       await tx.inventoryItem.delete({ where: { id: source.id } });
       return {
@@ -97,7 +98,7 @@ export async function moveInventoryQuantityWithinTransaction(
   if (matching) {
     await tx.inventoryItem.update({
       where: { id: matching.id },
-      data: { quantity: { increment: input.quantity } },
+      data: { quantity: { increment: input.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
     });
     return {
       source,

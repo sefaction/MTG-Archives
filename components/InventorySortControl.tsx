@@ -1,6 +1,7 @@
 "use client";
 
 import { cn, filterButtonClass, filterLabelClass, filterSelectClass } from "./filterStyles";
+import { sortsNewestFirst } from "@/lib/inventory-sort";
 import { inventorySortHref } from "./inventorySortNavigation";
 
 export function InventorySortControl({
@@ -23,7 +24,7 @@ export function InventorySortControl({
     <>
       <label className={cn(filterLabelClass, "ml-2")}>Sort by
         <select aria-label={label} value={field} className={cn(filterSelectClass, "ml-2")}
-          onChange={event => navigate(event.target.value, direction)}>
+          onChange={event => navigate(event.target.value, sortsNewestFirst(event.target.value) ? "desc" : direction)}>
           {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
       </label>

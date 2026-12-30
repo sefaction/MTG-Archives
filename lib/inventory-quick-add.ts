@@ -1,3 +1,4 @@
+import { addedAtBefore } from "./inventory-added-at";
 import { createHash } from "node:crypto";
 import { FoilStatus, InventoryLocationKind, Prisma, PrismaClient } from "@prisma/client";
 import { inventoryAuditAction, recordInventoryAudit } from "./inventory-audit";
@@ -113,7 +114,9 @@ export async function undoManualAdd(db: Db, actor: ManualAddActor, requestId: st
       metadata: { undoOfAuditId: receiptId, quantityRemoved: quantity, beforeQuantity: item.quantity, afterQuantity: remaining },
       reason: `Undid a manual add of ${quantity}.`,
     });
-    if (remaining) await tx.inventoryItem.update({ where: { id: item.id }, data: { quantity: remaining } });
+    if (remaining) await tx.inventoryItem.update({ where: { id: item.id }, data: { quantity: remaining,
+      // A newer addition to the same stack keeps its own date.
+      ...(item.addedAt.getTime() === addedAtBefore(receipt.afterJson)?.getTime() ? { addedAt: addedAtBefore(receipt.beforeJson) } : {}) } });
     else await tx.inventoryItem.delete({ where: { id: item.id } });
     return { replay: false, remaining };
   });

@@ -1,3 +1,4 @@
+import { newestAddedAt } from "./inventory-added-at";
 import { matchingBatchSize, matchingInventory } from "./inventory-matching-batches";
 import { isLockedSourceLocation } from "./location-kinds";
 import type { InventoryFilters } from "./inventory-filters";
@@ -391,6 +392,7 @@ export type InventoryLocationBreakdownEntry = {
   condition?: string | null;
   language?: string | null;
   sourceType?: string | null;
+  addedAt?: string;
   locationKind?: InventoryLocationKind | null;
   locationActive?: boolean | null;
   locationSystemManaged?: boolean | null;
@@ -525,6 +527,7 @@ export function getInventoryExactPrintings<T extends InventoryWithCardLocation>(
       condition: normalizedCondition,
       language: item.language,
       sourceType: item.sourceType,
+      addedAt: item.addedAt?.toISOString(),
       notes: item.notes ?? null,
       locationKind: (item.location as any)?.kind ?? null,
       locationActive: (item.location as any)?.active ?? null,
@@ -626,6 +629,7 @@ export function groupInventoryPageGroupsByCardName<
     cardId: string;
     foilStatus?: string;
     sortFacts?: InventorySortFacts;
+    addedAt?: Date;
     _sum?: { quantity?: number | null };
     _count?: { _all?: number };
   },
@@ -660,6 +664,7 @@ export function groupInventoryPageGroupsByCardName<
     }
     existing._sum.quantity += group._sum?.quantity ?? 0;
     existing._count._all += group._count?._all ?? 0;
+    if (existing.addedAt && group.addedAt) existing.addedAt = newestAddedAt(existing.addedAt, group.addedAt);
     if (existing.sortFacts && group.sortFacts) {
       existing.sortFacts = mergeInventoryFacts(existing.sortFacts, group.sortFacts);
       Object.assign(existing, inventoryFactLabels(existing.sortFacts));
@@ -754,7 +759,7 @@ export async function moveInventoryQuantity(
       if (matching) {
         await tx.inventoryItem.update({
           where: { id: matching.id },
-          data: { quantity: { increment: input.quantity } },
+          data: { quantity: { increment: input.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
         });
         await tx.inventoryItem.delete({ where: { id: source.id } });
         return matching.id;
@@ -775,7 +780,7 @@ export async function moveInventoryQuantity(
     if (matching) {
       await tx.inventoryItem.update({
         where: { id: matching.id },
-        data: { quantity: { increment: input.quantity } },
+        data: { quantity: { increment: input.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
       });
       return matching.id;
     }
@@ -981,7 +986,7 @@ export async function updateInventoryStack(
     if (matching) {
       const updatedDestination = await tx.inventoryItem.update({
         where: { id: matching.id },
-        data: { quantity: { increment: input.target.quantity } },
+        data: { quantity: { increment: input.target.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
       });
       await tx.inventoryAuditLog.create({
         data: {
@@ -1076,7 +1081,7 @@ export async function splitInventoryStack(
     const destination = matching
       ? await tx.inventoryItem.update({
           where: { id: matching.id },
-          data: { quantity: { increment: input.target.quantity } },
+          data: { quantity: { increment: input.target.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
         })
       : await tx.inventoryItem.create({
           data: {
@@ -1094,6 +1099,7 @@ export async function splitInventoryStack(
             acquiredFromPullId: source.acquiredFromPullId,
             roundId: source.roundId,
             notes: input.target.notes ?? null,
+            addedAt: source.addedAt,
           },
         });
 
@@ -1289,7 +1295,7 @@ export async function moveInventoryQuantityBetweenLocations(
       if (matching) {
         await tx.inventoryItem.update({
           where: { id: matching.id },
-          data: { quantity: { increment: input.quantity } },
+          data: { quantity: { increment: input.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
         });
         destinationInventoryItemId = matching.id;
         auditInventoryItemId = matching.id;
@@ -1315,7 +1321,7 @@ export async function moveInventoryQuantityBetweenLocations(
       if (matching) {
         await tx.inventoryItem.update({
           where: { id: matching.id },
-          data: { quantity: { increment: input.quantity } },
+          data: { quantity: { increment: input.quantity }, addedAt: newestAddedAt(matching.addedAt, source.addedAt) },
         });
         destinationInventoryItemId = matching.id;
         destinationAfterQuantity = matching.quantity + input.quantity;
@@ -1448,6 +1454,7 @@ type BulkMoveInventoryRow = Pick<
   | "sourceType"
   | "acquiredFromPullId"
   | "notes"
+  | "addedAt"
 >;
 
 type BulkMoveTiming = {
@@ -1492,7 +1499,7 @@ function inventoryMoveKey(item: BulkMoveInventoryRow) {
 }
 
 function sourceLocationNameForAudit(
-  item: BulkMoveInventoryRow,
+  item: Omit<BulkMoveInventoryRow, "addedAt">,
   sourceLocation: { id: string; name: string } | null,
 ) {
   if (sourceLocation && item.locationId === sourceLocation.id)
@@ -1501,7 +1508,7 @@ function sourceLocationNameForAudit(
 }
 
 function auditSnapshot(
-  item: BulkMoveInventoryRow,
+  item: Omit<BulkMoveInventoryRow, "addedAt">,
   extra: Record<string, unknown> = {},
 ): Prisma.InputJsonObject {
   return {
@@ -1667,6 +1674,7 @@ export async function bulkMoveInventoryToLocation(
           sourceType: true,
           acquiredFromPullId: true,
           notes: true,
+          addedAt: true,
         },
         orderBy: { createdAt: "asc" },
       });
@@ -1735,6 +1743,7 @@ export async function bulkMoveInventoryToLocation(
           sourceType: true,
           acquiredFromPullId: true,
           notes: true,
+          addedAt: true,
         },
       });
       markBulkMoveTiming(transactionTiming, "load destination rows");
@@ -1752,6 +1761,7 @@ export async function bulkMoveInventoryToLocation(
         {
           destination: BulkMoveInventoryRow;
           quantity: number;
+          addedAt: Date;
           sourceIds: string[];
         }
       >();
@@ -1775,11 +1785,13 @@ export async function bulkMoveInventoryToLocation(
           const existingIncrement = destinationIncrements.get(matching.id);
           if (existingIncrement) {
             existingIncrement.quantity += quantityToMove;
+            existingIncrement.addedAt = newestAddedAt(existingIncrement.addedAt, item.addedAt);
             existingIncrement.sourceIds.push(item.id);
           } else {
             destinationIncrements.set(matching.id, {
               destination: matching,
               quantity: quantityToMove,
+              addedAt: newestAddedAt(matching.addedAt, item.addedAt),
               sourceIds: [item.id],
             });
           }
@@ -1849,7 +1861,7 @@ export async function bulkMoveInventoryToLocation(
       for (const increment of destinationIncrements.values()) {
         await tx.inventoryItem.update({
           where: { id: increment.destination.id },
-          data: { quantity: { increment: increment.quantity } },
+          data: { quantity: { increment: increment.quantity }, addedAt: increment.addedAt },
         });
       }
       markBulkMoveTiming(transactionTiming, "update destination quantities");

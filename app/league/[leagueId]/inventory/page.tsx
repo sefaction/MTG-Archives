@@ -57,6 +57,8 @@ export default async function LeagueInventoryPage({
     m.user.playerId ? [{ id: m.user.playerId, name: m.user.displayName, color: colors.find((c) => c.id === m.user.playerId)?.color }] : [],
   );
   query.delete("page");
+  const recent = new URLSearchParams({ added: "30", sort: "addedAt", sortDir: "desc", displayMode });
+  if (typeof raw.ownerId === "string") recent.set("ownerId", raw.ownerId);
   return (
     <main className="inventory-pilot space-y-4 p-4 sm:p-8">
       <LeagueNav name={season.name} leagueId={leagueId} active="inventory" seasonInventory
@@ -107,6 +109,9 @@ export default async function LeagueInventoryPage({
         <section className="inventory-results">
           <p className="inventory-result-summary">
             {result.totalMatchingCount.toLocaleString()} {result.totalMatchingCount === 1 ? "result" : "results"} · {result.totalMatchingCards.toLocaleString()} {result.totalMatchingCards === 1 ? "physical copy" : "physical copies"}
+          </p>
+          <p className="text-sm">
+            <Link className="underline" href={`${path}?${recent}`}>Recently added</Link>
           </p>
           {!result.rows.length && (
             <p role="status">

@@ -378,7 +378,8 @@ export async function getGlobalPublicInventory(
   const page = Math.max(1, Number(filters.page || "1") || 1);
   const displayMode =
     (filters as any).displayMode === "grouped" ? "grouped" : "exact";
-  const sortField = filters.sort || "cardName";
+  // Public pages do not reveal when an owner got their cards, not even through the order.
+  const sortField = filters.sort && filters.sort !== "addedAt" ? filters.sort : "cardName";
   const sortDirection: "asc" | "desc" =
     filters.sortDir === "desc" ||
     (!filters.sortDir && sortField === "releasedAt")

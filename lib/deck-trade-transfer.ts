@@ -116,7 +116,7 @@ export async function transferConfirmedTradeDecks(tx: Tx, tradeId: string, actor
       ownerPlayerId: receiverPlayerId, parentLocationId: null, visibility: selected.visibility,
     } });
     for (const item of source.stock) {
-      const updated = await tx.inventoryItem.update({ where: { id: item.id }, data: { currentOwnerId: receiverPlayerId } });
+      const updated = await tx.inventoryItem.update({ where: { id: item.id }, data: { currentOwnerId: receiverPlayerId, addedAt: new Date() } });
       const beforeJson = source.snapshot.stock.find(row => row.id === item.id)!;
       await tx.inventoryAuditLog.create({ data: { inventoryItemId: item.id, tradeId, changedByUserId: actorUserId,
         changeType: "trade_deck_completed", beforeJson,

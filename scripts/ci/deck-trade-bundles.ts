@@ -280,7 +280,8 @@ async function run() {
     assert.equal(movedLocation.ownerPlayerId, owners[1]); assert.equal(movedLocation.deckId, deckId);
     assert.equal(movedLocation.parentLocationId, null); assert.equal(movedLocation.visibility, "PUBLIC");
     const movedStock = await tx.inventoryItem.findMany({ where: { locationId }, orderBy: { id: "asc" } });
-    assert.deepEqual(movedStock.map(({ currentOwnerId, updatedAt, ...item }) => item), stock.map(({ currentOwnerId, updatedAt, ...item }) => item));
+    assert.deepEqual(movedStock.map(({ currentOwnerId, updatedAt, addedAt, ...item }) => item), stock.map(({ currentOwnerId, updatedAt, addedAt, ...item }) => item));
+    assert.ok(movedStock.every((item, index) => item.addedAt > stock[index].addedAt), "received cards are newly added for their new owner");
     assert.ok(movedStock.every(item => item.currentOwnerId === owners[1]));
     assert.equal(await tx.inventoryAuditLog.count({ where: { tradeId: reservation.id, changeType: "trade_deck_completed" } }), 56);
     assert.equal((await tx.deck.findUniqueOrThrow({ where: { id: partnerDeckId } })).ownerUserId, users[0]);
@@ -584,7 +585,8 @@ async function verifyMixedCompletion(offered: { deckId: string; digest: string }
   const afterStock = await db.inventoryItem.findMany({ where: { currentOwnerId: { in: owners } }, orderBy: { id: "asc" } });
   assert.equal(afterStock.reduce((sum, item) => sum + item.quantity, 0), beforeStock.reduce((sum, item) => sum + item.quantity, 0));
   const movedDeckStock = afterStock.filter(item => item.locationId === locationId);
-  assert.deepEqual(movedDeckStock.map(({ currentOwnerId, updatedAt, ...item }) => item), originalDeckStock.map(({ currentOwnerId, updatedAt, ...item }) => item));
+  assert.deepEqual(movedDeckStock.map(({ currentOwnerId, updatedAt, addedAt, ...item }) => item), originalDeckStock.map(({ currentOwnerId, updatedAt, addedAt, ...item }) => item));
+  assert.ok(movedDeckStock.every((item, index) => item.addedAt > originalDeckStock[index].addedAt));
   assert.ok(movedDeckStock.every(item => item.currentOwnerId === owners[1]));
   assert.deepEqual(await db.deckCard.findMany({ where: { deckId }, orderBy: { id: "asc" } }), originalList);
   const newLots = afterStock.filter(item => !beforeStock.some(old => old.id === item.id));
@@ -693,7 +695,8 @@ async function verifyCommittedTransfer() {
   const refused = completed.find(result => result.status === "rejected");
   assert.ok(refused?.status === "rejected"); assert.match(String(refused.reason), /not awaiting physical confirmation/);
   const moved = await db.inventoryItem.findMany({ where: { locationId: giftLocationId }, orderBy: { id: "asc" } });
-  assert.deepEqual(moved.map(({ currentOwnerId, updatedAt, ...item }) => item), originalStock.map(({ currentOwnerId, updatedAt, ...item }) => item));
+  assert.deepEqual(moved.map(({ currentOwnerId, updatedAt, addedAt, ...item }) => item), originalStock.map(({ currentOwnerId, updatedAt, addedAt, ...item }) => item));
+  assert.ok(moved.every((item, index) => item.addedAt > originalStock[index].addedAt));
   assert.ok(moved.every(item => item.currentOwnerId === owners[1]));
   assert.equal(moved.reduce((sum, item) => sum + item.quantity, 0), 3, "missing listed copies must never be filled during transfer");
   assert.deepEqual(await db.deckCard.findMany({ where: { deckId: giftDeckId }, orderBy: { id: "asc" } }), originalList);

@@ -1,3 +1,4 @@
+import { newestAddedAt } from "./inventory-added-at";
 import {
   InventoryLocationKind,
   Prisma,
@@ -27,6 +28,7 @@ type DeckInventoryRow = {
   sourceType: string;
   acquiredFromPullId: string | null;
   notes: string | null;
+  addedAt: Date;
   card?: { name: string } | null;
 };
 
@@ -306,7 +308,7 @@ export async function returnCommittedInventoryFromDeckTx(
     if (matching) {
       await tx.inventoryItem.update({
         where: { id: matching.id },
-        data: { quantity: { increment: quantityToMove } },
+        data: { quantity: { increment: quantityToMove }, addedAt: newestAddedAt(matching.addedAt, item.addedAt) },
       });
       if (quantityToMove === item.quantity) {
         await tx.inventoryItem.delete({ where: { id: item.id } });
@@ -413,6 +415,7 @@ export async function returnCommittedInventoryFromDeckTx(
           acquiredFromPullId: item.acquiredFromPullId,
           roundId: item.roundId,
           notes: item.notes,
+          addedAt: item.addedAt,
         },
       });
       await tx.inventoryItem.update({

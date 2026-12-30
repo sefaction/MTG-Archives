@@ -624,6 +624,8 @@ jobs:
           npx tsx scripts/ci/inventory-owner-name-pages.ts
       - name: Load new paper cards without touching the ones in use
         run: npx tsx scripts/ci/paper-cards.ts
+      - name: Date added follows cards through adds, moves, merges and undo
+        run: npx tsx scripts/ci/inventory-added-at.ts
 
   trade-wishlist-integrity:
     name: Trade wishlist PostgreSQL conservation

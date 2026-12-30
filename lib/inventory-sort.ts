@@ -26,8 +26,14 @@ export const INVENTORY_SORT_FIELDS = [
   "locationSummary",
   "currentOwner",
   "sourceType",
+  "addedAt",
   "effectiveVisibility",
 ] as const;
+
+/** Dates are read newest first unless the reader asks otherwise. */
+export function sortsNewestFirst(sortField: string) {
+  return sortField === "releasedAt" || sortField === "addedAt";
+}
 
 export function isInventoryLocationSort(sortField: string) {
   return sortField === "locationName" || sortField === "locationSummary";
@@ -167,6 +173,12 @@ export function inventorySortValue(
       return {
         kind: "number",
         value: card?.releasedAt ? new Date(card.releasedAt).getTime() : null,
+        nullsLast: true,
+      };
+    case "addedAt":
+      return {
+        kind: "number",
+        value: group?.addedAt ? new Date(group.addedAt).getTime() : null,
         nullsLast: true,
       };
     case "rarity":

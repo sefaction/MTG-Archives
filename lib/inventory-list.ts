@@ -1,7 +1,8 @@
 import { readInventoryGroupPage } from "@/lib/read-inventory-group-page";
 import { listPageSize } from "./list-browse";
 import type { InventoryRow } from "@/components/InventoryBrowser";
-import { inventoryRowFacts } from "@/lib/inventory-row-facts";
+import { inventoryRowFacts, newestStackDate } from "@/lib/inventory-row-facts";
+import { sortsNewestFirst } from "@/lib/inventory-sort";
 import { inventoryCollectrLinks } from "@/lib/collectr";
 import { selectInventoryCardPrice } from "@/lib/inventory-price";
 import { inventoryPageScopeWhere } from "@/lib/inventory-page-groups";
@@ -159,6 +160,7 @@ function rowsFromDisplayItems({
           : JSON.stringify(i.card.keywords ?? ""),
         notes: i.notes ?? "",
         condition: i.condition,
+        addedAt: newestStackDate(displayMode === "grouped" ? entry.printings : [i]),
         ...inventoryRowFacts(displayMode === "grouped" ? entry.printings : [i], inventoryDefaultByPlayer),
         imageUri:
           (i.card.imageUris as any)?.normal ??
@@ -198,7 +200,7 @@ export async function readInventoryList(params: URLSearchParams, user: CurrentUs
   const page = Math.max(1, Number(p.page || "1") || 1);
   const sortField = p.sort || "cardName";
   const sortDirection: "asc" | "desc" =
-    p.sortDir === "desc" || (!p.sortDir && sortField === "releasedAt")
+    p.sortDir === "desc" || (!p.sortDir && sortsNewestFirst(String(sortField)))
       ? "desc"
       : "asc";
   const filters = parseInventoryFilters(params);

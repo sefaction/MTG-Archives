@@ -123,9 +123,9 @@ async function moveHuntLot(tx: Tx, userId: string, item: InventoryItem, quantity
   await recordInventoryAudit({ tx, ...audit, inventoryItemId: item.id,
     before: json(item) as Prisma.InputJsonObject, after: json(after) as Prisma.InputJsonObject });
   const { currentOwnerId, originalOpenerId, cardId, foilStatus, sourceType, condition, language,
-    acquiredFromPullId, roundId, notes } = item;
+    acquiredFromPullId, roundId, notes, addedAt } = item;
   await writeInventoryReceipt(tx, { lot: { currentOwnerId, originalOpenerId, cardId, foilStatus,
-    sourceType, condition, language, acquiredFromPullId, roundId, notes, quantity, locationId, locationSection },
+    sourceType, condition, language, acquiredFromPullId, roundId, notes, addedAt, quantity, locationId, locationSection },
     merge: null, audit });
 }
 

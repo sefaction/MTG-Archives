@@ -5,7 +5,7 @@ import { activeDeckTradeStatuses, lockWritableDeck } from "./deck-write-fence";
 import { InventoryDeleteUndoError, captureInventoryLinks, restoreInventoryLinks, type DetachedLinks } from "./inventory-delete-links";
 
 type Tx = Prisma.TransactionClient;
-type StoredLot = Omit<InventoryItem, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
+type StoredLot = Omit<InventoryItem, "createdAt" | "updatedAt" | "addedAt"> & { createdAt: string; updatedAt: string; addedAt?: string };
 type Destination = { stamp: string; deckId: string | null; deckOwner: string | null; deckStamp: string | null };
 type LotGroup<T> = { lots: T[]; quantity: number; multipleOwners: boolean };
 type DestinationMap = Record<string, Destination | null>;
@@ -142,7 +142,7 @@ export async function restoreDeletedLot(tx: Tx, actorId: string, ownerId: string
     const expected = grouped ? (receipt.destination as DestinationMap)[locationId] : receipt.destination as Destination | null;
     for (const section of sections.values()) await checkDestination(tx, section, expected, total);
   }
-  await tx.inventoryItem.createMany({ data: lots });
+  await tx.inventoryItem.createMany({ data: lots.map(lot => ({ ...lot, addedAt: lot.addedAt ?? lot.createdAt })) });
   await restoreInventoryLinks(tx, grouped ? null : lots[0].id, receipt.links);
   await tx.inventoryAuditLog.createMany({ data: lots.map(lot => ({
     inventoryItemId: lot.id, changedByUserId: actorId, changeType: "inventory_delete_undone",

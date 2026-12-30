@@ -7,6 +7,13 @@ export function mergeInventoryFacts(left: InventorySortFacts, right: InventorySo
   return { owners: [...new Map([...left.owners, ...right.owners].map(owner => [owner.id, owner])).values()],
     sources: [...new Set([...left.sources, ...right.sources])], visibilities: [...new Set([...left.visibilities, ...right.visibilities])], publicOwners: left.publicOwners };
 }
+/** The newest "date added" among the stacks a row stands for. */
+export function newestStackDate(items: any[]): string | undefined {
+  const dates: string[] = items.flatMap(item => item.locationBreakdown
+    ? item.locationBreakdown.map((part: any) => part.addedAt) : [item.addedAt?.toISOString()]).filter(Boolean);
+  // ISO dates sort as text.
+  return dates.length ? dates.reduce((newest, date) => date > newest ? date : newest) : undefined;
+}
 export function inventoryFactLabels(facts: InventorySortFacts) {
   return { currentOwner: facts.owners.length === 1 ? facts.owners[0].name : facts.publicOwners ? "Public collections" : "Multiple owners",
     sourceTypeLabel: facts.sources.length === 1 ? inventorySourceLabel(facts.sources[0]) : "Mixed",
