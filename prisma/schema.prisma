@@ -635,6 +635,8 @@ model Card {
   lastCheckedAt                DateTime?
   lastChangedAt                DateTime?
   priceLastFetchedAt           DateTime?
+  /// Loaded only so the site knows every paper card; nobody uses it yet. Price history skips these.
+  catalogOnly                  Boolean                           @default(false)
   ownerships                   CardOwnership[]
   pulls                        Pull[]
   inventoryItems               InventoryItem[]
@@ -2519,4 +2521,17 @@ model ScryfallPace {
   nextRequestAt BigInt @default(0)
   nextSearchAt  BigInt @default(0)
   pausedUntil   BigInt @default(0)
+}
+
+/// One row: when to look for new paper cards next, and how the last look went. See lib/paper-cards.ts.
+model PaperCardUpdate {
+  id            Int       @id
+  state         String    @default("WAITING")
+  nextCheckAt   DateTime  @default(now())
+  lastCheckedAt DateTime?
+  setCounts     Json      @default("{}")
+  fileNeededAt  DateTime?
+  loadedFileAt  DateTime?
+  lastAdded     Int       @default(0)
+  totalAdded    Int       @default(0)
 }

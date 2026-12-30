@@ -42,7 +42,7 @@ async function main() {
   const jobFingerprint = (except: string) => query("SELECT md5(coalesce(string_agg(md5(to_jsonb(t)::text),'' ORDER BY id),'')) FROM price_import_jobs t WHERE id<> '" + except + "'");
   try {
     for (const db of [pricing, app]) { sql(admin, 'CREATE DATABASE "' + db.pathname.slice(1) + '"'); created.push(db); }
-    sql(app, `CREATE TABLE "Card"(id text PRIMARY KEY,"scryfallId" text UNIQUE,"mtgjsonUuid" text UNIQUE,prices jsonb,"priceLastFetchedAt" timestamptz);INSERT INTO "Card" VALUES('one','s1',NULL,'{"usd":"1"}','2000-01-01'),('same','s2','u2','{"sentinel":true}','2000-01-01'),('different','s3','owned','{}','2000-01-01'),('blocked','s4',NULL,'{}','2000-01-01'),('holder','other','held','{}','2000-01-01');`);
+    sql(app, `CREATE TABLE "Card"(id text PRIMARY KEY,"scryfallId" text UNIQUE,"mtgjsonUuid" text UNIQUE,prices jsonb,"priceLastFetchedAt" timestamptz,"catalogOnly" boolean NOT NULL DEFAULT false);INSERT INTO "Card" VALUES('one','s1',NULL,'{"usd":"1"}','2000-01-01',false),('same','s2','u2','{"sentinel":true}','2000-01-01',false),('different','s3','owned','{}','2000-01-01',false),('blocked','s4',NULL,'{}','2000-01-01',false),('holder','other','held','{}','2000-01-01',false),('unused','s5',NULL,'{}','2000-01-01',true);`);
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
     const address = server.address(); assert(address && typeof address !== "string"); feed = `http://127.0.0.1:${address.port}/owned-identifiers`;
     await worker(); query("INSERT INTO price_import_jobs(id,type,status,error)VALUES('old-running','MTGJSON_REFRESH_ALL','RUNNING',NULL),('old-failed','MTGJSON_MAP_IDENTIFIERS','FAILED','preserved');");
@@ -65,6 +65,6 @@ async function main() {
     for (const db of created.reverse()) try { sql(admin, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='${db.pathname.slice(1)}' AND pid<>pg_backend_pid();DROP DATABASE "${db.pathname.slice(1)}";`); } catch (error) { failure ||= error; }
   }
   if (failure) throw failure;
-  console.log(JSON.stringify({status:"PASS",feedRequests:requests,firstDuplicateAndFallbackPreserved:true,existingAndConflictingMappingsPreserved:true,allSiblingCardFieldsExact:true,malformedTailNoWrites:true,httpFailureNoWrites:true,identicalReplayExact:true,oldJobRowsExact:true,ownedDatabasesRemoved:true}));
+  console.log(JSON.stringify({status:"PASS",feedRequests:requests,firstDuplicateAndFallbackPreserved:true,existingAndConflictingMappingsPreserved:true,unusedCardsSkipped:true,allSiblingCardFieldsExact:true,malformedTailNoWrites:true,httpFailureNoWrites:true,identicalReplayExact:true,oldJobRowsExact:true,ownedDatabasesRemoved:true}));
 }
 main().catch(error => { console.error(error instanceof Error ? error.message : "Identifier fixture failed"); process.exitCode = 1; });

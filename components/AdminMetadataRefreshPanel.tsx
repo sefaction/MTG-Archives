@@ -44,7 +44,7 @@ export function AdminMetadataRefreshPanel() {
       <div>
         <h2 className="text-xl font-semibold">Refresh card metadata</h2>
         <p className="text-sm text-zinc-400">
-          Refresh all cached card records from Scryfall. This updates card
+          Refresh every card that anyone uses or has looked up from Scryfall. This updates card
           metadata such as faces, images, legalities, prices, and meld
           relationships. Inventory quantities, locations, decks, and user data
           are not changed.

@@ -345,7 +345,7 @@ export async function findOrImportCard(input: {
   if (setCode && normalizedName) {
     const localExact = (
       await prisma.card.findMany({
-        where: { setCode: { equals: setCode, mode: "insensitive" } },
+        where: { setCode: { equals: setCode, mode: "insensitive" }, ...cardOrFaceNameWhere(input.name) },
       })
     ).filter((card) => matchesCardOrFaceName(card.name, normalizedName));
     if (localExact.length === 1)
