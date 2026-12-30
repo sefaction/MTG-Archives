@@ -2,6 +2,12 @@ import { inventoryFactLabels, type InventorySortFacts } from "./inventory-row-fa
 import { resolveInventoryVisibility } from "./visibility";
 /** Load only the metadata needed by the requested non-card column, before paging. */
 export async function enrichInventoryGroupsForFactSort(db: any, groups: any[], where: any, fields: string[], sort: string, publicOwners = false) {
+  if (groups.length && sort === "addedAt") {
+    const dates: any[] = await db.inventoryItem.groupBy({ by: fields, where, _max: { addedAt: true } });
+    const groupKey = (row: any) => JSON.stringify(fields.map(field => row[field] ?? null));
+    const newest = new Map(dates.map(row => [groupKey(row), row._max.addedAt]));
+    return groups.map(group => ({ ...group, addedAt: newest.get(groupKey(group)) }));
+  }
   if (!groups.length || !["currentOwner", "sourceType", "effectiveVisibility"].includes(sort)) return groups;
   const by = [...new Set([...fields, ...(sort === "sourceType" ? ["sourceType"] : sort === "currentOwner" ? ["currentOwnerId"] : ["currentOwnerId", "locationId"])])];
   const parts: any[] = await db.inventoryItem.groupBy({ by, where, _count: { _all: true } });

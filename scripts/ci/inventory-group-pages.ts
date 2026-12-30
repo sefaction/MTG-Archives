@@ -57,7 +57,7 @@ async function main() {
   const cards = await Promise.all(names.map((name, i) => db.card.create({ data: { id: prefix + i,
     name, prices: prices[i], oracleId: i === 8 || i === 9 ? prefix + "shared" : null,
     releasedAt: i > 5 ? new Date(Date.UTC(2020, i, 1)) : null, setCode: i % 2 ? "bb" : "aa", ...details(i) } })));
-  let places = 0;
+  let places = 0, added = 0;
   const sources = ["PULL", "TRADE", "MANUAL"] as const;
   const add = async (player: string, card: number, n: number, visibility: "PUBLIC" | "PRIVATE" | "INHERIT", active = true, deck = false) => {
     const storage = deck ? await db.deck.create({ data: { ownerUserId: player, name: prefix, visibility: "INHERIT" } }) : null;
@@ -71,6 +71,8 @@ async function main() {
       locationId: condition === "LP" && n === 4 ? null : location.id,
       sourceType: condition === "LP" && card % 2 ? "CORRECTION" : sources[card % 3],
       foilStatus: n % 2 === 0 ? "FOIL" : "NONFOIL",
+      // Repeated days make ties; the order differs from the order rows are made in.
+      addedAt: new Date(Date.UTC(2026, 5, 1 + (added++ * 7) % 5)),
     } });
   };
   for (let i = 0; i < 5; i++) await add(players[0], i, i + 1, "INHERIT");
@@ -109,6 +111,15 @@ async function main() {
           }
         }
       }
+    }
+  }
+  for (const params of [{ addedFrom: "2026-06-02" }, { addedTo: "2026-06-03" }, { addedFrom: "2026-06-02", addedTo: "2026-06-04", addedZone: "America/Chicago" }, { added: "7" }]) {
+    const filters = parseInventoryFilters(params);
+    for (const displayMode of ["exact", "grouped"] as const) for (const direction of ["asc", "desc"] as const) {
+      const page = await compare({ where: buildInventoryWhereFromFilters(filters, { playerId: players[0] }), filters, grouping: "printing",
+        displayMode, sort: "addedAt", direction, skip: 0, take: 20 });
+      assert.equal(page.totalGroups === 0, "added" in params);
+      compared++;
     }
   }
   for (const keyword of ["flying", "strike fly", "50%", "_", "\"", "absent"]) {

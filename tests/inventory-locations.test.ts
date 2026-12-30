@@ -497,7 +497,7 @@ test("location summary remains compact for many locations", () => {
 });
 
 function makeBulkPrisma(itemsInput: any[], locationsInput: any[]) {
-  const items = itemsInput.map((item) => ({ updatedAt: new Date(0), ...item }));
+  const items = itemsInput.map((item) => ({ updatedAt: new Date(0), addedAt: new Date(0), ...item }));
   const locations = locationsInput.map((location) => ({ ...location }));
   const audits: any[] = [];
   const counters = {

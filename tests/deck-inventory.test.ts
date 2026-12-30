@@ -51,7 +51,7 @@ test("deck location normalized names are deterministic per deck", () => {
 });
 
 function makeDeckInventoryTx(itemsInput: any[], locationsInput: any[]) {
-  const items = itemsInput.map((item) => ({ ...item }));
+  const items = itemsInput.map((item) => ({ addedAt: new Date("2026-06-06"), ...item }));
   const locations = locationsInput.map((location) => ({ ...location }));
   const audits: any[] = [];
   const matchesWhere = (item: any, where: any): boolean => {

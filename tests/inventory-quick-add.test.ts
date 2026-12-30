@@ -29,7 +29,7 @@ function createDb(options: { items?: any[]; tradeLines?: any[] } = {}) {
     ["shelf", { id: "shelf", ownerPlayerId: "player-1", name: "Shelf", kind: InventoryLocationKind.NORMAL, systemManaged: false, type: "Box", active: true }],
   ]);
   const items = new Map<string, any>((options.items ?? []).map(item => [item.id, {
-    sourceType: "MANUAL", seasonCopy: null, notes: null, roundId: null, acquiredFromPullId: null, locationSection: null, ...item,
+    sourceType: "MANUAL", seasonCopy: null, notes: null, roundId: null, acquiredFromPullId: null, locationSection: null, addedAt: new Date("2026-06-06"), ...item,
   }]));
   const audits = new Map<string, any>();
   let next = 1;
@@ -59,7 +59,7 @@ function createDb(options: { items?: any[]; tradeLines?: any[] } = {}) {
         return { ...item };
       },
       create: async ({ data }: any) => {
-        const item = { id: `new-${next++}`, seasonCopy: null, ...data };
+        const item = { id: `new-${next++}`, seasonCopy: null, addedAt: new Date(), ...data };
         items.set(item.id, item);
         return { ...item };
       },

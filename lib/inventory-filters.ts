@@ -1,3 +1,4 @@
+import { addedAtWhere, addedDay, addedTimeZone, ADDED_WITHIN_OPTIONS, type AddedFilter } from "./inventory-added-at";
 import { storageSectionKey } from "./storage-layout";
 import { cardNameContains } from "./card-name-search";
 import {
@@ -45,6 +46,10 @@ export const INVENTORY_FILTER_PARAM_KEYS = [
   "language",
   "ownerId",
   "commitment",
+  "added",
+  "addedFrom",
+  "addedTo",
+  "addedZone",
 ] as const;
 
 export type ColorMode = "any" | "include" | "exact" | "atMost" | "atLeast";
@@ -83,7 +88,7 @@ export type InventoryFilters = {
   ownerId?: string;
   ownerIds: string[];
   commitment?: "available" | "committed";
-};
+} & AddedFilter;
 
 type ParamSource =
   URLSearchParams | Record<string, string | string[] | undefined>;
@@ -210,7 +215,15 @@ export function parseInventoryFilters(params: ParamSource): InventoryFilters {
       ? "between"
       : undefined);
 
+  const added = text(params, "added");
+  const addedDays = ADDED_WITHIN_OPTIONS.some(option => option.value === added) ? Number(added) : undefined;
+
   return {
+    addedDays,
+    // A chosen period replaces dates left over in the address.
+    addedFrom: addedDays ? undefined : addedDay(text(params, "addedFrom")),
+    addedTo: addedDays ? undefined : addedDay(text(params, "addedTo")),
+    addedZone: addedTimeZone(text(params, "addedZone")),
     cardName: text(params, "cardName", "name"),
     scryfallQuery: text(params, "scryfallQuery"),
     oracleText: text(params, "oracleText"),
@@ -369,6 +382,9 @@ export function buildInventoryWhereFromFilters(
   if (filters.finishes.length) where.foilStatus = { in: filters.finishes };
   if (filters.sources.length) where.sourceType = { in: filters.sources };
   if (filters.languages.length) where.language = { in: filters.languages };
+  // When cards joined a collection is its owner's business; public pages never filter by it.
+  const addedAt = options.publicOnly ? undefined : addedAtWhere(filters);
+  if (addedAt) where.addedAt = addedAt;
 
   if (!options.adminModeActive)
     where.currentOwnerId = options.playerId || "__no_owner__";

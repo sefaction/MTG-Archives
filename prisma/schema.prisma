@@ -1269,6 +1269,8 @@ model InventoryItem {
   round              Round?              @relation(fields: [roundId], references: [id])
   notes              String?
   createdAt          DateTime            @default(now())
+  /// When these copies last joined the owner's collection. Splits and moves carry it along.
+  addedAt            DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   auditLogs          InventoryAuditLog[]
   importBatchItems   ImportBatchItem[]

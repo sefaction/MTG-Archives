@@ -64,6 +64,11 @@ export function inventorySqlSort(sort: string, publicOwners: boolean): Inventory
       facts: { columns: Prisma.sql`min(COALESCE(l.name, 'Unassigned') ${natural}) AS lo`, merged: "first" },
       keys: [Prisma.sql`g.lo ${natural}`],
     };
+    // Newest addition of the group, so a card just added again comes up first.
+    case "addedAt": return {
+      facts: { columns: Prisma.sql`min(i."addedAt") AS lo, max(i."addedAt") AS hi`, merged: "all" },
+      keys: [Prisma.sql`g.hi`],
+    };
     case "sourceType": return {
       facts: { columns: range(Prisma.sql`i."sourceType"::text`), merged: "all" },
       keys: [single(Prisma.sql`(CASE g.lo ${Prisma.join(sourceTypes.map(type =>

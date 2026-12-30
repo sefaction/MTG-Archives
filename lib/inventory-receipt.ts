@@ -1,4 +1,5 @@
 import { normalizeInventoryLanguage } from "./inventory-language";
+import { newestAddedAt } from "./inventory-added-at";
 import { type InventoryItem, type Prisma } from "@prisma/client";
 import {
   recordInventoryAudit,
@@ -21,7 +22,10 @@ export type InventoryReceiptLot = Pick<
   | "acquiredFromPullId"
   | "roundId"
   | "notes"
->;
+> & {
+  /** Set only when these copies were already in the collection, as in a move. */
+  addedAt?: Date;
+};
 export type InventoryReceiptResult = {
   inventory: InventoryItem;
   previous: InventoryItem | null;
@@ -126,6 +130,7 @@ export async function writeInventoryReceipt(
         data: {
           ...input.merge!.update,
           quantity: { increment: lot.quantity },
+          addedAt: lot.addedAt ? newestAddedAt(previous.addedAt, lot.addedAt) : new Date(),
         },
       })
     : await tx.inventoryItem.create({

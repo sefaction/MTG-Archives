@@ -1,3 +1,4 @@
+import { newestAddedAt } from "./inventory-added-at";
 import { InventoryLocationKind, Prisma } from "@prisma/client";
 import { storageSectionKey } from "./storage-layout";
 import { claimPutBackSpot, loadPutBackPlaces, recommendPutBack } from "./trade-put-back";
@@ -120,7 +121,7 @@ export async function putBackTradeLine(tx: Prisma.TransactionClient, tradeLineId
   let resultItemId = held.id;
   let after: Record<string, unknown>;
   if (origin && mergeable) {
-    await tx.inventoryItem.update({ where: { id: origin.id }, data: { quantity: { increment: held.quantity } } });
+    await tx.inventoryItem.update({ where: { id: origin.id }, data: { quantity: { increment: held.quantity }, addedAt: newestAddedAt(origin.addedAt, held.addedAt) } });
     await tx.tradeLine.update({ where: { id: line.id }, data: { inventoryItemId: origin.id } });
     // Any other lines on the held lot (none expected) follow the copies too.
     await tx.tradeLine.updateMany({ where: { inventoryItemId: held.id }, data: { inventoryItemId: origin.id } });

@@ -282,6 +282,8 @@ export async function changeSeasonTrade(
       },
       data: {
         currentOwnerId: to.user.playerId!,
+        // A reversed trade gives the card back to someone who already had it.
+        addedAt: accepting ? new Date() : item.createdAt,
         locationId: destinations[index].id,
         locationSection: null,
       },

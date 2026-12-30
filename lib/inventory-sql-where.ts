@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 const columns = {
   item: { id: "i.id", quantity: "i.quantity", cardId: 'i."cardId"', currentOwnerId: 'i."currentOwnerId"',
     locationId: 'i."locationId"', locationSection: 'i."locationSection"', locationSectionKey: 'i."locationSectionKey"', foilStatus: 'i."foilStatus"::text',
-    sourceType: 'i."sourceType"::text', language: "i.language", condition: "i.condition" },
+    sourceType: 'i."sourceType"::text', language: "i.language", condition: "i.condition", addedAt: 'i."addedAt"' },
   card: { id: "c.id", name: "c.name", searchName: 'c."searchName"', setCode: 'c."setCode"', collectorNumber: 'c."collectorNumber"',
     typeLine: 'c."typeLine"', oracleText: 'c."oracleText"', setName: 'c."setName"', rarity: "c.rarity", manaValue: 'c."manaValue"' },
   text: { field: "qt.field", value: "qt.value" },
@@ -46,7 +46,7 @@ function compare(column: Prisma.Sql, value: unknown): Fragment {
     if (key === "in" && Array.isArray(arg) && arg.length <= 1000 && arg.every(scalar)) {
       return arg.length ? Prisma.sql`${column} IN (${Prisma.join(arg)})` : Prisma.sql`FALSE`;
     }
-    if (typeof arg === "number") {
+    if (typeof arg === "number" || arg instanceof Date) {
       if (key === "gt") return Prisma.sql`${column} > ${arg}`;
       if (key === "lt") return Prisma.sql`${column} < ${arg}`;
       if (key === "gte") return Prisma.sql`${column} >= ${arg}`;

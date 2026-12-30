@@ -355,7 +355,7 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
     : 50;
   const initialBrowsingMode: "paginated" | "infinite" =
     p.browse === "infinite" ? "infinite" : "paginated";
-  const sortField = p.sort || "cardName";
+  const sortField = p.sort && p.sort !== "addedAt" ? p.sort : "cardName";
   const sortDirection: "asc" | "desc" = p.sortDir === "desc" || (!p.sortDir && sortField === "releasedAt") ? "desc" : "asc";
 
   const result = await getGlobalPublicInventory({

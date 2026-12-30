@@ -1,7 +1,13 @@
-## Current - Every paper card (Claude), December 29, 2026
+## Current - Date added in Inventory (Claude), December 30, 2026
+
+`feature/inventory-date-added`: Inventory and League inventory can show, sort and filter by when cards were added. Adds migration
+`20261230200000_inventory_added_at` (one column, filled once from import, scan, trade and move history; about 10 seconds for 110,000
+stacks on the laptop). Public pages never show, sort or filter by it. Not merged or deployed.
+
+## Previous - Every paper card (Claude), December 29, 2026
 
 `feature/new-card-printings` (#1509): the web server looks for new cards once a day and loads every paper card once. Adds migration
-`20261230090000_paper_card_catalog` (one column, one small table). Unused cards get no price history. Not merged or deployed.
+`20261230090000_paper_card_catalog` (one column, one small table). Unused cards get no price history. Merged as PR #1520 (`43ffe08a`); production updated by Brian.
 
 ## Previous - Inventory sorts (Claude), December 29, 2026
 

@@ -1,3 +1,4 @@
+import { addedAtBefore } from "./inventory-added-at";
 import { normalizeInventoryLanguage } from "./inventory-language";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { bulkReservations } from "./bulk-cleanup-service";
@@ -142,6 +143,7 @@ export async function undoInventoryImport(
             ? {
                 notes: typeof before.notes === "string" ? before.notes : null,
                 sourceType: before.sourceType as typeof inventory.sourceType,
+                addedAt: addedAtBefore(before),
               }
             : {}),
         },

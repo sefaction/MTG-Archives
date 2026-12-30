@@ -1,5 +1,6 @@
 "use client";
 
+import { ADDED_WITHIN_OPTIONS, addedDay } from "@/lib/inventory-added-at";
 import { CardNameSearch, inventoryNameSearchUrl, useCardSearch } from "./CardNameSearch";
 
 import type { FormEvent, ReactNode } from "react";
@@ -789,6 +790,47 @@ function ColorControls({
   );
 }
 
+function addedLabel(params: InventoryAdvancedSearchProps["params"]) {
+  const period = ADDED_WITHIN_OPTIONS.find(option => option.value === first(params, "added"));
+  if (period) return period.label;
+  const from = addedDay(first(params, "addedFrom"));
+  const to = addedDay(first(params, "addedTo"));
+  if (from && to) return from === to ? from : `${from} to ${to}`;
+  return from ? `Since ${from}` : to ? `Until ${to}` : "";
+}
+
+function AddedDateFilter({ params }: { params: InventoryAdvancedSearchProps["params"] }) {
+  const hasDates = Boolean(first(params, "addedFrom") || first(params, "addedTo"));
+  const [period, setPeriod] = useState(first(params, "added") || (hasDates ? "dates" : ""));
+  return (
+    <>
+      <label className={cn(filterInlineFieldClass, "min-w-44")}>
+        <span className="text-zinc-400">Date added: </span>
+        <select name="added" value={period} onChange={event => setPeriod(event.target.value)}
+          className={cn(filterSelectClass, "min-w-32")}>
+          <option className={filterOptionClass} value="">Any time</option>
+          {ADDED_WITHIN_OPTIONS.map(option => (
+            <option key={option.value} className={filterOptionClass} value={option.value}>{option.label}</option>
+          ))}
+          <option className={filterOptionClass} value="dates">Choose dates</option>
+        </select>
+      </label>
+      {period === "dates" ? (
+        <>
+          <label className={filterLabelClass}>
+            From
+            <input type="date" name="addedFrom" defaultValue={first(params, "addedFrom")} className={cn(filterInputClass, "mt-1 w-40")} />
+          </label>
+          <label className={filterLabelClass}>
+            To
+            <input type="date" name="addedTo" defaultValue={first(params, "addedTo")} className={cn(filterInputClass, "mt-1 w-40")} />
+          </label>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 function buildActiveChips({
   params,
   actionPath,
@@ -896,6 +938,9 @@ function buildActiveChips({
     source.forEach((value) =>
       pushOne("source", "Source", value, optionLabel(SOURCE_OPTIONS, value)),
     );
+    const added = addedLabel(params);
+    if (added)
+      pushWhole("added", "Added", added, ["addedFrom", "addedTo", "addedZone"]);
   }
   if (capabilities.showLocationFilter) {
     locationValues.forEach((value) =>
@@ -1181,6 +1226,12 @@ export function InventoryAdvancedSearch({
       if (!text) return;
       next.append(key, text);
     });
+    if (next.get("added") === "dates") {
+      next.delete("added");
+      // The chosen days are the viewer's own, not the server's.
+      if (next.has("addedFrom") || next.has("addedTo"))
+        next.set("addedZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+    }
     next.set("page", "1");
     window.sessionStorage.setItem(
       INVENTORY_SCROLL_STORAGE_KEY,
@@ -1578,6 +1629,7 @@ export function InventoryAdvancedSearch({
                     compact
                   />
                 ) : null}
+                {capabilities.showSourceFilter ? <AddedDateFilter params={params} /> : null}
                 {capabilities.showOwnerFilter ||
                 capabilities.showOwnerScopeControls ? (
                   <MultiSelectDropdown

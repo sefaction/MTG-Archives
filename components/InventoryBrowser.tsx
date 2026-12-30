@@ -31,6 +31,7 @@ import { CardHunt } from "./CardHunt";
 import { CardRequestRowControl } from "./CardRequestList";
 import { CardHandoffDialog } from "./CardHandoffDialog";
 import { INVENTORY_SORT_FIELDS } from "@/lib/inventory-sort";
+import { ViewerTime } from "./ViewerTime";
 import { PUBLIC_WISHLIST_SORT_FIELDS } from "@/lib/public-wishlist-sort";
 import { InventorySortControl } from "./InventorySortControl";
 import { inventorySortHref } from "./inventorySortNavigation";
@@ -144,6 +145,7 @@ type InventoryLocationStack = {
   condition?: string | null;
   language?: string | null;
   sourceType?: string | null;
+  addedAt?: string;
   notes?: string | null;
   locationKind?: LocationKind | null;
   locationActive?: boolean | null;
@@ -248,6 +250,8 @@ export type InventoryRow = {
     | "OTHER";
   effectiveVisibility?: "PRIVATE" | "PUBLIC" | "MIXED";
   sourceTypeLabel?: string;
+  /** When copies in this row last joined the collection. Absent on public pages. */
+  addedAt?: string;
   locationVisibility?: "PRIVATE" | "PUBLIC" | "INHERIT";
   oracleText?: string;
   powerToughness?: string;
@@ -383,6 +387,7 @@ const defaults: VisibilityState = {
   foil: true,
   effectiveVisibility: false,
   sourceType: false,
+  addedAt: false,
   releasedAt: false,
   locationSummary: true,
 };
@@ -905,6 +910,12 @@ function InventoryDetailPanel({
               {friendlySource(row.sourceType)}
             </div>
           ) : null}
+          {row.addedAt ? (
+            <div>
+              <div className="text-xs uppercase app-muted">{visibleLocationBreakdown.length > 1 ? "Last added" : "Date added"}</div>
+              <ViewerTime value={row.addedAt} format="date" />
+            </div>
+          ) : null}
         </div>
         {visibleLocationBreakdown.length ? (
           <div className="border-t border-[var(--app-border)] pt-3">
@@ -930,6 +941,9 @@ function InventoryDetailPanel({
                             ? friendlySource(location.sourceType as InventoryRow["sourceType"])
                             : null,
                         ].filter(Boolean).join(" · ")}
+                        {location.addedAt ? (
+                          <> · Added <ViewerTime value={location.addedAt} format="date" /></>
+                        ) : null}
                         {capabilities.canViewPrivateSourceInfo && location.notes ? (
                           <span className="block whitespace-pre-wrap">{location.notes}</span>
                         ) : null}
@@ -1947,8 +1961,14 @@ export function InventoryBrowser({
     ...(rows.some((row) => row.leagueStock) ? { currentOwner: true } : {}),
     locationSummary: viewMode === "compact",
   };
-  const columnVisibility = savedColumns ? { ...(wishEditor?.defaults ?? defaults), ...savedColumns }
+  const chosenColumns: VisibilityState = savedColumns ? { ...(wishEditor?.defaults ?? defaults), ...savedColumns }
     : collectionPilot && narrow ? phoneDefaults : initialColumns;
+  // Sorting or filtering by the date is hard to follow without seeing it, whatever columns are saved.
+  // Public rows never carry the date; League rows do, without the other owner details.
+  const hasAddedDates = !wishlistMode && (uiMode !== "public-readonly" || rows.some(row => row.addedAt));
+  const showAddedColumn = hasAddedDates && (initialSortField === "addedAt" ||
+    ["added", "addedFrom", "addedTo"].some(key => searchParams.get(key)));
+  const columnVisibility = showAddedColumn ? { ...chosenColumns, addedAt: true } : chosenColumns;
   // The server cannot know the screen width. Styles hide these columns on a phone until `narrow` is known,
   // so the table does not move under a press while the page is starting.
   const phoneHidden = (id: string) => !savedColumns && collectionPilot && phoneDefaults[id] === false && "max-[899px]:hidden";
@@ -2680,6 +2700,13 @@ export function InventoryBrowser({
             } satisfies ColumnDef<InventoryRow>,
           ]
         : []),
+      ...(hasAddedDates ? [{
+        accessorKey: "addedAt",
+        header: "Date added",
+        enableHiding: !showAddedColumn,
+        sortDescFirst: true,
+        cell: ({ row }) => row.original.addedAt ? <ViewerTime value={row.original.addedAt} format="date" /> : "-",
+      } satisfies ColumnDef<InventoryRow>] : []),
       ...(capabilities.canEdit || capabilities.canDelete
         ? [
             {
@@ -2752,6 +2779,8 @@ export function InventoryBrowser({
       capabilities.canEdit,
       capabilities.canMove,
       capabilities.canViewPrivateSourceInfo,
+      hasAddedDates,
+      showAddedColumn,
       capabilities.canViewVisibility,
       canShowPublicOwnerIdentity,
       collectionPilot,
@@ -2786,7 +2815,7 @@ export function InventoryBrowser({
     onPaginationChange: setPagination,
     onColumnVisibilityChange: (v) => {
       const next = typeof v === "function" ? v(columnVisibility) : v;
-      setColumnVisibility(next);
+      setColumnVisibility(showAddedColumn ? { ...next, addedAt: chosenColumns.addedAt ?? false } : next);
     },
     getCoreRowModel: getCoreRowModel(),
   });
