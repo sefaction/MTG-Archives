@@ -39,7 +39,7 @@ import {
 import { cn, filterButtonClass, filterPrimaryButtonClass } from "@/components/filterStyles";
 
 const SET_FILTER_CAPABILITIES = {
-  showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showInventoryScopeFilter: false,
+  showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showAddedFilter: false, showInventoryScopeFilter: false,
   showOwnerFilter: false, showOwnerScopeControls: false, showScryfallQuery: false,
 };
 

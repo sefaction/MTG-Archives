@@ -49,7 +49,7 @@ export default async function PublicWishlistPage({ params, searchParams }: {
           .map(category => ({ value: category.value, label: category.label, count: wishlist.categoryCounts[category.value] ?? 0 }))} />
       <InventoryQuickCardNameSearch actionPath={actionPath} suggestionsEndpoint={`${apiBase}/filter-suggestions`} params={browseParams} />
       <InventoryAdvancedSearch key={JSON.stringify(browseParams)} actionPath={actionPath} params={browseParams} displayMode="exact" isPublic
-        capabilities={{ showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showInventoryScopeFilter: false,
+        capabilities={{ showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showAddedFilter: false, showInventoryScopeFilter: false,
           showOwnerFilter: false, showOwnerScopeControls: false, showScryfallQuery: false, showLanguageFilter: false,
           showPriceFilter: wishlist.showPricing }}
         suggestionsEndpoint={null} setOptions={wishlist.setOptions} clearHref={clearHref} title="Wishlist filters"

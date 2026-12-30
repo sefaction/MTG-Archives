@@ -383,7 +383,7 @@ export function buildInventoryWhereFromFilters(
   if (filters.sources.length) where.sourceType = { in: filters.sources };
   if (filters.languages.length) where.language = { in: filters.languages };
   // When cards joined a collection is its owner's business; public pages never filter by it.
-  const addedAt = options.publicOnly ? undefined : addedAtWhere(filters);
+  const addedAt = addedAtWhere(filters);
   if (addedAt) where.addedAt = addedAt;
 
   if (!options.adminModeActive)

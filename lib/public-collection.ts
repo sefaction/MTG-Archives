@@ -12,6 +12,8 @@ import {
   orderInventoryItemsByPageGroups,
 } from "@/lib/inventory-locations";
 import { prisma } from "@/lib/prisma";
+import { addedAtWhere } from "@/lib/inventory-added-at";
+import { sortsNewestFirst } from "@/lib/inventory-sort";
 import {
   inventoryCardMatchesPostFilters,
   parseInventoryFilters,
@@ -49,6 +51,10 @@ export type PublicInventoryFilters = {
   locationName?: string | string[];
   locationType?: string | string[];
   owner?: string | string[];
+  added?: string;
+  addedFrom?: string;
+  addedTo?: string;
+  addedZone?: string;
   displayMode?: string;
   sort?: string;
   sortDir?: string;
@@ -330,6 +336,8 @@ export function buildPublicInventoryWhere(filters: PublicInventoryFilters, scope
   else if (filters.foil === "false") where.foil = false;
   if (structured.languages.length)
     where.language = { in: structured.languages };
+  const addedAt = addedAtWhere(structured);
+  if (addedAt) where.addedAt = addedAt;
   return where;
 }
 
@@ -378,11 +386,10 @@ export async function getGlobalPublicInventory(
   const page = Math.max(1, Number(filters.page || "1") || 1);
   const displayMode =
     (filters as any).displayMode === "grouped" ? "grouped" : "exact";
-  // Public pages do not reveal when an owner got their cards, not even through the order.
-  const sortField = filters.sort && filters.sort !== "addedAt" ? filters.sort : "cardName";
+  const sortField = filters.sort || "cardName";
   const sortDirection: "asc" | "desc" =
     filters.sortDir === "desc" ||
-    (!filters.sortDir && sortField === "releasedAt")
+    (!filters.sortDir && sortsNewestFirst(sortField))
       ? "desc"
       : "asc";
   const scryfallConstraint = await constrainInventoryWhereToScryfallQuery(

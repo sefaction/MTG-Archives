@@ -31,6 +31,7 @@ export type InventoryAdvancedSearchCapabilities = {
   showOwnerFilter: boolean;
   showVisibilityFilter: boolean;
   showSourceFilter: boolean;
+  showAddedFilter: boolean;
   showInventoryScopeFilter: boolean;
   showLocationFilter: boolean;
   showScryfallQuery: boolean;
@@ -938,6 +939,8 @@ function buildActiveChips({
     source.forEach((value) =>
       pushOne("source", "Source", value, optionLabel(SOURCE_OPTIONS, value)),
     );
+  }
+  if (capabilities.showAddedFilter) {
     const added = addedLabel(params);
     if (added)
       pushWhole("added", "Added", added, ["addedFrom", "addedTo", "addedZone"]);
@@ -1128,6 +1131,7 @@ export function InventoryAdvancedSearch({
     showOwnerFilter: isPublic,
     showVisibilityFilter: !isPublic,
     showSourceFilter: !isPublic,
+    showAddedFilter: true,
     showInventoryScopeFilter: !isPublic,
     showLocationFilter: true,
     showScryfallQuery: true,
@@ -1629,7 +1633,7 @@ export function InventoryAdvancedSearch({
                     compact
                   />
                 ) : null}
-                {capabilities.showSourceFilter ? <AddedDateFilter params={params} /> : null}
+                {capabilities.showAddedFilter ? <AddedDateFilter params={params} /> : null}
                 {capabilities.showOwnerFilter ||
                 capabilities.showOwnerScopeControls ? (
                   <MultiSelectDropdown

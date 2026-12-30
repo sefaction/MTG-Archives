@@ -16,6 +16,8 @@ import {
   PublicInventoryFilters,
 } from "@/lib/public-collection";
 import { getInventoryGroupedByCard } from "@/lib/inventory-locations";
+import { newestStackDate } from "@/lib/inventory-row-facts";
+import { sortsNewestFirst } from "@/lib/inventory-sort";
 import { getManaFacesForDto } from "@/lib/mtg/mana-display";
 import {
   formatSelectedPrice,
@@ -77,6 +79,7 @@ function getGlobalPublicExactPrintings(items: any[]) {
       section: item.locationSection ?? null,
       name: `${ownerName} — ${locationName}`,
       quantity: item.quantity,
+      addedAt: item.addedAt?.toISOString(),
       inventoryItemIds: [item.id],
     };
     const ownerPart = {
@@ -121,6 +124,7 @@ function getGlobalPublicExactPrintings(items: any[]) {
     );
     if (previousLocation) {
       previousLocation.quantity += locationPart.quantity;
+      previousLocation.addedAt = newestStackDate([{ locationBreakdown: [previousLocation, locationPart] }]);
       previousLocation.inventoryItemIds = [
         ...(previousLocation.inventoryItemIds ?? []),
         item.id,
@@ -250,6 +254,7 @@ function toInventoryBrowserRows({
                 name: location.name,
                 section: location.section ?? null,
                 quantity: location.quantity,
+                addedAt: location.addedAt,
                 inventoryItemIds: location.inventoryItemIds ?? [],
               })),
               sourceItemIds: printing.sourceItemIds ?? [],
@@ -297,6 +302,7 @@ function toInventoryBrowserRows({
       priceHistory: [],
       foil: i.foil,
       foilStatus: i.foilStatus,
+      addedAt: newestStackDate(displayMode === "grouped" ? entry.printings : [i]),
       effectiveVisibility: "PUBLIC" as const,
       locationVisibility: "PUBLIC" as const,
       oracleText: i.card.oracleText ?? "",
@@ -355,8 +361,8 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
     : 50;
   const initialBrowsingMode: "paginated" | "infinite" =
     p.browse === "infinite" ? "infinite" : "paginated";
-  const sortField = p.sort && p.sort !== "addedAt" ? p.sort : "cardName";
-  const sortDirection: "asc" | "desc" = p.sortDir === "desc" || (!p.sortDir && sortField === "releasedAt") ? "desc" : "asc";
+  const sortField = p.sort || "cardName";
+  const sortDirection: "asc" | "desc" = p.sortDir === "desc" || (!p.sortDir && sortsNewestFirst(String(sortField))) ? "desc" : "asc";
 
   const result = await getGlobalPublicInventory({
     ...(p as any as PublicInventoryFilters),
@@ -419,6 +425,12 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
   if (p.sortDir) clearFilterParams.set("sortDir", String(p.sortDir));
   const clearFiltersHref = `${actionPath}?${clearFilterParams.toString()}`;
 
+  const recentParams = new URLSearchParams(clearFilterParams);
+  recentParams.set("added", "30");
+  recentParams.set("sort", "addedAt");
+  recentParams.set("sortDir", "desc");
+  const recentlyAddedHref = `${actionPath}?${recentParams.toString()}`;
+
   const acceptsCardRequests = Boolean(member?.acceptsCardRequests);
   const page = (
     <main className="inventory-pilot min-w-0 space-y-4 p-4 sm:p-8">
@@ -479,6 +491,7 @@ export default async function PublicInventoryPage({ searchParams, member }: Page
             {result.totalMatchingCount.toLocaleString()} results ·{" "}
             {result.visibleCards.toLocaleString()} public copies on this page
           </p>
+          <p className="text-sm"><a href={recentlyAddedHref} className="underline">Recently added</a></p>
           {rows.length ? (
             <InventoryBrowser
               collectionPilot
