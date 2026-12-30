@@ -54,9 +54,18 @@ Rules:
 - After an error the server leaves Scryfall alone for a minute, or ten minutes when refused (429 or 403), or as long as `Retry-After` asks. The owned-card job waits at least 15 minutes. Scryfall's [rate limits](https://scryfall.com/docs/api/rate-limits) cover `api.scryfall.com` and not its image files, so this pace is a courtesy.
 - Saving stops when the disk has less than 5 GB free. Images are left out of application backups. The folder can be deleted at any time.
 
-## Bulk data status
+## Every paper card
 
-Persistent Scryfall bulk-data storage is now configured with `SCRYFALL_DATA_PATH` on the host and `SCRYFALL_CONTAINER_DATA_PATH` in the web container. Full streaming bulk import is intentionally deferred; it should be implemented as an explicit admin maintenance job rather than running during web startup.
+The web server keeps the site's card list complete by itself (`lib/paper-cards.ts`).
+
+- Once a day it reads Scryfall's list of sets. When a set is new or has more cards than before, it downloads Scryfall's [default cards file](https://scryfall.com/docs/api/bulk-data) (about 56 MB) and adds the paper cards the site does not have. Scryfall rebuilds that file about every 12 hours, so the server waits for one built after the set grew.
+- The first time, it adds every paper card. That starts 10 minutes after the web server does. A test copy went from 17,866 to 112,032 cards and grew by about 0.75 GB; its compressed backup grew by about 80 MB. That took 20 minutes without pauses, so expect about an hour or more with them.
+- Cards the site already has are never changed. Digital-only cards are left out. Tokens and art cards are included.
+- Added cards are marked `catalogOnly` until someone owns them, wants them or puts them in a deck. Price history and **Refresh all card metadata** skip marked cards, so their price stays as it was on the day they were added.
+- One process looks at a time, using the `PaperCardUpdate` table. After an error or a restart it tries again within the hour, or later if Scryfall asks. It stops when the Scryfall data folder's disk has less than 5 GB free.
+- Progress is under Scryfall on the Admin page. `SCRYFALL_BULK_DATA_ENABLED=false` turns it off, and `SCRYFALL_BULK_REFRESH_HOURS` can only make it less frequent than daily.
+
+Scanning by picture uses its own image library, which this does not update.
 
 ## Import resolution jobs
 

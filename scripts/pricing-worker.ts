@@ -551,6 +551,8 @@ updated AS (
   SET "mtgjsonUuid" = input."mtgjsonUuid"
   FROM input
   WHERE card."scryfallId" = input."scryfallId"
+    -- Cards nobody uses get no price history, which would grow several times over.
+    AND NOT card."catalogOnly"
     AND (
       card."mtgjsonUuid" IS NULL OR
       card."mtgjsonUuid" = input."mtgjsonUuid"

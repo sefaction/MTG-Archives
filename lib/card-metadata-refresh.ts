@@ -26,7 +26,8 @@ function chunk<T>(items: T[], size: number) {
 
 export async function refreshAllCachedCardMetadata(): Promise<CardMetadataRefreshResult> {
   const cards = await prisma.card.findMany({
-    where: { scryfallId: { not: "" } },
+    // Cards nobody uses yet would make this several times longer.
+    where: { scryfallId: { not: "" }, catalogOnly: false },
     select: { scryfallId: true },
     orderBy: { name: "asc" },
   });

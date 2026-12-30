@@ -1,12 +1,18 @@
-## Current - Inventory sorts (Claude), December 29, 2026
+## Current - Every paper card (Claude), December 29, 2026
+
+`feature/new-card-printings` (#1509): the web server looks for new cards once a day and loads every paper card once. Adds migration
+`20261230090000_paper_card_catalog` (one column, one small table). Unused cards get no price history. Not merged or deployed.
+
+## Previous - Inventory sorts (Claude), December 29, 2026
 
 `perf/inventory-page` (#1111): the eleven Inventory sorts and the keyword filter that still loaded the whole collection now page in the
-database. Adds migration `20261229230000_inventory_suffix_collation` (one text-ordering rule, no table changes). Not merged or deployed.
+database. Adds migration `20261229230000_inventory_suffix_collation` (one text-ordering rule, no table changes). Merged as PR #1519
+(`16ea5751`), images published. Not deployed.
 
 ## Previous - Phone table columns (Claude), December 29, 2026
 
 `fix/wishlist-row-menu` (#1515): on phones, Inventory, Wishlist and League tables start with their phone columns instead of switching
-after the page's scripts load, which made presses miss. No database change. Merged as PR #1518 (`961e9ed1`). Not deployed.
+after the page's scripts load, which made presses miss. No database change. Merged as PR #1518 (`961e9ed1`), images published. Not deployed.
 
 ## Previous - Scryfall request limits (Claude), December 29, 2026
 

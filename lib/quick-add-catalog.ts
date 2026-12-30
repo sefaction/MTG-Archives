@@ -18,7 +18,8 @@ export type QuickAddPrinting = {
 };
 
 export const QUICK_ADD_NAME_LIMIT = 12;
-export const QUICK_ADD_PRINTING_LIMIT = 400;
+// Basic lands have nearly 900.
+export const QUICK_ADD_PRINTING_LIMIT = 2000;
 
 /**
  * Distinct paper card names for type-ahead. Uses the trigram-indexed

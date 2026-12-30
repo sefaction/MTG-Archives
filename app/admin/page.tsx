@@ -1,4 +1,5 @@
 import { ownedCardImageStatusText } from "@/lib/owned-card-images";
+import { paperCardStatusText } from "@/lib/paper-cards";
 import { AdminAccountForm } from "@/components/AdminAccountForm";
 import { createAdminAccount, updateAdminAccount } from "@/lib/admin-account-update";
 import { AdminNav } from "@/components/admin/AdminNav";
@@ -43,7 +44,7 @@ export default async function Page({
   const view = params.view === "users" ? "users" : "overview";
   const query = (params.q ?? "").trim();
   const scryfallStatus = getScryfallRuntimeStatus();
-  const [users, inventoryCount, openTrades, cachedPrintings, dueForRefresh] =
+  const [users, inventoryCount, openTrades, cachedPrintings, dueForRefresh, paperCards] =
     await Promise.all([
       prisma.user.findMany({
         include: { player: true },
@@ -67,6 +68,7 @@ export default async function Page({
       }),
       prisma.card.count(),
       prisma.card.count({ where: { lastCheckedAt: null } }),
+      prisma.paperCardUpdate.findUnique({ where: { id: 1 } }),
     ]);
 
   const visibleUsers = users.filter(
@@ -174,6 +176,7 @@ export default async function Page({
                     "Recent error",
                     scryfallStatus.recentErrorKind ?? "None in this process",
                   ],
+                  ["New cards", paperCardStatusText(paperCards)],
                   ["Saved card images", ownedCardImageStatusText()],
                   ["Bulk data path", scryfallStatus.bulkDataPath],
                 ].map(([label, value]) => (
