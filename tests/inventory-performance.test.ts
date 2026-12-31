@@ -174,7 +174,7 @@ test("sorting is server-authoritative and resets page state", () => {
   assert.match(inventoryListApi, /const sortField = p\.sort \|\| "cardName"/);
   assert.match(
     publicInventoryQueries,
-    /const sortField = filters\.sort && filters\.sort !== "addedAt" \? filters\.sort : "cardName"/,
+    /const sortField = filters\.sort \|\| "cardName"/,
   );
 });
 

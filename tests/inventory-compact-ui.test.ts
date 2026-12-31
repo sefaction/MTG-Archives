@@ -247,7 +247,7 @@ test("inventory release date is sortable and hidden by default", () => {
     );
     assert.match(
       source,
-      /!.*sortDir[\s\S]*(sortField === "releasedAt"|sortsNewestFirst\(String\(sortField\)\))[\s\S]*\? "desc"/,
+      /!.*sortDir[\s\S]*(sortField === "releasedAt"|sortsNewestFirst\((String\()?sortField\))[\s\S]*\? "desc"/,
     );
   }
 });

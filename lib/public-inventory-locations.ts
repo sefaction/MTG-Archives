@@ -1,8 +1,11 @@
+import { newestStackDate } from "./inventory-row-facts";
+
 export type PublicLocationPart = {
   locationId: string | null;
   name: string;
   section?: string | null;
   quantity: number;
+  addedAt?: string;
   inventoryItemIds?: string[];
 };
 
@@ -38,6 +41,7 @@ export function aggregatePublicLocationBreakdown(parts: PublicLocationPart[]) {
     const existing = byLocation.get(key);
     if (existing) {
       existing.quantity += part.quantity;
+      if (part.addedAt) existing.addedAt = newestStackDate([{ locationBreakdown: [existing, part] }]);
       existing.inventoryItemIds = [
         ...(existing.inventoryItemIds ?? []),
         ...(part.inventoryItemIds ?? []),

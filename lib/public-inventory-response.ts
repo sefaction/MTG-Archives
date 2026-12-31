@@ -14,6 +14,7 @@ import {
   PublicInventoryFilters,
 } from "@/lib/public-collection";
 import { getInventoryGroupedByCard } from "@/lib/inventory-locations";
+import { newestStackDate } from "@/lib/inventory-row-facts";
 import { getManaFacesForDto } from "@/lib/mtg/mana-display";
 import {
   formatSelectedPrice,
@@ -61,6 +62,7 @@ function getGlobalPublicExactPrintings(items: any[]) {
       section: item.locationSection ?? null,
       name: `${ownerName} — ${locationName}`,
       quantity: item.quantity,
+      addedAt: item.addedAt?.toISOString(),
       inventoryItemIds: [item.id],
     };
     const ownerPart = {
@@ -105,6 +107,7 @@ function getGlobalPublicExactPrintings(items: any[]) {
     );
     if (previousLocation) {
       previousLocation.quantity += locationPart.quantity;
+      previousLocation.addedAt = newestStackDate([{ locationBreakdown: [previousLocation, locationPart] }]);
       previousLocation.inventoryItemIds = [
         ...(previousLocation.inventoryItemIds ?? []),
         item.id,
@@ -234,6 +237,7 @@ function toInventoryBrowserRows({
                 name: location.name,
                 section: location.section ?? null,
                 quantity: location.quantity,
+                addedAt: location.addedAt,
                 inventoryItemIds: location.inventoryItemIds ?? [],
               })),
               sourceItemIds: printing.sourceItemIds ?? [],
@@ -281,6 +285,7 @@ function toInventoryBrowserRows({
       priceHistory: [],
       foil: i.foil,
       foilStatus: i.foilStatus,
+      addedAt: newestStackDate(displayMode === "grouped" ? entry.printings : [i]),
       effectiveVisibility: "PUBLIC" as const,
       locationVisibility: "PUBLIC" as const,
       oracleText: i.card.oracleText ?? "",

@@ -6,6 +6,7 @@ import { addedAtBefore, addedAtWhere, newestAddedAt } from "../lib/inventory-add
 import { buildInventoryWhereFromFilters, INVENTORY_FILTER_PARAM_KEYS, parseInventoryFilters, removeInventoryFilterParams } from "../lib/inventory-filters";
 import { newestStackDate } from "../lib/inventory-row-facts";
 import { buildPublicInventoryWhere } from "../lib/public-collection";
+import { aggregatePublicLocationBreakdown } from "../lib/public-inventory-locations";
 
 const now = Date.parse("2026-12-30T15:42:10Z");
 
@@ -41,13 +42,21 @@ test("clearing filters clears every date field", () => {
   assert.ok(INVENTORY_FILTER_PARAM_KEYS.includes("added"));
 });
 
-test("public pages neither filter by nor sort by when an owner got a card", () => {
-  const params = { added: "7", addedFrom: "2026-01-01" };
-  assert.doesNotMatch(JSON.stringify(buildPublicInventoryWhere(params as never)), /addedAt/);
-  assert.doesNotMatch(JSON.stringify(buildInventoryWhereFromFilters(parseInventoryFilters(params), { publicOnly: true, playerId: "p" })), /addedAt/);
-  for (const file of ["lib/public-collection.ts", "components/PublicInventoryPage.tsx"])
-    assert.match(readFileSync(file, "utf8"), /sort !== "addedAt"/, file);
-  assert.doesNotMatch(readFileSync("lib/public-inventory-response.ts", "utf8"), /addedAt/);
+test("public pages filter and sort by the date just like Inventory", () => {
+  for (const params of [{ added: "7" }, { addedFrom: "2026-01-01", addedTo: "2026-01-31", addedZone: "America/Chicago" }])
+    assert.deepEqual(buildPublicInventoryWhere(params as never).addedAt,
+      buildInventoryWhereFromFilters(parseInventoryFilters(params), { playerId: "p" }).addedAt);
+  assert.equal("addedAt" in buildPublicInventoryWhere({}), false);
+  // The page and its next-page list build their rows separately.
+  for (const file of ["lib/public-inventory-response.ts", "components/PublicInventoryPage.tsx"])
+    assert.match(readFileSync(file, "utf8"), /addedAt: newestStackDate\(/, file);
+});
+
+test("a public box holding several stacks shows its newest date", () => {
+  const part = (addedAt: string) => ({ locationId: "box", name: "Ann \u2014 Box", quantity: 1, addedAt });
+  const [box] = aggregatePublicLocationBreakdown([part("2026-06-06T00:00:00.000Z"), part("2026-12-01T00:00:00.000Z"), part("2026-07-01T00:00:00.000Z")]);
+  assert.equal(box.quantity, 3);
+  assert.equal(box.addedAt, "2026-12-01T00:00:00.000Z");
 });
 
 test("combined stacks and undone additions keep the right date", () => {

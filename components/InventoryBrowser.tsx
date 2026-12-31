@@ -250,7 +250,7 @@ export type InventoryRow = {
     | "OTHER";
   effectiveVisibility?: "PRIVATE" | "PUBLIC" | "MIXED";
   sourceTypeLabel?: string;
-  /** When copies in this row last joined the collection. Absent on public pages. */
+  /** When copies in this row last joined the collection. */
   addedAt?: string;
   locationVisibility?: "PRIVATE" | "PUBLIC" | "INHERIT";
   oracleText?: string;
@@ -1964,8 +1964,7 @@ export function InventoryBrowser({
   const chosenColumns: VisibilityState = savedColumns ? { ...(wishEditor?.defaults ?? defaults), ...savedColumns }
     : collectionPilot && narrow ? phoneDefaults : initialColumns;
   // Sorting or filtering by the date is hard to follow without seeing it, whatever columns are saved.
-  // Public rows never carry the date; League rows do, without the other owner details.
-  const hasAddedDates = !wishlistMode && (uiMode !== "public-readonly" || rows.some(row => row.addedAt));
+  const hasAddedDates = !wishlistMode;
   const showAddedColumn = hasAddedDates && (initialSortField === "addedAt" ||
     ["added", "addedFrom", "addedTo"].some(key => searchParams.get(key)));
   const columnVisibility = showAddedColumn ? { ...chosenColumns, addedAt: true } : chosenColumns;

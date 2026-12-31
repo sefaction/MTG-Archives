@@ -1,8 +1,13 @@
-## Current - Date added in Inventory (Claude), December 30, 2026
+## Current - Date added on public pages (Claude), December 30, 2026
+
+`fix/public-date-added`: public inventory gets the same Date added column, sort, filter and "Recently added" link. No database change.
+Brian asked for it after PR #1521 left public pages out. Not merged or deployed.
+
+## Previous - Date added in Inventory (Claude), December 30, 2026
 
 `feature/inventory-date-added`: Inventory and League inventory can show, sort and filter by when cards were added. Adds migration
 `20261230200000_inventory_added_at` (one column, filled once from import, scan, trade and move history; about 10 seconds for 110,000
-stacks on the laptop). Public pages never show, sort or filter by it. Not merged or deployed.
+stacks on the laptop). Merged as PR #1521 (`f64ac132`); production updated by Brian on December 30.
 
 ## Previous - Every paper card (Claude), December 29, 2026
 

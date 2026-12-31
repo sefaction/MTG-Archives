@@ -88,8 +88,9 @@ a list behaviour, a dialog, a filter, a view mode, an import or export.
    - **Do it in this PR** when it is small and uses the same component.
    - **File a `type: parity` issue** linking this PR (`from: agent`, same area
      as the page). Parity issues are tier 4, so they follow the feature closely.
-   - **Leave it different on purpose** and say why in the PR, for example
-     public pages that must not show private data.
+   - **Leave it different on purpose** and say why in the PR. If it is not
+     already settled that the page should differ, ask Brian first, even when
+     the reason is privacy.
 3. If the PR introduces a new reusable pattern, add a row to PARITY.md.
 
 The PR template's **Parity** section records the result.

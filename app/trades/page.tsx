@@ -994,7 +994,7 @@ export default async function TradesPage({
           <InventoryAdvancedSearch key={JSON.stringify(wishQuery)} actionPath="/trades" params={wishQuery}
             displayMode="exact" title="Trade wishlist filters" heading="Filter trade wishlist"
             collectionLabel="Price" priceLabel="Preferred price" preserveParams={["view"]}
-            capabilities={{ showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false,
+            capabilities={{ showLocationFilter: false, showVisibilityFilter: false, showSourceFilter: false, showAddedFilter: false,
               showInventoryScopeFilter: false, showScryfallQuery: false, showLanguageFilter: false }}
             suggestionsEndpoint={null} setOptions={wishlist.setOptions} typeOptions={wishlist.typeOptions}
             clearHref={`/trades?${new URLSearchParams(wishView)}`} />

@@ -119,7 +119,10 @@ async function main() {
       const page = await compare({ where: buildInventoryWhereFromFilters(filters, { playerId: players[0] }), filters, grouping: "printing",
         displayMode, sort: "addedAt", direction, skip: 0, take: 20 });
       assert.equal(page.totalGroups === 0, "added" in params);
-      compared++;
+      const shared = await compare({ where: buildPublicInventoryWhere({ owner: players, ...params }), filters, grouping: "public",
+        displayMode, sort: "addedAt", direction, skip: 0, take: 20 });
+      assert.equal(shared.totalGroups === 0, "added" in params);
+      compared += 2;
     }
   }
   for (const keyword of ["flying", "strike fly", "50%", "_", "\"", "absent"]) {
