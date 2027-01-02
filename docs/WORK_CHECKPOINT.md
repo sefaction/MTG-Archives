@@ -1,4 +1,11 @@
-## Current - Date added on public pages (Claude), December 30, 2026
+## Current - League Inventory SQL paging, January 2, 2027
+
+`perf/1111-league-pool-sql` (#1111), based on `1c807930`. One laptop-owned isolated worktree. Translate only the exact
+League location link predicate to parameterized SQL; preserve member, active/type, visibility and fallback behavior.
+Focused predicate tests pass (2/2). Fourteen synthetic DB comparisons added to the existing CI fixture; hosted exact-head
+verification and independent review pending. Local Docker engine is unavailable; no local runtime or production change.
+Admin all-owner price scaling and cold scaling remain open. No merge/deployment authority.
+## Previous - Date added on public pages (Claude), December 30, 2026
 
 `fix/public-date-added`: public inventory gets the same Date added column, sort, filter and "Recently added" link. No database change.
 Brian asked for it after PR #1521 left public pages out. Not merged or deployed.

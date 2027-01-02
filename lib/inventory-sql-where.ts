@@ -82,6 +82,14 @@ export function inventorySqlWhere(where: unknown, entity: Entity = "item"): Frag
     if (entity === "item" && key === "card") return inventorySqlWhere(value, "card");
     if (entity === "item" && key === "currentOwner") return inventorySqlWhere(value, "player");
     if (entity === "item" && key === "location") return combine([Prisma.sql`l.id IS NOT NULL`, inventorySqlWhere(value, "location")], " AND ");
+    // League inventory scopes use the exact linked location, not a location
+    // name or type as a substitute for membership in that League.
+    if (entity === "location" && key === "commanderLeagueLinks") {
+      if (!object(value) || Object.keys(value).length !== 1 || !object(value.some) ||
+          Object.keys(value.some).length !== 1 || typeof value.some.leagueId !== "string") return null;
+      return Prisma.sql`EXISTS (SELECT 1 FROM "CommanderLeagueLocation" cl
+        WHERE cl."locationId" = l.id AND cl."leagueId" = ${value.some.leagueId})`;
+    }
     if (entity === "location" && key === "deck") return combine([Prisma.sql`d.id IS NOT NULL`, inventorySqlWhere(value, "deck")], " AND ");
     if (entity === "deck" && key === "ownerUser") return inventorySqlWhere(value, "deckOwner");
     if (entity === "player" && key === "users" && object(value) && Object.keys(value).length === 1 && object(value.some)) {

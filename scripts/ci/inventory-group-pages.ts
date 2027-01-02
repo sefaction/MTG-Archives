@@ -6,6 +6,7 @@ import { readInventoryGroupPage, readInventoryGroupPageInApplication } from "../
 import { readInventorySqlPage } from "../../lib/inventory-sql-page";
 import { INVENTORY_SORT_FIELDS } from "../../lib/inventory-sort";
 import { buildPublicInventoryWhere } from "../../lib/public-collection";
+import { leagueStockLocation } from "../../lib/league-inventory-scope";
 
 const url = new URL(process.env.DATABASE_URL!);
 assert.equal(url.hostname, "127.0.0.1");
@@ -86,6 +87,67 @@ async function main() {
   // A second account for a player: the oldest names the collection, the newest sets its default visibility.
   await db.user.create({ data: { id: prefix + "second", username: prefix + "second", displayName: "Second", publicDisplayName: "",
     playerId: players[0], passwordHash: "fixture", inventoryDefaultVisibility: "PRIVATE", createdAt: new Date(Date.now() + 60_000) } });
+  // League inventory uses a restricted location relation. Its SQL page must
+  // match the established reader and must not widen that scope to other stock.
+  const leagueIds = [prefix + "league", prefix + "other-league"];
+  const leagueLocations: string[] = [];
+  const leagueType = prefix + "season";
+  try {
+    for (const id of leagueIds) await db.commanderLeague.create({
+      data: { id, name: id, slug: id, year: 2026, createdByUserId: players[0] },
+    });
+    const addLeagueLot = async (id: string, owner: string, card: number, quantity: number,
+        active: boolean, type: string, linkedLeague?: string) => {
+      const location = await db.inventoryLocation.create({ data: {
+        name: id, normalizedName: id, ownerPlayerId: owner, active, type,
+      } });
+      leagueLocations.push(location.id);
+      if (linkedLeague) await db.commanderLeagueLocation.create({
+        data: { leagueId: linkedLeague, locationId: location.id },
+      });
+      await db.inventoryItem.create({ data: {
+        quantity, currentOwnerId: owner, cardId: cards[card].id, condition: "NM",
+        foilStatus: "NONFOIL", locationId: location.id,
+      } });
+    };
+    await addLeagueLot(prefix + "league-a", players[0], 0, 2, true, leagueType, leagueIds[0]);
+    await addLeagueLot(prefix + "league-b", players[1], 1, 3, true, leagueType, leagueIds[0]);
+    await addLeagueLot(prefix + "league-c", players[0], 2, 4, true, leagueType, leagueIds[0]);
+    await addLeagueLot(prefix + "wrong-league", players[0], 3, 20, true, leagueType, leagueIds[1]);
+    await addLeagueLot(prefix + "no-league", players[0], 4, 20, true, leagueType);
+    await addLeagueLot(prefix + "inactive-league", players[0], 5, 20, false, leagueType, leagueIds[0]);
+    await addLeagueLot(prefix + "wrong-type", players[0], 6, 20, true, "ordinary", leagueIds[0]);
+    await addLeagueLot(prefix + "nonmember", players[2], 7, 20, true, leagueType, leagueIds[0]);
+    const seasonWhere = { quantity: { gt: 0 }, currentOwnerId: { in: players.slice(0, 2) },
+      location: leagueStockLocation(leagueIds[0], leagueType) };
+    for (const displayMode of ["exact", "grouped"] as const) {
+      for (const sort of ["cardName", "priceUsd"] as const) {
+        const filters = parseInventoryFilters({});
+        const where = { AND: [seasonWhere,
+          buildInventoryWhereFromFilters(filters, { adminModeActive: true, playerId: players[0] })] };
+        for (const skip of [0, 2, 100]) {
+          const result = await compare({ where, filters, displayMode, grouping: "owner", sort,
+            direction: "asc", skip, take: 2 });
+          assert.equal(result.totalCopies, 9);
+          assert.equal(result.totalGroups, 3);
+          assert.equal(result.groups.length, skip === 0 ? 2 : skip === 2 ? 1 : 0);
+          assert.ok(result.groups.every(g => (g.cardIds ?? [g.cardId]).every(id => cards.slice(0, 3).some(c => c.id === id))));
+        }
+      }
+      const filters = parseInventoryFilters({ ownerId: players[0] });
+      const result = await compare({
+        where: { AND: [seasonWhere, buildInventoryWhereFromFilters(filters, { adminModeActive: true, playerId: players[0] })] },
+        filters, displayMode, grouping: "owner", sort: "cardName", direction: "asc", skip: 0, take: 2,
+      });
+      assert.equal(result.totalCopies, 6);
+      assert.equal(result.totalGroups, 2);
+    }
+  } finally {
+    await db.inventoryItem.deleteMany({ where: { locationId: { in: leagueLocations } } });
+    await db.commanderLeagueLocation.deleteMany({ where: { leagueId: { in: leagueIds } } });
+    await db.inventoryLocation.deleteMany({ where: { id: { in: leagueLocations } } });
+    await db.commanderLeague.deleteMany({ where: { id: { in: leagueIds } } });
+  }
   if (url.pathname === "/inventory_delete_fixture") {
     const { verifyBrowseScale } = await import("./inventory-browse-scale");
     await verifyBrowseScale();
